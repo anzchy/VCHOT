@@ -13,7 +13,7 @@
       },
       "tier": "T2",
       "participation_mode": "editorial",
-      "interval_minutes": 120,
+      "interval_minutes": 1440,
       "tags": [
         "企业公告"
       ],
@@ -32,7 +32,7 @@
       },
       "tier": "T2",
       "participation_mode": "editorial",
-      "interval_minutes": 120,
+      "interval_minutes": 1440,
       "tags": [
         "媒体",
         "AI",
@@ -54,7 +54,7 @@
       },
       "tier": "T2",
       "participation_mode": "editorial",
-      "interval_minutes": 120,
+      "interval_minutes": 1440,
       "tags": [
         "媒体",
         "海外",
@@ -75,7 +75,7 @@
       },
       "tier": "T2",
       "participation_mode": "editorial",
-      "interval_minutes": 120,
+      "interval_minutes": 1440,
       "tags": [
         "媒体",
         "海外",
@@ -96,7 +96,7 @@
       },
       "tier": "T2",
       "participation_mode": "editorial",
-      "interval_minutes": 180,
+      "interval_minutes": 1440,
       "tags": [
         "行业协会",
         "海外",
