@@ -1,6 +1,6 @@
 # 第一批信源（VC 融资 Hub）
 
-`industry/sources.json` 里只放了**地址已经验证、不需要猜选择器**的 RSS 信源。其余的信源要先在后台 `/admin/sources/new` 用“预览抓取”验证选择器或字段路径，通过后再创建（或补进 `sources.json`）。
+`industry/sources.json` 与线上部署一致，共 17 个信源：6 个 RSS，11 个网页列表（web_list）。尚未接入的信源要先在后台 `/admin/sources/new` 用“预览抓取”验证选择器或字段路径，真实抓取一次确认条目、日期和摘要都对，再创建并补进 `sources.json`。
 
 核实日期 2026-12-04。核实方法：WebFetch 取一次，返回了真实、带日期的内容。这**不等于**选择器或 JSON 路径在引擎里一定可行，也没有逐站核对服务条款；`robots.txt` 是 WebFetch 摘要读到的，不是原始文件，M2 要对着真实文件再确认。全部信源只展示摘要和原文链接（`site_fulltext`、`syndicate_fulltext` 保持关闭）。
 
@@ -8,7 +8,7 @@
 
 所有信源每 24 小时抓一次（`interval_minutes: 1440`，这也是后台允许的最大值）。不要为了省钱拉到两天：花费跟进来的条数成正比，与刷新频率无关；而首次发现时原文已发布超过 48 小时的资料会被归档、不进“今天”（`STALE_ON_DISCOVERY_MS`），隔两天抓一次会让一部分条目踩线。
 
-## 已写入 `sources.json`（5 个 RSS）
+## 已接入：RSS（6 个）
 
 | id | 名称 | 地址 | 备注 |
 |---|---|---|---|
@@ -17,10 +17,24 @@
 | `rss-china-money-network` | China Money Network | `chinamoneynetwork.com/feed` | 英文，中国 VC/PE 与 LP |
 | `rss-pandaily` | Pandaily | `pandaily.com/feed/` | 英文，中国科技与 AI |
 | `rss-fusion-industry-association` | Fusion Industry Association | `fusionindustryassociation.org/feed/` | 海外聚变；多为里程碑与政策，极少带轮次 |
+| `rss-zhidx` | 智东西 | `zhidx.com/rss` | AI 与科技综合新闻，不专门做半导体或融资；每条带完整正文，日期完整；`robots.txt` 只禁止 `/feed/`，不禁 `/rss`。2026-12-06 接入 |
 
-所有 5 个都设为 `T2`、`editorial`。`T1_5` 的入选门槛更低，企业发布稿多、噪声大，先不放。**关键词过滤做不到**：`ingestNoiseFilter.keepIfMatches` 只是“不被 `dropMarkers` 丢掉”的豁免，不是白名单。融资密度低的源要靠预筛提示词（`industry/prompts/prefilter.md`）拦截，会消耗模型调用，M2 要估这笔成本，必要时用 `dropMarkers` 去掉明显无关的词（手机发布、体育、评奖等）。
+这 6 个 RSS 与下面的网页列表信源一样，现在都用 `EXCLUDE_MP`（不调用评分模型，见 ADR-0002）。原先写的 `T2` 是 ADR-0002 之前的设置，已不适用。`T1_5` 的入选门槛更低，企业发布稿多、噪声大，先不放。**关键词过滤做不到**：`ingestNoiseFilter.keepIfMatches` 只是“不被 `dropMarkers` 丢掉”的豁免，不是白名单。融资密度低的源要靠预筛提示词（`industry/prompts/prefilter.md`）拦截，会消耗模型调用，M2 要估这笔成本，必要时用 `dropMarkers` 去掉明显无关的词（手机发布、体育、评奖等）。
 
 英文源在引擎里怎么处理（`industry/english.ts` 目前为 null），M1 要确认。
+
+## 已接入：网页列表（11 个）
+
+这 11 个都在后台预览、并真实抓取过一次。其中投中网、Koocool、太空日报用的是 PR #9 的 `excerptSelector`：列表行本身就是摘要，所以正文页读不到时条目也能显示。
+
+| id | 入口 | 做法与要点 |
+|---|---|---|
+| `web-spacedaily-funding` | `fund.spacedaily.com.cn/` | 表格行选择器 `table#deals tbody tr`。摘要只取“公司和地区”那一列：金额列不可靠（出现过“约 721 亿美元”这类明显错误），所以不放进摘要。投资方列多有空白；`A` 与 `A+` 可能同时出现，会有重复行 |
+| `web-koocool-events` | `koocool.cn/events` | 行选择器 `div.ev-list > div.ev-row`，摘要取整行文字；只收 `/event/` 前缀的链接。字段有低置信度，仅作线索；复用权限不明 |
+| `web-chinaventure-flash` | `chinaventure.com.cn/flash/list.html` | 服务端渲染，摘要取 `div.info p`。列表里只有“2天前”这类相对时间，引擎解析成按天的日期（北京时间 0 点），不带时分。注意：这与之前评估过的投中网其他页面不同，投中网内部接口仍不可用 |
+| `web-pedaily-t76-p1` 到 `p8` | `pedaily.cn/first/t76/`、`/first/t76/2` … `/8` | 投资界快讯，抓前 8 页，8 个信源各对应一页。**该网址不只给融资**：第 2 页起混有“大公司”“人物”“快讯”“募资”“财报”等标签，所以选择器用 `li:has(span.firsttype.t76)` 只留类型标签为“投融资”的条目（`t76` 是该标签固定的类名）。列表里只有“12-04”这种不带年份的分组日期，所以发布时间从详情页的 `<time datetime>` 读取（`detail.publishedAtSelector`）；摘要取 `div.desc`。条目换页（从第 1 页挤到第 2 页）时按链接去重，不会重复入库。稳定后每天只有第 1、2 页有新条目，第 3 到 8 页主要用于首次回填 |
+
+跨信源的同一轮融资（投资界、投中网、Koocool 常报同一件事）会各自入库，标题措辞不同，不会被去重；归并见 issue #13。
 
 ## 待验证后再加（web_list / json_list）
 
@@ -28,18 +42,20 @@
 
 | 候选 id | 入口 | kind | tier | 还缺什么 |
 |---|---|---|---|---|
-| `web-chinaventure-flash` | `chinaventure.com.cn/flash/list.html` | web_list | T2 | 选择器；时间是相对值（“3小时前”），日期可从文章 URL（`/news/11x-YYYYMMDD-id.html`）取，需配 `detail` 或 `publishedAtRegex` |
-| `web-koocool-events` | `koocool.cn/events` | web_list | T2 | 选择器；字段有低置信度，仅作线索；复用权限不明 |
-| `web-spacedaily-funding` | `fund.spacedaily.com.cn/` | web_list | T2 | 表格行选择器；投资方列多有空白；有 `A` / `A+` 同时出现的重复行（中科天塔） |
 | `json-quantumroundup` | `quantumroundup.com/data/funding-events.json` | json_list | T2 | `itemsPath`（顶层是数组还是对象未确认）；字段有 `company`、`date`、`round`、`amountOriginal`、`investors`、`summary`、`sourceUrl`、`confidence`、`reviewed`，需过滤 `reviewed`；CC BY 4.0，需署名；有摘要错配记录 |
 | `json-szse-ipo` | `listing.szse.cn/api/ras/projectrends/query?bizType=1&pageIndex=0&pageSize=10` | json_list | T1 | 数组路径与原文链接模板未确认；字段有 `cmpnm`、`updtdt`、`prjprog`、`maramt`、`sprinst`；非公开文档的接口，降低频率 |
 | `web-szvc-notice` | `szvc.com.cn/notice` | web_list | T1 | 列表标题全相同（引导基金拟出资子基金公告），需 `detail` 取文章标题与日期 |
 | `web-pedaily-fusion` | `pedaily.cn/tag/440142/` | web_list | T2 | 选择器；标题带轮次，投资方需进文章页 |
 | `web-fusionenergybase-funding` | `fusionenergybase.com/news?topic=funding` | web_list | T2 | 日期是相对值且无年份；条目链接是 `/api/v1/news/<id>/click/` 跳转，需确认能否解析到原文 |
-| `web-semi-insights-*` | `semi-insights.com/list/19`、`/22`、`/33`、`/34` | web_list | T2 | 选择器；四个频道；抽样多为分析稿 |
-| `web-laoyaoba-home` | `laoyaoba.com` 首页 | web_list | T2 | 选择器；**不要用页脚 RSS `/api/rss/hbb`**，robots.txt 禁止 `/api`；日期是相对值 |
-| `web-zhidx-aichip` | `zhidx.com/aichip001` | web_list | T2 | 标题无日期，需 `detail`；“最新资讯”为 JS 加载；robots.txt 禁止 `/feed/` 与分页参数 |
 | `web-sh-ssci-notice` | `sh-ssci.com/xxgk/ggxx/index.html` | web_list | T1 | 选择器；低频（最近一条 11-20），频率设长 |
+
+## 已评估，暂不接入（2026-12-06）
+
+| 信源 | 结论 |
+|---|---|
+| 半导体行业观察（`semi-insights.com/list/19`、`/22`、`/33`、`/34`） | 技术上可接：服务端渲染，日期是完整的 `2026.12.03`，`robots.txt` 全部允许。但抽样标题全是产业分析、产品发布、会议和企业稿，没有融资；更新也慢（设备材料约 3 周 6 条）。封装测试（34）以会议稿为主。按用户决定暂不加 |
+| 集微网首页（`laoyaoba.com`） | 技术上可接：首页和文章页服务端渲染，`robots.txt` 允许；但日期是“刚刚”这类相对时间，每次约 70 条，融资密度低，**不要用页脚 RSS `/api/rss/hbb`**（`robots.txt` 禁止 `/api`）。暂不加 |
+| 芯东西（`zhidx.com/aichip001`、`/news`） | 不可接：列表由 JS 加载，抓回来没有文章链接；`/feed/` 被 `robots.txt` 禁止。改用智东西 RSS（已接入）覆盖 |
 
 ## 暂缓
 
