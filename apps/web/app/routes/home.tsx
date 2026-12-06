@@ -21,8 +21,9 @@ export async function loader({ request }: Route.LoaderArgs) {
   const url = new URL(request.url);
   const locale = localeOf(pagePathname(request));
   const q = url.searchParams.get("q");
-  // Search lives on /all; keep the parameters so old links still land on results.
-  if (q && q.trim()) throw redirect(localizePath(`/all${url.search}`, locale));
+  // Search lives on /all; keep the parameters so old links still land on results. A deployment that publishes everything it
+  // collects and selects nothing (HOME_IS_ALL=true) has nothing to feature: its front page is the whole feed.
+  if (process.env.HOME_IS_ALL === "true" || (q && q.trim())) throw redirect(localizePath(`/all${url.search}`, locale));
   const filters = readFilters(url.searchParams);
   const upstream = new Headers();
   const data = await loadOr404<TimelineResponse>(listPath(apiIn("/timeline", locale), filterParams(filters)), { responseHeaders: upstream, signal: request.signal });

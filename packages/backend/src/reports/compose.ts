@@ -308,6 +308,9 @@ const nextMonth = (label: string) => {
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 };
 
+/** Whether this site publishes daily, weekly and monthly issues at all (site/site.ts REPORTS.enabled); the schedule and the missing-issue alerts follow it. */
+export const reportsEnabled = (): boolean => REPORTS.enabled;
+
 /**
  * The scheduled run (every half hour): every issue due by `now` that does not exist yet, oldest first.
  * The newest one appears at the first run after it falls due (above); a long stop or an older gap is
