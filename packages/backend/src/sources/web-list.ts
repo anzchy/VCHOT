@@ -154,6 +154,24 @@ export function fromMarkdown(md: string, base: string, source: SourceRow): Candi
   return out;
 }
 
+/**
+ * The text of a listing row with its cells and blocks kept apart by " | ": cheerio's text() would run adjacent cells
+ * together ("Pre-A约721亿美元"). Returns null for an empty row.
+ */
+function rowText($: cheerio.CheerioAPI, el: ReturnType<cheerio.CheerioAPI>): string | null {
+  const parts: string[] = [];
+  const walk = (node: ReturnType<cheerio.CheerioAPI>) => {
+    node.contents().each((_, child) => {
+      if (child.type === "text") {
+        const text = collapseWhitespace(child.data);
+        if (text) parts.push(text);
+      } else if (child.type === "tag") walk($(child));
+    });
+  };
+  walk(el);
+  return parts.length ? parts.join(" | ") : null;
+}
+
 export function fromHtml(html: string, base: string, source: SourceRow): Candidate[] {
   const c = source.config;
   const $ = cheerio.load(html);
@@ -184,8 +202,11 @@ export function fromHtml(html: string, base: string, source: SourceRow): Candida
       const m = new RegExp(c.publishedAtRegex).exec($.html(el));
       date = readPublicationDate(m?.[1], c.publishedAtUtcOffset);
     }
+    // A row that already says what happened (a funding database lists company, round, amount and investors) is the item's
+    // own summary: the analysis then has material even when the linked page cannot be read.
+    const excerpt = c.excerptSelector ? rowText($, c.excerptSelector === "&" ? el : el.is(c.excerptSelector) ? el : el.find(c.excerptSelector).first()) : null;
     seen.add(url);
-    out.push({ url, title, ...date });
+    out.push({ url, title, ...date, ...(excerpt ? { excerpt } : {}) });
   }
   return out;
 }

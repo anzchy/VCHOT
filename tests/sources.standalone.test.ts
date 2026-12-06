@@ -603,6 +603,24 @@ test("a listing uses the visible date when its tooltip is not a publication date
   assert.equal(items[0]!.publishedAt?.toISOString(), "2026-09-11T00:00:00.000Z");
 });
 
+test("a listing row's own text can be the item's summary, with its cells kept apart; without the setting no summary is invented", () => {
+  const html = `<table><tbody>
+    <tr><td class="d">2026-12-05</td><td><b>某公司</b><em>中国</em></td><td>Pre-A</td><td>数千万元</td><td><b>甲资本</b> 领投 乙基金、丙资本</td><td><a href="/p/1">原文</a></td></tr>
+    <tr><td class="d">2026-12-04</td><td><b>另一家</b></td><td>天使轮</td><td>未披露</td><td> </td><td><a href="/p/2">原文</a></td></tr>
+  </tbody></table>`;
+  const listing = { url: "https://example.org/", itemSelector: "tbody tr", linkSelector: "a", titleSelector: "td:nth-child(2) b", publishedAtSelector: "td.d", publishedAtUtcOffset: "+08:00" };
+  const withRow = fromHtml(html, "https://example.org/", source({ ...listing, excerptSelector: "tr" }));
+  assert.deepEqual(withRow.map((item) => item.title), ["某公司", "另一家"]);
+  assert.equal(withRow[0]!.excerpt, "2026-12-05 | 某公司 | 中国 | Pre-A | 数千万元 | 甲资本 | 领投 乙基金、丙资本 | 原文");
+  assert.equal(withRow[1]!.excerpt, "2026-12-04 | 另一家 | 天使轮 | 未披露 | 原文", "an empty cell adds nothing");
+  // A selector that matches a node inside the row reads only that node.
+  const inner = fromHtml(html, "https://example.org/", source({ ...listing, excerptSelector: "td:nth-child(5)" }));
+  assert.equal(inner[0]!.excerpt, "甲资本 | 领投 乙基金、丙资本");
+  assert.equal(inner[1]!.excerpt, undefined, "a row whose node is empty has no summary");
+  const plain = fromHtml(html, "https://example.org/", source(listing));
+  assert.equal(plain[0]!.excerpt, undefined);
+});
+
 test("a detail date selector reads meta content and an invalid tooltip does not mask visible text", async () => {
   for (const [publishedAtSelector, expected] of [["meta[name='date']", "2026-09-11T19:58:33.000Z"], ["span", "2026-09-11T00:00:00.000Z"]]) {
     const item = await fetchDetail(site + "/date-post", source({ detail: { publishedAtSelector, publishedAtAuthoritative: true, publishedAtUtcOffset: "+00:00" } }), { date: true, title: false, summary: false });
