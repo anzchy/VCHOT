@@ -19,6 +19,8 @@ x-backend: &backend
     INGEST_RATE_LIMIT: ${INGEST_RATE_LIMIT:-10}
     # true: publish everything that is collected: the relevance prefilter is not asked (docs/adr/0002).
     PUBLISH_ALL: ${PUBLISH_ALL:-false}
+    # true: sources keep their configured interval; the daily 15-60 minute adaptation is not scheduled.
+    FIXED_SOURCE_INTERVALS: ${FIXED_SOURCE_INTERVALS:-false}
   volumes:
     - data:/data
   depends_on:

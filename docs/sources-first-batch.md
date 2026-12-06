@@ -8,6 +8,8 @@
 
 所有信源每 24 小时抓一次（`interval_minutes: 1440`，这也是后台允许的最大值）。不要为了省钱拉到两天：花费跟进来的条数成正比，与刷新频率无关；而首次发现时原文已发布超过 48 小时的资料会被归档、不进“今天”（`STALE_ON_DISCOVERY_MS`），隔两天抓一次会让一部分条目踩线。
 
+**要让这个间隔保持不变，部署时必须设 `FIXED_SOURCE_INTERVALS=true`。** 否则引擎每天 04:20（北京时间）会按各信源近期的产出，把所有启用的 RSS 和网页列表信源的间隔改写到 15 到 60 分钟（`adaptIntervals`），24 小时的设定当天就失效，对同一个站点的请求会增加几十倍（投资界 8 页尤其明显）。这个开关打开后，每日调整的定时任务不再注册。
+
 ## 已接入：RSS（6 个）
 
 | id | 名称 | 地址 | 备注 |
@@ -19,20 +21,20 @@
 | `rss-fusion-industry-association` | Fusion Industry Association | `fusionindustryassociation.org/feed/` | 海外聚变；多为里程碑与政策，极少带轮次 |
 | `rss-zhidx` | 智东西 | `zhidx.com/rss` | AI 与科技综合新闻，不专门做半导体或融资；每条带完整正文，日期完整；`robots.txt` 只禁止 `/feed/`，不禁 `/rss`。2026-12-06 接入 |
 
-这 6 个 RSS 与下面的网页列表信源一样，现在都用 `EXCLUDE_MP`（不调用评分模型，见 ADR-0002）。原先写的 `T2` 是 ADR-0002 之前的设置，已不适用。`T1_5` 的入选门槛更低，企业发布稿多、噪声大，先不放。**关键词过滤做不到**：`ingestNoiseFilter.keepIfMatches` 只是“不被 `dropMarkers` 丢掉”的豁免，不是白名单。融资密度低的源要靠预筛提示词（`industry/prompts/prefilter.md`）拦截，会消耗模型调用，M2 要估这笔成本，必要时用 `dropMarkers` 去掉明显无关的词（手机发布、体育、评奖等）。
+这 6 个 RSS 与下面的网页列表信源一样，现在都用 `EXCLUDE_MP`（不调用评分模型，见 ADR-0002）。原先写的 `T2` 是 ADR-0002 之前的设置，已不适用。`T1_5` 的入选门槛更低，企业发布稿多、噪声大，先不放。**关键词过滤做不到**：`ingestNoiseFilter.keepIfMatches` 只是“不被 `dropMarkers` 丢掉”的豁免，不是白名单。按 ADR-0002 本站不再靠预筛拦截（预筛一律放行，`PUBLISH_ALL=true` 时根本不问模型），融资密度低的源的条目也会全部显示；要去掉明显无关的词（手机发布、体育、评奖等），只能用 `dropMarkers`。
 
 英文源在引擎里怎么处理（`industry/english.ts` 目前为 null），M1 要确认。
 
 ## 已接入：网页列表（11 个）
 
-这 11 个都在后台预览、并真实抓取过一次。其中投中网、Koocool、太空日报用的是 PR #9 的 `excerptSelector`：列表行本身就是摘要，所以正文页读不到时条目也能显示。
+这 11 个都在后台预览、并真实抓取过一次。全部 11 个都用了 PR #9 的 `excerptSelector`：列表行本身就是摘要，所以正文页读不到时条目通常也能显示。例外：摘要不足 20 个字、又没有正文时，引擎仍不给摘要，条目会被藏起来；太空日报的摘要只有“公司 | 地区”，风险最大，目前 21 条都有正文页兜底，没有被藏。
 
 | id | 入口 | 做法与要点 |
 |---|---|---|
 | `web-spacedaily-funding` | `fund.spacedaily.com.cn/` | 表格行选择器 `table#deals tbody tr`。摘要只取“公司和地区”那一列：金额列不可靠（出现过“约 721 亿美元”这类明显错误），所以不放进摘要。投资方列多有空白；`A` 与 `A+` 可能同时出现，会有重复行 |
 | `web-koocool-events` | `koocool.cn/events` | 行选择器 `div.ev-list > div.ev-row`，摘要取整行文字；只收 `/event/` 前缀的链接。字段有低置信度，仅作线索；复用权限不明 |
 | `web-chinaventure-flash` | `chinaventure.com.cn/flash/list.html` | 服务端渲染，摘要取 `div.info p`。列表里只有“2天前”这类相对时间，引擎解析成按天的日期（北京时间 0 点），不带时分。注意：这与之前评估过的投中网其他页面不同，投中网内部接口仍不可用 |
-| `web-pedaily-t76-p1` 到 `p8` | `pedaily.cn/first/t76/`、`/first/t76/2` … `/8` | 投资界快讯，抓前 8 页，8 个信源各对应一页。**该网址不只给融资**：第 2 页起混有“大公司”“人物”“快讯”“募资”“财报”等标签，所以选择器用 `li:has(span.firsttype.t76)` 只留类型标签为“投融资”的条目（`t76` 是该标签固定的类名）。列表里只有“12-04”这种不带年份的分组日期，所以发布时间从详情页的 `<time datetime>` 读取（`detail.publishedAtSelector`）；摘要取 `div.desc`。条目换页（从第 1 页挤到第 2 页）时按链接去重，不会重复入库。稳定后每天只有第 1、2 页有新条目，第 3 到 8 页主要用于首次回填 |
+| `web-pedaily-t76-p1` 到 `p8` | `pedaily.cn/first/t76/`、`/first/t76/2` … `/8` | 投资界快讯，抓前 8 页，8 个信源各对应一页。**该网址不只给融资**：第 2 页起混有“大公司”“人物”“快讯”“募资”“财报”等标签，所以选择器用 `li:has(span.firsttype.t76)` 只留类型标签为“投融资”的条目（`t76` 是该标签固定的类名）。列表里只有“12-04”这种不带年份的分组日期，所以发布时间从详情页读取（`detail.publishedAtSelector` 为 `div.info span.date`，里面是 `<time datetime>`）；摘要取 `div.desc`。条目换页（从第 1 页挤到第 2 页）时按链接去重，不会重复入库。稳定后每天只有第 1、2 页有新条目，第 3 到 8 页主要用于首次回填 |
 
 跨信源的同一轮融资（投资界、投中网、Koocool 常报同一件事）会各自入库，标题措辞不同，不会被去重；归并见 issue #13。
 
