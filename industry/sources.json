@@ -1,5 +1,5 @@
 {
-  "$comment": "VC 融资 Hub 第一批信源（仅 RSS：地址已于 2026-12-04 抓取验证并看到当日条目）。首次启动时导入（scripts/seed.ts），已存在的不会被覆盖。web_list / json_list 信源要先在后台“预览抓取”里验证选择器，见 docs/sources-first-batch.md。字段说明见 docs/customize.md。tier 全部写 EXCLUDE_MP：本站“抓到的都展示，不做价值判断”，EXCLUDE_MP 不在 industry/selection.ts 的门槛里，所以不调用评分模型，条目进“全部动态”（见 docs/adr/0002-show-everything-no-value-judgement.md）。",
+  "$comment": "VC 融资 Hub 信源，与线上部署一致。RSS 信源的地址已于 2026-12-04 抓取验证；web_list 信源（太空日报融资库、Koocool、投中网快讯、投资界快讯第 1 到 8 页）的选择器已在后台“预览抓取”和真实抓取中验证，其中投资界按类型标签 t76（投融资）过滤、从详情页读发布时间。首次启动时导入（scripts/seed.ts），已存在的不会被覆盖。候选信源与暂缓原因见 docs/sources-first-batch.md；字段说明见 docs/customize.md。tier 全部写 EXCLUDE_MP：本站“抓到的都展示，不做价值判断”，EXCLUDE_MP 不在 industry/selection.ts 的门槛里，所以不调用评分模型，条目进“全部动态”（见 docs/adr/0002-show-everything-no-value-judgement.md）。",
   "sources": [
     {
       "id": "rss-prnasia-it",
@@ -101,6 +101,369 @@
         "行业协会",
         "海外",
         "核聚变"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-zhidx",
+      "name": "智东西",
+      "kind": "rss",
+      "config": {
+        "_aihot": {
+          "initialBackfillLimit": 10
+        },
+        "feedUrl": "https://www.zhidx.com/rss"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "AI",
+        "科技"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-chinaventure-flash",
+      "name": "投中网 24小时快讯",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.chinaventure.com.cn/flash/list.html",
+        "_aihot": {
+          "initialBackfillLimit": 20
+        },
+        "parseMode": "html",
+        "itemSelector": "li.clearfix:has(div.releasetime)",
+        "linkSelector": "div.info h1 a",
+        "titleSelector": "div.info h1 a",
+        "excerptSelector": "div.info p",
+        "allowUrlPrefixes": [
+          "https://www.chinaventure.com.cn/flash/"
+        ],
+        "publishedAtSelector": "div.releasetime",
+        "publishedAtUtcOffset": "+08:00"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "融资",
+        "聚合"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-koocool-events",
+      "name": "Koocool 投融资事件",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.koocool.cn/events",
+        "_aihot": {
+          "initialBackfillLimit": 20
+        },
+        "parseMode": "html",
+        "itemSelector": "div.ev-list > div.ev-row",
+        "linkSelector": "a.ev-go",
+        "titleSelector": "a.ev-name",
+        "excerptSelector": "div.ev-row",
+        "allowUrlPrefixes": [
+          "https://www.koocool.cn/event/"
+        ],
+        "publishedAtSelector": "span.ev-date",
+        "publishedAtUtcOffset": "+08:00"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "融资",
+        "聚合"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-pedaily-t76-p1",
+      "name": "投资界快讯 投融资 第1页",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.pedaily.cn/first/t76/",
+        "_aihot": {
+          "initialBackfillLimit": 20
+        },
+        "detail": {
+          "maxFetches": 25,
+          "publishedAtSelector": "div.info span.date",
+          "publishedAtUtcOffset": "+08:00",
+          "publishedAtAuthoritative": true
+        },
+        "parseMode": "html",
+        "itemSelector": "div#firstnews-list li:has(span.firsttype.t76)",
+        "linkSelector": "span.title a",
+        "titleSelector": "span.title a",
+        "excerptSelector": "div.desc",
+        "publishedAtUtcOffset": "+08:00"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "融资",
+        "聚合"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-pedaily-t76-p2",
+      "name": "投资界快讯 投融资 第2页",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.pedaily.cn/first/t76/2",
+        "_aihot": {
+          "initialBackfillLimit": 20
+        },
+        "detail": {
+          "maxFetches": 25,
+          "publishedAtSelector": "div.info span.date",
+          "publishedAtUtcOffset": "+08:00",
+          "publishedAtAuthoritative": true
+        },
+        "parseMode": "html",
+        "itemSelector": "div#firstnews-list li:has(span.firsttype.t76)",
+        "linkSelector": "span.title a",
+        "titleSelector": "span.title a",
+        "excerptSelector": "div.desc",
+        "publishedAtUtcOffset": "+08:00"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "融资",
+        "聚合"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-pedaily-t76-p3",
+      "name": "投资界快讯 投融资 第3页",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.pedaily.cn/first/t76/3",
+        "_aihot": {
+          "initialBackfillLimit": 20
+        },
+        "detail": {
+          "maxFetches": 25,
+          "publishedAtSelector": "div.info span.date",
+          "publishedAtUtcOffset": "+08:00",
+          "publishedAtAuthoritative": true
+        },
+        "parseMode": "html",
+        "itemSelector": "div#firstnews-list li:has(span.firsttype.t76)",
+        "linkSelector": "span.title a",
+        "titleSelector": "span.title a",
+        "excerptSelector": "div.desc",
+        "publishedAtUtcOffset": "+08:00"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "融资",
+        "聚合"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-pedaily-t76-p4",
+      "name": "投资界快讯 投融资 第4页",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.pedaily.cn/first/t76/4",
+        "_aihot": {
+          "initialBackfillLimit": 20
+        },
+        "detail": {
+          "maxFetches": 25,
+          "publishedAtSelector": "div.info span.date",
+          "publishedAtUtcOffset": "+08:00",
+          "publishedAtAuthoritative": true
+        },
+        "parseMode": "html",
+        "itemSelector": "div#firstnews-list li:has(span.firsttype.t76)",
+        "linkSelector": "span.title a",
+        "titleSelector": "span.title a",
+        "excerptSelector": "div.desc",
+        "publishedAtUtcOffset": "+08:00"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "融资",
+        "聚合"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-pedaily-t76-p5",
+      "name": "投资界快讯 投融资 第5页",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.pedaily.cn/first/t76/5",
+        "_aihot": {
+          "initialBackfillLimit": 20
+        },
+        "detail": {
+          "maxFetches": 25,
+          "publishedAtSelector": "div.info span.date",
+          "publishedAtUtcOffset": "+08:00",
+          "publishedAtAuthoritative": true
+        },
+        "parseMode": "html",
+        "itemSelector": "div#firstnews-list li:has(span.firsttype.t76)",
+        "linkSelector": "span.title a",
+        "titleSelector": "span.title a",
+        "excerptSelector": "div.desc",
+        "publishedAtUtcOffset": "+08:00"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "融资",
+        "聚合"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-pedaily-t76-p6",
+      "name": "投资界快讯 投融资 第6页",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.pedaily.cn/first/t76/6",
+        "_aihot": {
+          "initialBackfillLimit": 20
+        },
+        "detail": {
+          "maxFetches": 25,
+          "publishedAtSelector": "div.info span.date",
+          "publishedAtUtcOffset": "+08:00",
+          "publishedAtAuthoritative": true
+        },
+        "parseMode": "html",
+        "itemSelector": "div#firstnews-list li:has(span.firsttype.t76)",
+        "linkSelector": "span.title a",
+        "titleSelector": "span.title a",
+        "excerptSelector": "div.desc",
+        "publishedAtUtcOffset": "+08:00"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "融资",
+        "聚合"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-pedaily-t76-p7",
+      "name": "投资界快讯 投融资 第7页",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.pedaily.cn/first/t76/7",
+        "_aihot": {
+          "initialBackfillLimit": 20
+        },
+        "detail": {
+          "maxFetches": 25,
+          "publishedAtSelector": "div.info span.date",
+          "publishedAtUtcOffset": "+08:00",
+          "publishedAtAuthoritative": true
+        },
+        "parseMode": "html",
+        "itemSelector": "div#firstnews-list li:has(span.firsttype.t76)",
+        "linkSelector": "span.title a",
+        "titleSelector": "span.title a",
+        "excerptSelector": "div.desc",
+        "publishedAtUtcOffset": "+08:00"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "融资",
+        "聚合"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-pedaily-t76-p8",
+      "name": "投资界快讯 投融资 第8页",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.pedaily.cn/first/t76/8",
+        "_aihot": {
+          "initialBackfillLimit": 20
+        },
+        "detail": {
+          "maxFetches": 25,
+          "publishedAtSelector": "div.info span.date",
+          "publishedAtUtcOffset": "+08:00",
+          "publishedAtAuthoritative": true
+        },
+        "parseMode": "html",
+        "itemSelector": "div#firstnews-list li:has(span.firsttype.t76)",
+        "linkSelector": "span.title a",
+        "titleSelector": "span.title a",
+        "excerptSelector": "div.desc",
+        "publishedAtUtcOffset": "+08:00"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "融资",
+        "聚合"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-spacedaily-funding",
+      "name": "太空日报 融资库",
+      "kind": "web_list",
+      "config": {
+        "url": "https://fund.spacedaily.com.cn/",
+        "_aihot": {
+          "initialBackfillLimit": 20
+        },
+        "parseMode": "html",
+        "itemSelector": "table#deals tbody tr",
+        "linkSelector": "td:last-child a",
+        "titleSelector": "td:nth-child(2) b",
+        "excerptSelector": "td:nth-child(2)",
+        "publishedAtSelector": "td.date",
+        "publishedAtUtcOffset": "+08:00"
+      },
+      "tier": "EXCLUDE_MP",
+      "participation_mode": "editorial",
+      "interval_minutes": 1440,
+      "tags": [
+        "融资",
+        "聚合"
       ],
       "site_fulltext": false,
       "syndicate_fulltext": false
