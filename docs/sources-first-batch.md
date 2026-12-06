@@ -10,11 +10,13 @@
 
 **要让这个间隔保持不变，部署时必须设 `FIXED_SOURCE_INTERVALS=true`。** 否则引擎每天 04:20（北京时间）会按各信源近期的产出，把所有启用的 RSS 和网页列表信源的间隔改写到 15 到 60 分钟（`adaptIntervals`），24 小时的设定当天就失效，对同一个站点的请求会增加几十倍（投资界 8 页尤其明显）。这个开关打开后，每日调整的定时任务不再注册。
 
+**已经在运行的部署要手动对齐**：导入（`scripts/seed.ts`）对已存在的信源不覆盖，所以打开开关只是不再改写，**不会**把已被改写的间隔恢复到 1440，也不会改已有信源的名称。线上已有的信源要在后台 `/admin/sources` 里改（或用管理接口），改名后新名字才会在页面、RSS 里去掉“第 N 页”后缀。新环境变量 `FIXED_SOURCE_INTERVALS` 还需要手动写进部署用的 `.env` 和 `.env.example`。
+
 ## 已接入：RSS（6 个）
 
 | id | 名称 | 地址 | 备注 |
 |---|---|---|---|
-| `rss-prnasia-it` | 美通社 PR Newswire Asia（IT科技） | `prnasia.com/story/industry-group/1-1.rss` | 企业发布稿，融资密度低，依赖预筛。其他分类 feed：`all-1.rss`、`4-1.rss`（能源）、`10-1.rss`（制造） |
+| `rss-prnasia-it` | 美通社 PR Newswire Asia（IT科技） | `prnasia.com/story/industry-group/1-1.rss` | 企业发布稿，融资密度低，条目照常全部显示（不再靠预筛拦截，见 ADR-0002）。其他分类 feed：`all-1.rss`、`4-1.rss`（能源）、`10-1.rss`（制造） |
 | `rss-leiphone` | 雷峰网 | `leiphone.com/feed` | AI、具身智能、芯片；feed 约 250KB |
 | `rss-china-money-network` | China Money Network | `chinamoneynetwork.com/feed` | 英文，中国 VC/PE 与 LP |
 | `rss-pandaily` | Pandaily | `pandaily.com/feed/` | 英文，中国科技与 AI |
@@ -23,7 +25,7 @@
 
 这 6 个 RSS 与下面的网页列表信源一样，现在都用 `EXCLUDE_MP`（不调用评分模型，见 ADR-0002）。原先写的 `T2` 是 ADR-0002 之前的设置，已不适用。`T1_5` 的入选门槛更低，企业发布稿多、噪声大，先不放。**关键词过滤做不到**：`ingestNoiseFilter.keepIfMatches` 只是“不被 `dropMarkers` 丢掉”的豁免，不是白名单。按 ADR-0002 本站不再靠预筛拦截（预筛一律放行，`PUBLISH_ALL=true` 时根本不问模型），融资密度低的源的条目也会全部显示；要去掉明显无关的词（手机发布、体育、评奖等），只能用 `dropMarkers`。
 
-英文源在引擎里怎么处理（`industry/english.ts` 目前为 null），M1 要确认。
+英文源在引擎里怎么处理，M1 要确认。（注意：`site/site.ts` 里的 `ENGLISH` 为 null，它控制的是 `/en` 英文站版本，不是英文信源的采集和摘要。）
 
 ## 已接入：网页列表（11 个）
 

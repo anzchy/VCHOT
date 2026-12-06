@@ -15,13 +15,14 @@ test("the interval adaptation schedule follows FIXED_SOURCE_INTERVALS", async ()
   const was = { collect: process.env.COLLECT_ENABLED, fixed: process.env.FIXED_SOURCE_INTERVALS };
   try {
     process.env.COLLECT_ENABLED = "true";
-    process.env.FIXED_SOURCE_INTERVALS = "true";
-    await registerSchedules(boss);
-    assert.equal(await adapting(), false, "no adaptation is scheduled while intervals are fixed");
-
     process.env.FIXED_SOURCE_INTERVALS = "false";
     await registerSchedules(boss);
-    assert.equal(await adapting(), true, "adaptation is scheduled again when intervals are not fixed");
+    assert.equal(await adapting(), true, "adaptation is scheduled when intervals are not fixed");
+
+    // The deployment that already had the schedule registered: turning the switch on must remove it.
+    process.env.FIXED_SOURCE_INTERVALS = "true";
+    await registerSchedules(boss);
+    assert.equal(await adapting(), false, "an already registered adaptation is removed once intervals are fixed");
   } finally {
     for (const [key, value] of [["COLLECT_ENABLED", was.collect], ["FIXED_SOURCE_INTERVALS", was.fixed]] as const) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;
