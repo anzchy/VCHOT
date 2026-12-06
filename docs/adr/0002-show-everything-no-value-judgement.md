@@ -24,11 +24,11 @@ What changed, in this site's configuration and a few small switches:
 The database keeps what was decided under the old rules: `sources.json` is read only on first start, and the prompt version is a content hash, so already analysed items keep their old BLOCK verdicts and scores (a score below the browse floor still hides an item). Order matters, and a worker that starts before the tiers change buys unwanted score calls:
 
 1. Back up the database and `/data`. List the sources, the collected article ids and any manual overrides.
-2. Pause collection, stop the worker, and build and start the new release (setup runs the migrations; none are needed for this change).
+2. Pause collection (`COLLECT_ENABLED=false`), stop the worker, set `PUBLISH_ALL=true` (it only changes analysis, so the re-run below skips the prefilter), and build and start the new release (setup runs the migrations; none are needed for this change). Leave the worker stopped.
 3. Change the tier of every existing source to `EXCLUDE_MP` through the admin source edit (it queues republication). Keep source ids and cursors; do not re-seed or delete sources.
-4. Start the worker with collection still off. Re-run the analysis of the already collected articles in a bounded batch (admin rerun, step `analyze`), then check overrides that still set a low score or a non-pass relevance.
+4. Start the worker with collection still off. Re-run the analysis of the already collected articles in a bounded batch (admin rerun, step `analyze`, one request id per article), then check overrides that still set a low score or a non-pass relevance.
 5. Compare the article ids that should be public with what `/all` and the API (`mode=all`) actually return.
-6. Only then set `PUBLISH_ALL=true` and `HOME_IS_ALL=true`, recreate the containers and resume collection.
+6. Only then set `HOME_IS_ALL=true`, recreate the web container and resume collection.
 
 ## Considered options
 
