@@ -8,6 +8,7 @@ import { getBoss, stopBoss } from "@aihot/backend/jobs/queue";
 import { checkAlerts, collectFindings } from "@aihot/backend/operations/alerts";
 
 // These tests exercise the missing-issue alert itself. This site publishes no issues (REPORTS.enabled is false), so switch it on here.
+const reportsWere = REPORTS.enabled;
 REPORTS.enabled = true;
 const at = (date: string, time = "10:00") => beijingAt(date, time).getTime();
 const key = (date: string) => `report.daily:${date}`;
@@ -22,7 +23,7 @@ beforeEach(async () => {
   await sql`DELETE FROM job_runs WHERE job='reports.compose'`;
   await sql`DELETE FROM settings WHERE key IN ('alerts.state','heartbeat.worker')`;
 });
-after(async () => { await stopBoss(); await closeDb(); });
+after(async () => { REPORTS.enabled = reportsWere; await stopBoss(); await closeDb(); });
 
 test("midnight preserves a missing edition; each date recovers only when its report exists", async () => {
   let result = await checkAlerts(at("2026-10-06", "23:30"));

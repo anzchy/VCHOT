@@ -27,7 +27,7 @@ const CLASSED_SOURCE = `test-analyze-classed-${T}`;
 
 interface Req { step: AnalysisStep; marker: string; user: string }
 const requests: Req[] = [];
-const MARKERS = ["CLEAR", "RESCUE", "LOW", "OFFTOPIC", "BARE", "VAGUE", "THIN", "SENSITIVE", "推文", "WORDY", "REFUSAL", "RENUMBER", "UNMENDED", "ECOSYS", "BAD_STRUCT"];
+const MARKERS = ["CLEAR", "RESCUE", "LOW", "OFFTOPIC", "ALLIN", "BARE", "VAGUE", "THIN", "SENSITIVE", "推文", "WORDY", "REFUSAL", "RENUMBER", "UNMENDED", "ECOSYS", "BAD_STRUCT"];
 // The scores sit a few points around the pack's T1 threshold and understand floor, so each case means
 // the same after a site recalibrates them: selected when the two add up to 2 × T1, written like a
 // selected item when they add up to more than 2 × FLOOR, translated otherwise.
@@ -60,7 +60,7 @@ const provider = await stub(async (_hit, req) => {
     waiting.entered.open();
     await waiting.release.promise;
   }
-  if (step === "prefilter") return answer({ label: marker === "OFFTOPIC" || marker === "BARE" ? "BLOCK" : marker === "VAGUE" ? "UNKNOWN" : "PASS", reason: "测试" });
+  if (step === "prefilter") return answer({ label: marker === "OFFTOPIC" || marker === "ALLIN" || marker === "BARE" ? "BLOCK" : marker === "VAGUE" ? "UNKNOWN" : "PASS", reason: "测试" });
   if (step === "score") return answer({ attentionScore: scoreAnswers[marker]?.shift() ?? SELECTING_SCORE });
   // Copy with a word a site keeps from readers (added to the pack's list below), and its mended form: whole (WORDY),
   // refused by the provider, with a number changed, or with as many such words as before.
@@ -219,6 +219,23 @@ test("the prefilter's BLOCK stops everything; UNKNOWN with material goes on like
   const bare = await analyzeArticle(await article("BARE", { bodyText: null, excerpt: null, bodyStatus: "none" }));
   assert.deepEqual([bare!.output!.relevance, bare!.output!.selected, bare!.output!.score], ["unknown", false, null]);
   assert.deepEqual(calls("BARE"), []);
+});
+
+test("with PUBLISH_ALL the prefilter is not asked, so no answer of the model can keep an item off the site", async () => {
+  // The provider would answer BLOCK for this material (ALLIN): the point is that it is never asked.
+  const before = process.env.PUBLISH_ALL;
+  process.env.PUBLISH_ALL = "true";
+  try {
+    const id = await article("ALLIN");
+    const run = await analyzeArticle(id);
+    assert.equal(run!.output!.relevance, "pass");
+    assert.equal(calls("ALLIN").includes("prefilter"), false, "the prefilter is never called");
+    assert.deepEqual(calls("ALLIN").filter((step) => step !== "score"), ["structure", "understand"], "the annotation steps still run");
+    assert.equal((await row(id)).output.prefilter, null, "no prefilter answer is on record");
+  } finally {
+    if (before === undefined) delete process.env.PUBLISH_ALL;
+    else process.env.PUBLISH_ALL = before;
+  }
 });
 
 test("a feed summary alone: the article page is fetched first, then the whole article is judged", async () => {

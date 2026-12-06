@@ -17,6 +17,8 @@ x-backend: &backend
     API_BASE_URL: http://api:3001
     # No proxy in front limits pushes to /api/ingest/items: the api does (per client and minute; 0 turns it off).
     INGEST_RATE_LIMIT: ${INGEST_RATE_LIMIT:-10}
+    # true: publish everything that is collected: the relevance prefilter is not asked (docs/adr/0002).
+    PUBLISH_ALL: ${PUBLISH_ALL:-false}
   volumes:
     - data:/data
   depends_on:

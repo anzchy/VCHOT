@@ -1,26 +1,38 @@
-# Show everything that is collected; the model annotates but never decides visibility
+# Show everything that is collected; the model annotates but does not admit or reject
 
 Status: accepted
 
-The engine was built to publish a curated selection: a prefilter drops what looks irrelevant, two scoring calls plus a threshold decide what is "selected", and only the selection feeds the home page, the daily, weekly and monthly issues and the hot ranking. This site is a funding-information hub for deal sourcing, where missing a funding round is the worst failure, so no model may decide whether a reader can see an item. We keep the model as an annotator (Chinese title and summary, category, sector and round tags, event grouping) and remove its role as a judge.
+The engine was built to publish a curated selection: a prefilter drops what looks irrelevant, two scoring calls plus a threshold decide what is "selected", and only the selection feeds the home page, the daily, weekly and monthly issues and the hot ranking. This site is a funding-information hub for deal sourcing, where missing a funding round is the worst failure, so no model may decide whether an item is admitted. We keep the model as an annotator (Chinese title and summary, category, sector and round tags, event grouping) and remove its role as a judge.
 
-What changed, all in this site's configuration and a few small switches:
+What changed, in this site's configuration and a few small switches:
+- `PUBLISH_ALL=true` (deployment setting, default off, `packages/backend/src/config.ts`): the relevance prefilter is not asked at all. An answer of the model, or text injected into an article, cannot return BLOCK because no question is put. `industry/prompts/prefilter.md` also says "always PASS", for deployments that leave the setting off.
 - Every source uses the tier `EXCLUDE_MP`. It has no entry in `industry/selection.ts`, so `selectionThreshold` returns null and no scoring call is made; items go to 全部动态, and the unchanged `browseFloor` does not apply to unscored items.
-- `industry/prompts/prefilter.md` always answers PASS. The call is kept (about 0.001 CNY per item) instead of changing core code to skip it.
-- The deployment setting `HOME_IS_ALL=true` (read by the web server, passed through `docker-compose.yml`, default off) makes the front page redirect to 全部动态, keeping the filters. That feed is ordered by collection time for new items (the engine's timeline rule) and by the original publication time only for imported or stale ones. It is a runtime setting rather than a site constant because the browser tests exercise the real front page, which stays unchanged when the setting is off.
+- `HOME_IS_ALL=true` (read by the web server, passed through `docker-compose.yml`, default off) makes the front page redirect to 全部动态, keeping the filters. That feed is ordered by collection time for new items (the engine's timeline rule) and by the original publication time for imported or stale ones. It is a runtime setting rather than a site constant because the browser tests exercise the real front page, which stays unchanged when the setting is off.
 - `REPORTS.enabled = false` stops the daily, weekly and monthly issues and their missing-issue alerts. They are compiled from selected items only; a "funding daily" will be generated from structured funding rounds (M4) instead.
-- `ITEM_COPY.showScore = false`: there are no scores to show.
+- `ITEM_COPY.showScore = false`: no new score is shown. Scores already stored on older items stay in the data and can still reach the API.
+
+## What this does not guarantee
+
+- **Annotation must succeed for an item to be listed.** An item needs a Chinese title and summary to enter the pool. A refused or malformed model answer, a missing page body, an exhausted budget, or a very short text (the summarizer writes no summary under 20 characters) leaves it waiting, not shown. A fallback that lists the source's own title, link and permitted excerpt independently of annotation is a follow-up. Until then, check regularly for collected articles that are not listed.
+- **全部动态 is a feed, not an archive of every row.** It shows at most 50 pages of 40 rows, and imported or undated backfill items are subject to the engine's backfill rules.
+- Event grouping still exists and affects event pages and hot ranking; this ADR does not rely on 全部动态 folding several reports of one event into one line.
+- Noise is shown to readers on purpose: advertorials without investors, repeated old news, rumours. Category, tags and the later `/funding` page, not a model, are how readers narrow things down.
+- The front-page redirect drops the home page's structured data and webmaster-verification tag, and the navigation still offers 精选 and 日报 entries, the `/feed.xml` autodiscovery link still points at the (now empty) selection feed, and `llms.txt` and the sitemap still advertise issues. Revisit before the site is public.
+
+## Cutover on a system that already ran under the old rules
+
+The database keeps what was decided under the old rules: `sources.json` is read only on first start, and the prompt version is a content hash, so already analysed items keep their old BLOCK verdicts and scores (a score below the browse floor still hides an item). Order matters, and a worker that starts before the tiers change buys unwanted score calls:
+
+1. Back up the database and `/data`. List the sources, the collected article ids and any manual overrides.
+2. Pause collection, stop the worker, and build and start the new release (setup runs the migrations; none are needed for this change).
+3. Change the tier of every existing source to `EXCLUDE_MP` through the admin source edit (it queues republication). Keep source ids and cursors; do not re-seed or delete sources.
+4. Start the worker with collection still off. Re-run the analysis of the already collected articles in a bounded batch (admin rerun, step `analyze`), then check overrides that still set a low score or a non-pass relevance.
+5. Compare the article ids that should be public with what `/all` and the API (`mode=all`) actually return.
+6. Only then set `PUBLISH_ALL=true` and `HOME_IS_ALL=true`, recreate the containers and resume collection.
 
 ## Considered options
 
 - **Clear `SELECTION.thresholds`.** Rejected: the daily issue then fails with "nothing judged", `PICK_FLOOR` becomes `Infinity`, and many tests that read the thresholds break.
 - **A "select-all" mode that fakes the scores** (threshold 0 skips the model, stores a constant). Rejected after review: a synthetic score object has to satisfy the score contract, passing scores still trigger the more expensive "understand" writing, and it contaminates SelectBench and threshold sweeps. A site-wide admission mode would touch analysis, publication and reports, with the largest upstream divergence.
 - **Threshold 0 with real scoring.** Rejected: pays for two score calls per item (about 39% of input tokens) to produce a number nothing uses.
-
-## Consequences
-
-- Noise is shown to readers on purpose: advertorials without investors, repeated old news, rumours. Category, tags and the later `/funding` page, not a model, are how readers narrow things down.
-- Event grouping still merges reports of the same occurrence, and 全部动态 lists a merged event once. That is wanted for funding rounds seen in several sources; the other reports stay on the event page.
-- An item still needs a title and a summary to enter the pool. If the model fails to write them the item is not shown. A fallback to the source's own title, link and excerpt is a follow-up.
-- Items analysed before this change keep their old verdicts (the prompt version is a content hash) and must be re-processed.
-- The front page redirect drops the home page's structured data and webmaster-verification tag. Revisit before the site is public.
+- **Only change the prefilter prompt.** Rejected after audit: the code still accepts BLOCK, so a model answer or injected text could hide an item.

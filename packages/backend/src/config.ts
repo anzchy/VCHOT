@@ -35,6 +35,12 @@ function bool(name: string, fallback: boolean): boolean {
 export const collectionEnabled = () => bool("COLLECT_ENABLED", false);
 /** Model calls and model-dependent alerts honor the same runtime opt-in. */
 export const modelCallsEnabled = () => bool("MODEL_CALLS_ENABLED", false);
+/**
+ * A deployment that publishes everything it collects (docs/adr/0002): the relevance prefilter is not asked, so no answer
+ * of the model can keep an item off the site. Scoring is switched off separately, by giving the sources a tier that has no
+ * threshold in industry/selection.ts.
+ */
+export const publishAllEnabled = () => bool("PUBLISH_ALL", false);
 /** Internal Feishu chats, alerts, feedback forwarding and agent hub delivery honor the same runtime opt-in. */
 export const feishuInternalEnabled = () => bool("FEISHU_INTERNAL_ENABLED", false);
 
