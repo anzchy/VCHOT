@@ -91,8 +91,10 @@ export const TAG_SYNONYMS: Readonly<Record<string, string>> = {
   c轮: "C轮及以后", d轮: "C轮及以后", "pre-ipo轮": "Pre-IPO",
 };
 
-/** 网页前端展示的标签名：把内部写法换成自然短词，null 表示不对读者展示（存储、接口与后台仍保留原标签）。 */
-export const TAG_DISPLAY: Readonly<Record<string, string | null>> = {};
+/** 网页前端展示的标签名：把内部写法换成自然短词，null 表示不对读者展示（存储、接口与后台仍保留原标签）。“其他”只是兜底的分类标签，对读者没有信息。 */
+export const TAG_DISPLAY: Readonly<Record<string, string | null>> = {
+  其他: null,
+};
 
 // ── 公司与主体 ──────────────────────────────────────────────────────────────────────────
 

@@ -101,6 +101,7 @@
       "name": "OpenAI",
       "group": "company",
       "entityId": "openai",
+      "aliases": ["ChatGPT"],
       "definition": "OpenAI 的融资、估值与资本动作，用作国内大模型融资的对照。"
     },
     {
@@ -108,6 +109,7 @@
       "name": "Anthropic",
       "group": "company",
       "entityId": "anthropic",
+      "aliases": ["Claude"],
       "definition": "Anthropic 的融资、估值与资本动作，用作国内大模型融资的对照。"
     },
     {
