@@ -18,7 +18,7 @@
 import { collectionEnabled, modelCallsEnabled } from "../config.ts";
 import { randomUUID } from "node:crypto";
 import { addDays, beijingAt, beijingDate, beijingDay, beijingStamp, isValidDate } from "@aihot/contracts/time";
-import { ALERTS, EDITION_TIMES } from "@aihot/site";
+import { ALERTS, EDITION_TIMES, REPORTS } from "@aihot/site";
 import { audit } from "../audit.ts";
 import { sql } from "../db.ts";
 import { agentConfigured, agentTransportFindings, flushAgentEvents, handoffs, wakeAgent, wakeDigest } from "../notify/agent.ts";
@@ -540,6 +540,8 @@ export async function holdAlert(key: string, reason: string, until: Date, actor:
 }
 
 async function dailyReportFindings(now: number, open: AlertState): Promise<Finding[]> {
+  // A site that publishes no issues (site/site.ts REPORTS.enabled) has none to miss.
+  if (!REPORTS.enabled) return [];
   if (!collectionEnabled() || !modelsOn()) return [];
   const today = beijingDate(now);
   const [activity] = await sql<{ first_report: string | null; first_attempt: Date | null }[]>`

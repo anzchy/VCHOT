@@ -40,7 +40,7 @@ export const SITE = {
   /** 反馈表单邮箱框里的提示。 */
   feedbackEmailHint: "留下邮箱，我们可以回信联系你",
   /** 一句话介绍：搜索引擎、分享卡片、RSS、llms.txt 会用。 */
-  description: `从创投媒体、监管披露和产业信源里挑出值得看的融资、并购上市、基金募资与政策动态，把同一件事的多篇报道归到一起，${EDITION_WHEN.daily} 出一份日报。信息聚合，不构成投资建议。`,
+  description: "汇集创投媒体、监管披露和产业信源里的融资、并购上市、基金募资与政策动态，抓到的都按时间展示，同一件事的多篇报道归到一起。信息聚合，不构成投资建议。",
   /** llms.txt 里一句话介绍下面的一段详细介绍（选填）。 */
   llmsIntro: null as string | null,
   /** 一行小字：分享图、海报下方。 */
@@ -138,8 +138,8 @@ export const NAV = {
 export const ITEM_COPY = {
   /** 模型写的那句理由叫什么：卡片、详情页、Markdown 导出、给 Agent 的回答和群推送都用它。 */
   reasonLabel: "推荐理由",
-  /** 读者在网页和分享图上看不看得到 AI 评分。只管显示：公开 API 和 MCP 的数据照样带 score，后台照常显示。 */
-  showScore: true,
+  /** 读者在网页和分享图上看不看得到 AI 评分。只管显示：公开 API 和 MCP 的数据照样带 score，后台照常显示。本站不打分，所以不显示。 */
+  showScore: false,
 };
 
 /** 关于页的一张二维码卡片。 */
@@ -157,16 +157,16 @@ export const ABOUT = {
   /** 页面描述（搜索结果、分享卡片）。 */
   description: `关于 ${SITE.name}：${SITE.description}`,
   /** 大标题：第一行正常颜色，第二行强调色。 */
-  headline: ["一级市场每天都有新动静，", "值得跟进的，只有几条。"] as [string, string],
+  headline: ["一级市场每天都有新动静，", "这里按时间一条不漏地列出来。"] as [string, string],
   /** 标题下面的一段话。{sources} 会换成实时的信源数（两边自动加空格，所以 {sources} 两边不写空格）；统计没取到时换成 sourcesFallback。 */
-  lead: `${SITE.name} 替你盯着{sources}个信源：抓取、归并、打分、精选，${EDITION_WHEN.daily} 出一份日报。免费，不用注册。`,
+  lead: `${SITE.name} 替你盯着{sources}个信源：抓取、归并、标注类别和赛道，抓到的都展示，不做取舍。免费，不用注册。`,
   sourcesFallback: "十几",
   /** 信源河动画下面的四个环节。 */
   steps: {
     collect: "创投媒体、监管披露、政策发布和产业垂直媒体的订阅源都在看，每天抓取一次。",
     store: "抓到的都存下来，同一笔融资的多篇报道归到一起，热点榜就是从这里算出来的。",
-    select: `模型先看是不是这些赛道的融资、并购上市、基金或政策动态、有没有实际信息，再写中文标题、摘要和${ITEM_COPY.reasonLabel}；没有投资方的软文、传闻和旧闻转载进不来。`,
-    publish: `${EDITION_WHEN.daily} 出日报，${EDITION_WHEN.weekly} 出周报，${EDITION_WHEN.monthly} 出月报。`,
+    select: "模型只做标注：写中文标题和摘要，标出类别、赛道和融资轮次，不判断内容值不值得看，也不会把任何一条挡在外面。",
+    publish: "抓到的内容按采集时间倒序展示，随到随看；同一笔融资的多篇报道归到一个事件下。",
   },
   /**
    * 作者块（选填），null 就不显示。
@@ -204,6 +204,12 @@ export const AGENT = {
 
 /** 日报、周报、月报版面上的说法。 */
 export const REPORTS = {
+  /**
+   * 要不要出日报、周报、月报。false 时不再排程出刊，也不再为缺期告警。
+   * 日报、周报和月报只从“精选”里编排；本站不做精选（见 docs/adr/0002-show-everything-no-value-judgement.md），
+   * 所以暂停，等融资日报由结构化的融资记录生成后再开。
+   */
+  enabled: false,
   /** 报头下面的出版者一行。 */
   imprint: SITE.name.toUpperCase(),
   /** 报头旁边的一个词。 */

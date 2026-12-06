@@ -16,6 +16,7 @@ import { CATEGORY_KEYS } from "@aihot/contracts/taxonomy";
 import { CATEGORIES } from "@aihot/industry/taxonomy";
 import { SELECTION } from "@aihot/industry/selection";
 import { ITEM_COPY } from "@aihot/site";
+import { publishAllEnabled } from "../config.ts";
 import { sql } from "../db.ts";
 import { editorialPolicy } from "../modules.ts";
 import { chatJson, MODELS, type ContentPart } from "../providers/llm.ts";
@@ -483,8 +484,10 @@ export async function runAnalysis(a: AnalyzeInputArticle, opts: StepOpts = {}): 
   checkAnalysisRunning();
   // Missing article text waits for a later revision, before any paid step; displayable original posts keep their judgement.
   if (awaitsMaterial(a)) return { prefilter: null, scores: null, writing: null, structure: null };
-  const prefilter = await runSelectionPrefilter(a, opts);
-  if (prefilter.label === "BLOCK") return { prefilter, scores: null, writing: null, structure: null };
+  // A site that publishes everything it collects (PUBLISH_ALL) has no relevance filter: the prefilter is not asked, so no
+  // answer of the model (or text injected into the material) can keep an item off the site.
+  const prefilter = publishAllEnabled() ? null : await runSelectionPrefilter(a, opts);
+  if (prefilter?.label === "BLOCK") return { prefilter, scores: null, writing: null, structure: null };
   const original = originalPostCopy(a.xPost, a.url);
   const failClosedRefusal = Boolean(editorialPolicy().reviewAnalysis);
   // The structure step needs nothing from the scores: it runs beside them.

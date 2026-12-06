@@ -17,6 +17,8 @@ x-backend: &backend
     API_BASE_URL: http://api:3001
     # No proxy in front limits pushes to /api/ingest/items: the api does (per client and minute; 0 turns it off).
     INGEST_RATE_LIMIT: ${INGEST_RATE_LIMIT:-10}
+    # true: publish everything that is collected: the relevance prefilter is not asked (docs/adr/0002).
+    PUBLISH_ALL: ${PUBLISH_ALL:-false}
   volumes:
     - data:/data
   depends_on:
@@ -75,6 +77,8 @@ services:
       API_BASE_URL: http://api:3001
       SITE_URL: ${SITE_URL:-http://localhost:3000}
       TRUST_PROXY: ${TRUST_PROXY:-false}
+      # true: the front page redirects to 全部动态 (a site that publishes everything it collects and selects nothing).
+      HOME_IS_ALL: ${HOME_IS_ALL:-false}
       AIHOT_RELEASE: ${AIHOT_RELEASE:-}
       WEB_HOST: 0.0.0.0
       WEB_PORT: "3000"
