@@ -164,7 +164,7 @@ test("contentChain sees provenance audits, isolates selected deliveries, tag ove
   const { audit } = await import("@aihot/backend/audit");
   const id = await article();
   await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, summary_zh, tags, subjects, selected)
-            VALUES (${id}, 1, 'rule', 'pass', '摘要', ARRAY['模型发布'], ARRAY['openai'], false)`;
+            VALUES (${id}, 1, 'rule', 'pass', '摘要', ARRAY['融资'], ARRAY['openai'], false)`;
   await sql`INSERT INTO editorial_overrides (article_id, fields, reason, updated_by)
             VALUES (${id}, ${sql.json({ tags: ["开源/仓库"] })}, '人工改标签', 'test')`;
   await publishArticle(id);

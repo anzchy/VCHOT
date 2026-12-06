@@ -2,58 +2,77 @@
   "groups": [
     {
       "key": "company",
-      "name": "公司与模型",
-      "blurb": "追踪重点公司的模型发布、产品变化与动向"
+      "name": "公司与机构",
+      "blurb": "追踪重点公司与投资机构的融资、并购上市与动向"
     },
     {
       "key": "field",
-      "name": "技术方向",
-      "blurb": "按技术方向深挖：Agent、多模态、具身智能……"
+      "name": "赛道",
+      "blurb": "按赛道看融资：半导体、AI、航空航天、具身智能……"
     },
     {
       "key": "genre",
-      "name": "内容类型",
-      "blurb": "按内容形式看：新模型、论文、教程、观点……"
+      "name": "事件类型",
+      "blurb": "按事件类型看：融资、并购上市、基金募资、政策、产业动态……"
     }
   ],
   "topics": [
     {
-      "slug": "openai",
-      "name": "OpenAI / ChatGPT",
+      "slug": "big-fund",
+      "name": "国家大基金",
       "group": "company",
-      "entityId": "openai",
-      "definition": "GPT 系列模型、ChatGPT、Sora 的最新动作，以及 OpenAI 的战略与人事变化。"
+      "entityId": "big-fund",
+      "aliases": ["大基金三期"],
+      "definition": "国家集成电路产业投资基金的出资、子基金设立与被投企业，是半导体赛道最重要的资金信号。"
     },
     {
-      "slug": "anthropic",
-      "name": "Anthropic / Claude",
+      "slug": "sequoia-china",
+      "name": "红杉中国",
       "group": "company",
-      "entityId": "anthropic",
-      "definition": "Claude 模型和 Claude Code 的更新，以及 Anthropic 在安全研究与商业上的动向。"
+      "entityId": "sequoia-china",
+      "definition": "红杉中国出资或领投的融资，以及它的基金募集与组织变化。"
     },
     {
-      "slug": "google",
-      "name": "Google / Gemini",
+      "slug": "hillhouse",
+      "name": "高瓴",
       "group": "company",
-      "entityId": "google",
-      "aliases": [
-        "DeepMind"
-      ],
-      "definition": "Gemini、Veo 等模型进展，DeepMind 前沿研究，以及 Google 各条产品线的 AI 更新。"
+      "entityId": "hillhouse",
+      "definition": "高瓴资本与高瓴创投出资或领投的融资，以及它的基金募集动向。"
+    },
+    {
+      "slug": "szvc",
+      "name": "深创投",
+      "group": "company",
+      "entityId": "szvc",
+      "definition": "深创投出资的融资、引导基金子基金的设立与遴选公告。"
+    },
+    {
+      "slug": "smic",
+      "name": "中芯国际",
+      "group": "company",
+      "entityId": "smic",
+      "definition": "中芯国际的产能、融资、并购与被投企业动向。"
+    },
+    {
+      "slug": "huawei",
+      "name": "华为",
+      "group": "company",
+      "entityId": "huawei",
+      "definition": "华为及其投资平台对半导体、AI 和硬科技企业的投资与合作。"
+    },
+    {
+      "slug": "cambricon",
+      "name": "寒武纪",
+      "group": "company",
+      "entityId": "cambricon",
+      "definition": "寒武纪的融资、定增、产品与客户进展。"
     },
     {
       "slug": "deepseek",
       "name": "DeepSeek",
       "group": "company",
       "entityId": "deepseek",
-      "definition": "深度求索的新模型、开源权重、技术报告，以及 API 价格与服务动态。"
-    },
-    {
-      "slug": "qwen",
-      "name": "千问 Qwen",
-      "group": "company",
-      "entityId": "qwen",
-      "definition": "阿里千问 Qwen 从旗舰到端侧小模型的各代发布与开源动态。"
+      "definition": "DeepSeek 的模型发布、融资传闻与产业影响。"
     },
     {
       "slug": "kimi",
@@ -61,278 +80,217 @@
       "group": "company",
       "entityId": "kimi",
       "aliases": ["Kimi / 月之暗面"],
-      "definition": "月之暗面的 Kimi 产品迭代、K 系列开源模型与长文本能力进展。"
+      "definition": "月之暗面的融资、估值、模型与产品进展。"
     },
     {
       "slug": "minimax",
       "name": "MiniMax",
       "group": "company",
       "entityId": "minimax",
-      "definition": "MiniMax 的 M 系列模型、语音和音视频生成能力，以及开源与商业化动作。"
+      "definition": "MiniMax 的融资、上市进展与模型产品动向。"
     },
     {
       "slug": "zhipu",
-      "name": "智谱 GLM",
+      "name": "智谱",
       "group": "company",
       "entityId": "zhipu",
-      "definition": "智谱 GLM 系列的新模型与开源发布，重点看编程、推理和商业化进展。"
+      "definition": "智谱的融资、上市进展与模型产品动向。"
     },
     {
-      "slug": "xai",
-      "name": "xAI / Grok",
+      "slug": "openai",
+      "name": "OpenAI",
       "group": "company",
-      "entityId": "xai",
-      "definition": "马斯克旗下 xAI 的 Grok 模型迭代、算力集群建设，以及与 X 平台的整合。"
+      "entityId": "openai",
+      "definition": "OpenAI 的融资、估值与资本动作，用作国内大模型融资的对照。"
     },
     {
-      "slug": "meta",
-      "name": "Meta / Llama",
+      "slug": "anthropic",
+      "name": "Anthropic",
       "group": "company",
-      "entityId": "meta",
-      "definition": "Meta 推出的 Llama、Muse 等模型，以及超级智能实验室和 Meta AI 产品动向。"
-    },
-    {
-      "slug": "microsoft",
-      "name": "Microsoft / Copilot",
-      "group": "company",
-      "entityId": "microsoft",
-      "definition": "微软 Copilot 全线产品、Azure AI 云服务，以及与 OpenAI 合作的最新动向。"
+      "entityId": "anthropic",
+      "definition": "Anthropic 的融资、估值与资本动作，用作国内大模型融资的对照。"
     },
     {
       "slug": "nvidia",
       "name": "NVIDIA 英伟达",
       "group": "company",
       "entityId": "nvidia",
-      "definition": "英伟达的新一代 GPU、CUDA 软件生态、机器人平台，以及 AI 算力供需变化。"
+      "definition": "英伟达的投资、供应与出口管制动向，对算力和 AI 芯片赛道有直接影响。"
     },
     {
-      "slug": "hugging-face",
-      "name": "Hugging Face",
+      "slug": "unitree",
+      "name": "宇树科技",
       "group": "company",
-      "entityId": "hugging-face",
-      "definition": "Hugging Face 社区里最受关注的开源模型、数据集、工具和榜单变化。"
+      "entityId": "unitree",
+      "definition": "宇树科技的融资、上市进展与产品动向。"
     },
     {
-      "slug": "cursor",
-      "name": "Cursor",
+      "slug": "agibot",
+      "name": "智元机器人",
       "group": "company",
-      "entityId": "cursor",
-      "definition": "Cursor 编辑器与编程 Agent 的功能迭代、自研模型和订阅定价变化。"
+      "entityId": "agibot",
+      "definition": "智元机器人的融资、量产与合作动向。"
     },
     {
-      "slug": "openrouter",
-      "name": "OpenRouter",
+      "slug": "landspace",
+      "name": "蓝箭航天",
       "group": "company",
-      "entityId": "openrouter",
-      "definition": "OpenRouter 上的热门新模型、接口价格变化与开发者真实调用排行。"
+      "entityId": "landspace",
+      "definition": "蓝箭航天的融资、上市进展与发射任务。"
     },
     {
-      "slug": "agent",
-      "name": "Agent 智能体",
+      "slug": "semiconductor",
+      "name": "半导体",
       "group": "field",
-      "tags": [
-        "Agent"
-      ],
-      "definition": "能自己拆任务、调工具、把活干完的智能体，涵盖 Claude Code、Manus 等产品、框架与评测。"
+      "tags": ["半导体", "芯片设计", "晶圆制造", "先进封装", "EDA/IP"],
+      "definition": "芯片设计、晶圆制造、先进封装和 EDA/IP 的融资、并购上市与产能进展。"
     },
     {
-      "slug": "coding",
-      "name": "AI 编码",
+      "slug": "semi-equipment-materials",
+      "name": "半导体设备与材料",
       "group": "field",
-      "tags": [
-        "编码"
-      ],
-      "definition": "AI 编程助手、Vibe Coding 实践、代码模型评测，以及软件开发方式的变化。"
+      "tags": ["半导体设备", "半导体材料", "半导体零部件"],
+      "definition": "半导体设备、材料和零部件企业的融资与国产替代进展。"
     },
     {
-      "slug": "reasoning",
-      "name": "推理能力",
+      "slug": "ai-chips",
+      "name": "AI 芯片",
       "group": "field",
-      "tags": [
-        "推理"
-      ],
-      "definition": "主打先思考再作答的推理模型、思维链方法，以及数学与逻辑评测上的突破和争议。"
+      "tags": ["AI芯片"],
+      "definition": "AI 训练与推理芯片企业的融资、流片与量产。"
     },
     {
-      "slug": "multimodal",
-      "name": "多模态",
+      "slug": "foundation-models",
+      "name": "大模型",
       "group": "field",
-      "tags": [
-        "多模态"
-      ],
-      "definition": "文字之外的图像理解、图文混排以及音视频输入输出模型与产品进展。"
+      "tags": ["大模型", "人工智能"],
+      "definition": "大模型公司的融资、估值、上市进展与模型发布。"
     },
     {
-      "slug": "image-gen",
-      "name": "图像生成",
+      "slug": "ai-infra",
+      "name": "AI Infra",
       "group": "field",
-      "tags": [
-        "图像生成"
-      ],
-      "definition": "文生图模型更新、修图与图像编辑能力，以及主流 AI 绘画创作工具。"
+      "tags": ["AI Infra"],
+      "definition": "算力、智算中心、云和推理基础设施的融资与建设进展。"
     },
     {
-      "slug": "video",
-      "name": "AI 视频",
+      "slug": "ai-applications",
+      "name": "AI 应用",
       "group": "field",
-      "tags": [
-        "视频"
-      ],
-      "definition": "文生视频模型、AI 视频编辑工具，以及影视和短片创作的新玩法。"
+      "tags": ["AI应用"],
+      "definition": "AI 应用公司的融资、商业化和增长数据。"
     },
     {
-      "slug": "voice",
-      "name": "语音与音频",
+      "slug": "aerospace",
+      "name": "航空航天",
       "group": "field",
-      "tags": [
-        "语音"
-      ],
-      "definition": "语音合成、实时语音对话、音乐生成和音频理解相关的模型与产品。"
+      "tags": ["航空航天", "商业航天", "卫星互联网", "航空发动机"],
+      "definition": "商业航天、运载火箭、卫星互联网与航空发动机的融资和任务进展。"
     },
     {
-      "slug": "embodied",
+      "slug": "embodied-ai",
       "name": "具身智能",
       "group": "field",
-      "tags": [
-        "具身智能"
-      ],
-      "definition": "装进机器人身体里的 AI，涵盖人形机器人、具身基础模型与真实场景操控。"
+      "tags": ["具身智能", "人形机器人", "机器人核心部件"],
+      "definition": "人形机器人、具身大脑和灵巧手、关节、减速器等核心部件的融资与量产进展。"
     },
     {
-      "slug": "on-device",
-      "name": "端侧 AI",
+      "slug": "quantum",
+      "name": "量子科技",
       "group": "field",
-      "tags": [
-        "端侧"
-      ],
-      "definition": "直接跑在手机和电脑本地的小模型、离线运行工具与端侧芯片进展。"
+      "tags": ["量子科技"],
+      "definition": "量子计算、量子通信和量子精密测量的融资与技术进展。"
     },
     {
-      "slug": "open-source",
-      "name": "开源生态",
+      "slug": "fusion",
+      "name": "核聚变",
       "group": "field",
-      "tags": [
-        "开源生态",
-        "开源/仓库"
-      ],
-      "definition": "开放权重、可下载自部署的模型，以及开源框架和 GitHub 上走红的 AI 项目。"
+      "tags": ["核聚变"],
+      "definition": "可控核聚变公司的融资与装置里程碑。"
     },
     {
-      "slug": "engineering",
-      "name": "部署工程",
+      "slug": "hydrogen-storage",
+      "name": "氢能与储能",
       "group": "field",
-      "tags": [
-        "部署/工程"
-      ],
-      "definition": "把大模型跑得更快、更省钱的工程实践：推理加速、显存优化、服务部署与基础设施。"
+      "tags": ["氢能与储能"],
+      "definition": "氢能和储能企业的融资、项目与产业政策。"
     },
     {
-      "slug": "data-training",
-      "name": "数据与训练",
+      "slug": "low-altitude",
+      "name": "低空经济",
       "group": "field",
-      "tags": [
-        "数据/训练"
-      ],
-      "definition": "大模型的训练方法与数据工程：数据集构建、合成数据、预训练、后训练和算力成本。"
+      "tags": ["低空经济"],
+      "definition": "eVTOL、无人机和低空基础设施的融资与适航进展。"
     },
     {
-      "slug": "safety",
-      "name": "安全对齐",
+      "slug": "smart-manufacturing",
+      "name": "智能制造",
       "group": "field",
-      "tags": [
-        "安全/对齐"
-      ],
-      "definition": "围绕模型可控与防滥用的安全研究：越狱与防御、模型行为分析、安全评测和治理框架。"
+      "tags": ["智能制造"],
+      "definition": "工业软件、工业机器人和数字化工厂的融资与落地进展。"
     },
     {
-      "slug": "mcp",
-      "name": "MCP 与工具调用",
+      "slug": "frontier-others",
+      "name": "其他前沿",
       "group": "field",
-      "tags": [
-        "MCP/工具调用"
-      ],
-      "definition": "让模型连上外部软件和数据的 MCP 协议、工具调用（Function Calling）及各类生态集成。"
+      "tags": ["脑机接口", "生物制造", "6G", "新材料"],
+      "definition": "脑机接口、生物制造、6G 和新材料等未来产业的融资与进展。"
     },
     {
-      "slug": "model-releases",
-      "name": "模型发布",
+      "slug": "funding",
+      "name": "融资",
       "group": "genre",
-      "tags": [
-        "模型发布"
-      ],
-      "definition": "各家新模型发布、开源权重上线，以及重点版本的能力和价格变化。"
+      "tags": ["融资"],
+      "definition": "各赛道公司完成或披露的融资轮次。"
     },
     {
-      "slug": "product-updates",
-      "name": "产品更新",
+      "slug": "ma",
+      "name": "并购",
       "group": "genre",
-      "tags": [
-        "产品更新"
-      ],
-      "definition": "AI 应用和工具的功能上新、改版与定价调整——看谁家的产品更好用或更贵了。"
+      "tags": ["并购"],
+      "definition": "并购、收购、出售与控制权变更。"
     },
     {
-      "slug": "papers",
-      "name": "论文研究",
+      "slug": "ipo",
+      "name": "IPO",
       "group": "genre",
-      "tags": [
-        "论文/研究"
-      ],
-      "definition": "值得精读的 AI 论文与科研成果，覆盖模型架构、训练方法、能力评测和理论发现。"
+      "tags": ["IPO"],
+      "definition": "IPO 辅导、受理、问询、过会、注册与上市。"
     },
     {
-      "slug": "benchmarks",
-      "name": "评测基准",
+      "slug": "fundraising",
+      "name": "基金募资",
       "group": "genre",
-      "tags": [
-        "评测/基准"
-      ],
-      "definition": "各大模型的第三方评测成绩、榜单变动，以及评测方法本身的争议。"
-    },
-    {
-      "slug": "tutorials",
-      "name": "教程实践",
-      "group": "genre",
-      "tags": [
-        "教程/实践"
-      ],
-      "definition": "上手就能用的实操文章：提示词写法、工作流搭建、工具用法与真实踩坑经验。"
-    },
-    {
-      "slug": "opinions",
-      "name": "大佬观点",
-      "group": "genre",
-      "tags": [
-        "大佬观点"
-      ],
-      "definition": "行业关键人物的思考与交锋：创始人访谈、研究者论战与一线投资人判断。"
-    },
-    {
-      "slug": "trends",
-      "name": "现象与趋势",
-      "group": "genre",
-      "tags": [
-        "现象/趋势"
-      ],
-      "definition": "AI 正在带来的变化：新的使用方式、刚冒头的能力，以及对行业和社会的影响。"
-    },
-    {
-      "slug": "industry",
-      "name": "行业动态",
-      "group": "genre",
-      "tags": [
-        "行业动态"
-      ],
-      "definition": "AI 圈的商业大事件：融资并购、高层变动、巨头合作与竞争格局变化。"
+      "tags": ["募资"],
+      "definition": "基金设立、首关、终关、政府引导基金与子基金遴选。"
     },
     {
       "slug": "policy",
-      "name": "政策监管",
+      "name": "政策",
       "group": "genre",
-      "tags": [
-        "政策/监管"
-      ],
-      "definition": "各国关于 AI 的法规立法、算力与模型出口管制，以及全球治理动向。"
+      "tags": ["政策"],
+      "definition": "产业政策、规划、补贴、审批与监管动作。"
+    },
+    {
+      "slug": "milestones",
+      "name": "技术与量产",
+      "group": "genre",
+      "tags": ["技术突破", "量产与交付"],
+      "definition": "流片、首飞、点火、量产与交付等可验证的里程碑。"
+    },
+    {
+      "slug": "orders",
+      "name": "订单与合作",
+      "group": "genre",
+      "tags": ["订单与合作"],
+      "definition": "订单、中标、合同与战略合作。"
+    },
+    {
+      "slug": "views",
+      "name": "研报与观点",
+      "group": "genre",
+      "tags": ["研报观点"],
+      "definition": "对赛道和资本动向的研报、判断与访谈。"
     }
   ]
 }

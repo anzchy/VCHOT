@@ -8,19 +8,18 @@
 
 ## 内容类型
 
-`itemType` 必须七选一：
+`itemType` 必须六选一：
 
-- `model_release`：新模型或大版本更新
-- `product_launch`：新产品、工具或重大功能更新
-- `tool_or_prompt`：可直接复用的方法、Prompt、Skill 或技巧
-- `research_paper`：论文、研究或技术报告
-- `industry_event`：融资、收购、监管、诉讼、商业动作或人事
-- `opinion_analysis`：观点、行业判断、复盘或长访谈
-- `tutorial_explainer`：教程、科普、解读或评测
+- `funding_round`：一家运营公司完成或披露的一轮融资，包括“据悉、洽谈中”这类尚未完成的融资信号
+- `ma_ipo`：并购、收购、出售、控制权变更，以及 IPO 各阶段（辅导、受理、问询、过会、注册、上市）
+- `fund_raise`：基金（GP）向出资人（LP）募集资金，包括政府引导基金、产业基金和子基金遴选
+- `policy_event`：政府和监管机构的规划、规则、措施、补贴、审批与监管动作
+- `industry_milestone`：不涉及资本动作的公司和技术动态，如产品发布、流片、首飞、点火、量产、交付、订单、合作、人事
+- `opinion_analysis`：观点、行业判断、研报或访谈
 
-优先级：发了模型选 model_release；发了工具选 product_launch；发了 Prompt 或方法选 tool_or_prompt；论文优先 research_paper；评测选 tutorial_explainer。原文把发布写成过去的事、本条在讲用法或做演示时，不算本次发布，选 tutorial_explainer。
+优先级（同一篇稿件符合多类时取靠前的）：融资选 funding_round；并购或 IPO 选 ma_ipo；基金募资选 fund_raise；政策选 policy_event；其余动态选 industry_milestone；只有评论没有新事实选 opinion_analysis。区分几类“钱”的问题是谁在募资：运营公司融资是 funding_round，基金向出资人募资是 fund_raise。同一篇既有融资又有新品发布时，选 funding_round。
 
-输出前检查 `itemType` 与第一个分类标签是否自洽：`model_release` 对应“模型发布”，`product_launch` 对应“产品更新”，`research_paper` 对应“论文/研究”，`industry_event` 对应“行业动态”或“政策/监管”，`opinion_analysis` 对应“大佬观点”或“现象/趋势”，`tutorial_explainer` 对应“教程/实践”或“评测/基准”。如果二者冲突，按当前材料的核心事件修正后再输出。
+输出前检查 `itemType` 与第一个分类标签是否自洽：`funding_round` 对应“融资”，`ma_ipo` 对应“并购”或“IPO”，`fund_raise` 对应“募资”，`policy_event` 对应“政策”，`industry_milestone` 对应“技术突破”“量产与交付”或“订单与合作”，`opinion_analysis` 对应“研报观点”。如果二者冲突，按当前材料的核心事件修正后再输出。
 
 ## 作者角色
 
@@ -32,14 +31,14 @@
 
 ## 标签
 
-`tags` 输出 1–6 个字符串。第一个必须从以下分类标签中选一个：模型发布、产品更新、开源/仓库、论文/研究、教程/实践、大佬观点、评测/基准、安全/对齐、现象/趋势、行业动态、政策/监管、非AI/通用工具、其他。
+`tags` 输出 1–6 个字符串。第一个必须从以下分类标签中选一个：融资、并购、IPO、募资、政策、技术突破、量产与交付、订单与合作、研报观点、其他。
 
 其后可选 0–5 个适用标签，并且只能来自以下两个白名单：
 
-- 主题：Agent、编码、推理、多模态、语音、视频、图像生成、RAG、端侧、数据/训练、搜索、部署/工程、开源生态、具身智能、MCP/工具调用
-- 实体：OpenAI、Anthropic、DeepSeek、DeepMind、Google、Meta、Microsoft、xAI、Hugging Face、GitHub、arXiv
+- 主题（赛道和融资轮次）：半导体、芯片设计、晶圆制造、先进封装、半导体设备、半导体材料、半导体零部件、EDA/IP、AI芯片、人工智能、大模型、AI Infra、AI应用、航空航天、商业航天、卫星互联网、航空发动机、具身智能、人形机器人、机器人核心部件、量子科技、核聚变、氢能与储能、低空经济、智能制造、脑机接口、生物制造、6G、新材料、种子/天使、Pre-A、A轮、B轮、C轮及以后、Pre-IPO、战略融资
+- 实体（投资机构和公司）：国家大基金、红杉中国、高瓴、深创投、中金资本、IDG资本、经纬创投、君联资本、腾讯投资、中芯国际、华为、寒武纪、宇树科技、智元机器人、蓝箭航天、OpenAI、Anthropic、DeepSeek、NVIDIA
 
-正文中即使明确出现了 NVIDIA、Apple、阿里等其他实体，也不要把它们放进 `tags`。不要创造白名单之外的标签。没有适用的主题或实体时，只返回第一个分类标签；例如学校限制 AI 使用的监管新闻，不需要强行归到“编码”或“推理”。
+融资稿件尽量同时给出赛道标签和轮次标签（A+ 轮归“A轮”，B+ 轮归“B轮”）。正文中出现了白名单之外的投资机构或公司，不要放进 `tags`，不要创造白名单之外的标签。没有适用的主题或实体时，只返回第一个分类标签。
 
 ## 候选阅读价值
 
@@ -59,4 +58,4 @@
 
 只返回合法 JSON，不要 Markdown，不要解释。顶层必须且只能包含以下六个字段：
 
-{"itemType":"product_launch","authorRole":"principal","tags":["产品更新","Agent"],"editorialJudgment":"原文给出了能力变化和开放入口，读者可以据此判断它会怎样改变现有工作流。","titleZh":"某产品发布智能体功能","summaryZh":"某产品发布新的智能体功能，给出了开放入口和主要能力变化。"}
+{"itemType":"funding_round","authorRole":"principal","tags":["融资","半导体设备","A轮"],"editorialJudgment":"原文写明了轮次、金额和领投方，读者可以据此判断这家公司在赛道里的位置。","titleZh":"某半导体设备公司完成 A 轮融资","summaryZh":"某半导体设备公司宣布完成 A 轮融资，披露了金额、领投方和资金用途。"}

@@ -4,7 +4,7 @@
 // whole-company alias expansion, English copy lookup with instant withdrawal invalidation, virtual `now`
 // clocks, and immediate visibility of direct SQL edits in test suites.
 import { ENGLISH } from "@aihot/contracts/english";
-import { CATEGORY_KEYS, toPublicApiCategory, type PublicApiCategoryKey } from "@aihot/contracts/taxonomy";
+import { CATEGORY_KEYS, PUBLIC_API_CATEGORY_KEYS, toPublicApiCategory, type PublicApiCategoryKey } from "@aihot/contracts/taxonomy";
 import type { TimelineFilters } from "@aihot/contracts/site";
 import { sql, type Db } from "../db.ts";
 
@@ -1142,7 +1142,7 @@ export async function searchPoolIds(
 }
 
 const PUBLIC_CATEGORY_MAP = new Map<PublicApiCategoryKey, ReadonlySet<string>>(
-  (["ai-models", "ai-products", "industry", "paper", "tip", "opinion"] as const).map((pubCat) => [
+  PUBLIC_API_CATEGORY_KEYS.map((pubCat) => [
     pubCat,
     new Set(CATEGORY_KEYS.filter((k) => toPublicApiCategory(k) === pubCat)),
   ]),
