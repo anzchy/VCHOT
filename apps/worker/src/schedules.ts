@@ -1,6 +1,6 @@
 // Cron-style schedules (Asia/Shanghai), the engine's and then the site's modules'. Each run is recorded in
 // job_runs; missed slots run once.
-import { collectionEnabled } from "@aihot/backend/config";
+import { collectionEnabled, fixedSourceIntervals } from "@aihot/backend/config";
 import { BEIJING_TIMEZONE } from "@aihot/contracts/time";
 import type { PgBoss } from "pg-boss";
 import { ensureQueue, recordRun } from "@aihot/backend/jobs/queue";
@@ -56,7 +56,7 @@ const ENGINE_SCHEDULES: Scheduled[] = [
   { name: "ops.backup", cron: "10 4 * * *", missed: "once", run: () => runBackup(), when: backupConfigured },
   { name: "reports.source-health", cron: "0 9 * * 1", missed: "once", run: () => sourceHealthWeekly() },
   { name: "sources.schedule", cron: "* * * * *", run: () => scheduleDueSources(), when: collectionEnabled },
-  { name: "sources.adapt-intervals", cron: "20 4 * * *", missed: "once", run: adaptIntervals, when: collectionEnabled },
+  { name: "sources.adapt-intervals", cron: "20 4 * * *", missed: "once", run: adaptIntervals, when: () => collectionEnabled() && !fixedSourceIntervals() },
   // X accounts quiet for a day: a renamed one is followed to its new handle (SocialData, paid per lookup).
   { name: "sources.x-renames", cron: "50 4 * * *", missed: "once", run: () => followXRenames(), when: collectionEnabled },
   // Icons are read from the sources' own sites, so they stop with collection.

@@ -41,6 +41,12 @@ export const modelCallsEnabled = () => bool("MODEL_CALLS_ENABLED", false);
  * threshold in industry/selection.ts.
  */
 export const publishAllEnabled = () => bool("PUBLISH_ALL", false);
+/**
+ * true: every source keeps the interval it was given (industry/sources.json or the admin). The daily adaptation, which moves
+ * each editorial feed and listing to between 15 and 60 minutes by its recent output, is not scheduled; a deployment that
+ * fetches once a day to hold a budget and to stay polite to the sites it reads would otherwise be overwritten at 04:20.
+ */
+export const fixedSourceIntervals = () => bool("FIXED_SOURCE_INTERVALS", false);
 /** Internal Feishu chats, alerts, feedback forwarding and agent hub delivery honor the same runtime opt-in. */
 export const feishuInternalEnabled = () => bool("FEISHU_INTERNAL_ENABLED", false);
 
