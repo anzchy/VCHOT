@@ -150,7 +150,7 @@ test('in-memory search tracks body-only pool_search updates, out-of-order timest
   await sql`INSERT INTO articles (id, source_id, identity_key, url, title, discovered_at, timeline_at, published_at, body_status, body_text, grouping_status, language)
     VALUES (${artId}, ${wmSource}, ${artId}, ${`https://example.org/${artId}`}, 'Watermark report', ${now}, ${now}, ${now}, 'ok', 'initial body', 'complete', 'en')`;
   await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected)
-    VALUES (${artId}, 1, 'rule', 'pass', 'ai-models', '水印测试标题', '水印测试摘要', 80, false)`;
+    VALUES (${artId}, 1, 'rule', 'pass', 'funding', '水印测试标题', '水印测试摘要', 80, false)`;
   await publishArticle(artId);
 
   setFullXorMaxPubsForTest(0);

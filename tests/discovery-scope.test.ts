@@ -19,7 +19,7 @@ test("llms and sitemap build from current topic scope rather than a cached direc
     await sql`INSERT INTO articles (id,source_id,identity_key,url,title,timeline_at,discovered_at)
       VALUES (${id},${source},${id},${`https://example.org/${id}`},'MiniMax',now() - interval '1 minute',now() - interval '1 minute')`;
     await sql`INSERT INTO publications (article_id,source_id,title,summary,url,timeline_at,discovered_at,sort_at,selected,eligible,visible_after,tags,channel,category)
-      VALUES (${id},${source},'MiniMax 发布模型','Summary',${`https://example.org/${id}`},now() - interval '1 minute',now() - interval '1 minute',now() - interval '1 minute',true,true,now() - interval '1 minute',ARRAY['entity:minimax'],'news','ai-models')`;
+      VALUES (${id},${source},'MiniMax 发布模型','Summary',${`https://example.org/${id}`},now() - interval '1 minute',now() - interval '1 minute',now() - interval '1 minute',true,true,now() - interval '1 minute',ARRAY['entity:minimax'],'news','funding')`;
   }
   assert.equal((await topicPageCounts()).find((topic) => topic.slug === "minimax")!.indexable, true);
   await sql`UPDATE publications SET visibility = 'withdrawn' WHERE source_id = ${source}`;

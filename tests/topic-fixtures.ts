@@ -30,7 +30,7 @@ export async function report(r: Report): Promise<string> {
   });
   await sql`UPDATE articles SET discovered_at = ${r.at}, timeline_at = ${r.at}, grouped_at = now() WHERE id = ${articleId}`;
   await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected, subjects, tags)
-            VALUES (${articleId}, 1, 'rule', 'pass', ${r.category ?? "ai-models"}, ${r.title}, ${`摘要 ${n}`}, ${r.score ?? 80}, ${r.selected ?? true}, ${r.subjects ?? []}, ${[r.category === "ai-products" ? "产品更新" : r.category === "paper" ? "论文/研究" : r.category === "tip" ? "教程/实践" : r.category === "industry" ? "行业动态" : r.category === "opinion" ? "大佬观点" : "模型发布", ...(r.tags ?? [])]})`;
+            VALUES (${articleId}, 1, 'rule', 'pass', ${r.category ?? "funding"}, ${r.title}, ${`摘要 ${n}`}, ${r.score ?? 80}, ${r.selected ?? true}, ${r.subjects ?? []}, ${[r.category === "policy" ? "政策" : r.category === "ma-ipo" ? "并购" : r.category === "fund" ? "募资" : r.category === "industry" ? "技术突破" : r.category === "opinion" ? "研报观点" : "融资", ...(r.tags ?? [])]})`;
   if (r.fact) await sql`INSERT INTO fact_articles (fact_id, article_id, role) VALUES (${r.fact}, ${articleId}, 'report')`;
   await publishArticle(articleId, { releasedAt: new Date(r.at.getTime() + 60_000) });
   return articleId;
@@ -43,7 +43,7 @@ export async function withdrawalReports() {
     at: new Date(Date.now() - hoursAgo * 3600_000), originalTitle: `MiniMax report ${n}`,
     title: `${subject} 消息 ${n}`, subjects: [subject],
   });
-  return { older: await publish(1, 3), newer: await publish(2, 1), corrected: await publish(3, 2, "qwen") };
+  return { older: await publish(1, 3), newer: await publish(2, 1), corrected: await publish(3, 2, "deepseek") };
 }
 
 export async function story(title: string): Promise<{ id: number; publicId: string }> {

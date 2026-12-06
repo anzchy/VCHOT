@@ -19,7 +19,7 @@ const T = tag();
 const SOURCE = `categories-${T}`;
 const now = new Date();
 const at = new Date(now.getTime() - 3600_000);
-const title = (category: string) => `${T} ${category}`;
+const title = (category: string) => `${T} ${category}-end`;
 const app = await buildApp();
 const client = new Client({ name: 'category-check', version: '1.0.0' });
 
