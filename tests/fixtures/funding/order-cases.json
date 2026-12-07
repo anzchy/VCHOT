@@ -1,0 +1,66 @@
+{
+  "note": "Fictional reports (invented companies) for the deterministic company-key rule: anchors, abstaining on two anchors, no transitivity, no containment match, and the 30-day window. Every permutation of each case must give the same rows.",
+  "cases": [
+    {
+      "name": "A, B, then AB: AB names both anchors, so it abstains and stands alone",
+      "expect": [["a1"], ["b1"], ["ab1"]],
+      "reports": [
+        {"id": "a1", "title": "星河动力完成数千万元A轮融资", "summary": "星河动力完成数千万元A轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-03-01T02:00:00Z"},
+        {"id": "b1", "title": "Galaxyon完成数千万元A轮融资", "summary": "Galaxyon完成数千万元A轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-03-02T02:00:00Z"},
+        {"id": "ab1", "title": "星河动力（Galaxyon）完成数千万元A轮融资", "summary": "星河动力（Galaxyon）完成数千万元A轮融资。", "source": {"id": "s3", "name": "示例周刊"}, "publishedAt": "2026-03-03T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "AB first: both later names match its one anchor, all one row",
+      "expect": [["ab2", "a2", "b2"]],
+      "reports": [
+        {"id": "ab2", "title": "云岫光电（Cloudpeak）完成超亿元B轮融资", "summary": "云岫光电（Cloudpeak）完成超亿元B轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-04-01T02:00:00Z"},
+        {"id": "a2", "title": "云岫光电完成超亿元B轮融资", "summary": "云岫光电完成超亿元B轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-04-02T02:00:00Z"},
+        {"id": "b2", "title": "Cloudpeak完成超亿元B轮融资", "summary": "Cloudpeak完成超亿元B轮融资。", "source": {"id": "s3", "name": "示例周刊"}, "publishedAt": "2026-04-03T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "A, AB, ABC: no transitivity — C is never compared with AB, only with the anchor A",
+      "expect": [["a3", "ab3"], ["abc3"]],
+      "reports": [
+        {"id": "a3", "title": "青藤智造完成数千万元天使轮融资", "summary": "青藤智造完成数千万元天使轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-05-01T02:00:00Z"},
+        {"id": "ab3", "title": "青藤智造（Ivylab）完成数千万元天使轮融资", "summary": "青藤智造（Ivylab）完成数千万元天使轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-05-02T02:00:00Z"},
+        {"id": "abc3", "title": "Ivylab完成数千万元天使轮融资", "summary": "Ivylab完成数千万元天使轮融资。", "source": {"id": "s3", "name": "示例周刊"}, "publishedAt": "2026-05-03T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "Names that contain each other are different companies",
+      "expect": [["c1"], ["c2"]],
+      "reports": [
+        {"id": "c1", "title": "远山完成数亿元C轮融资", "summary": "远山完成数亿元C轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-06-01T02:00:00Z"},
+        {"id": "c2", "title": "远山汽车完成数亿元C轮融资", "summary": "远山汽车完成数亿元C轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-06-02T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "Day 30 merges, day 31 is a new round; a late earlier report moves the start",
+      "expect": [["d0", "d30"], ["d31"]],
+      "reports": [
+        {"id": "d30", "title": "北辰材料完成数千万元Pre-A轮融资", "summary": "北辰材料完成数千万元Pre-A轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-07-31T02:00:00Z"},
+        {"id": "d31", "title": "北辰材料完成数千万元Pre-A轮融资", "summary": "北辰材料完成数千万元Pre-A轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-08-01T02:00:00Z"},
+        {"id": "d0", "title": "北辰材料完成数千万元Pre-A轮融资", "summary": "北辰材料完成数千万元Pre-A轮融资。", "source": {"id": "s3", "name": "示例周刊"}, "publishedAt": "2026-07-01T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "A and A+ are two rows; 新一轮 does not join a labelled round",
+      "expect": [["e1"], ["e2"], ["e3"]],
+      "reports": [
+        {"id": "e1", "title": "澄川医疗完成数千万元A轮融资", "summary": "澄川医疗完成数千万元A轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-09-01T02:00:00Z"},
+        {"id": "e2", "title": "澄川医疗完成数千万元A+轮融资", "summary": "澄川医疗完成数千万元A+轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-09-03T02:00:00Z"},
+        {"id": "e3", "title": "澄川医疗完成新一轮融资", "summary": "澄川医疗完成新一轮融资。", "source": {"id": "s3", "name": "示例周刊"}, "publishedAt": "2026-09-05T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "Known limitation: two real unlabelled rounds 20 days apart merge (both 未标注, within 30 days)",
+      "expect": [["f1", "f2"]],
+      "reports": [
+        {"id": "f1", "title": "砺锋机器人完成新一轮融资", "summary": "砺锋机器人完成新一轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-10-01T02:00:00Z"},
+        {"id": "f2", "title": "砺锋机器人再获新一轮融资", "summary": "砺锋机器人再获新一轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-10-21T02:00:00Z"}
+      ]
+    }
+  ]
+}
