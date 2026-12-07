@@ -1,0 +1,455 @@
+<!doctype html>
+<!--
+  创投线索 用户旅程（wireflow）。按角色分三条线：读者（投资人）、订阅者与 Agent、管理员。
+  每个步骤卡片嵌入 design/mockup/ 里的一张静态单页稿（manifest.json 登记）；没有单页稿的步骤只有文字。
+  步骤徽章：线上可用 = 2026-12-06 在公网地址请求过这个页面或接口且内容正确（浏览器交互不在内）；已暂停 = 配置关停；断路 = 页面或接口在，但没有内容；交互未验 = 操作或行为没有在线上验证，或只读过代码。
+  实现进度和每一条能力的证据在 docs/feature-ledger.md，这里只描述路径；设计规则在 design/DESIGN.md。
+  改了页面或文案，同一次提交里同步这里、对应的单页稿、manifest.json 和台账。
+  用法：直接用浏览器打开本文件即可；点缩略图在新标签页看单页稿。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>创投线索 · 用户旅程</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: var(--text-ui-body-sm)/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); }
+  code { font: var(--text-ui-caption) var(--font-mono); padding: 1px 6px; border-radius: 5px; background: var(--bg-sunk); color: var(--ink-3); }
+  header.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 20px; padding: 12px 24px; background: color-mix(in srgb, var(--bg) 92%, transparent); border-bottom: 1px solid var(--line); backdrop-filter: blur(8px); }
+  header.top h1 { margin: 0; font-size: var(--text-ui-heading-sm); }
+  header.top nav { margin-left: auto; display: flex; gap: 8px; }
+  header.top nav a { padding: 5px 14px; border-radius: 9999px; border: 1px solid var(--line-strong); color: var(--ink-2); text-decoration: none; background: var(--surface); }
+  main { max-width: 1500px; margin: 0 auto; padding: 24px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 0 0 24px; padding: 14px 16px; border-radius: var(--radius-card); background: var(--surface); box-shadow: 0 0 0 1px var(--line); font-size: var(--text-ui-label); color: var(--ink-3); }
+  .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 9999px; font-size: var(--text-ui-caption-sm); font-weight: 600; }
+  .tag.ok { background: var(--ok-soft); color: var(--ok-ink); }
+  .tag.paused { background: var(--hot-soft); color: var(--hot); }
+  .tag.dead { background: var(--amber-soft); color: var(--amber-ink); }
+  .tag.unv { background: var(--bg-sunk); color: var(--ink-3); box-shadow: inset 0 0 0 1px var(--line-soft); }
+  .role { margin-bottom: 56px; scroll-margin-top: 70px; }
+  .role > h2 { margin: 0; font-size: var(--text-ui-heading-lg); }
+  .role > .desc { margin: 4px 0 20px; color: var(--ink-4); }
+  .journey { margin-bottom: 28px; padding: 18px 20px 20px; border-radius: var(--radius-panel); background: var(--surface); box-shadow: 0 0 0 1px var(--line); scroll-margin-top: 70px; }
+  .journey header h3 { margin: 0; font-size: var(--text-ui-heading-sm); display: flex; align-items: center; gap: 10px; }
+  .jid { display: inline-grid; place-items: center; min-width: 32px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--ink); color: var(--bg); font: 700 var(--text-ui-caption) var(--font-mono); }
+  .journey header p { margin: 4px 0 14px; color: var(--ink-4); font-size: var(--text-ui-label); }
+  ol.flow { list-style: none; margin: 0; padding: 14px 2px 6px; display: flex; gap: 22px; overflow-x: auto; align-items: flex-start; }
+  .step { position: relative; flex: none; width: 300px; padding: 12px 14px 14px; border-radius: var(--radius-card); background: var(--bg); box-shadow: 0 0 0 1px var(--line); }
+  .step + .step::before { content: "→"; position: absolute; left: -20px; top: 14px; color: var(--ink-4); }
+  .step.st-paused { box-shadow: 0 0 0 1px color-mix(in srgb, var(--hot) 45%, var(--line)); }
+  .step.st-dead { box-shadow: 0 0 0 1px color-mix(in srgb, var(--amber) 55%, var(--line)); }
+  .step .n { position: absolute; top: -10px; left: 10px; min-width: 22px; height: 22px; display: grid; place-items: center; border-radius: 9999px; background: var(--accent); color: var(--accent-contrast); font: 700 var(--text-ui-caption) var(--font-mono); }
+  .step h4 { margin: 4px 0 2px; font-size: var(--text-ui-body); }
+  .step .route { font: var(--text-ui-caption) var(--font-mono); color: var(--ink-4); word-break: break-all; margin-bottom: 8px; }
+  .step p { margin: 8px 0; font-size: var(--text-ui-label); color: var(--ink-3); line-height: 1.6; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .thumb { display: block; position: relative; width: 270px; height: 169px; overflow: hidden; border-radius: var(--radius-control); box-shadow: 0 0 0 1px var(--line-strong); background: var(--bg); }
+  .thumb iframe { position: absolute; top: 0; left: 0; width: 1280px; height: 800px; border: 0; transform: scale(0.2109); transform-origin: 0 0; pointer-events: none; }
+  .thumb .over { position: absolute; inset: 0; border-radius: inherit; }
+  .thumb .over:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+  header.top nav a:focus-visible, ol.flow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .thumb + .thumb { margin-top: 8px; }
+  .thumb.phone { width: 120px; height: 240px; margin-inline: auto; }
+  .thumb.phone iframe { width: 390px; height: 780px; transform: scale(0.3077); }
+  ul.br { list-style: none; margin: 10px 0 0; padding: 8px 0 0; border-top: 1px dashed var(--line-strong); font-size: var(--text-ui-caption); color: var(--ink-3); }
+  ul.br li { margin: 3px 0; } ul.br b { font-weight: 600; } ul.br span { color: var(--ink-4); }
+  .outcome { margin-top: 12px; padding: 8px 12px; border-radius: var(--radius-control); background: var(--accent-soft); color: var(--ink-2); font-size: var(--text-ui-label); }
+  .note { margin-top: 8px; font-size: var(--text-ui-caption-lg); color: var(--ink-4); }
+  @media (max-width: 700px) { header.top { flex-wrap: wrap; gap: 8px 12px; padding: 10px 16px; } header.top nav { margin-left: 0; flex-wrap: wrap; } main { padding: 16px; } }
+  footer { padding: 24px; text-align: center; color: var(--ink-4); font-size: var(--text-ui-caption); }
+</style>
+</head>
+<body>
+<header class="top"><h1>创投线索 · 用户旅程</h1><span style="color:var(--ink-4);font-size:var(--text-ui-label)">2026-12-06 · 基于提交 278d913</span>
+  <nav><a href="#reader">读者</a><a href="#subscriber">订阅者与 Agent</a><a href="#admin">管理员</a></nav></header>
+<main>
+  <div class="legend"><b>怎么读</b>
+    <span>步骤从左到右是主路径；虚线下面是分支，“↩”后面写去向。</span>
+    <span><span class="tag ok">线上可用</span> 2026-12-06 在公网地址请求过这个页面或接口，内容正确（点击、本地存储、深浅色等浏览器交互不在内）</span>
+    <span><span class="tag paused">已暂停</span> 被配置关停（如日报）</span>
+    <span><span class="tag dead">断路</span> 页面或接口在，但没有内容或指向同一页</span>
+    <span><span class="tag unv">交互未验</span> 页面可能已能打开，但这一步的操作或行为没有在线上验证，或只读过代码</span>
+    <span>卡片里的 <code>READ-02</code> 是 <a href="../../docs/feature-ledger.md">功能台账</a> 的行号。</span>
+  </div>
+  <section class="role" id="reader"><h2>读者（投资人，浏览器）</h2><p class="desc">做项目线索的投资人，用桌面或手机浏览器看站点，匿名，不登录。</p><section class="journey" id="R1">
+  <header><h3><span class="jid">R1</span>看今天有哪些新融资（主路径）</h3><p>投资人打开站点，扫一遍最新的融资线索，挑出要跟进的。</p></header>
+  <ol class="flow" tabindex="0" aria-label="看今天有哪些新融资（主路径）：步骤，可左右滚动"><li class="step st-ok">
+  <div class="n">1</div>
+  <h4>打开站点</h4>
+  <div class="route">/</div>
+  
+  <p>没有“精选首页”：<code>/</code> 直接 302 到全部动态。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>READ-01</code></div>
+  
+</li><li class="step st-ok">
+  <div class="n">2</div>
+  <h4>浏览信息流</h4>
+  <div class="route">/all</div>
+  <div class="thumb"><iframe src="feed-desktop.html" title="单页稿 feed-desktop" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="feed-desktop.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 feed-desktop"></a></div><div class="thumb phone"><iframe src="feed-mobile.html" title="单页稿 feed-mobile" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="feed-mobile.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 feed-mobile"></a></div>
+  <p>按日分组、从新到旧的卡片，每页 40 条；桌面有时间轴，手机是紧凑行。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>READ-02</code> <code>READ-03</code> <code>NAV-01</code></div>
+  <ul class="br"><li><b>手机宽度</b> <span>↩ 手机版：顶栏、底栏、行式列表（下方第二张缩略图）</span></li><li><b>点类别（融资、并购上市…）</b> <span>↩ /all?category=…，仍是这一步</span></li><li><b>翻页</b> <span>↩ 第 1–5 页，越界跳到末页，最多 50 页</span></li></ul>
+</li><li class="step st-ok">
+  <div class="n">3</div>
+  <h4>点开一条</h4>
+  <div class="route">/items/:id</div>
+  <div class="thumb"><iframe src="item-detail.html" title="单页稿 item-detail" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="item-detail.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 item-detail"></a></div>
+  <p>摘要、来源、类别与标签、“另外 N 家也报道了”；站内只有摘要，没有全文。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>READ-07</code> <code>READ-08</code></div>
+  <ul class="br"><li><b>点“收藏”</b> <span>↩ R4：收藏并回看</span></li><li><b>点“另外 N 家也报道了”</b> <span>↩ 同一事件的其他报道</span></li></ul>
+</li><li class="step st-unv">
+  <div class="n">4</div>
+  <h4>阅读原文</h4>
+  <div class="route">来源网站（站外）</div>
+  
+  <p>点“打开原文”离开本站，到信源的原文页核对；这一步在站外，没有在线上验证。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>READ-07</code></div>
+  
+</li></ol>
+  <div class="outcome">结果：读者在站外决定要不要跟进线索。</div><div class="note">手机版的信息流是单独的布局（步骤 2 的第二张缩略图）；底栏“精选”在 /all 上高亮，是 <code>/all</code> 页面自己把底栏高亮设在“精选”上，与 <code>HOME_IS_ALL</code> 无关。</div>
+</section><section class="journey" id="R2">
+  <header><h3><span class="jid">R2</span>找某家公司或某个赛道</h3><p>投资人想看某个公司或赛道最近有没有融资。</p></header>
+  <ol class="flow" tabindex="0" aria-label="找某家公司或某个赛道：步骤，可左右滚动"><li class="step st-unv">
+  <div class="n">1</div>
+  <h4>输入关键词</h4>
+  <div class="route">/all?q=…</div>
+  
+  <p>桌面按 <code>/</code> 聚焦搜索框；手机点搜索图标，出现近期搜索、主题和当前热点的浮层。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>READ-04</code> <code>READ-26</code></div>
+  
+</li><li class="step st-ok">
+  <div class="n">2</div>
+  <h4>看结果</h4>
+  <div class="route">/all?q=量子计算</div>
+  <div class="thumb"><iframe src="search-results.html" title="单页稿 search-results" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="search-results.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 search-results"></a></div>
+  <p>“找到 N 条”，默认按时间；也可切到按相关度（排序结果未验证）。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>READ-04</code> <code>READ-05</code></div>
+  <ul class="br"><li><b>按相关度</b> <span>↩ 同一步，结果按相关度排序</span></li><li><b>点类别</b> <span>↩ 同一步，叠加筛选</span></li></ul>
+</li><li class="step st-ok">
+  <div class="n">3</div>
+  <h4>没有结果</h4>
+  <div class="route">/all?q=zzzzqqq</div>
+  <div class="thumb"><iframe src="search-empty.html" title="单页稿 search-empty" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="search-empty.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 search-empty"></a></div>
+  <p>“没有找到相关内容”，给出“试试按相关度”；存在筛选时才会多一个“去掉筛选”。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>READ-04</code></div>
+  <ul class="br"><li><b>试试按相关度（有筛选时还有“去掉筛选”）</b> <span>↩ 回到第 2 步</span></li></ul>
+</li></ol>
+  <div class="outcome">结果：读者找到相关条目，或确认最近没有。</div>
+</section><section class="journey" id="R3">
+  <header><h3><span class="jid">R3</span>看今天被多家同时报道的事件</h3><p>看哪些融资被多个独立信源同时报道。</p></header>
+  <ol class="flow" tabindex="0" aria-label="看今天被多家同时报道的事件：步骤，可左右滚动"><li class="step st-ok">
+  <div class="n">1</div>
+  <h4>进入热点榜</h4>
+  <div class="route">/hot</div>
+  <div class="thumb"><iframe src="hot.html" title="单页稿 hot" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="hot.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 hot"></a></div>
+  <p>过去 48 小时 Top 10 事件；要至少两个独立参与方（其中至少一个是编辑源）报道同一件事才上榜，目前只有 1 条。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>READ-11</code></div>
+  
+</li><li class="step st-ok">
+  <div class="n">2</div>
+  <h4>点开一个事件</h4>
+  <div class="route">/story/:id</div>
+  
+  <p>同一件事的多篇报道时间线和来源数。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>READ-12</code></div>
+  
+</li><li class="step st-ok">
+  <div class="n">3</div>
+  <h4>点其中一条报道</h4>
+  <div class="route">/items/:id</div>
+  
+  <p>进入条目详情，接 R1 第 3 步。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>READ-07</code></div>
+  
+</li></ol>
+  
+</section><section class="journey" id="R4">
+  <header><h3><span class="jid">R4</span>收藏并回看</h3><p>把要跟进的线索先存起来，之后再看。</p></header>
+  <ol class="flow" tabindex="0" aria-label="收藏并回看：步骤，可左右滚动"><li class="step st-unv">
+  <div class="n">1</div>
+  <h4>在条目页点收藏</h4>
+  <div class="route">/items/:id</div>
+  
+  <p>书签变为已收藏；存在这个浏览器里，不需要登录。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>READ-10</code> <code>READ-23</code></div>
+  
+</li><li class="step st-unv">
+  <div class="n">2</div>
+  <h4>打开收藏页</h4>
+  <div class="route">/starred</div>
+  <div class="thumb"><iframe src="starred.html" title="单页稿 starred" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="starred.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 starred"></a></div>
+  <p>列出收藏；可导出和导入 JSON；已下架的条目标注“已下架”。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>READ-23</code></div>
+  <ul class="br"><li><b>导出 JSON / 导入</b> <span>↩ 同一步，换设备时用</span></li></ul>
+</li></ol>
+  <div class="note">收藏只存在本浏览器里，最多 500 条，不会同步到别的设备。页面可打开已在线上验证，点击与存储未验证。</div>
+</section><section class="journey" id="R5">
+  <header><h3><span class="jid">R5</span>想看日报或精选（现状：走不通）</h3><p>读者点侧栏或底栏里的“日报”和“精选”。</p></header>
+  <ol class="flow" tabindex="0" aria-label="想看日报或精选（现状：走不通）：步骤，可左右滚动"><li class="step st-paused">
+  <div class="n">1</div>
+  <h4>点“日报”</h4>
+  <div class="route">/daily</div>
+  <div class="thumb"><iframe src="daily-paused.html" title="单页稿 daily-paused" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="daily-paused.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 daily-paused"></a></div>
+  <p>显示“还没有发布 创投线索日报”。日报、周报、月报已暂停，入口仍在，没有开关能隐藏。</p>
+  <div class="meta"><span class="tag paused">已暂停</span><code>READ-15</code> <code>NAV-01</code></div>
+  
+</li><li class="step st-dead">
+  <div class="n">2</div>
+  <h4>点“精选”</h4>
+  <div class="route">/ → /all</div>
+  
+  <p>回到全部动态：“精选”与“全部动态”是同一页；手机顶部“精选｜全部”切换条无效果。</p>
+  <div class="meta"><span class="tag dead">断路</span><code>NAV-01</code> <code>NAV-04</code></div>
+  
+</li></ol>
+  <div class="outcome">结果：读者点了两个入口，都没有得到想要的东西。</div><div class="note">待处理：融资事件表（issue #13）出来之前，建议去掉这两个入口。</div>
+</section><section class="journey" id="R6">
+  <header><h3><span class="jid">R6</span>在手机上改外观、提反馈</h3><p>读者在手机上调整显示，或告诉站长一个问题。</p></header>
+  <ol class="flow" tabindex="0" aria-label="在手机上改外观、提反馈：步骤，可左右滚动"><li class="step st-unv">
+  <div class="n">1</div>
+  <h4>点底栏“我的”</h4>
+  <div class="route">/more</div>
+  <div class="thumb phone"><iframe src="more-mobile.html" title="单页稿 more-mobile" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="more-mobile.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 more-mobile"></a></div>
+  <p>收藏、外观、字体、Agent 接入、关于、更新日志、反馈。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>READ-22</code> <code>NAV-02</code></div>
+  
+</li><li class="step st-unv">
+  <div class="n">2</div>
+  <h4>改外观或字体</h4>
+  <div class="route">/more</div>
+  
+  <p>浅色、深色、跟随系统；网站字体或浏览器字体；存在本地。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>LOCAL-01</code></div>
+  
+</li><li class="step st-unv">
+  <div class="n">3</div>
+  <h4>提交反馈</h4>
+  <div class="route">/feedback</div>
+  
+  <p>内容 2–2000 字，邮箱和截图可选；提交后提示已收到。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>READ-19</code> <code>API-13</code></div>
+  <ul class="br"><li><b>内容过短或超限</b> <span>↩ 表单提示，留在本页</span></li><li><b>提交过于频繁</b> <span>↩ 429，一小时后再试</span></li></ul>
+</li></ol>
+  
+</section></section>
+  <section class="role" id="subscriber"><h2>订阅者与 Agent（RSS、API、MCP）</h2><p class="desc">用 RSS 阅读器、脚本或 AI 助手读取同样的内容；匿名只读。</p><section class="journey" id="S1">
+  <header><h3><span class="jid">S1</span>用 RSS 订阅</h3><p>订阅者想在 RSS 阅读器里看到最新融资。</p></header>
+  <ol class="flow" tabindex="0" aria-label="用 RSS 订阅：步骤，可左右滚动"><li class="step st-dead">
+  <div class="n">1</div>
+  <h4>打开 Agent 接入页</h4>
+  <div class="route">/agent?tab=rss</div>
+  <div class="thumb"><iframe src="agent-rss.html" title="单页稿 agent-rss" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="agent-rss.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 agent-rss"></a></div>
+  <p>推荐订阅 <code>/feed.xml</code>（“精选摘要”）；<code>/feed/all.xml</code> 没被推荐。</p>
+  <div class="meta"><span class="tag dead">断路</span><code>READ-20</code> <code>FEED-01</code></div>
+  
+</li><li class="step st-dead">
+  <div class="n">2</div>
+  <h4>订阅推荐地址</h4>
+  <div class="route">/feed.xml</div>
+  
+  <p>0 条。所有信源都不进“精选”，所以这个订阅是空的；页面自动发现和 <code>/rss</code>、<code>/feed</code> 别名也都指向它。</p>
+  <div class="meta"><span class="tag dead">断路</span><code>FEED-01</code> <code>FEED-06</code></div>
+  
+</li><li class="step st-ok">
+  <div class="n">3</div>
+  <h4>改订“全部动态”</h4>
+  <div class="route">/feed/all.xml</div>
+  
+  <p>最近 7 天，最新 50 条，有内容。要靠读者自己发现。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>FEED-03</code></div>
+  <ul class="br"><li><b>分类 RSS（6 类）</b> <span>↩ 全部为空</span></li><li><b>日报、周报、月报 RSS</b> <span>↩ 空，已暂停</span></li></ul>
+</li></ol>
+  <div class="outcome">结果：订阅者按页面推荐订了空的源，要自己找到 <code>/feed/all.xml</code> 才有内容。</div><div class="note">待处理：把推荐和自动发现指向 <code>/feed/all.xml</code>（见台账“与定位不一致的地方”）。</div>
+</section><section class="journey" id="S2">
+  <header><h3><span class="jid">S2</span>用 REST API 读取</h3><p>脚本或应用读取最新融资。</p></header>
+  <ol class="flow" tabindex="0" aria-label="用 REST API 读取：步骤，可左右滚动"><li class="step st-dead">
+  <div class="n">1</div>
+  <h4>看接入示例</h4>
+  <div class="route">/agent?tab=api</div>
+  
+  <p>示例使用 <code>mode=selected</code>。</p>
+  <div class="meta"><span class="tag dead">断路</span><code>READ-20</code> <code>API-10</code></div>
+  
+</li><li class="step st-dead">
+  <div class="n">2</div>
+  <h4>不带 mode 请求</h4>
+  <div class="route">/api/v1/items</div>
+  
+  <p>返回空：默认 <code>mode=selected</code>，读精选集合；带 <code>q</code> 也一样。</p>
+  <div class="meta"><span class="tag dead">断路</span><code>API-02</code></div>
+  
+</li><li class="step st-ok">
+  <div class="n">3</div>
+  <h4>加上 mode=all</h4>
+  <div class="route">/api/v1/items?mode=all&amp;limit=50</div>
+  
+  <p>有数据：每条含标题、摘要、来源、类别、原文链接；最多 100 条一页，用 <code>cursor</code> 翻页，窗口 7 天。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>API-01</code> <code>API-03</code></div>
+  <ul class="br"><li><b>未知参数</b> <span>↩ 400</span></li><li><b>写方法</b> <span>↩ 405</span></li></ul>
+</li></ol>
+  <div class="outcome">结果：调用方必须知道要加 <code>mode=all</code>。</div>
+</section><section class="journey" id="S3">
+  <header><h3><span class="jid">S3</span>AI Agent 通过 MCP 读取</h3><p>AI 助手查询最近的融资线索。</p></header>
+  <ol class="flow" tabindex="0" aria-label="AI Agent 通过 MCP 读取：步骤，可左右滚动"><li class="step st-ok">
+  <div class="n">1</div>
+  <h4>连接 MCP</h4>
+  <div class="route">/api/mcp</div>
+  
+  <p>7 个 <code>vcleads_*</code> 工具；匿名只读，不需要密钥。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>MCP-01</code></div>
+  
+</li><li class="step st-ok">
+  <div class="n">2</div>
+  <h4>搜索</h4>
+  <div class="route">vcleads_search</div>
+  
+  <p>先搜精选，没有就自动扩到全部公开动态，如实告诉调用方来自哪里。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>MCP-02</code></div>
+  
+</li><li class="step st-dead">
+  <div class="n">3</div>
+  <h4>取最新</h4>
+  <div class="route">vcleads_get_latest</div>
+  
+  <p>默认返回“没有符合条件的精选”；提示换 <code>mode=all</code> 或 <code>window=7d</code> 再查。</p>
+  <div class="meta"><span class="tag dead">断路</span><code>MCP-03</code></div>
+  <ul class="br"><li><b>改成 mode=all</b> <span>↩ 返回 10 条全部公开动态</span></li></ul>
+</li><li class="step st-paused">
+  <div class="n">4</div>
+  <h4>取日报</h4>
+  <div class="route">vcleads_get_daily</div>
+  
+  <p>错误：“还没有发布过日报”。</p>
+  <div class="meta"><span class="tag paused">已暂停</span><code>MCP-05</code></div>
+  
+</li></ol>
+  
+</section></section>
+  <section class="role" id="admin"><h2>管理员（站长）</h2><p class="desc">唯一的后台使用者；先过 Cloudflare Access，再输站点密码。</p><section class="journey" id="A1">
+  <header><h3><span class="jid">A1</span>登录后台</h3><p>站长打开后台。</p></header>
+  <ol class="flow" tabindex="0" aria-label="登录后台：步骤，可左右滚动"><li class="step st-ok">
+  <div class="n">1</div>
+  <h4>打开 /admin</h4>
+  <div class="route">/admin</div>
+  
+  <p>先到 Cloudflare Access：输入邮箱，收验证码；没通过就看不到站点的登录页（只验证了未登录的 GET 请求会被拦下）。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>ADMIN-01</code></div>
+  
+</li><li class="step st-unv">
+  <div class="n">2</div>
+  <h4>输入站点密码</h4>
+  <div class="route">/admin/login</div>
+  <div class="thumb"><iframe src="admin-login.html" title="单页稿 admin-login" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="admin-login.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 admin-login"></a></div>
+  <p>站点自己的管理员密码；在服务器本机登录验证过，登录限流没有触发过。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>ADMIN-02</code></div>
+  <ul class="br"><li><b>密码错</b> <span>↩ 回到登录页，提示错误</span></li><li><b>次数超限</b> <span>↩ 回到登录页，提示稍后再试</span></li></ul>
+</li><li class="step st-unv">
+  <div class="n">3</div>
+  <h4>进入信源列表</h4>
+  <div class="route">/admin/sources</div>
+  <div class="thumb"><iframe src="admin-sources.html" title="单页稿 admin-sources" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="admin-sources.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 admin-sources"></a></div>
+  <p><code>/admin</code> 自动跳到这里；统计卡、搜索、按健康过滤。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>ADMIN-03</code></div>
+  
+</li></ol>
+  <div class="outcome">结果：进入后台。</div><div class="note">两道门：Cloudflare Access（基础设施层）和站点密码。没有账号体系，只有一个共享密码。</div>
+</section><section class="journey" id="A2">
+  <header><h3><span class="jid">A2</span>加一个信源</h3><p>站长想把一个新网站加进采集。</p></header>
+  <ol class="flow" tabindex="0" aria-label="加一个信源：步骤，可左右滚动"><li class="step st-unv">
+  <div class="n">1</div>
+  <h4>新建并填配置</h4>
+  <div class="route">/admin/sources/new</div>
+  
+  <p>选类型（rss、web_list、json_list…），填地址和选择器；重复地址会被拒绝；表单默认间隔 30 分钟，付费列表至少 60 分钟；创建后信源即进入定时采集。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>ADMIN-04</code></div>
+  
+</li><li class="step st-ok">
+  <div class="n">2</div>
+  <h4>预览</h4>
+  <div class="route">POST /api/admin/sources/preview</div>
+  
+  <p>不导入文章；rss、web_list、json_list 一般免费，但地址是 Jina 地址或配置了 Jina 读取时，预览也会产生费用并留下回执；看条目数、标题、链接、日期是否解析正确。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>ADMIN-05</code></div>
+  
+</li><li class="step st-ok">
+  <div class="n">3</div>
+  <h4>保存并立即采集</h4>
+  <div class="route">POST /api/admin/sources、/fetch</div>
+  
+  <p>创建信源；立即采集是单独的一步（<code>/fetch</code>）；之后按填写的间隔运行（本站部署时设为 1440 分钟，<code>FIXED_SOURCE_INTERVALS</code> 只是防止被每日改写）。</p>
+  <div class="meta"><span class="tag ok">线上可用</span><code>ADMIN-04</code> <code>ADMIN-05</code></div>
+  
+</li><li class="step st-unv">
+  <div class="n">4</div>
+  <h4>回信源列表看结果</h4>
+  <div class="route">/admin/sources</div>
+  <div class="thumb"><iframe src="admin-sources.html" title="单页稿 admin-sources" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="admin-sources.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 admin-sources"></a></div>
+  <p>看健康和最近采集；条目出现在 /all，接 R1。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>ADMIN-03</code></div>
+  
+</li></ol>
+  <div class="outcome">结果：新信源的条目出现在读者的信息流里。</div><div class="note">步骤 2、3 是通过管理接口做的（部署时创建了 12 个信源）；页面表单本身没点过。</div>
+</section><section class="journey" id="A3">
+  <header><h3><span class="jid">A3</span>排查一条内容</h3><p>某条内容没显示或显示不对。</p></header>
+  <ol class="flow" tabindex="0" aria-label="排查一条内容：步骤，可左右滚动"><li class="step st-unv">
+  <div class="n">1</div>
+  <h4>找到它</h4>
+  <div class="route">/admin/content</div>
+  
+  <p>按 ID、原文链接或标题关键词搜，最多 50 条。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>ADMIN-06</code></div>
+  
+</li><li class="step st-unv">
+  <div class="n">2</div>
+  <h4>看全链路并处理</h4>
+  <div class="route">/admin/content/:id</div>
+  
+  <p>信源→发现→正文→模型判断→公开→事件归组；可改公开范围、人工修正，或重新评估、重新抽取、重新归组。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>ADMIN-06</code> <code>ADMIN-07</code></div>
+  <ul class="br"><li><b>重新评估 / 重新归组</b> <span>↩ 付费模型调用，需要 Idempotency-Key</span></li><li><b>重新抽取正文</b> <span>↩ 先直连，失败且配了 Jina 才付费</span></li></ul>
+</li><li class="step st-unv">
+  <div class="n">3</div>
+  <h4>在审计里留痕</h4>
+  <div class="route">/admin/audit</div>
+  
+  <p>每次修改都有谁、何时、前后 JSON 和理由。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>ADMIN-12</code></div>
+  
+</li></ol>
+  
+</section><section class="journey" id="A4">
+  <header><h3><span class="jid">A4</span>看运行与花费</h3><p>站长检查采集是否正常、模型调用花了多少。</p></header>
+  <ol class="flow" tabindex="0" aria-label="看运行与花费：步骤，可左右滚动"><li class="step st-unv">
+  <div class="n">1</div>
+  <h4>看运行</h4>
+  <div class="route">/admin/runs</div>
+  
+  <p>worker 心跳、队列积压、失败任务；可重新处理失败的文章（会产生模型调用）。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>ADMIN-09</code></div>
+  
+</li><li class="step st-unv">
+  <div class="n">2</div>
+  <h4>看模型</h4>
+  <div class="route">/admin/models</div>
+  
+  <p>每项能力当前模型、成功率、估算费用；可切换。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>ADMIN-10</code></div>
+  
+</li><li class="step st-unv">
+  <div class="n">3</div>
+  <h4>调上限</h4>
+  <div class="route">/admin/settings</div>
+  
+  <p>每个付费服务每分钟、每小时、每天的请求上限，是预算熔断的闸门。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>ADMIN-11</code></div>
+  
+</li></ol>
+  <div class="note">页面都已验证可打开（HTTP 200），操作点击没有逐个验证。</div>
+</section></section>
+</main>
+<footer>静态示意，缩略图是 design/mockup/ 里的单页稿，数据是示例；设计规则见 <a href="../DESIGN.md">design/DESIGN.md</a>。</footer>
+</body>
+</html>

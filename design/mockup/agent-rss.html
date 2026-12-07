@@ -1,0 +1,43 @@
+<!doctype html>
+<!-- 单页稿 agent-rss：/agent?tab=rss。静态示意，用 design/mockup/tokens.css 的变量搭出；数据是示例，不代表线上功能。
+     结构按 apps/web 的真实组件还原，细节仍是示意；对应的旅程步骤见 manifest.json 和 journeys.html，设计规则见 design/DESIGN.md。 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent 接入 · RSS · 创投线索 示意稿</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+<div class="stamp">示意稿 · 示例数据</div>
+<div class="frame-desktop">
+<div class="shell"><aside class="sidebar">
+  <div class="wordmark"><i></i>创投线索</div>
+  <nav class="nav">
+    <div class="nav-title">内容</div>
+    <a class="dead" href="#"><i class="ico"></i>精选<span class="dead-tag">= 全部动态</span></a>
+    <a class="" href="#"><i class="ico"></i>全部动态</a>
+    <a class="" href="#"><i class="ico"></i>热点榜</a>
+    <a class="dead" href="#"><i class="ico"></i>日报<span class="dead-tag">空</span></a>
+    <a class="" href="#"><i class="ico"></i>主题</a>
+    <a class="" href="#"><i class="ico"></i>收藏</a>
+    <hr>
+    <a class="on" href="#"><i class="ico"></i>Agent 接入</a>
+    <a class="" href="#"><i class="ico"></i>关于</a>
+    <a class="" href="#"><i class="ico"></i>更新日志</a>
+    <a class="" href="#"><i class="ico"></i>反馈</a>
+  </nav>
+  <a class="more" href="#">更多</a>
+</aside>
+<main class="main"><div class="main-in" style="max-width:var(--page-max-reading)">
+  <h1 class="page">Agent 接入</h1>
+  <div class="pill-tabs" style="margin-bottom:16px"><a href="#">MCP</a><a class="on" href="#">RSS</a><a href="#">API</a></div>
+  <div class="aside-card"><h4>精选摘要 <span class="badge amber">推荐</span></h4><div class="mono" style="color:var(--ink-3)">https://vchot.jackcheng.tech/feed.xml</div>
+    <p style="margin:8px 0 0;color:var(--hot)">现状标注：这个订阅是空的（0 条），因为所有信源都不进“精选”。</p></div>
+  <div class="aside-card"><h4>全部动态</h4><div class="mono" style="color:var(--ink-3)">https://vchot.jackcheng.tech/feed/all.xml</div>
+    <p style="margin:8px 0 0;color:var(--ink-3)">最近 7 天，最新 50 条；这个有内容，但页面没有推荐它。</p></div>
+</div></main></div>
+</div>
+</body>
+</html>
