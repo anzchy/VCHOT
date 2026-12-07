@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- 单页稿 admin-login：/admin/login。静态示意，用 design/mockup/tokens.css 的变量搭出；数据是示例，不代表线上功能。
-     对应的旅程步骤见 manifest.json 和 journeys.html；设计规则见 design/DESIGN.md。 -->
+     结构按 apps/web 的真实组件还原，细节仍是示意；对应的旅程步骤见 manifest.json 和 journeys.html，设计规则见 design/DESIGN.md。 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -12,11 +12,13 @@
 <body>
 <div class="stamp">示意稿 · 示例数据</div>
 <div class="frame-desktop">
-<div class="login">
-  <div class="wordmark" style="padding:0 0 12px"><i></i>创投线索 后台</div>
-  <h1>管理员登录</h1><p>先通过 Cloudflare 的邮箱验证码，再输入站点管理员密码。</p>
-  <div class="field">管理员密码</div>
-  <a class="btn primary" href="#" style="width:100%">登录</a>
+<div class="login-wrap">
+  <div class="wordmark" style="padding:0 0 16px;justify-content:center"><i></i>创投线索 后台</div>
+  <div class="login">
+   <h1>管理员登录</h1><p>先通过 Cloudflare 的邮箱验证码，再输入站点管理员密码。</p>
+   <div class="field">管理员密码</div>
+   <a class="btn primary" href="#" style="width:100%">登录</a>
+  </div>
 </div>
 </div>
 </body>

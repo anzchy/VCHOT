@@ -67,16 +67,16 @@
 |---|---|---|---|---|---|
 | READ-01 | 首页 `/` 跳转到全部动态，并带上原查询串 | Shipped | 线上 | `apps/web/app/routes/home.tsx` | 请求 `/`，应 302 到 `/all`；`/?category=funding` 带着参数跳转。 |
 | READ-02 | 全部动态：按日分组、从新到旧的卡片流，每页 40 条 | Shipped | 线上 | `apps/web/app/routes/all.tsx`、`packages/backend/src/publication/pool.ts` | 打开 `/all`，页面有 40 条条目链接，底部有分页。 |
-| READ-03 | 分页：越界跳到末页，最多 50 页 | Shipped | 线上 | `apps/web/app/routes/all.tsx` | 请求 `/all?page=9999`，302 到真实末页（当前是 `page=5`）；`page=abc` 按第 1 页，返回 200。 |
-| READ-04 | 搜索：标题与摘要；`tab=relevance` 按相关度并含正文；无结果给出提示 | Shipped | 线上 | `apps/web/app/routes/all.tsx`、`packages/backend/src/publication/search-index.ts` | 打开 `/all?q=融资`，页面出现“找到 N 条”；打开 `/all?q=zzzzqqq`，出现“没有找到相关内容”。 |
+| READ-03 | 分页：越界跳到末页，最多 50 页 | Shipped | 线上 | `apps/web/app/routes/all.tsx` | 请求 `/all?page=9999`，302 到真实末页（当前是 `page=5`）；`page=abc` 按第 1 页，返回 200。结果为空时（例如筛选后没有条目）不会跳转。 |
+| READ-04 | 搜索：标题与摘要；`tab=relevance` 按相关度并含正文；无结果给出提示 | Partial | 线上 | `apps/web/app/routes/all.tsx`、`packages/backend/src/publication/search-index.ts` | 打开 `/all?q=融资`，页面出现“找到 N 条”；打开 `/all?q=zzzzqqq`，出现“没有找到相关内容”，并给“试试按相关度”（只有存在筛选时才多一个“去掉筛选”）。限制：`tab=relevance` 只验证了返回 200，没有验证排序结果。 |
 | READ-05 | 筛选：类别（融资、并购上市、基金募资、政策、产业动态、观点）、标签、频道 | Partial | 线上 | `apps/web/app/features/feed/Filters.tsx` | 打开 `/all?category=funding`，有 40 条；`category=bogus` 被忽略，按无筛选显示。限制：“一手”频道（`channel=firstParty`）返回 0 条，因为没有一手信源；标签筛选和筛选面板的点击未验。 |
 | READ-06 | 搜索繁忙页：搜索过载时的兜底，5 秒后可重试 | Partial | 线上 | `apps/web/app/routes/search-busy.tsx` | 打开 `/all/search-busy`，应返回 200。限制：只验证页面可打开，过载时的重定向没有触发过。 |
-| READ-07 | 条目详情：标题、摘要、来源、类别与标签、“另外 N 家也报道了”、原文链接 | Shipped | 线上 | `apps/web/app/routes/item.tsx`、`apps/web/app/features/item/` | 在 `/all` 点任一卡片，`/items/<id>` 返回 200，页面带原文链接。站内全文默认关，只显示摘要加原文链接。 |
-| READ-08 | 条目原文视图 | Shipped | 线上 | `apps/web/app/routes/item.tsx` | 打开 `/items/<id>/original`，返回 200。 |
-| READ-09 | 条目 Markdown 导出 | Partial | 线上 | `packages/backend/src/publication/detail.ts` | 请求 `/items/<id>/markdown`，对抽样条目返回 200。限制：站内全文默认关，不可导出的条目应返回 404，未逐条验。 |
+| READ-07 | 条目详情：标题、摘要、来源、类别与标签、“另外 N 家也报道了”、原文链接 | Partial | 线上 | `apps/web/app/routes/item.tsx`、`apps/web/app/features/item/` | 从 `/all` 取任一条目链接，请求 `/items/<id>` 返回 200，页面带原文链接；站内全文默认关，只显示摘要加原文链接。限制：在浏览器里点卡片跳转没有验证。 |
+| READ-08 | 条目原文视图 | Partial | 线上 | `apps/web/app/routes/item.tsx` | 请求 `/items/<id>/original`，返回 200。限制：站内全文关闭时，原文视图的内容可能与普通详情页相同。 |
+| READ-09 | 条目 Markdown 导出 | Partial | 线上 | `packages/backend/src/publication/detail.ts` | 请求 `/items/<id>/markdown`，对抽样条目返回 200；有摘要的公开条目即使站内全文关闭也可导出。限制：不可导出的条目应返回 404，没有逐条验。 |
 | READ-10 | 条目页操作：收藏、复制链接、分享、生成分享海报、导出或复制 Markdown | Partial | 代码 | `apps/web/app/features/item/ItemChrome.tsx` | 在条目页点书签、“更多操作”菜单。限制：浏览器操作未验。 |
-| READ-11 | 热点榜：过去 48 小时 Top 10 事件 | Shipped | 线上 | `apps/web/app/routes/hot.tsx`、`packages/backend/src/publication/hot.ts` | 打开 `/hot`，返回 200，页面有事件链接。当前只有 1 条，因为要多个独立信源报道同一事件才会上榜。 |
-| READ-12 | 事件页：同一件事多篇报道的时间线，单一来源的事件页 noindex | Shipped | 线上 | `apps/web/app/routes/story.tsx` | 在 `/hot` 点一个事件，`/story/<id>` 返回 200；不存在的 id 返回 404。 |
+| READ-11 | 热点榜：过去 48 小时 Top 10 事件 | Shipped | 线上 | `apps/web/app/routes/hot.tsx`、`packages/backend/src/publication/hot.ts` | 打开 `/hot`，返回 200，页面有事件链接。当前只有 1 条：上榜要有至少两个独立参与方，且其中至少一个是编辑源。 |
+| READ-12 | 事件页：同一件事多篇报道的时间线 | Partial | 线上 | `apps/web/app/routes/story.tsx` | 用 `/hot` 或 `/api/v1/hot-topics` 里的事件 id 请求 `/story/<id>`，返回 200；不存在的 id 返回 404。限制：单一来源事件页 noindex、已合并事件的 308 跳转没有验。 |
 | READ-13 | 主题目录：39 个主题 | Partial | 线上 | `apps/web/app/routes/topics.tsx`、`industry/topics.json` | 打开 `/topics`，返回 200，列出 39 个主题链接。限制：每个主题的“近 30 天”计数读的是精选集合，恒为 0。 |
 | READ-14 | 主题页：主题简介、“共收录 N 条”、文章列表 | Stub | 线上 | `apps/web/app/routes/topic.tsx`、`packages/backend/src/publication/topics.ts` | 打开 `/topics/big-fund`，显示“这个主题暂时还没有精选内容”，文章列表为空，“共收录”有数。原因：列表读精选集合，本站没有精选。 |
 | READ-15 | 日报、周报、月报最新一期 | Stub | 线上 | `apps/web/app/routes/report-latest.tsx` | 打开 `/daily`、`/weekly`，返回 200 并显示“还没有发布”。`REPORTS.enabled=false`，没有开关能隐藏这些入口。 |
@@ -100,10 +100,10 @@
 
 | ID | 能力 | 状态 | 验证 | 在哪 | 怎么确认 |
 |---|---|---|---|---|---|
-| NAV-01 | 桌面侧栏（≥941px）：精选、全部动态、热点榜、日报、主题、收藏，另有 Agent 接入、关于、更新日志、反馈 | Partial | 代码 | `apps/web/app/components/shell/nav.ts`、`Sidebar.tsx` | 桌面宽度打开任一页看侧栏。限制：“精选”指向 `/`，而 `/` 又跳到 `/all`，与“全部动态”是同一页；“日报”指向空页；`NAV.hidden` 不支持隐藏这两项。 |
+| NAV-01 | 桌面侧栏（≥941px）：精选、全部动态、热点榜、日报、主题、收藏，另有 Agent 接入、关于、更新日志、反馈 | Partial | 代码 | `apps/web/app/components/shell/nav.ts`、`apps/web/app/components/shell/Sidebar.tsx` | 桌面宽度打开任一页看侧栏。限制：“精选”指向 `/`，而 `/` 又跳到 `/all`，与“全部动态”是同一页；“日报”指向空页；`NAV.hidden` 不支持隐藏这两项。 |
 | NAV-02 | 手机底栏：精选、热点、日报、我的 | Partial | 代码 | `apps/web/app/components/shell/TabBar.tsx` | 手机宽度打开 `/all` 看底栏。限制：同 NAV-01，“精选”与“日报”是死入口。 |
 | NAV-03 | 窄桌面（700–940px）左侧 64px 竖条 | Partial | 代码 | `apps/web/app/components/shell/Sidebar.tsx` | 浏览器宽 700–940px 打开任一页。限制：同 NAV-01。 |
-| NAV-04 | 手机顶部“精选 \| 全部”切换条 | Partial | 代码 | `apps/web/app/features/feed/Filters.tsx` | 手机宽度打开 `/all`，点“精选”。限制：两项都指向 `/all`，切换没有效果。 |
+| NAV-04 | 手机顶部“精选 \| 全部”切换条 | Partial | 代码 | `apps/web/app/features/feed/Filters.tsx` | 手机宽度打开 `/all`，点“精选”。限制：两项分别指向 `/` 和 `/all`，而 `/` 在 `HOME_IS_ALL=true` 时又跳到 `/all`，切换没有效果。 |
 | NAV-05 | “更多”浮层（桌面）：外观、字体 | Partial | 代码 | `apps/web/app/components/shell/MoreMenu.tsx` | 桌面侧栏底部点“更多”。限制：浏览器操作未验；语言项因无英文版不显示。 |
 | LOCAL-01 | 深浅色与字体偏好，存在浏览器本地（键 `aihot-theme`、`aihot-font`） | Partial | 代码 | `apps/web/app/lib/local-state.ts` | 在“更多”里切换深色，刷新后保持。限制：浏览器操作未验。 |
 | LOCAL-02 | 已读记录与“只看未读”，最多 5000 条（键 `aihot-read-items`、`aihot-unread-only`） | Partial | 代码 | `apps/web/app/features/feed/Timeline.tsx` | 点开一条再回到列表，标题变灰。限制：仅首页流有“只看未读”开关，而首页现在跳转到 `/all`；是否出现未验。 |
@@ -138,18 +138,18 @@
 | ID | 能力 | 状态 | 验证 | 在哪 | 怎么确认 |
 |---|---|---|---|---|---|
 | FEED-01 | 精选摘要 RSS `/feed.xml` | Stub | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | 请求 `/feed.xml`，0 条 `<item>`。 |
-| FEED-02 | 精选全文 RSS `/feed/full.xml` | Stub | 线上 | 同上 | 请求，0 条。 |
-| FEED-03 | 全部动态 RSS `/feed/all.xml`：最近 7 天，最新 50 条 | Partial | 线上 | 同上 | 请求，50 条 `<item>`。限制：频道描述仍写“已过滤重复和低价值内容”，与“不过滤”矛盾。 |
-| FEED-04 | 分类 RSS（6 类，摘要与全文） | Stub | 线上 | 同上 | `/feed/category/funding.xml` 0 条。 |
-| FEED-05 | 日报、周报、月报 RSS | Stub | 线上 | 同上 | `/feed/daily.xml` 0 条。 |
+| FEED-02 | 精选全文 RSS `/feed/full.xml` | Stub | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | 请求，0 条。 |
+| FEED-03 | 全部动态 RSS `/feed/all.xml`：最近 7 天，最新 50 条 | Partial | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | 请求，50 条 `<item>`。限制：频道描述仍写“已过滤重复和低价值内容”，与“不过滤”矛盾。 |
+| FEED-04 | 分类 RSS（6 类，摘要与全文） | Stub | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | `/feed/category/funding.xml` 0 条。 |
+| FEED-05 | 日报、周报、月报 RSS | Stub | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | `/feed/daily.xml` 0 条。 |
 | FEED-06 | RSS 别名与自动发现：`/feed`、`/rss`、`/rss.xml`、`/atom.xml` 跳转，页面 `<link rel="alternate">` | Partial | 线上 | `packages/contracts/src/http-policy.ts`、`apps/web/app/root.tsx` | `/rss`、`/feed`、`/atom.xml` 均 301 到 `/feed.xml`；页面自动发现标题为“创投线索 — 精选”，地址是 `/feed.xml`。限制：全部指向空源，有内容的 `/feed/all.xml` 没被发现。 |
 | FEED-07 | Atom 或 JSON Feed | Absent | 线上 | — | `/atom.xml` 只是跳转到 RSS。 |
-| SITE-01 | 站点地图 `/sitemap.xml` 加分段 | Partial | 线上 | `packages/backend/src/publication/sitemap.ts` | 索引含 `news`、`pages`、`reports`、`topics`、`stories` 五段。限制：`items.xml` 为 0 条，条目页不在站点地图里；`reports.xml` 仍列 `/daily`、`/daily/archive`、`/weekly`、`/monthly` 四个空页；`pages.xml` 含 `/`（会跳转）。 |
+| SITE-01 | 站点地图 `/sitemap.xml` 加分段 | Partial | 线上 | `packages/backend/src/publication/sitemap.ts` | 索引含 `news`、`pages`、`reports`、`topics`、`stories` 五段。限制：`items.xml` 没有任何条目链接，条目页不在站点地图里；`reports.xml` 仍列 `/daily`、`/daily/archive`、`/weekly`、`/monthly` 四个空页；`pages.xml` 含 `/`（会跳转）。 |
 | SITE-02 | `robots.txt` | Shipped | 线上 | `site/public/robots.txt` | 请求返回 200，含 `Disallow` 规则（禁止 `/api/`、`/admin/` 等）。 |
 | SITE-03 | `llms.txt` | Partial | 线上 | `packages/backend/src/publication/llms.ts` | 请求返回 200。限制：仍推荐“精选摘要 RSS”并说明 `mode=selected`，文中“精选”出现 8 次。 |
 | SITE-04 | Web manifest 与图标 | Shipped | 线上 | `site/public/manifest.webmanifest`、`site/brand/` | `/manifest.webmanifest`、`/icon.png`、`/favicon.ico`、`/logo.svg` 均 200。 |
 | SITE-05 | `/.well-known/security.txt` | Absent | 线上 | `apps/api/src/routes/static.ts` | 请求返回 404；路由已注册，但 `site/public/` 里没有这个文件。 |
-| SITE-06 | 搜索引擎推送（IndexNow、百度） | Unknown | 无 | `packages/backend/src/operations/indexnow.ts`、`baidu-push.ts` | 取决于 `INDEXNOW_SUBMIT_ENABLED`、`BAIDU_PUSH_ENABLED` 与密钥，线上未确认。若打开，会把 `/`、`/daily` 等空页一并推出。 |
+| SITE-06 | 搜索引擎推送（IndexNow、百度） | Unknown | 无 | `packages/backend/src/operations/indexnow.ts`、`packages/backend/src/operations/baidu-push.ts` | 取决于 `INDEXNOW_SUBMIT_ENABLED`、`BAIDU_PUSH_ENABLED` 与密钥，线上未确认。百度推送第一次运行只记录基线、不提交，之后只提交相对基线新增的地址。 |
 | SITE-07 | 页面内机器可读信息：JSON-LD、canonical、OG meta | Partial | 代码 | `apps/web/app/lib/seo.ts` | 查看 `/all` 页面源码。限制：线上未逐项验；首页因跳转没有首页的结构化数据。 |
 
 ## Part 5 — MCP（MCP）
@@ -160,9 +160,9 @@
 |---|---|---|---|---|---|
 | MCP-01 | MCP 服务：工具列表与来源校验 | Shipped | 线上 | `apps/api/src/routes/mcp.ts`、`packages/contracts/src/mcp.ts` | 对 `/api/mcp` 发 `tools/list`，返回 7 个 `vcleads_*` 工具；`PUT` 返回 405；伪造 `Host` 被拒（经 Cloudflare 时返回 403）。 |
 | MCP-02 | `vcleads_search`：搜 7 天内公司、赛道、话题 | Shipped | 线上 | `apps/api/src/routes/mcp.ts` | 调用 `{"q":"融资"}`，返回 10 条，说明“精选里没有，以下来自全部公开动态”。 |
-| MCP-03 | `vcleads_get_latest`：最近资讯 | Partial | 线上 | 同上 | 调用 `{"mode":"all","window":"7d"}` 返回 10 条。限制：默认 `mode=selected`、窗口 24 小时，返回“没有符合条件的精选”，工具说明还写着“Prefer selected mode”。 |
-| MCP-04 | `vcleads_get_hot_topics`、`vcleads_get_story` | Shipped | 线上 | 同上 | `get_hot_topics` 返回 1 条事件；`get_story` 用其 `public_id` 调用（只验证了热点工具）。 |
-| MCP-05 | `vcleads_get_daily`、`vcleads_get_weekly`、`vcleads_get_monthly` | Stub | 线上 | 同上 | `get_daily` 返回错误“还没有发布过日报”。 |
+| MCP-03 | `vcleads_get_latest`：最近资讯 | Partial | 线上 | `apps/api/src/routes/mcp.ts` | 调用 `{"mode":"all","window":"7d"}` 返回 10 条。限制：默认 `mode=selected`、窗口 24 小时，返回“没有符合条件的精选”，工具说明还写着“Prefer selected mode”。 |
+| MCP-04 | `vcleads_get_hot_topics`、`vcleads_get_story` | Partial | 线上 | `apps/api/src/routes/mcp.ts` | 调用 `get_hot_topics`，返回 1 条事件。限制：`get_story` 没有调用过。 |
+| MCP-05 | `vcleads_get_daily`、`vcleads_get_weekly`、`vcleads_get_monthly` | Stub | 线上 | `apps/api/src/routes/mcp.ts` | `get_daily` 返回错误“还没有发布过日报”。 |
 
 ## Part 6 — 后台管理（ADMIN）
 
@@ -170,17 +170,17 @@
 
 | ID | 能力 | 状态 | 验证 | 在哪 | 怎么确认 |
 |---|---|---|---|---|---|
-| ADMIN-01 | Cloudflare Access 保护 `/admin*`、`/api/admin*`、`/api/auth*` | Shipped | 线上 | 基础设施（Cloudflare Zero Trust），不在仓库里 | 未登录请求 `/admin`、`/api/admin/me`、`/api/auth/login`，均 302 到 Cloudflare 登录页；读者页面不受影响。 |
-| ADMIN-02 | 站点密码登录、CSRF、登录限流 | Shipped | 线上 | `apps/api/src/routes/admin-auth.ts` | 服务器本机登录后访问后台页返回 200；未登录请求 `/api/admin/sources` 返回 401；登录后不带 CSRF 令牌 `POST` 返回 403。限流（每客户端 15 分钟 10 次）未触发过。 |
+| ADMIN-01 | Cloudflare Access 保护 `/admin*`、`/api/admin*`、`/api/auth*` | Partial | 线上 | 基础设施（Cloudflare Zero Trust），不在仓库里 | 未登录请求 `/admin`、`/api/admin/me`、`/api/auth/login`，均 302 到 Cloudflare 登录页；读者页面不受影响。限制：只验证了 GET 请求；覆盖范围由 Cloudflare 里的应用配置决定，仓库里没有配置可对照。 |
+| ADMIN-02 | 站点密码登录、CSRF、登录限流 | Partial | 线上 | `apps/api/src/routes/admin-auth.ts` | 服务器本机登录后访问后台页返回 200；未登录请求 `/api/admin/sources` 返回 401；登录后不带 CSRF 令牌 `POST` 返回 403。限制：限流（每客户端 15 分钟 10 次）没有触发过。 |
 | ADMIN-03 | 信源列表：搜索、按健康、类型过滤，统计卡 | Partial | 线上 | `apps/web/app/routes/admin/sources.tsx` | 打开 `/admin/sources`（`/admin` 会跳到这里），返回 200。限制：过滤和统计卡未逐项点过。 |
 | ADMIN-04 | 新建信源：选类型、填配置、预览 | Partial | 线上 | `apps/web/app/routes/admin/source-new.tsx` | 打开 `/admin/sources/new`，返回 200。限制：页面表单未点过；同样的创建与预览通过管理接口做过 12 次。 |
 | ADMIN-05 | 信源预览、立即采集、编辑（间隔、配置、等级、名称） | Shipped | 线上 | `apps/api/src/routes/admin.ts`、`packages/backend/src/admin/sources.ts` | `POST /api/admin/sources/preview` 返回条目；`POST /api/admin/sources/<id>/fetch` 入队；`PATCH /api/admin/sources/<id>`（带 `version` 乐观锁）返回 200。需要 CSRF 令牌。 |
-| ADMIN-06 | 内容诊断：按 ID、链接、标题找条目，看全链路 | Partial | 线上 | `apps/web/app/routes/admin/content.tsx`、`content-item.tsx` | 打开 `/admin/content`，返回 200。限制：详情页与各项操作（公开范围、人工修正、移出事件）未点过。 |
+| ADMIN-06 | 内容诊断：按 ID、链接、标题找条目，看全链路 | Partial | 线上 | `apps/web/app/routes/admin/content.tsx`、`apps/web/app/routes/admin/content-item.tsx` | 打开 `/admin/content`，返回 200。限制：详情页与各项操作（公开范围、人工修正、移出事件）未点过。 |
 | ADMIN-07 | 重新评估、重新抽取正文、重新归组（`POST /api/admin/content/:id/rerun`，需 `Idempotency-Key`） | Partial | 代码 | `packages/backend/src/admin/content.ts` | 在内容诊断详情页点“重新评估”。限制：线上未验；重新评估和重新归组会产生模型调用费用。 |
 | ADMIN-08 | 反馈管理：处理状态、封禁、删除提交者资料 | Partial | 线上 | `apps/web/app/routes/admin/feedback.tsx` | 打开 `/admin/feedback`，返回 200。限制：操作未点过。 |
 | ADMIN-09 | 运行：worker 心跳、队列积压、失败任务、重新处理失败文章 | Partial | 线上 | `apps/web/app/routes/admin/runs.tsx` | 打开 `/admin/runs`，返回 200。限制：“重新处理”会产生模型调用，未点过。 |
 | ADMIN-10 | 模型：每项能力当前模型、成功率、费用，切换模型 | Partial | 线上 | `apps/web/app/routes/admin/models.tsx` | 打开 `/admin/models`，返回 200。限制：切换未操作。 |
-| ADMIN-11 | 设置：付费服务请求上限、通知目的地、二维码 | Partial | 线上 | `apps/web/app/routes/admin/settings.tsx` | 打开 `/admin/settings`，返回 200。限制：上限曾直接在数据库里调整，页面里的修改未点过；二维码在关于页不显示（`ABOUT.maker` 为空）。 |
+| ADMIN-11 | 设置：付费服务请求上限、通知目的地、二维码 | Partial | 线上 | `apps/web/app/routes/admin/settings.tsx` | 打开 `/admin/settings`，返回 200。限制：页面里的修改未点过；二维码在关于页不显示（`ABOUT.maker` 为空）。 |
 | ADMIN-12 | 审计记录：谁、何时、改了什么、前后 JSON | Partial | 线上 | `apps/web/app/routes/admin/audit.tsx` | 打开 `/admin/audit`，返回 200。限制：过滤未点过。 |
 | ADMIN-13 | SelectBench 精选评测对比 | Stub | 线上 | `apps/web/app/routes/admin/selectbench.tsx` | `/admin/selectbench` 返回 200，但本站不打分，没有评测运行。 |
 | ADMIN-14 | 用户管理、日报周报管理、告警中心页面 | Absent | 线上 | — | `/admin/users`、`/admin/reports`、`/admin/alerts` 均 404；后台只有一个共享管理员密码。 |

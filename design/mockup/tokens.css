@@ -12,10 +12,11 @@
   --accent: #176b75; --accent-ink: #145f68; --accent-soft: rgba(23, 107, 117, 0.08); --accent-contrast: #ffffff;
   --note: #526f72; --hot: #b3402a; --hot-soft: rgba(179, 64, 42, 0.08);
   --amber: #b8873a; --amber-ink: #7c5a24; --amber-soft: rgba(184, 135, 58, 0.1);
-  --ok: #2f7d5c; --ok-soft: rgba(47, 125, 92, 0.1);
+  --ok: #2f7d5c; --ok-soft: rgba(47, 125, 92, 0.1); --ok-ink: #2a6e51;
+  --well: var(--bg-sunk);
   --shadow-card: 0 1px 2px rgba(32, 42, 48, 0.025);
   --shadow-card-hover: 0 3px 12px rgba(32, 42, 48, 0.055);
-  --shadow-thumb: 0 1px 3px rgba(28, 39, 51, 0.12);
+  --shadow-thumb: 0 1px 2px rgba(28, 39, 51, 0.1), 0 1px 1px rgba(28, 39, 51, 0.04);
   --shadow-pop: 0 12px 32px rgba(28, 39, 51, 0.12);
 
   /* 圆角（app.css:117-122） */
@@ -32,10 +33,13 @@
   --text-ui-heading-lg: 24px; --text-ui-title-2: 26px;
 
   /* 布局（app.css:138-158） */
-  --bar-h: 48px; --gutter: 16px;
-  --page-max-wide: 1200px; --page-max-reading: 1100px;
+  --gutter-l: max(16px, env(safe-area-inset-left)); --gutter-r: max(16px, env(safe-area-inset-right));
+  --page-max-wide: max(1200px, calc(270dvh - 236px)); --page-max-reading: max(1100px, calc(200dvh - 236px));
+  --bar-h: 48px;
   --dur-feedback: 150ms; --dur-move: 240ms;
 }
+
+@media (min-width: 700px) { :root { --bar-h: 0px; } }
 
 /* 深色（app.css:229-276）；用 <html data-theme="dark"> 打开 */
 [data-theme="dark"] {
@@ -46,7 +50,8 @@
   --accent: #12ccd8; --accent-ink: #2ce2e8; --accent-soft: rgba(18, 204, 216, 0.12); --accent-contrast: #000000;
   --note: #8fb8a8; --hot: #d86a52; --hot-soft: rgba(216, 106, 82, 0.12);
   --amber: #d3b26a; --amber-ink: #d3b26a; --amber-soft: rgba(211, 178, 106, 0.12);
-  --ok: #5fc79a; --ok-soft: rgba(95, 199, 154, 0.12);
-  --shadow-card: none; --shadow-card-hover: none; --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --ok: #5fc79a; --ok-soft: rgba(95, 199, 154, 0.12); --ok-ink: #7fd1ad;
+  --well: color-mix(in oklab, var(--bg-muted) 60%, transparent);
+  --shadow-card: none; --shadow-card-hover: none; --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.45);
   --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.45);
 }

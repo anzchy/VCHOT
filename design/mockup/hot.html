@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- 单页稿 hot：/hot。静态示意，用 design/mockup/tokens.css 的变量搭出；数据是示例，不代表线上功能。
-     对应的旅程步骤见 manifest.json 和 journeys.html；设计规则见 design/DESIGN.md。 -->
+     结构按 apps/web 的真实组件还原，细节仍是示意；对应的旅程步骤见 manifest.json 和 journeys.html，设计规则见 design/DESIGN.md。 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -30,15 +30,15 @@
   </nav>
   <a class="more" href="#">更多</a>
 </aside>
-<main class="main"><div class="main-in" style="max-width:var(--page-max-reading)">
+<main class="main"><div class="main-in">
   <h1 class="page">热点榜</h1>
   <p style="margin:0 0 16px;color:var(--ink-4);font-size:var(--text-ui-label)">过去 48 小时，多个独立信源同时在报道的事件。</p>
-  <div class="card" style="display:grid;grid-template-columns:24px 1fr 120px 64px;gap:16px;align-items:center">
-    <b style="color:var(--hot);font-weight:900;font-size:var(--text-ui-heading)">1</b>
-    <div><h3 style="margin:0;font-size:var(--text-ui-subheading-sm);font-weight:650">途识科技完成2千万元天使轮融资</h3><div style="font-size:var(--text-ui-caption-lg);color:var(--ink-4);margin-top:4px">Koocool 投融资事件 · 太空日报 融资库</div></div>
-    <div style="display:flex"><span class="avatar" style="background:#5a7d9a">K</span><span class="avatar" style="background:#8a6a5a">太</span></div><span class="badge hot">新</span>
+  <div class="card" style="padding:24px 28px">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><b style="color:var(--hot);font-weight:900;font-size:var(--text-ui-heading)">1</b><span class="badge" style="background:var(--accent-soft);color:var(--accent);border-color:transparent">新</span></div>
+    <h3 style="margin:0;font-size:var(--text-ui-heading-lg);font-weight:650;line-height:1.4">途识科技完成2千万元天使轮融资</h3>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:12px;font-size:var(--text-ui-caption-lg);color:var(--ink-4)"><span style="display:flex"><span class="avatar" style="background:#5a7d9a">K</span><span class="avatar" style="background:#8a6a5a">太</span></span>Koocool 投融资事件 · 太空日报 融资库</div>
   </div>
-  <div class="empty"><span>只有 1 条：要有多个独立信源报道同一件事，才会上榜。</span></div>
+  <div class="empty"><span>只有 1 条：要有至少两个独立参与方（其中至少一个是编辑源）报道同一件事，才会上榜。</span></div>
 </div></main></div>
 </div>
 </body>

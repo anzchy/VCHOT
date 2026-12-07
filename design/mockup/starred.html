@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- 单页稿 starred：/starred。静态示意，用 design/mockup/tokens.css 的变量搭出；数据是示例，不代表线上功能。
-     对应的旅程步骤见 manifest.json 和 journeys.html；设计规则见 design/DESIGN.md。 -->
+     结构按 apps/web 的真实组件还原，细节仍是示意；对应的旅程步骤见 manifest.json 和 journeys.html，设计规则见 design/DESIGN.md。 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -31,19 +31,10 @@
   <a class="more" href="#">更多</a>
 </aside>
 <main class="main"><div class="main-in" style="max-width:var(--page-max-reading)">
-  <h1 class="page">收藏</h1>
-  <p style="margin:0 0 16px;color:var(--ink-4);font-size:var(--text-ui-label)">收藏只保存在这个浏览器里，不需要登录，也不会同步到别的设备。</p>
-  <div style="display:flex;gap:10px;margin-bottom:16px"><a class="btn" href="#">导出 JSON</a><a class="btn" href="#">导入</a></div>
-  <div class="slot">
-  <div class="t">08:40</div><div class="rail"></div>
-  <article class="card">
-    <div class="head"><span class="avatar" style="background:#8a6a5a">投</span><span>投中网 24小时快讯</span><span class="star">☆</span></div>
-    <h3>紫微科技完成数亿元B3轮融资</h3>
-    <p class="sum">紫微科技宣布完成数亿元B3轮融资。本轮融资由长江资本领投，中信建投资本管理的四川省成果转化基金、穗开资本、光谷科创投等机构跟投。</p>
-    <div class="tags"><b>融资</b><b>#B轮</b></div>
-  </article>
-</div>
-  <div class="empty"><span>最多保存 500 条。已下架的条目会标注“已下架”。</span></div>
+  <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:8px"><h1 class="page" style="margin:0">收藏</h1><span style="margin-left:auto" class="text-btn">导出</span><span class="text-btn">导入</span></div>
+  <p style="margin:0 0 16px;color:var(--ink-4);font-size:var(--text-ui-label)">收藏只保存在这个浏览器里，不需要登录，也不会同步到别的设备。最多保存 500 条。</p>
+  <ul class="plain"><li><article class="card"><div class="head"><span class="src">投中网 24小时快讯</span><span class="star">★</span></div><h3>紫微科技完成数亿元B3轮融资</h3><p class="sum">紫微科技宣布完成数亿元B3轮融资。本轮融资由长江资本领投，中信建投资本管理的四川省成果转化基金、穗开资本、光谷科创投等机构跟投。</p></article></li></ul>
+  <div class="empty"><span>已下架的条目会标注“已下架”。</span></div>
 </div></main></div>
 </div>
 </body>

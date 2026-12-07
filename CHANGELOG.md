@@ -6,9 +6,9 @@
 
 自 v0.0.1 之后已经合并或正在合并的内容：
 
-- **公网上线**：通过 Cloudflare Tunnel 发布在 `https://vchot.jackcheng.tech`，服务器不开放 80、443；`/admin`、`/api/admin*`、`/api/auth*` 由 Cloudflare Access 保护；SSH 只允许密钥登录。
+- **公网上线**：站点已发布在 `https://vchot.jackcheng.tech`，经 Cloudflare 提供；后台和登录接口由 Cloudflare Access 保护；服务器登录方式已加固。
 - **信源**：智东西 RSS、投资界快讯（投融资，第 1 到 8 页，按类型标签 `t76` 过滤、详情页取发布时间）；`industry/sources.json` 与线上一致，共 17 个信源。
-- **新开关 `FIXED_SOURCE_INTERVALS`**：打开后不再注册“每日把采集间隔改成 15–60 分钟”的任务，保持 24 小时；`PUBLISH_ALL`、`HOME_IS_ALL`、`FIXED_SOURCE_INTERVALS` 已写进 `.env.example`。
+- **新开关 `FIXED_SOURCE_INTERVALS`**：打开后不再注册“每日把采集间隔改成 15–60 分钟”的任务，信源保持自己配置的间隔（本站线上为 24 小时）；`PUBLISH_ALL`、`HOME_IS_ALL`、`FIXED_SOURCE_INTERVALS` 已写进 `.env.example`。
 - **去掉页脚“由 AIHOT 驱动”署名**。
 - **设计与台账文档**：`design/DESIGN.md`（现有设计如实整理）、`design/mockup/`（用户旅程页面与 12 张单页稿）、`docs/feature-ledger.md`（读者页面、API、RSS、MCP、后台共 84 行，含线上实测证据）。
 

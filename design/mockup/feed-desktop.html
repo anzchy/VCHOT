@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- 单页稿 feed-desktop：/all。静态示意，用 design/mockup/tokens.css 的变量搭出；数据是示例，不代表线上功能。
-     对应的旅程步骤见 manifest.json 和 journeys.html；设计规则见 design/DESIGN.md。 -->
+     结构按 apps/web 的真实组件还原，细节仍是示意；对应的旅程步骤见 manifest.json 和 journeys.html，设计规则见 design/DESIGN.md。 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -32,12 +32,12 @@
 </aside>
 <main class="main"><div class="main-in">
   <h1 class="page">全部动态</h1>
-  <div style="display:flex;gap:16px;align-items:center;margin-bottom:12px"><div class="pill-tabs"><a class="on" href="#">全部类别</a><a class="" href="#">融资</a><a class="" href="#">并购上市</a><a class="" href="#">基金募资</a><a class="" href="#">政策</a><a class="" href="#">产业动态</a><a class="" href="#">观点</a></div><div class="search" style="margin-left:auto"><span>搜索标题、摘要…</span><kbd>/</kbd></div></div>
+  <div style="display:flex;gap:16px;align-items:center;margin-bottom:12px"><div class="pill-tabs"><a class="on" href="#">全部</a><a class="" href="#">一手</a><a class="" href="#">融资</a><a class="" href="#">并购上市</a><a class="" href="#">基金募资</a><a class="" href="#">政策</a><a class="" href="#">产业动态</a><a class="" href="#">观点</a></div><div class="search" style="margin-left:auto"><span>搜索标题、摘要…</span><kbd>/</kbd></div></div>
   <div class="day">12月6日 <small>周日 · 12 条</small></div>
   <div class="slot">
   <div class="t">09:12</div><div class="rail"></div>
   <article class="card">
-    <div class="head"><span class="avatar" style="background:#5a7d9a">K</span><span>Koocool 投融资事件</span><span class="star">☆</span></div>
+    <div class="head"><span class="src">Koocool 投融资事件</span><span class="star">☆</span></div>
     <h3>途识科技完成2千万元天使轮融资，推出大学生成长就业AI模型途伴PathPal AI</h3>
     <p class="sum">途识科技完成2千万元人民币天使轮融资，金沙江联合资本领投、科大讯飞战略投资，投后估值2亿元，资金用于大学生成长就业AI个性化模型的研发与落地。</p>
     <div class="tags"><b>融资</b><b>#具身智能</b><b>#天使轮</b></div>
@@ -45,7 +45,7 @@
 </div><div class="slot">
   <div class="t">08:40</div><div class="rail"></div>
   <article class="card">
-    <div class="head"><span class="avatar" style="background:#8a6a5a">投</span><span>投中网 24小时快讯</span><span class="star">☆</span></div>
+    <div class="head"><span class="src">投中网 24小时快讯</span><span class="star">☆</span></div>
     <h3>紫微科技完成数亿元B3轮融资</h3>
     <p class="sum">紫微科技宣布完成数亿元B3轮融资。本轮融资由长江资本领投，中信建投资本管理的四川省成果转化基金、穗开资本、光谷科创投等机构跟投。</p>
     <div class="tags"><b>融资</b><b>#B轮</b></div>
@@ -53,21 +53,21 @@
 </div><div class="slot">
   <div class="t">07:58</div><div class="rail"></div>
   <article class="card">
-    <div class="head"><span class="avatar" style="background:#6a5a8a">投</span><span>投资界快讯（投融资）</span><span class="star">☆</span></div>
+    <div class="head"><span class="src">投资界快讯（投融资）</span><span class="star">☆</span></div>
     <h3>向量奇点完成数亿元A轮融资，中性原子量子计算</h3>
     <p class="sum">近日，中性原子量子计算公司向量奇点已完成数亿元A轮融资，本轮由北京市人工智能产业投资基金、北工投资及旗下北工量子基金领投。</p>
     <div class="tags"><b>融资</b><b>#量子计算</b><b>#A轮</b></div>
   </article>
-</div><div class="slot">
+</div><div class="slot last">
   <div class="t">07:20</div><div class="rail"></div>
   <article class="card">
-    <div class="head"><span class="avatar" style="background:#5a8a6a">智</span><span>智东西</span><span class="star">☆</span></div>
+    <div class="head"><span class="src">智东西</span><span class="star">☆</span></div>
     <h3 class="read">国家大基金三期投资一家光刻胶企业，注册资本增至数十亿元</h3>
     <p class="sum">企业信息显示，近日某光刻胶企业发生工商变更，国家集成电路产业投资基金三期入股，注册资本由数亿元增至数十亿元。</p>
     <div class="tags"><b>并购上市</b><b>#半导体</b></div>
   </article>
 </div>
-  <div class="pager"><a href="#">‹</a><a class="on" href="#">1</a><a href="#">2</a><a href="#">3</a><a href="#">4</a><a href="#">5</a><a href="#">›</a></div>
+  <div class="pager"><a class="btnlike" href="#">上一页</a><a class="on" href="#">1</a><a class="" href="#">2</a><a class="" href="#">3</a><a class="" href="#">4</a><a class="" href="#">5</a><a class="btnlike" href="#">下一页 ›</a></div>
 </div></main></div>
 </div>
 </body>

@@ -5,14 +5,14 @@
 ## 1. 权威来源与验证边界
 
 - 设计的事实来源是代码：`apps/web/app/app.css`（全部 token）、`apps/web/app/components/`、`apps/web/app/features/`、`apps/web/app/routes/`。下文每一条都标了出处路径；**代码和本文不一致时，以代码为准，并把本文改对。**
-- 全部结论来自读代码，**没有逐页看过渲染截图**。颜色的对比度只记录了取值，没有计算，因此**不能据此声称达到 WCAG**。
+- 结论来自读代码；单页稿和旅程页用 WebKit 渲染截图检查过，但**没有拿线上真实页面逐页截图核对**。颜色的对比度只记录了取值，没有计算，因此**不能据此声称达到 WCAG**。
 - 样式纪律由测试强制（见第 9 节）。新增样式必须通过 `tests/architecture.test.ts`。
 - 同步文档：[功能台账](../docs/feature-ledger.md) 记录有什么功能和怎么确认；[用户旅程](mockup/journeys.html) 记录读者和管理员怎么用；`design/mockup/*.html` 是对应的单页静态稿。**改了页面或文案，同一次提交里要同步这三处。**
 - 单页稿是静态快照，用本站的 token 画出，数据是示例，**不代表线上功能存在**。
 
 ## 2. 产品方向与非目标
 
-- 读者是做项目线索的投资人。站点“抓到的都展示，不做价值判断”（[ADR-0002](../docs/adr/0002-show-everything-no-value-judgement.md)）：模型只标注，不决定条目收不收；`SITE.showScore=false`，读者看不到分数；日报、周报、月报暂停（`REPORTS.enabled=false`）；`HOME_IS_ALL=true` 时首页 `/` 重定向到 `/all`。
+- 读者是做项目线索的投资人。站点“抓到的都展示，不做价值判断”（[ADR-0002](../docs/adr/0002-show-everything-no-value-judgement.md)）：模型只标注，不决定条目收不收；`ITEM_COPY.showScore=false`（`site/site.ts`），读者看不到分数；日报、周报、月报暂停（`REPORTS.enabled=false`）；`HOME_IS_ALL=true` 时首页 `/` 重定向到 `/all`。
 - 信息流按时间排列，一条一个卡片，整张可点，指向条目详情，详情里有原文链接。
 - **非目标（新页面不要加）：** 精选或评分的徽章与文案、“AI 导读”之类强调模型判断的标签、营销首屏、装饰渐变、自家字体文件、给每个控件另起一套样式。
 - 融资事件表（issue #13）是下一个大功能，目前**没有**专门的融资页或结构化融资卡片。
@@ -25,18 +25,18 @@
 
 | 档位 | 宽度 | 导航 | 说明 |
 |---|---|---|---|
-| 手机 | < 700px | 顶栏 `PhoneBar`（高 48px，`--bar-h`）+ 底部 `TabBar`（高 50px） | 内容列最宽 640px，左右边距 `--gutter` = `max(16px, 安全区)` |
-| 窄桌面 | 700–940px | 左侧 64px 竖条 `rail`（`w-16`），图标 20px，标签 11px | 其余入口收进“我的”，同手机 |
+| 手机 | < 700px | 顶栏 `PhoneBar`（高 48px，`--bar-h`）+ 底部 `TabBar`（高 50px） | 内容列最宽 640px，左右边距 `--gutter-l`、`--gutter-r` = `max(16px, 安全区)` |
+| 窄桌面 | 700–940px | 左侧 64px 竖条 `rail`（`w-16`），图标 20px，标签 11px | 竖条有 5 项：精选、全部、热点、日报、我的（`nav.ts` 的 `rail()`）；其余入口收进“我的”，同手机 |
 | 完整桌面 | ≥ 941px | 左侧栏 `w-[180px]`，`sticky`，`border-r`，`bg-sidebar` | 链接项高 `h-10`，激活态 `bg-accent/10` 加半粗字 |
 
 - `/admin*` 完全不走读者外壳（`root.tsx`），后台有自己的布局。
 - 手机底栏四项：精选 `/`、热点 `/hot`、日报 `/daily`、我的 `/more`；文章页不显示底栏，改用 `ReaderToolbar`。
-- 桌面侧栏分两区：“内容”（精选、全部动态、热点榜、日报、主题、收藏）和第二区（Agent 接入、关于、更新日志、反馈）；底部有“更多”按钮，打开外观、字体、语言浮层。
+- 桌面侧栏分两区：“内容”（精选、全部动态、热点榜、日报、主题、收藏）和第二区（Agent 接入、关于、更新日志、反馈）；底部有“更多”按钮，打开外观、字体浮层（语言项只在有英文版时出现，本站没有）。
 - 导航可见性只能通过 `components/shell/nav.ts` 读取（`NAV.hidden`，目前为空）；**其他地方不得自己判断导航入口**（架构测试守）。
 
 ### 页面容器
 
-- 列表页最宽 `--page-max-wide: max(1200px, calc(270dvh - 236px))`；阅读页（文章、关于、更多、报告）`--page-max-reading: max(1100px, calc(200dvh - 236px))`。
+- 报告页（`ReportLayout`）桌面内容最宽 1160px。列表页最宽 `--page-max-wide: max(1200px, calc(270dvh - 236px))`；阅读页（文章、关于、更多、报告）`--page-max-reading: max(1100px, calc(200dvh - 236px))`。
 - 文章正文列 `max-w-[760px]`，右栏 240px；`2xl` 起三列 `minmax(200px,1fr) minmax(0,760px) minmax(200px,1fr)`（`components/ui/Page.tsx`）。`ReadingLayout` 侧栏 300px，`2xl` 起 340px。管理后台容器 `max-w-[1320px]`。
 - `<main>` 底部为底栏预留 `pb-[calc(72px+safe-bottom)]`。
 
@@ -44,7 +44,7 @@
 
 - 按北京日期分组，日期条 `sticky`，位置 `top-[var(--bar-h)]`，层级 z-20。手机是通栏条（`bg-daybar`，高 36 或 44px），桌面是 `bg-bg` 上的 18px 日期标题。
 - 桌面每条三列 `64px 22px 1fr`：时间（`.mono`）、时间轴（1px 竖线，7px 圆点）、卡片。
-- `/all`、主题页用编号分页：每页 40 条，最多 50 页，手机显示“上一页 · 2 / 50 · 下一页”。首页流（精选）用游标，自动加载 3 批后变“加载更多”按钮。
+- `/all` 用编号分页：每页 40 条，最多 50 页，手机显示“上一页 · 2 / 50 · 下一页”。主题页每页 20 条，页数由精选集合决定，超出范围返回 404。首页流（精选）用游标，自动加载 3 批后变“加载更多”按钮。
 
 ## 4. 视觉 Token
 
@@ -77,7 +77,7 @@ Tailwind 4，配置全在 `app.css` 的 `@theme`，无 `tailwind.config.*`。语
 
 - 命名里没有 `brand` 或 `primary`，品牌色就是 `accent`（浅色深青，深色亮青）。其余次级色（`--rank-*`、`--code-*`、`--selection`、`--prose-ink`）见 `app.css`。
 - 阴影：`--shadow-card`、`--shadow-card-hover`、`--shadow-soft`、`--shadow-thumb`、`--shadow-pop`；深色下卡片阴影为 `none`。
-- 原则：无渐变（`app.css` 注释）。**例外一处**：`HotTopics` 右上角径向渐变（见第 10 节）。
+- 原则：无渐变（`app.css` 注释）。例外：`HotTopics` 右上角的径向渐变，以及图表内部的渐变（热点走势 `Sparkline`、事件页 `HeatChart`、关于页 `SignalRiver` 画布）。
 
 ### 深浅色
 
@@ -104,7 +104,7 @@ Tailwind 4，配置全在 `app.css` 的 `@theme`，无 `tailwind.config.*`。语
 
 - 时长：`--dur-feedback` 150ms（悬停、按下、变色）、`--dur-move` 240ms（出现、展开、移动）、`--dur-leave` 160ms、`--dur-travel` 400ms（整面板）、`--dur-leave-travel` 280ms、`--dur-draw` 900ms、`--dur-creep` 2400ms。
 - 曲线：`--ease-out-quart`、`--ease-drawer`、`--ease-spring`。`apps/web/app/lib/motion.ts` 的 `MOTION` 必须与 `app.css` 一致（测试比对）。
-- 只动 `opacity`、`translate`、`scale` 和折叠的行高；不循环（`.live-dot` 例外，一区一个）。
+- 主要只动 `opacity`、`translate`、`scale` 和折叠的行高；不循环，例外：`.live-dot`（一区一个）、骨架屏的脉动、`RingMark` 的加载旋转；页面转场还用到 `filter`（变暗）。
 - 手机换页用 View Transition（新页从右滑入）；桌面换页即时。
 
 ## 5. 组件与状态契约
@@ -121,7 +121,7 @@ Tailwind 4，配置全在 `app.css` 的 `@theme`，无 `tailwind.config.*`。语
 
 - **按钮 `buttonClass`**：药丸，`primary`（`bg-accent`）与 `secondary`（描边）。高度：触屏 `h-11`（44px），桌面 `lg:h-8` 或 `lg:h-9`。
 - **`PillTabs`**：全站唯一的切换控件，灰色药丸轨道加白色滑块；用于类别筛选、精选｜全部、搜索排序、报告类型、原文｜译文。
-- **`SearchField`**（桌面，高 42px，宽 240px）与 **`FilterSearch`**（手机）：药丸输入框，聚焦时 `ring-accent` 加 3px 外晕；`/` 键聚焦桌面搜索框；`GET /all?q=`。
+- **`SearchField`**（桌面，高 42px，宽 240px）与 **`FilterSearch`**（通用的筛选输入框，触屏 `h-11`、桌面 `lg:h-8`，不是手机的站内搜索）：药丸输入框，聚焦时 `ring-accent` 加 3px 外晕；`/` 键聚焦桌面搜索框；`GET /all?q=`。手机点搜索图标打开的 `SearchOverlay` 是另一个组件，输入框高 40px。
 - **`Menu`**：下拉菜单，`rounded-tile bg-raised shadow-pop`，方向键、Home/End、Esc、Tab 可用。
 - **`Sheet`**：手机底部抽屉，可下拽关闭；`sm` 起变居中对话框。
 - **`Toast`**：药丸 `bg-ink text-bg`，`role="status"`，成功 1600ms，出错 2400ms。
@@ -133,20 +133,20 @@ Tailwind 4，配置全在 `app.css` 的 `@theme`，无 `tailwind.config.*`。语
 
 - 共用同一套 token 和基础组件，有自己的 `features/admin/ui.tsx`（`AdminPage`、`Card`、`Stat`、表格、字段、原因对话框）；侧栏 `w-[216px]`，手机顶部横向滚动 tab。
 - 后台 `Badge`（`ring-1`，tone：ok/warn/bad/muted/accent/info）与读者端 `Badge` **同名不同实现**，改动时不要混用。
-- 后台代码里没有硬编码颜色。
+- 后台代码里没有硬编码的 hex 颜色，但有写死的 `text-white`、`bg-white` 工具类。
 
 ## 6. 键盘与焦点
 
 - 全局 `:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }`；输入框自己去掉 outline，改用 `ring-accent`。
 - `/` 聚焦搜索框（输入框内不触发）。菜单：方向键、Home、End、Esc、Tab。模态（`useModal`）：只让最上层处理键盘，Esc 关闭，Tab 在面板内循环，关闭后焦点还给触发者。
 - 没有 j/k 等全局快捷键。“跳到正文”链接（`#main`）。
-- 触屏上所有控件保证 44px 点击区（`touch:h-11`，`.chip` 用伪元素扩区）。
+- 触屏上按钮、筛选条等控件保证 44px 点击区（`touch:h-11`，`.chip` 用伪元素扩区）；**不是所有输入框都满足**：`SearchOverlay` 的输入框是 40px，桌面搜索框是 42px。测试只检查两个文件里有 `touch:h-11`，不量点击区。
 - 滚动恢复：根 `ScrollRestoration`，列表另有会话快照（`lib/restore.ts`，30 分钟）；前进后退恢复，刷新不恢复。
 
 ## 7. 无障碍与国际化（代码里可见的事实）
 
 - `<html lang="zh-CN">`。ARIA 用法：`aria-current="page"`、`aria-pressed`、`aria-expanded`、`role="tablist"`、`role="dialog"`、`role="status"`、`role="search"`；图标按钮都有 `aria-label`；关闭中的菜单面板用 `inert`；手机 h1 用 `sr-only`。
-- 状态不只靠颜色：趋势有箭头图标，已读是灰度加深浅。
+- 状态的表达不全是图标：热点趋势有箭头图标；**已读条目只靠文字变灰**（`text-ink` → `text-ink-4`，`FeedItem.tsx`、`parts.tsx`），没有图标或字重变化，是只靠明度区分的状态。
 - `prefers-reduced-motion: reduce` 把动画和过渡压到 0.01ms，并取消 View Transition（`app.css:612-627`）；脚本只通过 `lib/motion.ts` 读取该偏好。
 - 英文版是死代码：`ENGLISH = null`（`site/site.ts`），`/en/*` 实际不存在；`t("中文","English")` 的英文参数不会渲染，但测试仍要求写上。
 - 浏览器存储键仍是 `aihot-*`（有读者数据依赖，测试守），不要改名。
@@ -179,9 +179,9 @@ Tailwind 4，配置全在 `app.css` 的 `@theme`，无 `tailwind.config.*`。语
 **文案与产品定位冲突（与 ADR-0002 矛盾）：**
 
 - 关于页第 3 步仍写死“精选 / Pick”和“过去 24 小时 N 条进了精选”（`routes/about.tsx:124-130`），`SignalRiver` 动画里有“精选闸门”（`features/about/SignalRiver.tsx`），按钮“看今天的精选”（`about.tsx`）。
-- 条目页摘要上方的标签“AI 导读”（`routes/item.tsx:459`、`features/item/ItemChrome.tsx:131`）；“AI 评分”文案代码仍在（`Score.tsx`），`showScore=false` 时隐藏。
+- “AI 导读”标签：条目详情页在站内只提供摘要时显示的是“摘要”（`routes/item.tsx:459`，本站所有条目都是这种情况），只有条目预览（`features/item/ItemChrome.tsx:131`）仍显示“AI 导读”；“AI 评分”文案代码仍在（`Score.tsx`），`showScore=false` 时隐藏。
 - 导航仍有 精选 `/`（`HOME_IS_ALL=true` 时重定向到 `/all`，和“全部动态”同一内容）和 日报 `/daily`（`REPORTS.enabled=false`，不再产出新期）；`NAV.hidden` 只支持 `/hot` 与 `/topics`，**不能隐藏精选和日报**（`site/site.ts`、`nav.ts`）。
-- 主题页显示“N 条精选”（`routes/topic.tsx:143`，`metricUnits.selectedCount`），实际是全部条目。
+- 主题页的“N 条精选”读精选集合的总数，本站恒为 0；“共收录 N 条”读全部条目，有真数字；文章列表读精选集合，所以恒空（`routes/topic.tsx`、`packages/backend/src/publication/topics.ts`）。
 - `site/changelog.json` 里的上线公告仍写“精选”“日报”；`apps/web/app/lib/seo.ts:265` 英文描述写“AI score”“daily top picks”。
 - `industry/taxonomy.ts` 的 `ENTITIES`、`IDENTITY_LEXICON`、`PUBLISHER_DOMAINS` 仍有大量 AI 公司。
 
