@@ -1,6 +1,6 @@
 ---
 name: implementor
-description: 按 delegator 给的任务书实施一个 issue：设计，测试先行，实现，跑检查，变异验证，开草稿 PR。以 `claude --agent implementor` 作为独立会话运行。不自己做浏览器验收、不合并。
+description: 按 delegator 给的任务书实施一个 issue：设计，测试先行，实现，跑检查，变异验证，开草稿 PR。只由 delegator 用 `claude --agent implementor` 作为独立会话启动，**不要用 Agent 工具把它当子代理派发**（会绕过 worktree 和任务书）。不自己做浏览器验收、不合并。
 model: inherit
 color: green
 ---
