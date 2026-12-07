@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { beijingDate } from "@aihot/contracts/time";
+import { beijingDate, beijingMidnight } from "@aihot/contracts/time";
 import { buildTable, normalizeName, parseReport, type Report, type Table } from "./funding-prototype.ts";
 
 const DIR = path.join(import.meta.dirname, "..", "tests", "fixtures", "funding");
@@ -151,7 +151,7 @@ function rumours() {
     if (r.p.kind !== r.x.gold) byTrap[t].misread++;
   }
   // Pairs: the rumour and its confirmation through the same grouping (both dated), absorbed within the window or not.
-  const reports: Report[] = set.map((x) => ({ id: x.id, title: x.title, summary: "", source: { id: x.source, name: x.source }, publishedAt: x.publishedAt.length === 10 ? `${x.publishedAt}T00:00:00+08:00` : x.publishedAt }));
+  const reports: Report[] = set.map((x) => ({ id: x.id, title: x.title, summary: "", source: { id: x.source, name: x.source }, publishedAt: x.publishedAt.length === 10 ? beijingMidnight(x.publishedAt).toISOString() : x.publishedAt }));
   const table = buildTable(reports);
   const pairs = new Map<string, RumourItem[]>();
   for (const x of set) if (x.pair) pairs.set(x.pair, [...(pairs.get(x.pair) ?? []), x]);
@@ -220,7 +220,7 @@ function history() {
   const checks = [30, 60, 90].map((n) => {
     let right = 0, wrong = 0, none = 0;
     for (const c of data) {
-      const reports: Report[] = c.events.map((e, i) => ({ id: `${c.company}#${i}`, title: e.title, summary: "", source: { id: e.source, name: e.source }, publishedAt: `${e.date}T00:00:00+08:00` }));
+      const reports: Report[] = c.events.map((e, i) => ({ id: `${c.company}#${i}`, title: e.title, summary: "", source: { id: e.source, name: e.source }, publishedAt: beijingMidnight(e.date).toISOString() }));
       const table = buildTable(reports, { rumourDays: n });
       const sorted = [...c.events].map((e, i) => ({ e, id: `${c.company}#${i}` })).sort((a, b) => (a.e.date < b.e.date ? -1 : 1));
       for (const rumour of table.rumours) {
