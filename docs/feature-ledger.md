@@ -91,7 +91,7 @@
 | READ-24 | 不存在的地址返回 404 页，非法条目链接规范化 | Shipped | 线上 | `apps/web/app/root.tsx`、`packages/contracts/src/http-policy.ts` | `/topics/nope`、`/story/nope`、`/daily/abc` 返回 404；`/items/bad!id` 返回 301。 |
 | READ-25 | 分享卡片图（OG）：站点、页面、条目 | Shipped | 线上 | `apps/api/src/routes/og.ts`、`packages/backend/src/media/og.ts` | `/og/site.png` 返回 200 且为 `image/png`；`/og/pages/all.png`、`/og/items/<id>.png` 返回 200。 |
 | READ-26 | 手机搜索浮层：近期搜索、主题快捷、当前热点 | Partial | 线上 | `apps/web/app/features/search/SearchOverlay.tsx` | `/api/site/search/suggestions` 返回 200。限制：浮层的显示和近期搜索的本地存储需在手机宽度下验证。 |
-| READ-27 | 英文版 `/en/*` | Absent | 线上 | `site/site.ts`（`ENGLISH = null`） | `/en/all` 返回 404；界面中的英文参数不会渲染。 |
+| READ-27 | 英文版 `/en/*` | Absent | 线上 | `site/site.ts` | `/en/all` 返回 404；`ENGLISH = null`，界面中的英文参数不会渲染。 |
 | READ-28 | 专门的融资页或结构化融资卡片 | Absent | 代码 | — | 路由表里没有 `/funding`；融资事件表见 issue #13。 |
 
 ## Part 2 — 导航与本地偏好（NAV、LOCAL）
@@ -144,7 +144,7 @@
 | FEED-05 | 日报、周报、月报 RSS | Stub | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | `/feed/daily.xml` 0 条。 |
 | FEED-06 | RSS 别名与自动发现：`/feed`、`/rss`、`/rss.xml`、`/atom.xml` 跳转，页面 `<link rel="alternate">` | Partial | 线上 | `packages/contracts/src/http-policy.ts`、`apps/web/app/root.tsx` | `/rss`、`/feed`、`/atom.xml` 均 301 到 `/feed.xml`；页面自动发现标题为“创投线索 — 精选”，地址是 `/feed.xml`。限制：全部指向空源，有内容的 `/feed/all.xml` 没被发现。 |
 | FEED-07 | Atom 或 JSON Feed | Absent | 线上 | — | `/atom.xml` 只是跳转到 RSS。 |
-| SITE-01 | 站点地图 `/sitemap.xml` 加分段 | Partial | 线上 | `packages/backend/src/publication/sitemap.ts` | 索引含 `news`、`pages`、`reports`、`topics`、`stories` 五段。限制：`items.xml` 没有任何条目链接，条目页不在站点地图里；`reports.xml` 仍列 `/daily`、`/daily/archive`、`/weekly`、`/monthly` 四个空页；`pages.xml` 含 `/`（会跳转）。 |
+| SITE-01 | 站点地图 `/sitemap.xml` 加分段 | Partial | 线上 | `packages/backend/src/publication/sitemap.ts` | 索引含 `news`、`pages`、`reports`、`topics`、`stories` 五段。限制：没有条目地址分段（`items.xml` 没有任何条目链接，没有条目满足收录条件，该分段被省略），条目页不在站点地图里；`reports.xml` 仍列 `/daily`、`/daily/archive`、`/weekly`、`/monthly` 四个空页；`pages.xml` 含 `/`（会跳转）。 |
 | SITE-02 | `robots.txt` | Shipped | 线上 | `site/public/robots.txt` | 请求返回 200，含 `Disallow` 规则（禁止 `/api/`、`/admin/` 等）。 |
 | SITE-03 | `llms.txt` | Partial | 线上 | `packages/backend/src/publication/llms.ts` | 请求返回 200。限制：仍推荐“精选摘要 RSS”并说明 `mode=selected`，文中“精选”出现 8 次。 |
 | SITE-04 | Web manifest 与图标 | Shipped | 线上 | `site/public/manifest.webmanifest`、`site/brand/` | `/manifest.webmanifest`、`/icon.png`、`/favicon.ico`、`/logo.svg` 均 200。 |
@@ -170,7 +170,7 @@
 
 | ID | 能力 | 状态 | 验证 | 在哪 | 怎么确认 |
 |---|---|---|---|---|---|
-| ADMIN-01 | Cloudflare Access 保护 `/admin*`、`/api/admin*`、`/api/auth*` | Partial | 线上 | 基础设施（Cloudflare Zero Trust），不在仓库里 | 未登录请求 `/admin`、`/api/admin/me`、`/api/auth/login`，均 302 到 Cloudflare 登录页；读者页面不受影响。限制：只验证了 GET 请求；覆盖范围由 Cloudflare 里的应用配置决定，仓库里没有配置可对照。 |
+| ADMIN-01 | Cloudflare Access 保护 `/admin*`、`/api/admin*`、`/api/auth*` | Partial | 线上 | — | 未登录请求 `/admin`、`/api/admin/me`、`/api/auth/login`，均 302 到 Cloudflare 登录页；读者页面不受影响。限制：只验证了 GET 请求；保护由 Cloudflare Zero Trust 的应用配置决定，不在仓库里，没有配置可对照。 |
 | ADMIN-02 | 站点密码登录、CSRF、登录限流 | Partial | 线上 | `apps/api/src/routes/admin-auth.ts` | 服务器本机登录后访问后台页返回 200；未登录请求 `/api/admin/sources` 返回 401；登录后不带 CSRF 令牌 `POST` 返回 403。限制：限流（每客户端 15 分钟 10 次）没有触发过。 |
 | ADMIN-03 | 信源列表：搜索、按健康、类型过滤，统计卡 | Partial | 线上 | `apps/web/app/routes/admin/sources.tsx` | 打开 `/admin/sources`（`/admin` 会跳到这里），返回 200。限制：过滤和统计卡未逐项点过。 |
 | ADMIN-04 | 新建信源：选类型、填配置、预览 | Partial | 线上 | `apps/web/app/routes/admin/source-new.tsx` | 打开 `/admin/sources/new`，返回 200。限制：页面表单未点过；同样的创建与预览通过管理接口做过 12 次。 |

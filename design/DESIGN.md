@@ -36,7 +36,7 @@
 
 ### 页面容器
 
-- 报告页（`ReportLayout`）桌面内容最宽 1160px。列表页最宽 `--page-max-wide: max(1200px, calc(270dvh - 236px))`；阅读页（文章、关于、更多、报告）`--page-max-reading: max(1100px, calc(200dvh - 236px))`。
+- 列表页最宽 `--page-max-wide: max(1200px, calc(270dvh - 236px))`；阅读页（文章、关于、更多）`--page-max-reading: max(1100px, calc(200dvh - 236px))`；报告页（`ReportLayout`）不用这两个变量，桌面内容最宽 1160px。
 - 文章正文列 `max-w-[760px]`，右栏 240px；`2xl` 起三列 `minmax(200px,1fr) minmax(0,760px) minmax(200px,1fr)`（`components/ui/Page.tsx`）。`ReadingLayout` 侧栏 300px，`2xl` 起 340px。管理后台容器 `max-w-[1320px]`。
 - `<main>` 底部为底栏预留 `pb-[calc(72px+safe-bottom)]`。
 
@@ -104,7 +104,7 @@ Tailwind 4，配置全在 `app.css` 的 `@theme`，无 `tailwind.config.*`。语
 
 - 时长：`--dur-feedback` 150ms（悬停、按下、变色）、`--dur-move` 240ms（出现、展开、移动）、`--dur-leave` 160ms、`--dur-travel` 400ms（整面板）、`--dur-leave-travel` 280ms、`--dur-draw` 900ms、`--dur-creep` 2400ms。
 - 曲线：`--ease-out-quart`、`--ease-drawer`、`--ease-spring`。`apps/web/app/lib/motion.ts` 的 `MOTION` 必须与 `app.css` 一致（测试比对）。
-- 主要只动 `opacity`、`translate`、`scale` 和折叠的行高；不循环，例外：`.live-dot`（一区一个）、骨架屏的脉动、`RingMark` 的加载旋转；页面转场还用到 `filter`（变暗）。
+- 主要只动 `opacity`、`translate`、`scale` 和折叠的行高；不循环，例外：`.live-dot`（一区一个）、骨架屏的脉动、`RingMark` 和后台忙碌指示的旋转、关于页 `SignalRiver` 画布的持续动画；页面转场还用到 `filter`（变暗）。
 - 手机换页用 View Transition（新页从右滑入）；桌面换页即时。
 
 ## 5. 组件与状态契约
@@ -140,7 +140,7 @@ Tailwind 4，配置全在 `app.css` 的 `@theme`，无 `tailwind.config.*`。语
 - 全局 `:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }`；输入框自己去掉 outline，改用 `ring-accent`。
 - `/` 聚焦搜索框（输入框内不触发）。菜单：方向键、Home、End、Esc、Tab。模态（`useModal`）：只让最上层处理键盘，Esc 关闭，Tab 在面板内循环，关闭后焦点还给触发者。
 - 没有 j/k 等全局快捷键。“跳到正文”链接（`#main`）。
-- 触屏上按钮、筛选条等控件保证 44px 点击区（`touch:h-11`，`.chip` 用伪元素扩区）；**不是所有输入框都满足**：`SearchOverlay` 的输入框是 40px，桌面搜索框是 42px。测试只检查两个文件里有 `touch:h-11`，不量点击区。
+- 触屏上多数按钮、筛选条等控件保证 44px 点击区（`touch:h-11`，`.chip` 用伪元素扩区）；**不是所有控件都满足**：`SearchOverlay` 的输入框是 40px，桌面搜索框是 42px，Agent 页的复制按钮约 28px，后台按钮也没有 `touch:h-11`。测试只检查两个文件里有 `touch:h-11`，不量点击区。
 - 滚动恢复：根 `ScrollRestoration`，列表另有会话快照（`lib/restore.ts`，30 分钟）；前进后退恢复，刷新不恢复。
 
 ## 7. 无障碍与国际化（代码里可见的事实）
@@ -179,7 +179,7 @@ Tailwind 4，配置全在 `app.css` 的 `@theme`，无 `tailwind.config.*`。语
 **文案与产品定位冲突（与 ADR-0002 矛盾）：**
 
 - 关于页第 3 步仍写死“精选 / Pick”和“过去 24 小时 N 条进了精选”（`routes/about.tsx:124-130`），`SignalRiver` 动画里有“精选闸门”（`features/about/SignalRiver.tsx`），按钮“看今天的精选”（`about.tsx`）。
-- “AI 导读”标签：条目详情页在站内只提供摘要时显示的是“摘要”（`routes/item.tsx:459`，本站所有条目都是这种情况），只有条目预览（`features/item/ItemChrome.tsx:131`）仍显示“AI 导读”；“AI 评分”文案代码仍在（`Score.tsx`），`showScore=false` 时隐藏。
+- 条目详情页摘要上方的标签是“AI 导读”（线上抽样的 6 条条目全部如此；`routes/item.tsx:459`、`features/item/ItemChrome.tsx:131`）。只有可见性为“仅摘要”（`summary-only`）的条目才显示“摘要”和“本站只提供摘要与原文链接。”；站内全文关闭（`site_fulltext`）只会让条目没有正文，不会换成这个标签。“AI 评分”文案代码仍在（`Score.tsx`），`showScore=false` 时隐藏。
 - 导航仍有 精选 `/`（`HOME_IS_ALL=true` 时重定向到 `/all`，和“全部动态”同一内容）和 日报 `/daily`（`REPORTS.enabled=false`，不再产出新期）；`NAV.hidden` 只支持 `/hot` 与 `/topics`，**不能隐藏精选和日报**（`site/site.ts`、`nav.ts`）。
 - 主题页的“N 条精选”读精选集合的总数，本站恒为 0；“共收录 N 条”读全部条目，有真数字；文章列表读精选集合，所以恒空（`routes/topic.tsx`、`packages/backend/src/publication/topics.ts`）。
 - `site/changelog.json` 里的上线公告仍写“精选”“日报”；`apps/web/app/lib/seo.ts:265` 英文描述写“AI score”“daily top picks”。
