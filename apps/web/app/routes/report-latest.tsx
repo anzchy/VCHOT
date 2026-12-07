@@ -8,6 +8,7 @@ import { pageReuse } from "../lib/page-reuse";
 import { breadcrumbLd, pageMeta, reportDescription, reportLd, titled } from "../lib/seo";
 import { beijingDate } from "@aihot/contracts/time";
 import { EmptyState } from "../components/ui/Page";
+import { ProtoReports } from "../features/report-proto"; // PROTOTYPE (throwaway)
 import { ReportLayout } from "../features/report/ReportLayout";
 import { ReportPaper, reportOutline } from "../features/report/ReportPaper";
 import { KIND_PATH, archiveGroups, feedLink, kindFromPath } from "../features/report/format";
@@ -21,6 +22,9 @@ export const { clientLoader, shouldRevalidate } = pageReuse<typeof loader>();
 
 export async function loader({ request }: Route.LoaderArgs) {
   const kind = kindFromPath(pagePathname(request));
+  // PROTOTYPE (throwaway): with PROTO_REPORTS=1 the three report routes show the variants of features/report-proto and
+  // never call the API. Without it nothing changes.
+  if (process.env.PROTO_REPORTS === "1") return { proto: true as const, kind, report: null, index: [] as ReportLatestPage["index"], today: beijingDate(Date.now()) };
   const { index, report } = await loadOr404<ReportLatestPage>(apiIn(`/reports/${kind}/latest-page`, localeOf(pagePathname(request))), { signal: request.signal });
   return cachedPage(600, { kind, report, index, today: beijingDate(Date.now()) });
 }
@@ -51,9 +55,11 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
 }
 
 export default function ReportLatestPage() {
-  const { kind, report, index, today } = useLoaderData<typeof loader>();
+  const data = useLoaderData<typeof loader>();
+  const { kind, report, index, today } = data;
   const locale = useLocale();
   const t = useT();
+  if ("proto" in data && data.proto) return <ProtoReports />; // PROTOTYPE (throwaway)
   return (
     // Another kind is another paper: a fresh layout, so an opened month, the titles it fetched and the outline
     // sheet do not follow the reader across — the daily and weekly archives group their issues by the same YYYY-MM.
