@@ -1,0 +1,43 @@
+{
+  "note": "Fictional reports (invented companies and investors) for single-report rules. Each case lists only the fields it is about; a field set to null must be empty. Wording-based drops are tested with a case that keeps the same words where they belong to the text (AGENTS.md).",
+  "cases": [
+    {"name": "An investor whose name contains 元 is kept", "title": "澄岭完成数千万元A轮融资", "summary": "澄岭完成数千万元A轮融资，由元禾原点领投，国元创新跟投。", "expect": {"investors": ["元禾原点", "国元创新"]}},
+    {"name": "A clause about money is not an investor", "title": "澄岭完成数千万元A轮融资", "summary": "澄岭完成数千万元A轮融资，其中5000万元由示例资本领投。", "expect": {"investors": null}},
+    {"name": "A name ending in 投资 before 、 stays one name", "title": "澄岭完成超亿元B轮融资", "summary": "澄岭完成超亿元B轮融资，由示例资本领投，建投投资、示例创投等机构跟投。", "expect": {"investors": ["示例资本", "建投投资", "示例创投"]}},
+    {"name": "A list ending in 投资 at the end of the clause closes there", "title": "澄岭完成超亿元B轮融资", "summary": "澄岭完成超亿元B轮融资，示例资本、云杉基金联合投资。", "expect": {"investors": ["示例资本", "云杉基金"]}},
+    {"name": "新增投资方包括 opens the list", "title": "澄岭完成近2亿元新一轮融资", "summary": "澄岭完成近2亿元新一轮融资，新增投资方包括示例基金、云杉资本。", "expect": {"investors": ["示例基金", "云杉资本"], "key": "未标注"}},
+    {"name": "A look back in the same sentence: this round's investors stay, the earlier one is dropped", "title": "澄岭完成数千万元A轮融资", "summary": "澄岭完成数千万元A轮融资，本轮由示例资本领投，此前曾获云杉基金投资。", "expect": {"investors": ["示例资本"]}},
+    {"name": "本轮 after a look back reads again", "title": "澄岭完成数千万元A轮融资", "summary": "澄岭此前成立于2023年，本轮由示例资本领投。", "expect": {"investors": ["示例资本"]}},
+
+    {"name": "Several rounds disclosed together: the last listed label, and the investor the text ties to the latest round", "title": "澄岭完成近亿元三轮天使融资，示例新能入股", "summary": "澄岭近半年连续完成天使轮、天使+轮及天使++轮融资，累计近亿元，最新一轮引入示例新能作为产业投资方。", "expect": {"key": "天使++", "amount": null, "investors": ["示例新能"]}},
+    {"name": "Several rounds: only the clause of the last round gives investors", "title": "澄岭连续完成天使轮、天使+轮两轮数千万元融资", "summary": "澄岭连续完成天使轮、天使+轮两轮融资，合计金额达数千万元。天使轮由示例产投投资，天使+轮由云杉资本、示例基金共同投资。", "expect": {"key": "天使+", "amount": null, "investors": ["云杉资本", "示例基金"]}},
+    {"name": "Several rounds without the last label: 未标注", "title": "澄岭完成天使轮融资", "summary": "澄岭近半年连续完成三轮融资，累计融资近亿元。", "expect": {"key": "未标注", "amount": null}},
+    {"name": "The source names the latest round", "title": "澄岭连续完成两轮融资", "summary": "澄岭连续完成两轮融资，最新一轮为A+轮，由示例资本领投。", "expect": {"key": "A+"}},
+    {"name": "A look back at earlier rounds does not change the title's single label", "title": "澄岭完成数千万元A轮融资", "summary": "澄岭完成数千万元A轮融资，由示例资本领投。此前公司已先后完成天使轮、Pre-A轮融资。", "expect": {"key": "A", "amount": "数千万元", "investors": ["示例资本"]}},
+    {"name": "第三轮 and an investor's 连续三轮投资 are not several rounds in this report", "title": "澄岭完成数亿元天使轮融资", "summary": "澄岭完成数亿元天使轮融资，老股东示例集团连续三轮投资，这是其年内第三轮融资。", "expect": {"key": "天使", "amount": "数亿元"}},
+    {"name": "A latin stage H", "title": "澄岭完成650亿美元H轮融资", "expect": {"key": "H", "amount": "650亿美元"}},
+    {"name": "A digit before a letter is not a stage (6G)", "title": "澄岭完成6G融资布局", "expect": {"key": "未标注"}},
+
+    {"name": "亿多 is not an exact amount", "title": "澄岭完成1亿多元A轮融资", "expect": {"amount": "1亿多元", "tier": "fuzzy"}},
+    {"name": "美金 is US dollars", "title": "澄岭完成2亿美金Pre-IPO轮融资", "expect": {"amount": "2亿美元", "currency": "美元", "key": "Pre-IPO"}},
+
+    {"name": "A negative word outside the deal clause: still a confirmed round", "title": "澄岭完成数千万元A轮融资，上一轮融资失败后重启", "expect": {"kind": "confirmed", "key": "A"}},
+    {"name": "Negative progress: 拦路虎", "title": "澄岭融资遭遇“拦路虎”！10亿元难以到位", "expect": {"kind": "negative"}},
+    {"name": "Negative progress: 下调融资目标", "title": "澄岭下调IPO前融资目标 估值降至50亿元", "expect": {"kind": "negative"}},
+    {"name": "A down round is not negative progress", "title": "澄岭下调估值完成数亿元C轮融资", "expect": {"kind": "confirmed", "key": "C"}},
+
+    {"name": "Rumour: 将完成 before an amount", "title": "澄岭将完成20亿美元新融资，估值破200亿美元", "expect": {"kind": "rumour"}},
+    {"name": "Rumour: 洽谈 before an amount", "title": "澄岭洽谈7.5亿美元融资", "expect": {"kind": "rumour"}},
+    {"name": "Rumour: 拟融资 before an amount", "title": "澄岭拟融资3.5亿美元，估值或达30亿美元", "expect": {"kind": "rumour"}},
+    {"name": "有望 on the amount of a completed round stays confirmed", "title": "澄岭首轮融资有望超40亿元", "expect": {"kind": "confirmed"}},
+    {"name": "有望 on the valuation after a completed round stays confirmed", "title": "澄岭完成超亿元B轮融资，估值有望超百亿元", "expect": {"kind": "confirmed", "key": "B"}},
+    {"name": "拟 on a later plan after a completed round stays confirmed", "title": "澄岭完成数亿元C轮融资，拟投资建设新工厂", "expect": {"kind": "confirmed", "key": "C"}},
+    {"name": "拟 on a listing is not a funding rumour", "title": "估值超120亿 两个月连融26亿的澄岭 拟最快上半年启动IPO", "expect": {"kind": "confirmed"}},
+    {"name": "A valuation clause first does not hide the deal clause", "title": "估值或超7800亿元！澄岭被曝寻求千亿融资", "expect": {"kind": "rumour"}},
+    {"name": "获 with a non-funding object is not a completion", "title": "澄岭获政府资金扶持，拟融资3亿美元", "expect": {"kind": "rumour"}},
+    {"name": "再获加码 about a sector is not a completion", "title": "AI制药再获加码 澄岭被曝洽谈新轮融资", "expect": {"kind": "rumour"}},
+    {"name": "传 before a latin name is a source word", "title": "传Chenglink最新一轮融资额破千亿", "expect": {"kind": "rumour"}},
+    {"name": "传 inside a Chinese name is not a source word", "title": "传音智联完成数亿元B轮融资", "expect": {"kind": "confirmed", "company": "传音智联"}},
+    {"name": "Rumour: 最快本周完成", "title": "澄岭新一轮融资最快本周完成", "expect": {"kind": "rumour"}}
+  ]
+}

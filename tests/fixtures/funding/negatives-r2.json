@@ -1,0 +1,7 @@
+{
+  "status": "未采集（2026-12-07）：第二回合的实现者会话不能访问外部网页，一条也没有补到。不要编造或改写标题凑数。",
+  "frozenAt": "see docs/funding-rules.md 「冻结」; run once with --set negatives-r2 --final",
+  "protocol": "At least 20 deduplicated real negative-progress titles (a funding deal blocked, cut, delayed, called off), from several companies and in several wordings, none of them in rumours.json; and at least 20 controls: confirmed single deals whose title also mentions a failure, a block or a cut in the background. Funding category only (a listed company's 再融资 is ma-ipo, ADR-0001).",
+  "fields": "id, title, summary (optional), publishedAt, source, url, gold (negative | control), company",
+  "items": []
+}

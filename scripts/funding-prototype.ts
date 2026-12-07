@@ -28,7 +28,7 @@ export interface Parsed {
   /** Why the report is not a confirmed round (the admin metric's reason), or why a field was left empty. */
   reason: string | null;
   company: string | null;
-  /** Normalized names the company key is compared on (title name, aliases, the core of the summary's legal name). */
+  /** Names the company key is compared on, by equality (nameKey): the title's name, its bracketed alias, a full name the summary ties to it. */
   names: string[];
   label: { display: string; key: string; multi: boolean };
   amount: Amount | null;
@@ -43,60 +43,72 @@ export function normalizeName(s: string): string {
   return nfkc(s).toLowerCase().replace(/[\s"'“”‘’「」『』《》·・]/g, "");
 }
 
-const REGIONS = "北京|上海|天津|重庆|深圳|广州|杭州|苏州|南京|无锡|常州|宁波|合肥|武汉|成都|西安|长沙|郑州|济南|青岛|厦门|福州|珠海|东莞|佛山|昆山|嘉兴|绍兴|扬州|连云港|大连|沈阳|哈尔滨|长春|石家庄|太原|南昌|贵阳|昆明|南宁|海口|兰州|西宁|银川|乌鲁木齐|呼和浩特|拉萨|香港|澳门|台湾|江苏|浙江|广东|山东|河南|河北|湖北|湖南|四川|福建|安徽|江西|陕西|山西|辽宁|吉林|黑龙江|云南|贵州|广西|海南|甘肃|青海|宁夏|新疆|内蒙古|西藏";
-const REGION_PREFIX = new RegExp(`^(?:${REGIONS})(?:市|省)?`);
-const REGION_PAREN = new RegExp(`[（(](?:${REGIONS})(?:市|省)?[）)]`, "g");
-const LEGAL_SUFFIX = /(?:股份有限公司|有限责任公司|有限公司|集团股份|集团|控股)$/;
-const GENERIC_SUFFIX = /(?:机器人|科技|技术|智能科技|信息技术|生物科技|医药科技|新材料科技|新材料|生物医药|医药|生物|电子|光电|股份)$/;
+const REGIONS = "北京|上海|天津|重庆|深圳|广州|杭州|苏州|南京|无锡|常州|宁波|合肥|武汉|成都|西安|长沙|郑州|济南|青岛|厦门|福州|珠海|东莞|佛山|昆山|嘉兴|绍兴|扬州|连云港|大连|沈阳|哈尔滨|长春|石家庄|太原|南昌|贵阳|昆明|南宁|海口|兰州|西宁|银川|乌鲁木齐|呼和浩特|拉萨|香港|澳门|台湾|江苏|浙江|广东|山东|河南|河北|湖北|湖南|四川|福建|安徽|江西|陕西|山西|辽宁|吉林|黑龙江|云南|贵州|广西|海南|甘肃|青海|宁夏|新疆|内蒙古|西藏|中国|美国|英国|日本|韩国|德国|法国|新加坡|开曼";
+/** A parenthesis that only names a place (（上海）, （中国）) is a note, not an alias. */
+const REGION_NOTE = new RegExp(`^(?:${REGIONS})(?:市|省)?$`);
+const LEGAL_SUFFIX = /(?:股份有限公司|有限责任公司|有限公司)$/;
+const LEGAL_NAME = String.raw`[一-鿿A-Za-z0-9()（）·&.\- ]{2,40}?(?:股份有限公司|有限责任公司|有限公司)`;
 
-/** The distinctive part of a company name: no region prefix or note, no legal or generic suffix. */
-function core(name: string): string {
-  let n = nfkc(name).replace(REGION_PAREN, "").replace(/\s+/g, "");
-  n = n.replace(LEGAL_SUFFIX, "");
-  const stripped = n.replace(REGION_PREFIX, "");
-  if (stripped.length >= 2) n = stripped;
-  const bare = n.replace(GENERIC_SUFFIX, "");
-  if (bare.length >= 2) n = bare;
-  return normalizeName(n);
+/**
+ * The compared form of a full name (ADR-0003, revised 2026-12-07): full-width folded, latin lower-cased, no spaces,
+ * no outer quotes, and the legal suffix (股份有限公司, 有限责任公司, 有限公司) dropped. Nothing else is cut: mixed
+ * Chinese-latin names, place prefixes and industry words (科技, 生物, 机器人) stay, so 远山科技 ≠ 远山生物.
+ */
+export function nameKey(s: string): string {
+  const n = nfkc(s).toLowerCase().replace(/\s+/g, "").replace(/^["'“”‘’「」『』《》]+|["'“”‘’「」『』《》]+$/g, "");
+  const bare = n.replace(LEGAL_SUFFIX, "");
+  return bare.length >= 2 ? bare : n;
 }
 
-/** Every name a report's company is compared on. Equality only: containment is never a match (宁可认少). */
+/**
+ * Every name a report's company is compared on, by exact equality only: the title's name, an alias the title puts in
+ * brackets (not a place note), and a full name the summary explicitly ties to it (「全称为…」「…（以下简称“X”）」
+ * 「…（X）」). A legal name that is merely mentioned in the summary is not added.
+ */
 function namesOf(company: string, summary: string): string[] {
   const out = new Set<string>();
   const add = (s: string | undefined) => {
-    const n = s ? normalizeName(s) : "";
-    if (n.length >= 2 && !/^[a-z]$/.test(n)) out.add(n);
-    const c = s ? core(s) : "";
-    if (c.length >= 2) out.add(c);
+    const n = s ? nameKey(s) : "";
+    if (n.length >= 2) out.add(n);
   };
   const plain = nfkc(company);
   add(plain.replace(/[（(][^）)]*[）)]/g, ""));
-  for (const m of plain.matchAll(/[（(]([^）)]+)[）)]/g)) if (!new RegExp(`^(?:${REGIONS})`).test(m[1]!)) add(m[1]);
-  // A mixed name such as 苔源MossCode or VLAI Robotics未来动力 is also known by either half.
-  const halves = plain.replace(/[（(][^）)]*[）)]/g, "").match(/[A-Za-z][A-Za-z0-9 .&-]*[A-Za-z0-9]|[一-鿿]{2,}/g) ?? [];
-  if (halves.length === 2) for (const h of halves) add(h);
-  // The legal name in the summary, when it carries this company's own name: 上海玻纳刻科技有限公司 for 玻纳刻.
-  const own = core(plain.replace(/[（(][^）)]*[）)]/g, ""));
-  for (const m of nfkc(summary).matchAll(/([一-鿿A-Za-z（）()]{2,30}?(?:股份有限公司|有限责任公司|有限公司))/g)) {
-    if (own.length >= 2 && core(m[1]!) === own) add(m[1]);
+  for (const m of plain.matchAll(/[（(]([^）)]+)[）)]/g)) if (!REGION_NOTE.test(m[1]!.trim())) add(m[1]);
+  const own = new Set(out);
+  const text = nfkc(summary);
+  // 「上海某某科技有限公司（以下简称“某某”）」「上海某某科技有限公司（某某）」 and the reverse 「某某（上海某某科技有限公司）」.
+  const alias = String.raw`["“「]?([^）)"”」，,。；;]{2,20}?)["”」]?`;
+  for (const m of text.matchAll(new RegExp(String.raw`(${LEGAL_NAME})(?:[（(](?:以下简称|下称|简称)?[：:]?${alias}[）)]|[，,]?(?:以下简称|下称|简称)[：:]?${alias}(?=[，,。；;）)]|$))`, "g"))) {
+    const legal = trimLead(m[1]!);
+    if (own.has(nameKey(m[2] ?? m[3]!))) add(legal);
   }
+  for (const m of text.matchAll(new RegExp(String.raw`([^，,。；;（(]{2,20})[（(](${LEGAL_NAME})[）)]`, "g"))) {
+    if (own.has(nameKey(trimLead(m[1]!)))) add(m[2]);
+  }
+  // 「某某…公司全称为上海某某科技有限公司」: the full name of the report's subject.
+  for (const m of text.matchAll(new RegExp(String.raw`(?:公司|其|该公司)?(?:工商)?全称(?:为|是)?[：:]?["“「]?(${LEGAL_NAME})`, "g"))) add(trimLead(m[1]!));
   return [...out].sort();
+}
+
+/** A legal name found in running text without the words before it: 「AI教育科技企业北京途识科技有限公司」 → 北京途识科技有限公司. */
+function trimLead(s: string): string {
+  return s.replace(/^.*(?:企业|品牌|厂商|平台|初创|宣布|公告|旗下|子公司)(?=[一-鿿A-Za-z]{2})/, "").trim();
 }
 
 // ---------------------------------------------------------------- round labels
 
-const LATIN_LABEL = String.raw`(?:pre-?\s?)?[A-Ga-g](?:\d+|\+{1,2})?`;
+const LATIN_LABEL = String.raw`(?:pre-?\s?)?[A-Ha-h](?:\d+|\+{1,2})?`;
 const CJK_LABEL = String.raw`(?:天使|种子)\+{0,2}`;
 const ONE_LABEL = `(?:${LATIN_LABEL}|${CJK_LABEL}|pre-?ipo|Pre-?IPO)`;
 const SEP = String.raw`\s*(?:轮)?\s*(?:[、/,，]|和|及|与|以及)\s*`;
-const LABEL_RUN = new RegExp(String.raw`(?<![A-Za-z])(${ONE_LABEL}(?:${SEP}${ONE_LABEL})*)\s*(轮|系列|融资|投资)?`, "gi");
+const LABEL_RUN = new RegExp(String.raw`(?<![A-Za-z0-9])(${ONE_LABEL}(?:${SEP}${ONE_LABEL})*)\s*(轮|系列|融资|投资|[两二三四五]轮)?`, "gi");
 
 function keyOf(label: string): string {
   const t = nfkc(label).replace(/\s+/g, "");
   if (/^pre-?ipo$/i.test(t)) return "Pre-IPO";
   const pre = /^pre-?(.*)$/i.exec(t);
   if (pre) return `Pre-${pre[1]!.toUpperCase()}`;
-  if (/^[a-g]/i.test(t)) return t[0]!.toUpperCase() + t.slice(1);
+  if (/^[a-h]/i.test(t)) return t[0]!.toUpperCase() + t.slice(1);
   return t;
 }
 
@@ -109,7 +121,7 @@ function labelRuns(raw: string): { display: string; keys: string[] }[] {
     const tail = m[2] ?? "";
     const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 2);
     const parts = run.split(new RegExp(SEP, "i")).map((p) => p.trim()).filter(Boolean);
-    const latin = parts.some((p) => /^(?:pre-?\s?)?[a-g]/i.test(p) && !/^pre-?ipo$/i.test(p));
+    const latin = parts.some((p) => /^(?:pre-?\s?)?[a-h]/i.test(p) && !/^pre-?ipo$/i.test(p));
     // A latin letter is a stage only when 轮/系列/融资 follows (AI, B端, G端 are not); 天使/种子 need 轮/融资/+ or a list.
     if (latin && !tail) continue;
     if (!latin && !tail && parts.length === 1 && !/\+/.test(run)) continue;
@@ -121,62 +133,92 @@ function labelRuns(raw: string): { display: string; keys: string[] }[] {
   return runs.sort((a, b) => a.at - b.at).map(({ display, keys }) => ({ display, keys }));
 }
 
-const SEVERAL_ROUNDS = /(?:连续|先后|接连)完成|[两二三四五]轮(?!融资后)|多轮/;
+/** This report announces several rounds together: 连续完成, 两轮融资, 三轮天使融资 (not 第三轮, not 连续三轮投资 by an investor). */
+const SEVERAL_ROUNDS = /(?:连续|先后|接连)(?:完成|获得|斩获)|(?<![第续])[两二三四五]轮[^，,。；;]{0,8}融资|多轮融资/;
+/** A sentence looking back at earlier rounds, not announcing this one. */
+const LOOKING_BACK = /此前|上一轮|前一轮|曾获|曾完成|之前|上轮|前轮/;
+/** 「最新一轮天使++轮」: the source says which of the rounds is the latest. */
+const LATEST = new RegExp(String.raw`(?:最新一轮|最后一轮)(?:为|是)?\s*(${ONE_LABEL})\s*(?:轮|系列|融资)`, "i");
 
+const summaryLead = (summary: string) => nfkc(summary).split(/[。；;]/)[0] ?? "";
+
+/**
+ * The merge key (docs/funding-rules.md 「一篇多轮」). Several rounds disclosed together in this report (in the title's
+ * deal clause or the summary's lead sentence, not a look back): the round the source calls the latest, else the last of
+ * the listed labels, else 未标注 — this outranks the title's single label. Otherwise the title's own label wins; 新一轮
+ * is 未标注; a title with no stage reads the summary's lead sentence. The display keeps the source's wording.
+ */
 function readLabel(title: string, summary: string): Parsed["label"] {
-  const t = nfkc(title);
-  const deal = dealClause(t);
-  const several = SEVERAL_ROUNDS.test(deal);
+  const deal = dealClause(nfkc(title));
+  const lead = summaryLead(summary);
+  const leadAnnounces = !LOOKING_BACK.test(lead);
   const titleRuns = labelRuns(deal);
-  if (titleRuns.length) {
-    const keys = titleRuns.flatMap((r) => r.keys);
-    const multi = several || keys.length > 1;
-    const run = titleRuns.length === 1 || !several ? titleRuns[0]! : { display: titleRuns.map((r) => r.display).join("、"), keys };
-    const ks = multi && titleRuns.length > 1 ? keys : run.keys;
-    return { display: run.display, key: ks[ks.length - 1]!, multi };
+  const titleKeys = titleRuns.flatMap((r) => r.keys);
+  const leadRuns = leadAnnounces ? labelRuns(lead) : [];
+  const leadKeys = leadRuns.flatMap((r) => r.keys);
+  const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || (leadAnnounces && SEVERAL_ROUNDS.test(lead));
+  if (joint) {
+    for (const text of [deal, leadAnnounces ? lead : ""]) {
+      const latest = LATEST.exec(text);
+      if (latest) return { display: `${latest[1]!.replace(/\s+/g, "")}轮`, key: keyOf(latest[1]!), multi: true };
+    }
+    if (titleKeys.length > 1) return { display: titleRuns.map((r) => r.display).join("、"), key: titleKeys[titleKeys.length - 1]!, multi: true };
+    if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
+    return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
   }
+  if (titleRuns.length) return { display: titleRuns[0]!.display, key: titleKeys[0]!, multi: false };
   // 新一轮 in the title says the source does not know the stage; the summary is not asked.
-  if (/新一?轮/.test(deal)) return { display: "新一轮", key: "未标注", multi: several };
-  // Otherwise the summary's first sentence, where the deal is announced (later sentences tell earlier rounds).
-  const first = nfkc(summary).split(/[。；;]/)[0] ?? "";
-  if (/(?:此前|上一轮|前一轮)/.test(first)) return { display: "未标注", key: "未标注", multi: several };
-  const runs = labelRuns(first);
-  if (!runs.length) return { display: "未标注", key: "未标注", multi: several };
-  const keys = several ? runs.flatMap((r) => r.keys) : runs[0]!.keys;
-  return { display: several ? runs.map((r) => r.display).join("、") : runs[0]!.display, key: keys[keys.length - 1]!, multi: several || keys.length > 1 };
+  if (/新一?轮/.test(deal)) return { display: "新一轮", key: "未标注", multi: false };
+  if (!leadRuns.length) return { display: "未标注", key: "未标注", multi: false };
+  return { display: leadRuns[0]!.display, key: leadRuns[0]!.keys[0]!, multi: false };
 }
 
 // ---------------------------------------------------------------- deal clause, kind, company
 
-const DONE = /(?:已经|已|正式|成功|顺利|宣布)?(?:完成|获得|获|斩获|拿下|收获|再获|又获|喜获|落地|交割|官宣)/;
-const PENDING = /(?:正在|正)?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|拟议|传闻|据传|被曝|曝出|曝|传出)/;
-const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透露)?|据报道|报道称|据传|传闻)[，,：:\s]*/;
-const NEGATIVE = /(?:融资|投资|交易|增资|募资|上市|IPO)[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|告吹|终止|叫停|破裂|生变|失败|流产|暂停)|(?:遇阻|受阻|搁浅|告吹|叫停|破裂|生变)[^，,。；;]{0,4}(?:融资|投资|交易|增资)/;
+const DONE = /(?:已经|已|正式|成功|顺利|宣布)?(?:(?<!将)完成|获得|获|斩获|拿下|收获|再获|又获|喜获|落地|交割|官宣)/;
+/** 「获…扶持」「再获加码」: 获 with a non-funding object is not a completed round. */
+const NOT_A_ROUND = /^[^，,\s]{0,10}?(?:扶持|补贴|奖励|大奖|认证|批复|资质)|^加码(?:\s|$)/;
+const PENDING = /(?:正在|正)?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|拟议|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近)/;
+/** A source word opening the deal clause. A bare 传 only before a latin name within a few characters (传OpenAI, 传国防科技新贵Anduril; 传音 stays a name). */
+const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透露)?|据报道|报道称|据传|传闻|传(?=[^，,\s完获融轮]{0,8}[A-Za-z]{2}))[，,：:\s]*/;
+const NEGATIVE = /(?:融资|投资|交易|增资|募资|上市|IPO)[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|告吹|终止|叫停|破裂|生变|失败|流产|暂停|拦路虎|难以到位|砍掉|暴雷)|(?:遇阻|受阻|搁浅|告吹|叫停|破裂|生变|推迟)[^，,。；;]{0,4}(?:融资|投资|交易|增资|上市|IPO)|下调[^，,。；;]{0,6}融资(?:目标|规模|额)/;
 const ROUNDUP = /(?:一周|本周|上周|每周|周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|周刊)[^，,]{0,6}(?:融资|投融|获投|被投)|(?:融资|投融|获投|被投)[^，,]{0,4}(?:周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|榜单)|\d+\s*家(?:公司|企业|机构|初创)?[^，,]{0,6}(?:获投|融资|获得投资)|\d+\s*起(?:投融资|融资)|(?:这些|哪些)(?:企业|公司)|附名单|战报/;
+/** 「有望超40亿元」「估值预计…」: these hedges then modify the amount or valuation, not the deal. 洽谈、拟、将完成 before an amount stay hedges on the deal. */
+const AMOUNT_HEDGE = /^(?:有望|预计|或将)$/;
 const AMOUNT_AFTER = /^\s*(?:超过?|逾|达到?|突破|至|近|约|上|过|翻倍|数)?\s*(?:\d|[一二三四五六七八九十百千万亿]+(?:元|美元)|估值)/;
-const DEAL_WORD = /融资|募资|投资|轮|增资|估值|领投|入股|注资|筹集|融到|获投/;
+const DEAL_WORD = /融资|募资|投资|轮|增资|领投|入股|注资|筹集|融到|获投/;
 const INVESTOR_VERB = /(?:联合领投|共同领投|领投|独家投资|战略投资|联合投资|投资|注资|入股|参投|加注)/;
 
 /** The clause of a title that carries the deal (the rest are add-ons: 专注…, 估值…, 用于…). */
 function dealClause(title: string): string {
-  const clauses = nfkc(title).split(/[，,；;。|｜]|\s[-—–]\s/).map((c) => c.trim()).filter(Boolean);
-  return clauses.find((c) => DEAL_WORD.test(c)) ?? clauses[0] ?? "";
+  const clauses = nfkc(title).split(/[，,；;。!！|｜]|\s[-—–]\s/).map((c) => c.trim()).filter(Boolean);
+  // A valuation-only clause (估值或超7800亿元！…被曝寻求千亿融资) is a deal clause only when no clause names the deal.
+  return clauses.find((c) => DEAL_WORD.test(c)) ?? clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "";
+}
+
+/** The completion verb of a clause, skipping 获 with a non-funding object (获政府资金扶持, 再获加码). */
+function doneIn(text: string): RegExpExecArray | null {
+  for (const m of text.matchAll(new RegExp(DONE.source, "g"))) if (!NOT_A_ROUND.test(text.slice(m.index + m[0].length))) return m as RegExpExecArray;
+  return null;
 }
 
 function kindOf(title: string): { kind: Kind; reason: string | null } {
   const t = nfkc(title);
-  if (NEGATIVE.test(t)) return { kind: "negative", reason: "负面进展" };
-  if (ROUNDUP.test(t)) return { kind: "roundup", reason: "汇总标题" };
   const clause = dealClause(t);
+  // Only the deal clause: 「完成A轮融资，上一轮融资失败后重启」 is a confirmed round.
+  if (NEGATIVE.test(clause)) return { kind: "negative", reason: "负面进展" };
+  if (ROUNDUP.test(t)) return { kind: "roundup", reason: "汇总标题" };
   const body = clause.replace(ATTRIBUTION, "");
   const attributed = body !== clause;
-  const done = DONE.exec(body);
+  const done = doneIn(body);
   // A hedge counts only before the completion verb and only when it is not about the amount or valuation.
   for (const m of body.matchAll(new RegExp(PENDING.source, "g"))) {
     if (done && m.index! > done.index) break;
     const rest = body.slice(m.index! + m[0].length);
-    if (AMOUNT_AFTER.test(rest)) continue;
+    if (AMOUNT_HEDGE.test(m[0]) && AMOUNT_AFTER.test(rest)) continue;
     if (/^(?:用于|投入|建设|扩产|募投)/.test(rest)) continue;
+    // 「拟最快上半年启动IPO」: a hedge on a listing, not on this funding.
+    if (/^[^，,]{0,8}(?:IPO|上市)/.test(rest)) continue;
     return { kind: "rumour", reason: `传闻措辞「${m[0]}」` };
   }
   if (attributed && !done) return { kind: "rumour", reason: "仅有消息来源、没有完成动词" };
@@ -190,7 +232,7 @@ const TRAILING_NOISE = /(?:据悉|据报道|据传|消息称|被曝|已经|已|�
 function readCompany(title: string): { name: string | null; several?: boolean } {
   const t = nfkc(dealClause(title)).replace(ATTRIBUTION, "").replace(LEADING_NOISE, "").replace(ATTRIBUTION, "");
   const quoted = /「([^」]{2,30})」/.exec(t);
-  const done = DONE.exec(t);
+  const done = doneIn(t);
   const pending = new RegExp(PENDING.source).exec(t);
   const cut = [done?.index, pending?.index].filter((n): n is number => n !== undefined && n > 0);
   let subject: string | null = null;
@@ -221,8 +263,8 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
 
 // ---------------------------------------------------------------- amount and investors
 
-const CURRENCY = "美元|欧元|港元|港币|英镑|日元|新加坡元|元";
-const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
+const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
+const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
 const NOT_THIS_ROUND = /(?:累计|合计|共计|总计|累积|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟)[^，,。；;]{0,6}$/;
 
 function amountsIn(text: string): (Amount & { index: number })[] {
@@ -232,7 +274,7 @@ function amountsIn(text: string): (Amount & { index: number })[] {
     const n = num.replace(/\s+/g, "");
     // 万 and 亿 alone are not an amount (万象, 亿航): a digit, 数, a currency or 级 must come with them.
     if (!currency && !rmb && !/级/.test(whole) && !/\d|数/.test(n)) continue;
-    const foreign = currency && currency !== "元" ? currency : null;
+    const foreign = currency === "美金" ? "美元" : currency && currency !== "元" ? currency : null;
     out.push({
       text: `${prefix}${n}${foreign ?? (currency || rmb ? "元" : "")}`,
       tier: /数|级|多/.test(whole) ? "fuzzy" : prefix || /余|多/.test(whole) ? "approximate" : "exact",
@@ -243,8 +285,22 @@ function amountsIn(text: string): (Amount & { index: number })[] {
   return out;
 }
 
-function readAmount(title: string, summary: string, multi: boolean): Amount | null {
-  if (multi) return null;
+/** A clause of the summary's lead that the text ties to the chosen last round: 「天使+轮由…」「最新一轮…」「本轮…」. */
+function ofLastRound(clause: string, key: string): boolean {
+  if (/^(?:其中)?(?:最新|最后一轮|本轮|本次)/.test(clause)) return true;
+  const m = new RegExp(String.raw`^(?:其中)?(${ONE_LABEL})\s*轮`, "i").exec(clause);
+  return !!m && key !== "未标注" && keyOf(m[1]!) === key;
+}
+
+function readAmount(title: string, summary: string, label: Parsed["label"]): Amount | null {
+  // Several rounds: an amount only when a clause ties it to the last round (a total of the rounds is not this round's).
+  if (label.multi) {
+    for (const clause of summaryLead(summary).split(/[，,]/).map((c) => c.trim()).filter((c) => ofLastRound(c, label.key))) {
+      const a = amountsIn(clause).find((x) => !NOT_THIS_ROUND.test(clause.slice(0, x.index)));
+      if (a) return strip(a);
+    }
+    return null;
+  }
   const t = nfkc(title);
   const deal = dealClause(t);
   const dealAt = t.indexOf(deal);
@@ -275,15 +331,20 @@ const strip = (a: Amount & { index?: number }): Amount => ({ text: a.text, tier:
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const GENERIC_INVESTOR = /^(?:多家|知名|头部|国际|若干|一家|数家|多位|其他|部分|产业|专业|地方|全球|国内|海外|老股东$|新股东$|现有股东$|原有股东$|个人$|高净值个人$)|(?:机构|投资方|投资人们|股东|资本方|产业方|资方|合作伙伴|国资平台|现有方|新投资方|相关方|参与方)$/;
-/** A verb that closes a list of this round's investors: 「由甲领投、乙跟投」「丙等联合投资」「老股东丁加码」. */
-const INVESTOR_CLOSE = /(?:联合领投|共同领投|领投|独家投资|联合投资|共同投资|共同出资|联合出资|共同参与|战略投资|联手加注|持续加注|继续追加投资|追加投资|继续追加|超额跟投|跟投|参投|追投|继投|跟进|加码|加注|入局|入股|注资|参与|出资|投资)(?=$|[、])/g;
-const LIST_OPEN = /^(?:本轮|此轮|本次)?(?:投资方|投资者|投资机构|出资方)(?:包括|为|含|有|涵盖|系)?|^股东阵容[^，]*?(?:包括|涵盖)|^(?:新增|引入)/;
+/**
+ * A verb that closes a list of this round's investors: 「由甲领投、乙跟投」「丙等联合投资」「老股东丁加码」. A bare 投资
+ * closes only at the end of the clause: before 「、」 it ends a name (建投投资、梁创投等机构跟投).
+ */
+const INVESTOR_CLOSE = /(?:联合领投|共同领投|领投|独家投资|联合投资|共同投资|共同出资|联合出资|共同参与|战略投资|联手加注|持续加注|继续追加投资|追加投资|继续追加|超额跟投|跟投|参投|追投|继投|跟进|加码|加注|入局|入股|注资|参与|出资)(?=$|[、])|投资$/g;
+const LIST_OPEN = /^(?:其中)?(?:本轮|此轮|本次|最新一轮|最新)?(?:新增|引入)?(?:产业)?(?:投资方|投资者|投资机构|出资方)(?:包括|为|含|有|涵盖|系)?|^股东阵容[^，]*?(?:包括|涵盖)|^(?:其中)?(?:本轮|本次|最新一轮)?(?:新增|引入)/;
+/** An amount inside a would-be name (「以2亿元领投」): the clause is about money, not an investor. 国元创新、元禾原点 stay. */
+const AMOUNT_IN_NAME = /(?:\d+(?:\.\d+)?|[一二三四五六七八九十百千]+|数)\s*[十百千]?\s*(?:万|亿)?\s*(?:元|美元|美金|欧元)/;
 
 function cleanInvestor(raw: string): string | null {
   const name = raw
     .replace(/[（(][^）)]*[）)]/g, "")
     .replace(/^.*(?:旗下|管理的|子公司|孙公司)/, "")
-    .replace(/^(?:由|获|并|及|以及|和|与|老股东|新股东|现有股东|股东|新投资方|投资方|知名|还有)+/, "")
+    .replace(/^(?:本轮|本次|此轮|由|获|并|及|以及|和|与|老股东|新股东|现有股东|股东|新投资方|投资方|知名|还有)+/, "")
     .replace(/^[一-鿿]{0,8}?(?:投资机构|机构)\s*(?=[A-Za-z])/, "")
     .replace(/^(?:新加坡|美国|日本|中东|欧洲|英国|德国|法国|韩国)(?=[A-Za-z])/, "")
     .replace(/等.*$/, "")
@@ -292,17 +353,17 @@ function cleanInvestor(raw: string): string | null {
     .replace(/\s+/g, " ")
     .trim();
   if (name.length < 2 || name.length > 24 || GENERIC_INVESTOR.test(name)) return null;
-  if (/融资|轮|[\d一二三四五六七八九十]+(?:万|亿)|元|公司$|有限公司|估值|资金|产品|用于|团队|创办|成立|孵化|发起/.test(name)) return null;
+  if (AMOUNT_IN_NAME.test(name) || /融资|轮|[\d一二三四五六七八九十]+(?:万|亿)|公司$|有限公司|估值|资金|产品|用于|团队|创办|成立|孵化|发起/.test(name)) return null;
   return name;
 }
 
 /**
  * This round's investors from the summary's first two sentences: lists that a closing verb ends or that 投资方为 /
- * 引入 opens (an adviser's clause, 「甲担任财务顾问」, has neither). Sentences about earlier rounds are dropped; several
- * rounds in one report read none.
+ * 引入 opens (an adviser's clause, 「甲担任财务顾问」, has neither). From a clause about earlier rounds (此前…) to the end
+ * of its sentence nothing is read, unless a clause starts again with 本轮. Several rounds in one report: only clauses
+ * the text ties to the last round.
  */
-function readInvestors(summary: string, multi: boolean): string[] | null {
-  if (multi) return null;
+function readInvestors(summary: string, label: Parsed["label"]): string[] | null {
   const found: string[] = [];
   const add = (list: string) => {
     // 和/及/与 join two investors only when both sides are names themselves: 云和资本 and 中和资本 stay whole.
@@ -315,16 +376,21 @@ function readInvestors(summary: string, multi: boolean): string[] | null {
       if (name && !found.some((f) => normalizeName(f) === normalizeName(name))) found.push(name);
     }
   };
-  const sentences = nfkc(summary).split(/[。；;]/).slice(0, 2).filter((s) => !/(?:此前|上一轮|前一轮|曾获|曾参与|之前|上轮|前轮)/.test(s));
-  for (const sentence of sentences) {
+  for (const sentence of nfkc(summary).split(/[。；;]/).slice(0, 2)) {
+    let back = false;
     for (const raw of sentence.split(/[，,]/)) {
       const clause = raw.trim();
-      if (DONE.test(clause) && !/^(?:由|获)/.test(clause)) continue;
-      const open = LIST_OPEN.exec(clause);
-      if (open) { add(clause.slice(open[0].length).replace(/(?:作为|担任|为).*$/, "")); continue; }
+      if (/^(?:本轮|本次)/.test(clause)) back = false;
+      if (/(?:此前|上一轮|前一轮|曾获|曾参与|之前|上轮|前轮)/.test(clause)) back = true;
+      if (back) continue;
+      if (label.multi && !ofLastRound(clause, label.key)) continue;
+      if (doneIn(clause) && !/^(?:由|获)/.test(clause)) continue;
+      const body = label.multi ? clause.replace(new RegExp(String.raw`^(?:其中)?(?:${ONE_LABEL})\s*轮`, "i"), "") : clause;
+      const open = LIST_OPEN.exec(body);
+      if (open) { add(body.slice(open[0].length).replace(/(?:作为|担任|为).*$/, "")); continue; }
       let from = 0;
-      for (const m of clause.matchAll(INVESTOR_CLOSE)) {
-        add(clause.slice(from, m.index));
+      for (const m of body.matchAll(INVESTOR_CLOSE)) {
+        add(body.slice(from, m.index));
         from = m.index! + m[0].length + 1;
       }
     }
@@ -345,7 +411,7 @@ export function parseReport(r: Pick<Report, "title" | "summary"> & { composite?:
   if (read.several) { kind = "roundup"; reason = "标题列出多家公司"; }
   const company = kind === "roundup" ? null : read.name;
   const label = readLabel(r.title, r.summary);
-  if (r.composite && kind === "confirmed" && !(company && (labelRuns(dealClause(r.title)).length || amountsIn(dealClause(r.title)).length))) {
+  if (r.composite && (kind === "confirmed" || kind === "rumour") && !(company && (labelRuns(dealClause(r.title)).length || amountsIn(dealClause(r.title)).length))) {
     kind = "roundup"; reason = "复合范围且标题没有单笔交易的证据";
   }
   const names = company ? namesOf(company, r.summary) : [];
@@ -356,8 +422,8 @@ export function parseReport(r: Pick<Report, "title" | "summary"> & { composite?:
     company,
     names,
     label,
-    amount: confirmed ? readAmount(r.title, r.summary, label.multi) : null,
-    investors: confirmed ? readInvestors(r.summary, label.multi) : null,
+    amount: confirmed ? readAmount(r.title, r.summary, label) : null,
+    investors: confirmed ? readInvestors(r.summary, label) : null,
   };
 }
 
@@ -386,8 +452,10 @@ export interface Table { rounds: Round[]; rumours: Rumour[]; skipped: { id: stri
 
 /** "Date-only" is how such sources store a day: exactly 00:00 at the source's zone (Beijing for these sources). */
 const dateOnly = (r: Report) => beijingTime(r.publishedAt) === "00:00" && new Date(r.publishedAt).getUTCSeconds() === 0 && new Date(r.publishedAt).getUTCMilliseconds() === 0;
-const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+export const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 const TIER: Record<Tier, number> = { fuzzy: 0, approximate: 1, exact: 2 };
+/** 「2亿元」 and 「2亿」 are one amount. */
+export const amountText = (s: string) => normalizeName(s).replace(/人民币|元$/g, "");
 /** The publisher key of 「N 家报道」: publicSourceName's fold (editor notes in full-width brackets dropped). */
 export const publisherOf = (name: string) => name.replace(/（[^（）]*）/g, " ").replace(/\s+/g, " ").trim();
 
@@ -426,17 +494,17 @@ export function buildTable(input: Report[], opts: { mergeDays?: number; rumourDa
     return key;
   };
 
-  const rounds: (Round & { start: string; primaryDate: string })[] = [];
+  const rounds: Round[] = [];
   for (const r of reports) {
     const p = parsed.get(r.id)!;
     if (p.kind !== "confirmed") { if (p.kind !== "rumour") skipped.push({ id: r.id, reason: p.reason ?? p.kind }); continue; }
     if (!p.company) { skipped.push({ id: r.id, reason: p.reason ?? "读不出公司" }); continue; }
     const companyKey = keyFor(p.names, true, r.id)!;
     const date = beijingDate(r.publishedAt);
-    const round = rounds.find((x) => x.companyKey === companyKey && x.key === p.label.key && days(x.start, date) <= mergeDays);
+    const round = rounds.find((x) => x.companyKey === companyKey && x.key === p.label.key && days(x.firstDate, date) <= mergeDays);
     if (!round) {
       rounds.push({
-        companyKey, company: p.company, label: p.label.display, key: p.label.key, firstDate: date, start: date, primaryDate: date,
+        companyKey, company: p.company, label: p.label.display, key: p.label.key, firstDate: date,
         members: [r.id], publishers: [publisherOf(r.source.name)], amount: p.amount, amountConflict: false,
         investors: [...(p.investors ?? [])], supplementedOn: null,
       });
@@ -450,12 +518,12 @@ export function buildTable(input: Report[], opts: { mergeDays?: number; rumourDa
       const a = round.amount;
       if (!a) { round.amount = p.amount; supplemented = true; }
       else if (a.currency === p.amount.currency) {
-        if (TIER[p.amount.tier] > TIER[a.tier]) { round.amount = p.amount; supplemented = true; }
-        else if (TIER[p.amount.tier] === TIER[a.tier] && normalizeName(p.amount.text) !== normalizeName(a.text)) round.amountConflict = true;
+        if (TIER[p.amount.tier] > TIER[a.tier]) { round.amount = p.amount; round.amountConflict = false; supplemented = true; }
+        else if (TIER[p.amount.tier] === TIER[a.tier] && amountText(p.amount.text) !== amountText(a.text)) round.amountConflict = true;
       }
     }
     for (const i of p.investors ?? []) if (!round.investors.some((x) => normalizeName(x) === normalizeName(i))) { round.investors.push(i); supplemented = true; }
-    if (supplemented && date > round.primaryDate) round.supplementedOn = date;
+    if (supplemented && date > round.firstDate) round.supplementedOn = date;
   }
 
   // Rumours: one entry per company and day; the earliest confirmed round of the same company within the window
@@ -479,7 +547,7 @@ export function buildTable(input: Report[], opts: { mergeDays?: number; rumourDa
   }
 
   return {
-    rounds: rounds.map(({ start: _s, primaryDate: _p, ...x }) => x),
+    rounds,
     rumours,
     skipped,
   };

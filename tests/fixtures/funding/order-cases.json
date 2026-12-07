@@ -1,5 +1,5 @@
 {
-  "note": "Fictional reports (invented companies) for the deterministic company-key rule: anchors, abstaining on two anchors, no transitivity, no containment match, and the 30-day window. Every permutation of each case must give the same rows.",
+  "note": "Fictional reports (invented companies) for the deterministic company-key rule: anchors, abstaining on two anchors, no transitivity, no containment match, and the 30-day window. Every permutation of each case must give the same rows. Round 2 (2026-12-07) adds a true A / AB / BC chain in both date orders and the company-name decision's cases: two …AI companies, 远山科技 vs 远山生物, 北京星辰 vs 上海星辰, a short and a full name with and without the summary's own evidence, and the dropped legal suffix.",
   "cases": [
     {
       "name": "A, B, then AB: AB names both anchors, so it abstains and stands alone",
@@ -60,6 +60,72 @@
       "reports": [
         {"id": "f1", "title": "砺锋机器人完成新一轮融资", "summary": "砺锋机器人完成新一轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-10-01T02:00:00Z"},
         {"id": "f2", "title": "砺锋机器人再获新一轮融资", "summary": "砺锋机器人再获新一轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-10-21T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "A, AB, BC by date: BC meets no anchor and starts its own; AB joins A",
+      "expect": [["a5", "ab5"], ["bc5"]],
+      "reports": [
+        {"id": "a5", "title": "川岳完成数千万元A轮融资", "summary": "川岳完成数千万元A轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-03-10T02:00:00Z"},
+        {"id": "ab5", "title": "川岳（Riverpeak）完成数千万元A轮融资", "summary": "川岳（Riverpeak）完成数千万元A轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-03-11T02:00:00Z"},
+        {"id": "bc5", "title": "Riverpeak（川岳动力）完成数千万元A轮融资", "summary": "Riverpeak（川岳动力）完成数千万元A轮融资。", "source": {"id": "s3", "name": "示例周刊"}, "publishedAt": "2026-03-12T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "A, BC, AB by date: AB names both anchors and abstains",
+      "expect": [["a6"], ["bc6"], ["ab6"]],
+      "reports": [
+        {"id": "a6", "title": "川岳完成数千万元A轮融资", "summary": "川岳完成数千万元A轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-04-10T02:00:00Z"},
+        {"id": "bc6", "title": "Riverpeak（川岳动力）完成数千万元A轮融资", "summary": "Riverpeak（川岳动力）完成数千万元A轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-04-11T02:00:00Z"},
+        {"id": "ab6", "title": "川岳（Riverpeak）完成数千万元A轮融资", "summary": "川岳（Riverpeak）完成数千万元A轮融资。", "source": {"id": "s3", "name": "示例周刊"}, "publishedAt": "2026-04-12T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "Two companies sharing the suffix AI are two companies",
+      "expect": [["g1"], ["g2"]],
+      "reports": [
+        {"id": "g1", "title": "星图AI完成数千万元A轮融资", "summary": "星图AI完成数千万元A轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-05-10T02:00:00Z"},
+        {"id": "g2", "title": "极光AI完成数千万元A轮融资", "summary": "极光AI完成数千万元A轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-05-10T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "Same name, different industry word: 远山科技 and 远山生物 are two companies",
+      "expect": [["h1"], ["h2"]],
+      "reports": [
+        {"id": "h1", "title": "远山科技完成数亿元B轮融资", "summary": "远山科技完成数亿元B轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-05-20T02:00:00Z"},
+        {"id": "h2", "title": "远山生物完成数亿元B轮融资", "summary": "远山生物完成数亿元B轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-05-21T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "Same name, different place: 北京星辰 and 上海星辰 are two companies",
+      "expect": [["i1"], ["i2"]],
+      "reports": [
+        {"id": "i1", "title": "北京星辰完成数千万元天使轮融资", "summary": "北京星辰完成数千万元天使轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-06-10T02:00:00Z"},
+        {"id": "i2", "title": "上海星辰完成数千万元天使轮融资", "summary": "上海星辰完成数千万元天使轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-06-11T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "A short name and a full name merge only on the summary's own evidence (以下简称)",
+      "expect": [["j1", "j2"]],
+      "reports": [
+        {"id": "j1", "title": "玻川完成数千万元A轮融资", "summary": "上海玻川智能科技有限公司（以下简称“玻川”）完成数千万元A轮融资，由示例资本领投。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-06-20T02:00:00Z"},
+        {"id": "j2", "title": "上海玻川智能科技有限公司完成数千万元A轮融资", "summary": "上海玻川智能科技有限公司完成数千万元A轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-06-21T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "Without that evidence the short and the full name stay apart",
+      "expect": [["k1"], ["k2"]],
+      "reports": [
+        {"id": "k1", "title": "青禾完成数千万元A轮融资", "summary": "青禾完成数千万元A轮融资，由示例资本领投。上海青禾智能科技有限公司是其长期客户。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-07-10T02:00:00Z"},
+        {"id": "k2", "title": "上海青禾智能科技有限公司完成数千万元A轮融资", "summary": "上海青禾智能科技有限公司完成数千万元A轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-07-11T02:00:00Z"}
+      ]
+    },
+    {
+      "name": "The legal suffix is dropped before comparing: 云杉科技有限公司 = 云杉科技",
+      "expect": [["l1", "l2"]],
+      "reports": [
+        {"id": "l1", "title": "云杉科技完成数千万元Pre-A轮融资", "summary": "云杉科技完成数千万元Pre-A轮融资。", "source": {"id": "s1", "name": "示例快讯"}, "publishedAt": "2026-07-20T02:00:00Z"},
+        {"id": "l2", "title": "云杉科技有限公司完成数千万元Pre-A轮融资", "summary": "云杉科技有限公司完成数千万元Pre-A轮融资。", "source": {"id": "s2", "name": "示例日报"}, "publishedAt": "2026-07-21T02:00:00Z"}
       ]
     }
   ]

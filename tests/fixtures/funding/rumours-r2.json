@@ -1,0 +1,7 @@
+{
+  "status": "未采集（2026-12-07）：第二回合的实现者会话不能访问外部网页，一条也没有补到。不要编造或改写标题凑数。",
+  "frozenAt": "see docs/funding-rules.md 「冻结」; run once with --set rumours-r2 --final",
+  "protocol": "Blind rumour set. At least 20 true rumours and 20 confusers (gold confirmed or negative) that the rules have never been tuned on: deduplicate verbatim against rumours.json, history.json, roundups.json, the snapshot and the other r2 files. Confusers must include real titles where 有望 modifies an amount or valuation of a completed round, and where 拟 / 拟投资 appears in a completed round (trap: amount-hedge, ni-in-completed). A rumour and its confirmation share a pair id and stay in this file together. Prefer Chinese start-ups; record how many are overseas.",
+  "fields": "id, title, summary (optional), publishedAt, source, url, gold (rumour | confirmed | negative), pair, company, trap",
+  "items": []
+}

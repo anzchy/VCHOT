@@ -1,0 +1,7 @@
+{
+  "status": "未采集（2026-12-07）：第二回合的实现者会话不能访问外部网页（curl 与网页抓取都被权限拒绝），一条也没有补到。不要编造或改写标题凑数。",
+  "frozenAt": "see docs/funding-rules.md 「冻结」: the parser and the gates are frozen before this file is filled; it is run once with --set holdout-r2 --final",
+  "protocol": "Public list pages the site already reads (pedaily.cn/first/t76/ pages after the eighth, chinaventure.com.cn/flash, Koocool, 太空日报 融资库) dated before 2026-11-25, or anything published after the 2026-12-06 snapshot. Title and list excerpt copied verbatim as title and summary; url and Beijing date recorded. Deduplicate verbatim against snapshot-2026-12-06.json, history.json and rumours.json. Whole real rounds on one side: sibling reports and reprints together. Label before the first run (fields as labels.json). Minimum: 10 real rounds with two or more reports (the merges audited), 20 reports with a company, 20 with a stage, 15 with an amount, 15 with investors.",
+  "fields": "id, title, summary, source {id, name}, url, publishedAt (ISO; a date-only source at Beijing midnight), gold {round, kind, company, label, amount, investors} as in labels.json",
+  "items": []
+}

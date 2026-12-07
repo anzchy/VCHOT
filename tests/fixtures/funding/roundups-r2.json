@@ -1,0 +1,7 @@
+{
+  "status": "未采集（2026-12-07）：第二回合的实现者会话不能访问外部网页，一条也没有补到。不要编造或改写标题凑数。",
+  "frozenAt": "see docs/funding-rules.md 「冻结」; run once with --set roundups-r2 --final",
+  "protocol": "At least 20 independent real roundup titles (weekly or daily funding digests, lists of several companies) not in roundups.json, and at least 20 single-deal controls that name the company and an investor (「某公司获红杉领投」), with the company recorded.",
+  "fields": "id, title, publishedAt, source, url, gold (roundup | single), company",
+  "items": []
+}
