@@ -1,0 +1,935 @@
+{
+  "status": "已标注（第三回合，2026-12-07）：候选由调度者从公开页面原样采集，标注在任何解析器运行之前完成并单独提交。",
+  "labelledBy": "implementor (issue #18, round 3), 2026-12-07, from title and summary only, before any parser run on these items; pending Codex review and a 15-item spot check by the site owner",
+  "frozenAt": "see docs/funding-rules.md 「冻结」: the parser and the gates are frozen before this file is filled; it is run once with --set holdout-r2 --final",
+  "protocol": "Public list pages the site already reads (pedaily.cn/first/t76/ pages after the eighth, chinaventure.com.cn/flash, Koocool, 太空日报 融资库) dated before 2026-11-25, or anything published after the 2026-12-06 snapshot. Title and list excerpt copied verbatim as title and summary; url and Beijing date recorded. Deduplicate verbatim against snapshot-2026-12-06.json, history.json and rumours.json. Whole real rounds on one side: sibling reports and reprints together. Label before the first run (fields as labels.json). Minimum: 10 real rounds with two or more reports (the merges audited), 20 reports with a company, 20 with a stage, 15 with an amount, 15 with investors.",
+  "fields": "id, title, summary, source {id, name}, url, publishedAt (ISO; a date-only source at Beijing midnight), gold {round, kind, company, label, amount, investors} as in labels.json",
+  "collection": "公开列表页原样复制：投资界快讯投融资 /first/t76/9-60（标题与列表摘要），太空日报融资库首页表格（标题=公司名，摘要=该行各列原文以 | 连接），Koocool /events 第 2-38 页（标题=公司名，摘要=该行文字）。仅取 2026-09-11 至 2026-11-24（北京时间），早于快照 snapshot-2026-12-06.json 的最早一条；与 snapshot、history、rumours、roundups、labels、parse-cases、order-cases 的标题逐字去重。列表源只有日期，存为北京时间零点。 选样：固定种子 20261207：从 232 个跨源（≥2 个来源）粗略名字簇里随机抽 15 个，整簇放入；再从不在任何跨源簇里的投资界融资快讯里随机抽 10 条单篇。 投资界列表摘要里的“+”在采集时被吃掉（“天使   轮”“Pre-A 轮”），原样保留，标题里的“+”完整。",
+  "items": [
+    {
+      "id": "h3-19b5ca8c64",
+      "title": "伯仪集团完成近亿元B轮系列融资，提供智能化蛋白质研究解决方案",
+      "summary": "常州伯仪科技集团近日宣布完成B1、B2轮合计近亿元融资，B1轮由华大松禾独家投资，B2轮由清科产投领投，多家机构跟投。本次融资资金将用于新型材料和智能化蛋白质纯化系统研发，加速全球化商业推广。（118字）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/189941.shtml",
+      "publishedAt": "2026-11-04T09:00:00+08:00",
+      "gold": {
+        "round": "伯仪集团|B2",
+        "kind": "confirmed",
+        "company": "伯仪集团",
+        "label": "B2",
+        "amount": null,
+        "investors": [
+          "清科产投"
+        ]
+      }
+    },
+    {
+      "id": "h3-d8ce78437d",
+      "title": "伯仪集团",
+      "summary": "伯仪集团 中国 | 生物医药 | B轮 | 未披露 | 未披露 | 清科产投 领投 常州高端功能材料产业专项母基金、淮安数智制造产业专项母基金、老股东金雨茂物、华大松禾、战略投资人同步",
+      "source": {
+        "id": "web-spacedaily-funding",
+        "name": "太空日报 融资库"
+      },
+      "url": "https://news.qq.com/rain/a/20261104A064DI00",
+      "publishedAt": "2026-11-04T00:00:00+08:00",
+      "gold": {
+        "round": "伯仪集团|B2",
+        "kind": "confirmed",
+        "company": "伯仪集团",
+        "label": "B",
+        "amount": null,
+        "investors": [
+          "清科产投",
+          "常州高端功能材料产业专项母基金",
+          "淮安数智制造产业专项母基金",
+          "金雨茂物",
+          "华大松禾"
+        ]
+      },
+      "unsure": "列表行把 B1、B2 两轮的投资方合在一行（华大松禾是 B1 的独家投资方），按本行原文全记"
+    },
+    {
+      "id": "h3-0c2c18f7ef",
+      "title": "诺因智能完成数亿元天使+++轮融资，累计融资超10亿元",
+      "summary": "深圳诺因智能9月29日宣布完成数亿元天使   轮融资，京东相关基金领投，多家机构跟投。自2025年8月成立以来，诺因智能累计融资超10亿元，距上一笔5亿元融资仅49天。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/182567.shtml",
+      "publishedAt": "2026-09-29T09:43:00+08:00",
+      "gold": {
+        "round": "诺因智能|天使+++",
+        "kind": "confirmed",
+        "company": "诺因智能",
+        "label": "天使+++",
+        "amount": "数亿元",
+        "investors": [
+          "京东相关基金"
+        ]
+      }
+    },
+    {
+      "id": "h3-e40cd46706",
+      "title": "诺因智能",
+      "summary": "诺 诺因智能 让智能机器人走进每一个家庭 轮次 天使+++轮 金额 数亿元 投资方 领投 京东(JD)相关基金 、 正心谷资本、南山战新投、华登投资 日期 2026-09-29",
+      "source": {
+        "id": "web-koocool-events",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/3229",
+      "publishedAt": "2026-09-29T00:00:00+08:00",
+      "gold": {
+        "round": "诺因智能|天使+++",
+        "kind": "confirmed",
+        "company": "诺因智能",
+        "label": "天使+++",
+        "amount": "数亿元",
+        "investors": [
+          "京东相关基金",
+          "正心谷资本",
+          "南山战新投",
+          "华登投资"
+        ]
+      }
+    },
+    {
+      "id": "h3-a509b330c5",
+      "title": "中国电子云完成9.9亿元B轮融资，致力于成为专属AI云领导者",
+      "summary": "中电云计算技术有限公司（中国电子云，中国电子旗下唯一云计算品牌）11月24日完成9.9亿元B轮融资。本轮由国家产业投资基金二期领投，省市区三级基金、沐曦股份等联合投资，中国电子旗下多平台同步增资。融资将支撑公司深化AI云技术研发与行业落地，推进专属AI云规模化应用。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/194795.shtml",
+      "publishedAt": "2026-11-24T19:02:00+08:00",
+      "gold": {
+        "round": "中国电子云|B",
+        "kind": "confirmed",
+        "company": "中国电子云",
+        "label": "B",
+        "amount": "9.9亿元",
+        "investors": [
+          "国家产业投资基金二期",
+          "沐曦股份"
+        ]
+      }
+    },
+    {
+      "id": "h3-e0421d5e39",
+      "title": "中国电子云",
+      "summary": "中 中国电子云 成为专属AI云领导者 11月24日 轮次 B轮 金额 9.9亿元 投资方 湖北省军融创投、武创投、经开区产投、沐曦股份、桑达股份、中电金投、中电智慧基金 日期 2026-11-24",
+      "source": {
+        "id": "web-koocool-events",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/12137",
+      "publishedAt": "2026-11-24T00:00:00+08:00",
+      "gold": {
+        "round": "中国电子云|B",
+        "kind": "confirmed",
+        "company": "中国电子云",
+        "label": "B",
+        "amount": "9.9亿元",
+        "investors": [
+          "湖北省军融创投",
+          "武创投",
+          "经开区产投",
+          "沐曦股份",
+          "桑达股份",
+          "中电金投",
+          "中电智慧基金"
+        ]
+      }
+    },
+    {
+      "id": "h3-939e9831b8",
+      "title": "耀速科技完成新一轮数千万战略融资，加速3D生物智能平台建设",
+      "summary": "耀速科技完成数千万元战略融资，上海国投先导、石药国方基金等参与投资。本轮融资将用于持续建设“3D Bio Intelligence”平台。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/193113.shtml",
+      "publishedAt": "2026-11-18T13:59:00+08:00",
+      "gold": {
+        "round": "耀速科技|战略",
+        "kind": "confirmed",
+        "company": "耀速科技",
+        "label": "战略",
+        "amount": "数千万元",
+        "investors": [
+          "上海国投先导",
+          "石药国方基金"
+        ]
+      },
+      "unsure": "标题同时有“新一轮”和“战略融资”，按单个标签记战略"
+    },
+    {
+      "id": "h3-d2adadfd90",
+      "title": "耀速科技",
+      "summary": "耀 耀速科技 加速3D生物智能平台 轮次 战略融资 金额 未披露 投资方 石药国方基金、石药国方基金、上海国投先导、上海国投先导 日期 2026-11-18",
+      "source": {
+        "id": "web-koocool-events",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/9990",
+      "publishedAt": "2026-11-18T00:00:00+08:00",
+      "gold": {
+        "round": "耀速科技|战略",
+        "kind": "confirmed",
+        "company": "耀速科技",
+        "label": "战略",
+        "amount": null,
+        "investors": [
+          "石药国方基金",
+          "上海国投先导"
+        ]
+      }
+    },
+    {
+      "id": "h3-e8234df71f",
+      "title": "伊塔动力",
+      "summary": "伊塔动力 中国 | 具身智能 | 天使轮 | 未披露 | 未披露 | ",
+      "source": {
+        "id": "web-spacedaily-funding",
+        "name": "太空日报 融资库"
+      },
+      "url": "https://news.qq.com/rain/a/20261020A088QG00",
+      "publishedAt": "2026-10-20T00:00:00+08:00",
+      "gold": {
+        "round": "伊塔动力|种子+",
+        "kind": "confirmed",
+        "company": "伊塔动力",
+        "label": "天使",
+        "amount": null,
+        "investors": []
+      },
+      "unsure": "列表行记“天使轮”、比投资界早一天；按同一笔交易（种子及种子+）归簇"
+    },
+    {
+      "id": "h3-c8e50fffc3",
+      "title": "具身智能操作平台与动力系统公司「YITA伊塔动力」完成超亿元种子和种子+轮融资",
+      "summary": "具身智能操作平台与动力系统公司伊塔动力，近日宣布完成超亿元种子及种子 轮融资，由经纬创投等多家机构联合投资，光源资本担任独家财务顾问。目前伊塔动力已与多家具身智能龙头、顶尖科研实验室达成战略合作意向，意向金额达数千万元。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/186927.shtml",
+      "publishedAt": "2026-10-21T09:45:00+08:00",
+      "gold": {
+        "round": "伊塔动力|种子+",
+        "kind": "confirmed",
+        "company": "YITA伊塔动力/伊塔动力",
+        "label": "种子+",
+        "amount": null,
+        "investors": []
+      }
+    },
+    {
+      "id": "h3-6b717af926",
+      "title": "AI智能体基础设施公司「以太之心」完成数千万种子轮融资",
+      "summary": "近日，以太之心宣布完成数千万种子轮融资。本轮融资由上海天使会、浦东创投、高信资本共同参与（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/192270.shtml",
+      "publishedAt": "2026-11-13T16:50:00+08:00",
+      "gold": {
+        "round": "以太之心|种子",
+        "kind": "confirmed",
+        "company": "以太之心",
+        "label": "种子",
+        "amount": "数千万",
+        "investors": [
+          "上海天使会",
+          "浦东创投",
+          "高信资本"
+        ]
+      }
+    },
+    {
+      "id": "h3-4f87765010",
+      "title": "以太之心",
+      "summary": "以太之心 中国 | 人工智能 | 天使轮 | 数千万 | 未披露 | ",
+      "source": {
+        "id": "web-spacedaily-funding",
+        "name": "太空日报 融资库"
+      },
+      "url": "https://www.ithome.com/1/026/854.htm",
+      "publishedAt": "2026-11-13T00:00:00+08:00",
+      "gold": {
+        "round": "以太之心|种子",
+        "kind": "confirmed",
+        "company": "以太之心",
+        "label": "天使",
+        "amount": "数千万",
+        "investors": []
+      }
+    },
+    {
+      "id": "h3-a7afbf2313",
+      "title": "百奥几何完成1亿美元A轮系列融资，带队迈向生命科学超级智能",
+      "summary": "近日，AI Native生物制药公司百奥几何（BioGeometry）宣布完成A 轮融资。至此，公司A轮系列融资超1亿美元。本轮融资由国寿资本领投，老股东上海生物医药基金再度加码。国开科创、瑞力投资、国方创投及头部生物医药产业方等多家机构跟投，老股东达晨财智持续加注，指数资本继续担任独家财务顾问。本轮融资将重点用于GeoFlow（分子水平）与GeoCell（细胞水平）两大微观世界模型的持续迭代、高通量自动化实验室扩建和自研药物管线的商业化落地。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/188337.shtml",
+      "publishedAt": "2026-10-28T11:30:00+08:00",
+      "gold": {
+        "round": "百奥几何|A+",
+        "kind": "confirmed",
+        "company": "百奥几何",
+        "label": "A",
+        "amount": null,
+        "investors": [
+          "国寿资本",
+          "上海生物医药基金",
+          "国开科创",
+          "瑞力投资",
+          "国方创投",
+          "达晨财智"
+        ]
+      }
+    },
+    {
+      "id": "h3-f7f02e0343",
+      "title": "百奥几何",
+      "summary": "百奥几何 中国 | 人工智能 | A轮 | $100M | 未披露 | ",
+      "source": {
+        "id": "web-spacedaily-funding",
+        "name": "太空日报 融资库"
+      },
+      "url": "https://finance.sina.com.cn/jjxw/2026-10-28/doc-iniwueft3716668.shtml",
+      "publishedAt": "2026-10-28T00:00:00+08:00",
+      "gold": {
+        "round": "百奥几何|A+",
+        "kind": "confirmed",
+        "company": "百奥几何",
+        "label": "A",
+        "amount": null,
+        "investors": []
+      },
+      "unsure": "列表行写 A 轮 $100M；投资界说 1 亿美元是 A 轮系列累计，金额记空"
+    },
+    {
+      "id": "h3-f967b3e23a",
+      "title": "百奥几何",
+      "summary": "百奥几何 BioGeometry 中国 北京 | 生物医药 AI生物计算 | A+轮 | A轮系列累计超1亿美元 | 未披露 | 国寿资本 领投 上海生物医药基金、国开科创、瑞力投资、国方创投、达晨财智",
+      "source": {
+        "id": "web-spacedaily-funding",
+        "name": "太空日报 融资库"
+      },
+      "url": "https://news.pedaily.cn/202610/570976.shtml",
+      "publishedAt": "2026-10-28T00:00:00+08:00",
+      "gold": {
+        "round": "百奥几何|A+",
+        "kind": "confirmed",
+        "company": "百奥几何",
+        "label": "A+",
+        "amount": null,
+        "investors": [
+          "国寿资本",
+          "上海生物医药基金",
+          "国开科创",
+          "瑞力投资",
+          "国方创投",
+          "达晨财智"
+        ]
+      }
+    },
+    {
+      "id": "h3-f6beb4ceb5",
+      "title": "宏芯气体完成数亿元Pre-B轮融资，加速电子大宗气体国产化进程",
+      "summary": "宏芯气体完成数亿元Pre-B轮融资，由建投投资联合建安壹号基金领投，多家机构跟投。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/182677.shtml",
+      "publishedAt": "2026-09-29T15:32:00+08:00",
+      "gold": {
+        "round": "宏芯气体|Pre-B",
+        "kind": "confirmed",
+        "company": "宏芯气体",
+        "label": "Pre-B",
+        "amount": "数亿元",
+        "investors": [
+          "建投投资",
+          "建安壹号基金"
+        ]
+      }
+    },
+    {
+      "id": "h3-1cab5aed4a",
+      "title": "宏芯气体",
+      "summary": "宏 宏芯气体 电子大宗气体服务的高新技术专精特新企业 轮次 A++轮 金额 数亿元 投资方 领投 建安壹号基金 、 武汉光谷金控、兖矿资本、歌尔集团同歌创投、众物投资 日期 2026-09-29",
+      "source": {
+        "id": "web-koocool-events",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/3249",
+      "publishedAt": "2026-09-29T00:00:00+08:00",
+      "gold": {
+        "round": "宏芯气体|Pre-B",
+        "kind": "confirmed",
+        "company": "宏芯气体",
+        "label": "A++",
+        "amount": "数亿元",
+        "investors": [
+          "建安壹号基金",
+          "武汉光谷金控",
+          "兖矿资本",
+          "歌尔集团同歌创投",
+          "众物投资"
+        ]
+      },
+      "unsure": "同日同领投方同金额，Koocool 记 A++、投资界记 Pre-B；按同一笔交易归簇"
+    },
+    {
+      "id": "h3-7f31f734e0",
+      "title": "奥维领芯完成超2亿元Pre-A+轮融资，专注高性能RISC-V处理器研发",
+      "summary": "深圳奥维领芯科技有限公司9月23日宣布完成Pre-A 轮融资，金额超2亿元。本轮募集资金，将重点投入新一代芯片研发、技术团队扩充，同时加速商业化落地进程，面向网络通信、边缘计算、分布式存储、AI推理等场景，推进产品方案打磨、客户导入与生态拓展。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/181252.shtml",
+      "publishedAt": "2026-09-23T17:47:00+08:00",
+      "gold": {
+        "round": "奥维领芯|Pre-A+",
+        "kind": "confirmed",
+        "company": "奥维领芯",
+        "label": "Pre-A+",
+        "amount": "超2亿元",
+        "investors": []
+      }
+    },
+    {
+      "id": "h3-095941a114",
+      "title": "奥维领芯",
+      "summary": "奥 奥维领芯 半导体创新 轮次 Pre-A+ 金额 超2亿元 投资方 苏创投、国新国证、普华中小二期、成都沛坤、星宸科技、聚合资本、深产投、阿玛拉月海 日期 2026-09-23",
+      "source": {
+        "id": "web-koocool-events",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/3033",
+      "publishedAt": "2026-09-23T00:00:00+08:00",
+      "gold": {
+        "round": "奥维领芯|Pre-A+",
+        "kind": "confirmed",
+        "company": "奥维领芯",
+        "label": "Pre-A+",
+        "amount": "超2亿元",
+        "investors": [
+          "苏创投",
+          "国新国证",
+          "普华中小二期",
+          "成都沛坤",
+          "星宸科技",
+          "聚合资本",
+          "深产投",
+          "阿玛拉月海"
+        ]
+      }
+    },
+    {
+      "id": "h3-0ac8cde3af",
+      "title": "天链测控完成B+轮融资，火星人领投",
+      "summary": "北京天链测控技术有限公司完成B 轮融资，本轮由火星人领投，财通创新、广科创投跟投。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/189430.shtml",
+      "publishedAt": "2026-11-02T14:45:00+08:00",
+      "gold": {
+        "round": "天链测控|B+",
+        "kind": "confirmed",
+        "company": "天链测控",
+        "label": "B+",
+        "amount": null,
+        "investors": [
+          "火星人",
+          "财通创新",
+          "广科创投"
+        ]
+      }
+    },
+    {
+      "id": "h3-11d9de9624",
+      "title": "天链测控",
+      "summary": "天链测控 中国 | 商业航天 | B轮 | 未披露 | 未披露 | 火星人 领投 财通创新、广科控股",
+      "source": {
+        "id": "web-spacedaily-funding",
+        "name": "太空日报 融资库"
+      },
+      "url": "https://finance.eastmoney.com/a/202611023919029613.html",
+      "publishedAt": "2026-11-02T00:00:00+08:00",
+      "gold": {
+        "round": "天链测控|B+",
+        "kind": "confirmed",
+        "company": "天链测控",
+        "label": "B",
+        "amount": null,
+        "investors": [
+          "火星人",
+          "财通创新",
+          "广科控股"
+        ]
+      }
+    },
+    {
+      "id": "h3-087bcc1370",
+      "title": "三优生物",
+      "summary": "三优生物 中国 | 生物医药 | C轮 | 近3亿元 | 未披露 | ",
+      "source": {
+        "id": "web-spacedaily-funding",
+        "name": "太空日报 融资库"
+      },
+      "url": "https://www.sohu.com/a/1098966072_439726",
+      "publishedAt": "2026-11-08T00:00:00+08:00",
+      "gold": {
+        "round": "三优生物|C",
+        "kind": "confirmed",
+        "company": "三优生物",
+        "label": "C",
+        "amount": null,
+        "investors": []
+      },
+      "unsure": "列表行的“近3亿元”是投资界写的累计融资，金额记空"
+    },
+    {
+      "id": "h3-fefcfbcf6b",
+      "title": "三优生物完成近亿元C轮融资，累计融资近3亿元，加速构建AI驱动的创新药研发与转化新生态",
+      "summary": "三优生物医药（上海）有限公司完成近亿元C轮融资，由清科产投基金独家投资。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/190896.shtml",
+      "publishedAt": "2026-11-09T09:00:00+08:00",
+      "gold": {
+        "round": "三优生物|C",
+        "kind": "confirmed",
+        "company": "三优生物",
+        "label": "C",
+        "amount": "近亿元",
+        "investors": [
+          "清科产投基金"
+        ]
+      }
+    },
+    {
+      "id": "h3-a07b191007",
+      "title": "三优生物",
+      "summary": "三 三优生物 创新药的研发及商业转化的高新科技企业 轮次 C轮 金额 3亿人民币 投资方 清科产投 日期 2026-11-09",
+      "source": {
+        "id": "web-koocool-events",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/6666",
+      "publishedAt": "2026-11-09T00:00:00+08:00",
+      "gold": {
+        "round": "三优生物|C",
+        "kind": "confirmed",
+        "company": "三优生物",
+        "label": "C",
+        "amount": null,
+        "investors": [
+          "清科产投"
+        ]
+      },
+      "unsure": "列表行的“3亿人民币”是累计融资，金额记空"
+    },
+    {
+      "id": "h3-baeb01aaaf",
+      "title": "Genesis AI",
+      "summary": "Genesis AI | 人工智能 | A轮 | $500M | 未披露 | ",
+      "source": {
+        "id": "web-spacedaily-funding",
+        "name": "太空日报 融资库"
+      },
+      "url": "https://www.msn.com/en-us/news/other/genesis-ai-raises-500-million-to-deploy-glove-wearing-robots/ar-AA2hDdC6",
+      "publishedAt": "2026-11-17T00:00:00+08:00",
+      "gold": {
+        "round": "Genesis AI|A",
+        "kind": "confirmed",
+        "company": "Genesis AI",
+        "label": "A",
+        "amount": "$500M",
+        "investors": []
+      }
+    },
+    {
+      "id": "h3-ba17309654",
+      "title": "Genesis AI",
+      "summary": "G Genesis AI 的工程系统 轮次 A轮 金额 5亿美金 投资方 NVIDIA、AMD、Eric Schmidt、Jerry Yang 日期 2026-11-18",
+      "source": {
+        "id": "web-koocool-events",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/9993",
+      "publishedAt": "2026-11-18T00:00:00+08:00",
+      "gold": {
+        "round": "Genesis AI|A",
+        "kind": "confirmed",
+        "company": "Genesis AI",
+        "label": "A",
+        "amount": "5亿美金",
+        "investors": [
+          "NVIDIA",
+          "AMD",
+          "Eric Schmidt",
+          "Jerry Yang"
+        ]
+      }
+    },
+    {
+      "id": "h3-4db56c6dc5",
+      "title": "一盛新材完成近亿元A3轮融资，专注于高端金属基复合材料研发与生产",
+      "summary": "哈尔滨一盛新材料科技有限公司10月13日宣布完成近亿元A3轮融资，由元禾璞华、长江创新联合领投，多家机构跟投，老股东追投。该公司成立于2024年9月，核心产品金刚石/铝、金刚石/铜复合材料性能领先，产品覆盖航天国防、AI算力等领域，融资将用于设备投入与人才引进。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/185232.shtml",
+      "publishedAt": "2026-10-13T14:47:00+08:00",
+      "gold": {
+        "round": "一盛新材|A3",
+        "kind": "confirmed",
+        "company": "一盛新材",
+        "label": "A3",
+        "amount": "近亿元",
+        "investors": [
+          "元禾璞华",
+          "长江创新"
+        ]
+      }
+    },
+    {
+      "id": "h3-a7e24a9232",
+      "title": "一盛新材",
+      "summary": "一盛新材 Yisheng New Materials 中国 哈尔滨 | 新材料 金属基复合材料 | A轮 | 近亿元 | 未披露 | 元禾璞华、长江创新 领投 中信建投、邦盛资本、丰源资本、银柏投资、芯创基金",
+      "source": {
+        "id": "web-spacedaily-funding",
+        "name": "太空日报 融资库"
+      },
+      "url": "https://news.pedaily.cn/202610/570184.shtml",
+      "publishedAt": "2026-10-13T00:00:00+08:00",
+      "gold": {
+        "round": "一盛新材|A3",
+        "kind": "confirmed",
+        "company": "一盛新材",
+        "label": "A",
+        "amount": "近亿元",
+        "investors": [
+          "元禾璞华",
+          "长江创新",
+          "中信建投",
+          "邦盛资本",
+          "丰源资本",
+          "银柏投资",
+          "芯创基金"
+        ]
+      }
+    },
+    {
+      "id": "h3-d6ad368bf3",
+      "title": "湃沃斯科技完成数千万元天使轮融资，上虞国投、紫竹科投联合投资",
+      "summary": "北京湃沃斯科技有限公司完成数千万元天使轮融资，由上虞国投、紫竹科投联合投资，九轩资本任财务顾问。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/193814.shtml",
+      "publishedAt": "2026-11-20T17:15:00+08:00",
+      "gold": {
+        "round": "湃沃斯科技|天使",
+        "kind": "confirmed",
+        "company": "湃沃斯科技",
+        "label": "天使",
+        "amount": "数千万元",
+        "investors": [
+          "上虞国投",
+          "紫竹科投"
+        ]
+      }
+    },
+    {
+      "id": "h3-54bf6dd166",
+      "title": "湃沃斯科技",
+      "summary": "湃 湃沃斯科技 聚焦PEKK(聚醚酮酮)研发与产业化的新材料 轮次 天使轮 金额 未披露 投资方 上虞国投、紫竹科投、紫竹科投两家机构 日期 2026-11-21",
+      "source": {
+        "id": "web-koocool-events",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/11104",
+      "publishedAt": "2026-11-21T00:00:00+08:00",
+      "gold": {
+        "round": "湃沃斯科技|天使",
+        "kind": "confirmed",
+        "company": "湃沃斯科技",
+        "label": "天使",
+        "amount": null,
+        "investors": [
+          "上虞国投",
+          "紫竹科投"
+        ]
+      }
+    },
+    {
+      "id": "h3-a4170d4d01",
+      "title": "清华系RISC-V芯片企业芯际无限完成Pre-A轮融资",
+      "summary": "上海芯际无限智能科技有限公司10月19日完成Pre-A轮融资，由智元机器人联合安徽省汽车创新中心等机构投资，万创投行任财务顾问。融资将用于具身智能全栈RISC-V芯片研发及产业化，该公司专注RISC-V芯片与解决方案，依托清华技术转化，覆盖多场景。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/186396.shtml",
+      "publishedAt": "2026-10-19T11:41:00+08:00",
+      "gold": {
+        "round": "芯际无限|Pre-A",
+        "kind": "confirmed",
+        "company": "芯际无限",
+        "label": "Pre-A",
+        "amount": null,
+        "investors": [
+          "智元机器人",
+          "安徽省汽车创新中心"
+        ]
+      }
+    },
+    {
+      "id": "h3-6a314b0eea",
+      "title": "清华系RISC-V芯片企业芯际无限",
+      "summary": "清 清华系RISC-V芯片企业芯际无限 半导体 · 上海 轮次 Pre-A 金额 近亿元 投资方 智元机器人、合肥包河创投、资由智元机器人联合安徽省汽车创新中心、国元股权、合肥包河创投等机构共同 日期 2026-10-19",
+      "source": {
+        "id": "web-koocool-events",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/4099",
+      "publishedAt": "2026-10-19T00:00:00+08:00",
+      "gold": {
+        "round": "芯际无限|Pre-A",
+        "kind": "confirmed",
+        "company": "芯际无限",
+        "label": "Pre-A",
+        "amount": "近亿元",
+        "investors": [
+          "智元机器人",
+          "合肥包河创投",
+          "安徽省汽车创新中心",
+          "国元股权"
+        ]
+      },
+      "unsure": "投资方一栏原文拼接错乱，按能读出的四家记"
+    },
+    {
+      "id": "h3-f30f88a124",
+      "title": "恒元光电完成近亿元Pre-A+轮融资，加速铌酸锂晶体产业化",
+      "summary": "近日，恒元光电完成近亿元Pre-A 轮股权融资，本轮融资的投资人包括山东省新动能、山东省财欣投资、源创基金等多家国资背景主体及产业投资人，为公司在大尺寸光学级铌酸锂晶体材料领域的持续扩产与技术迭代注入了强劲动能。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/187983.shtml",
+      "publishedAt": "2026-10-27T14:56:00+08:00",
+      "gold": {
+        "round": "恒元光电|Pre-A+",
+        "kind": "confirmed",
+        "company": "恒元光电",
+        "label": "Pre-A+",
+        "amount": "近亿元",
+        "investors": [
+          "山东省新动能",
+          "山东省财欣投资",
+          "源创基金"
+        ]
+      }
+    },
+    {
+      "id": "h3-c8652db84b",
+      "title": "范博特机器人完成千万级天使轮融资，押注「心理教练机器人」",
+      "summary": "深圳市范博特机器人有限公司专注AI陪伴机器人领域，核心团队成员来自耶鲁、哈佛等名校。9月22日，该公司宣布完成千万级天使轮融资，其依托自研多模态MoodLLM心理大模型，打造覆盖青少年群体的心理陪伴机器人产品。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/180955.shtml",
+      "publishedAt": "2026-09-22T18:08:00+08:00",
+      "gold": {
+        "round": "范博特机器人|天使",
+        "kind": "confirmed",
+        "company": "范博特机器人",
+        "label": "天使",
+        "amount": "千万级",
+        "investors": []
+      }
+    },
+    {
+      "id": "h3-9922b927e2",
+      "title": "巨蟹智能完成超亿元A+轮融资，专注智能机器人核心零部件",
+      "summary": "巨蟹智能完成超亿元新一轮融资，本轮由华泰紫金领投，德昌电机、九号资本等跟投，科沃斯等老股东追投。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/184559.shtml",
+      "publishedAt": "2026-10-10T11:41:00+08:00",
+      "gold": {
+        "round": "巨蟹智能|A+",
+        "kind": "confirmed",
+        "company": "巨蟹智能",
+        "label": "A+",
+        "amount": "超亿元",
+        "investors": [
+          "华泰紫金",
+          "德昌电机",
+          "九号资本",
+          "科沃斯"
+        ]
+      }
+    },
+    {
+      "id": "h3-d5c833c49b",
+      "title": "正烯金属获中科创星数千万元天使轮投资，推动高强高导铜基复合材料产业化",
+      "summary": "正烯金属科技（北京）有限公司近日完成数千万元天使轮融资，投资方为中科创星。该公司成立于2026年，核心团队源自北京石墨烯研究院，独家掌握等离子体雾化-CVD一体化制备技术，专注石墨烯-金属复合材料研发，本轮融资将用于技术验证、产品研发等，加速蒙烯铜材商业化落地。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/181052.shtml",
+      "publishedAt": "2026-09-23T08:26:00+08:00",
+      "gold": {
+        "round": "正烯金属|天使",
+        "kind": "confirmed",
+        "company": "正烯金属",
+        "label": "天使",
+        "amount": "数千万元",
+        "investors": [
+          "中科创星"
+        ]
+      }
+    },
+    {
+      "id": "h3-b207766df9",
+      "title": "易成创新完成2亿元C轮融资，推进物理AI与具身智能的工业场景落地",
+      "summary": "深圳市易成自动驾驶技术有限公司3日宣布完成2亿元C轮融资，由粤科集团、善达投资、安徽国投、佛山创投等联合投资。募集资金将用于智造工厂规模化交付能力扩容、世界模型迭代升级等，加速物理AI与具身智能在工商短驳场景的商业化部署。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/189730.shtml",
+      "publishedAt": "2026-11-03T14:19:00+08:00",
+      "gold": {
+        "round": "易成创新|C",
+        "kind": "confirmed",
+        "company": "易成创新",
+        "label": "C",
+        "amount": "2亿元",
+        "investors": [
+          "粤科集团",
+          "善达投资",
+          "安徽国投",
+          "佛山创投"
+        ]
+      }
+    },
+    {
+      "id": "h3-be47eef02a",
+      "title": "启明光子完成超亿元Pre-A轮融资，推动下一代算力互连技术发展",
+      "summary": "启明光子（北京）科技有限公司11月24日完成超亿元Pre-A轮融资，由国新基金、华控基金联合领投，多家机构及老股东跟投。本轮资金将用于CPO/OIO核心技术研发、光频梳光源测试与产能爬坡，推进与头部晶圆厂、GPU厂商及数据中心的合作验证，助力下一代光互连技术发展。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/194706.shtml",
+      "publishedAt": "2026-11-24T16:36:00+08:00",
+      "gold": {
+        "round": "启明光子|Pre-A",
+        "kind": "confirmed",
+        "company": "启明光子",
+        "label": "Pre-A",
+        "amount": "超亿元",
+        "investors": [
+          "国新基金",
+          "华控基金"
+        ]
+      }
+    },
+    {
+      "id": "h3-65340901be",
+      "title": "广发基金旗下瑞晨股权完成对铂科电子C轮投资",
+      "summary": "近日，瑞晨股权投资基金管理（广东）有限公司旗下苏州吴中瑞晨擎能创业投资合伙企业（有限合伙）完成对杭州铂科电子的C轮投资，该基金为其首支专项私募基金且以铂科电子为唯一投资标的。铂科电子正推进香港上市，已公开申请文件，还提出“算储一体”方案探索协同应用。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/180525.shtml",
+      "publishedAt": "2026-09-21T10:26:00+08:00",
+      "gold": {
+        "round": "铂科电子|C",
+        "kind": "confirmed",
+        "company": "铂科电子",
+        "label": "C",
+        "amount": null,
+        "investors": [
+          "瑞晨股权"
+        ]
+      },
+      "unsure": "投资方记标题写的瑞晨股权（摘要写的是它旗下的有限合伙基金）"
+    },
+    {
+      "id": "h3-b54d8625c6",
+      "title": "臻泰智能完成数千万元B轮融资，加速脑机技术普惠落地",
+      "summary": "臻泰智能完成数千万元B轮融资，由张江科投、信达未来产业基金联合投资。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/190605.shtml",
+      "publishedAt": "2026-11-06T14:06:00+08:00",
+      "gold": {
+        "round": "臻泰智能|B",
+        "kind": "confirmed",
+        "company": "臻泰智能",
+        "label": "B",
+        "amount": "数千万元",
+        "investors": [
+          "张江科投",
+          "信达未来产业基金"
+        ]
+      }
+    },
+    {
+      "id": "h3-e919b304e4",
+      "title": "元示科技完成近亿元天使轮及天使+轮融资，聚焦通用细胞模型",
+      "summary": "10月22日，聚焦AI虚拟细胞的上海元示科技宣布完成近亿元天使轮及天使 轮融资，天使轮由创新工场等联合领投，天使 轮由Monolith领投、道彤投资跟投。本轮募集资金将主要用于模型研发、数据与实验平台建设，以及面向药物研发场景的应用验证。（投资界讯）原文链接",
+      "source": {
+        "id": "web-pedaily-t76",
+        "name": "投资界快讯（投融资）"
+      },
+      "url": "https://www.pedaily.cn/first/187173.shtml",
+      "publishedAt": "2026-10-22T09:57:00+08:00",
+      "gold": {
+        "round": "元示科技|天使+",
+        "kind": "confirmed",
+        "company": "元示科技",
+        "label": "天使+",
+        "amount": null,
+        "investors": [
+          "Monolith",
+          "道彤投资"
+        ]
+      }
+    }
+  ]
+}

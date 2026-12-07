@@ -1,0 +1,33 @@
+{
+  "status": "已标注（第三回合，2026-12-07）：候选由调度者从公开页面原样采集，标注在任何解析器运行之前完成并单独提交。",
+  "labelledBy": "implementor (issue #18, round 3), 2026-12-07, from title and summary only, before any parser run on these items; pending Codex review and a 15-item spot check by the site owner",
+  "frozenAt": "see docs/funding-rules.md 「冻结」; run once with --set negatives-r2 --final",
+  "protocol": "At least 20 deduplicated real negative-progress titles (a funding deal blocked, cut, delayed, called off), from several companies and in several wordings, none of them in rumours.json; and at least 20 controls: confirmed single deals whose title also mentions a failure, a block or a cut in the background. Funding category only (a listed company's 再融资 is ma-ipo, ADR-0001).",
+  "fields": "id, title, summary (optional), publishedAt, source, url, gold (negative | control), company",
+  "collection": "投资界快讯 /first/1-400（全部类别，2026-07 至 2026-11-24 的条目；第 31 页起列表只有月日，按文章 id 连续性定为 2026 年）与新浪财经 7x24 公开接口（2026-12-01 至 12-07）。标题原样复制；新浪快讯取【】内为标题、其后为摘要。已与现有样本和 holdout-r3 逐字去重（去掉 0 条）。 source 是信源名，sourceId 是信源 id。",
+  "items": [
+    {
+      "id": "c3-d0bc9bdce3",
+      "title": "OpenAI将融资目标下调100亿美元，估值1.25万亿美元",
+      "summary": "随着科技股惨烈下跌，市场对AI投入的规模与回报节奏的担忧加剧，OpenAI下调了融资目标。多名知情人士透露，OpenAI目前计划募资约200亿美元，估值1.25万亿美元。（新浪财经）",
+      "publishedAt": "2026-11-02T08:08:00+08:00",
+      "source": "投资界快讯",
+      "sourceId": "pedaily-first",
+      "url": "https://www.pedaily.cn/first/189315.shtml",
+      "gold": "negative",
+      "company": "OpenAI"
+    },
+    {
+      "id": "c3-ec558a2ca8",
+      "title": "OpenAI融资估值据报下调至1.25万亿美元",
+      "summary": "据Axios报道，OpenAI首席财务官Sarah Friar周四在旧金山举行的Axios AI+活动上表示，在与投资者交流时，信任是他们最关注的问题。尽管OpenAI今年尚无上市计划，但Anthropic的IPO在很大程度上成为观察整个行业市场状况的风向标。目前，市场对人工智能的前景、价值以及尚未支付的巨额账单仍存在诸多疑问。据报道，OpenAI已将最新一轮融资的目标估值下调至1.25万亿美元，同时降低了融资目标，引发市场对风险投资者如何评估人工智能巨头价值的质疑。在谈及投资者最关注的问题时，Friar补充称：“第二个问题是，我们将如何实现庞大消费者群体的商业变现。”",
+      "publishedAt": "2026-12-04T10:05:50+08:00",
+      "source": "新浪财经 7x24",
+      "sourceId": "sina-7x24",
+      "url": "https://finance.sina.cn/7x24/2026-12-04/detail-inkaxnvm1972396.d.html",
+      "gold": "negative",
+      "company": "OpenAI",
+      "unsure": "“融资估值据报下调”，摘要说同时降低了融资目标；按负面进展记"
+    }
+  ]
+}

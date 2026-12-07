@@ -1,0 +1,22 @@
+{
+  "status": "已标注（第三回合，2026-12-07）：候选由调度者从公开页面原样采集，标注在任何解析器运行之前完成并单独提交。",
+  "labelledBy": "implementor (issue #18, round 3), 2026-12-07, from title and summary only, before any parser run on these items; pending Codex review and a 15-item spot check by the site owner",
+  "frozenAt": "see docs/funding-rules.md 「冻结」; run once with --set roundups-r2 --final",
+  "protocol": "At least 20 independent real roundup titles (weekly or daily funding digests, lists of several companies) not in roundups.json, and at least 20 single-deal controls that name the company and an investor (「某公司获红杉领投」), with the company recorded.",
+  "fields": "id, title, publishedAt, source, url, gold (roundup | single), company",
+  "collection": "投资界快讯 /first/1-400（全部类别，2026-07 至 2026-11-24 的条目；第 31 页起列表只有月日，按文章 id 连续性定为 2026 年）与新浪财经 7x24 公开接口（2026-12-01 至 12-07）。标题原样复制；新浪快讯取【】内为标题、其后为摘要。已与现有样本和 holdout-r3 逐字去重（去掉 0 条）。 source 是信源名，sourceId 是信源 id。",
+  "items": [
+    {
+      "id": "c3-e02b55ef7f",
+      "title": "投资界募资月报 | 北方最大一波VC募资",
+      "summary": "根据公开信息统计：截至31日，7月（7月1日-7月31日）募资动态共10起。（投资界）原文链接",
+      "publishedAt": "2026-07-31T18:10:00+08:00",
+      "source": "投资界快讯",
+      "sourceId": "pedaily-first",
+      "url": "https://www.pedaily.cn/first/168996.shtml",
+      "gold": "roundup",
+      "company": null,
+      "unsure": "创投基金募资月报，不是公司融资汇总；按汇总稿记"
+    }
+  ]
+}

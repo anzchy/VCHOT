@@ -1,0 +1,100 @@
+{
+  "collectedAt": "2026-12-06",
+  "pairing": "Added 2026-12-07 (issue #18 round 2) by hand from the headlines alone: events with the same deal id are one real deal (a rumour and its confirmation share it). A rumour whose deal has no confirmed event here is unpaired. unsure = the headlines do not settle whether it is the same deal as a neighbour (amount or valuation differ, an investor's side of the deal); such events are left out of both interval lists. Scale AI is Meta's 143亿美元 stake (an investment, counted as its deal). Mistral 2026-07-22 is Samsung's part of a round, left unsure.",
+  "note": "Same provenance rules as rumours.json (titles verbatim, site suffix and tag lists stripped, dates from the URL or a fetched page). 'round' is the label as written in the headline, else 未披露; for a rumour it is 新一轮 or the wording used. Rumour-to-confirmation pairs: Anthropic, Cognition, Isomorphic Labs, Databricks, OpenAI, 月之暗面, Waymo, xAI, Mistral AI, Anduril, Figure AI, Scale AI. The Harvey 2025-01-17 rumour has no matching confirmation headline captured; its later rounds are listed only for the next-round window. Companies with 2+ consecutive rounds within ~6 months: 极佳视界, 临界点, 星海图, 灵初智能, 星尘智能, 逐际动力, 银河通用, 月之暗面, Cognition, Databricks, OpenAI, Anthropic, Harvey.",
+  "companies": [
+    {"company": "Anthropic", "events": [
+      {"date": "2026-02-13", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "Anthropic完成300亿美元融资交易 公司估值升至3800亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/usstock/c/2026-02-13/doc-inhmramt6390959.shtml"},
+      {"date": "2026-05-13", "deal": "d2", "kind": "rumour", "round": "新融资", "title": "Anthropic以9500亿美元估值洽谈新融资", "source": "新浪财经", "url": "https://finance.sina.com.cn/jjxw/2026-05-13/doc-inhxtvfk9264459.shtml"},
+      {"date": "2026-05-29", "deal": "d2", "kind": "confirmed", "round": "H轮", "title": "Anthropic完成650亿美元H轮融资 估值达9650亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/usstock/c/2026-05-29/doc-inhzqptk0821336.shtml"}
+    ]},
+    {"company": "Cognition", "events": [
+      {"date": "2026-05-29", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "速递｜AI编程Cognition融资超10亿美元，估值260亿美元，ARR 4.92亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/cj/2026-05-29/doc-inhzpspu0877220.shtml"},
+      {"date": "2026-08-12", "deal": "d2", "kind": "rumour", "round": "新一轮", "title": "AI编程初创公司Cognition据悉洽谈新一轮融资 估值或达400亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/usstock/c/2026-08-12/doc-inimzumm6857208.shtml"},
+      {"date": "2026-09-09", "deal": "d2", "kind": "confirmed", "round": "E轮", "title": "Cognition完成超20亿美元E轮融资，估值三个月升至480亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/usstock/c/2026-09-09/doc-inirfivu5723259.shtml"},
+      {"date": "2026-12-04", "deal": "d3", "kind": "confirmed", "round": "新一轮", "title": "AI编程初创公司Cognition在新一轮融资中估值达780亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/roll/2026-12-04/doc-inkaxtck8657930.shtml"}
+    ]},
+    {"company": "Isomorphic Labs", "events": [
+      {"date": "2026-10-08", "deal": "d1", "kind": "rumour", "round": "新轮", "title": "AI制药再获加码 谷歌系初创被曝洽谈新轮融资 估值至高可达500亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/t/2026-10-08/doc-iniupafc4416838.shtml"},
+      {"date": "2026-11-18", "deal": "d1", "kind": "confirmed", "round": "C轮", "title": "AI药物研发公司Isomorphic Labs完成50亿美元C轮融资", "source": "新浪财经", "url": "https://finance.sina.com.cn/jjxw/2026-11-18/doc-inizcexp7132937.shtml"}
+    ]},
+    {"company": "Databricks", "events": [
+      {"date": "2026-02-10", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "数据平台Databricks完成50亿美元融资，估值达1340亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/usstock/c/2026-02-10/doc-inhmfytc6071155.shtml"},
+      {"date": "2026-06-09", "deal": "r1", "unsure": true, "kind": "rumour", "round": "新一轮", "title": "Databricks洽谈新一轮融资，目标估值超1650亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/usstock/c/2026-06-09/doc-iniavfsn6367127.shtml"},
+      {"date": "2026-07-17", "deal": "d2", "unsure": true, "kind": "confirmed", "round": "战略融资", "title": "“Snowflake劲敌”Databricks完成30亿美元战略融资：估值跃升至1880亿美元，AI数据平台价值持续重估", "source": "金融界", "url": "https://finance.jrj.com.cn/2026/07/17145657834397.shtml"},
+      {"date": "2026-08-14", "deal": "d3", "unsure": true, "kind": "confirmed", "round": "未披露", "title": "Databricks融资50亿美元：估值1900亿美元 年化收入突破70亿美元", "source": "新浪科技", "url": "https://finance.sina.com.cn/tech/csj/2026-08-14/doc-ininfvzw2697647.shtml"},
+      {"date": "2026-12-03", "deal": "r2", "kind": "rumour", "round": "新一轮", "title": "传AI独角兽Databricks洽谈新一轮融资 投前估值或达2320亿美元", "source": "金融界", "url": "https://finance.jrj.com.cn/2026/12/03071859365810.shtml"}
+    ]},
+    {"company": "OpenAI", "events": [
+      {"date": "2026-02-19", "deal": "d1", "kind": "rumour", "round": "新一轮", "title": "传OpenAI最新一轮融资额破千亿 估值剑指8500亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/roll/2026-02-19/doc-inhniwvn4045838.shtml"},
+      {"date": "2026-02-27", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "估值7300亿美元！OpenAI完成1100亿美元融资，英伟达投了300亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/jjxw/2026-02-27/doc-inhphqpe0596377.shtml"},
+      {"date": "2026-04-01", "deal": "d1", "unsure": true, "kind": "confirmed", "round": "未披露", "title": "OpenAI完成1220亿美元融资 估值达8520亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/roll/2026-04-01/doc-inhsxzny2788667.shtml"}
+    ]},
+    {"company": "月之暗面", "events": [
+      {"date": "2026-05-06", "deal": "d1", "kind": "rumour", "round": "新融资", "title": "月之暗面将完成20亿美元新融资，估值破200亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/t/2026-05-06/doc-inhwycsf8989959.shtml"},
+      {"date": "2026-05-07", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "月之暗面完成20亿美元融资：估值超200亿美元 美团龙珠领投", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/t/2026-05-07/doc-inhxanxc8239393.shtml"},
+      {"date": "2026-07-29", "deal": "d2", "kind": "confirmed", "round": "F轮", "title": "月之暗面完成超35亿美元F轮融资：估值超350亿美元，G轮或下周关闭", "source": "新浪财经", "url": "https://finance.sina.com.cn/jjxw/2026-07-29/doc-iniknmim2614330.shtml"},
+      {"date": "2026-10-06", "deal": "d3", "kind": "confirmed", "round": "IPO前融资", "title": "月之暗面据悉完成IPO前融资 最新估值约500亿美元", "source": "财联社", "url": "https://www.cls.cn/detail/2498127"}
+    ]},
+    {"company": "Waymo", "events": [
+      {"date": "2025-12-17", "deal": "d1", "kind": "rumour", "round": "新一轮", "title": "估值或超7800亿元！自动驾驶最贵独角兽将诞生，Waymo被曝寻求千亿融资", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/t/2025-12-17/doc-inhcaqyi2395062.shtml"},
+      {"date": "2026-02-03", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "Waymo完成160亿美元融资估值达1260亿美元，宣称自动驾驶安全性已优于人类驾驶", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/usstock/c/2026-02-03/doc-inhknttq7481015.shtml"}
+    ]},
+    {"company": "xAI", "events": [
+      {"date": "2025-11-19", "deal": "d1", "kind": "rumour", "round": "新一轮", "title": "马斯克旗下xAI就募资150亿美元展开深入谈判，估值达2300亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/usstock/c/2025-11-19/doc-infxxwtu4529524.shtml"},
+      {"date": "2026-01-07", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "估值2300亿美元！马斯克旗下xAI超额完成200亿美元融资，英伟达在列", "source": "新浪财经", "url": "https://finance.sina.com.cn/jjxw/2026-01-07/doc-inhfmycx7709067.shtml"}
+    ]},
+    {"company": "Mistral AI", "events": [
+      {"date": "2026-06-15", "deal": "d1", "kind": "rumour", "round": "未披露", "title": "速递｜Mistral AI拟融资35亿美元，估值234亿美元，专注工业场景定制AI和安全模型", "source": "新浪财经", "url": "https://finance.sina.com.cn/cj/2026-06-15/doc-inicmxay6882222.shtml"},
+      {"date": "2026-07-22", "deal": "d1", "unsure": true, "kind": "rumour", "round": "未披露", "title": "三星拟投资法国AI初创Mistral约10亿欧元 估值或达200亿欧元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/estate/integration/2026-07-22/doc-iniiteiu7848434.shtml"},
+      {"date": "2026-09-09", "deal": "d1", "kind": "confirmed", "round": "新一轮", "title": "【环球财经】法国米斯特拉尔人工智能公司完成新一轮30亿欧元融资 市值升至213亿欧元", "source": "新浪财经", "url": "https://finance.sina.com.cn/jjxw/2026-09-09/doc-inirensh4075266.shtml"}
+    ]},
+    {"company": "Anduril", "events": [
+      {"date": "2026-02-14", "deal": "d1", "kind": "rumour", "round": "未披露", "title": "美国国防技术初创公司Anduril拟融资80亿美元 估值将达600亿美元以上", "source": "新浪财经", "url": "https://finance.sina.com.cn/roll/2026-02-14/doc-inhmupek4943600.shtml"},
+      {"date": "2026-05-13", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "美国国防科技公司Anduril完成50亿美元融资，估值翻倍达610亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/usstock/c/2026-05-13/doc-inhxtvfk9317763.shtml"}
+    ]},
+    {"company": "Figure AI", "events": [
+      {"date": "2025-02-16", "deal": "d1", "kind": "rumour", "round": "新一轮", "title": "Figure AI正洽谈新一轮15亿美元融资：估值升至395亿美元", "source": "新浪科技", "url": "https://finance.sina.com.cn/tech/csj/2025-02-16/doc-ineksafi9197857.shtml"},
+      {"date": "2025-09-17", "deal": "d1", "kind": "confirmed", "round": "C轮", "title": "Figure完成超10亿美元C轮融资，英伟达、英特尔等跟投，估值达390亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/jjxw/2025-09-17/doc-infqtywr2986844.shtml"}
+    ]},
+    {"company": "Scale AI", "events": [
+      {"date": "2025-06-09", "deal": "d1", "kind": "rumour", "round": "未披露", "title": "Meta拟向AI数据市场龙头初创公司投入数十亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/usstock/c/2025-06-09/doc-ineznxky4225764.shtml"},
+      {"date": "2025-06-13", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "143亿美元投资换一员“大将”！Meta与Scale AI之间完成交易", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/t/2025-06-13/doc-inezxpez7138305.shtml"}
+    ]},
+    {"company": "极佳视界", "events": [
+      {"date": "2026-04-16", "deal": "d1", "kind": "confirmed", "round": "B1轮", "title": "极佳视界完成近15亿元B1轮融资", "source": "新浪财经", "url": "https://finance.sina.com.cn/jjxw/2026-04-16/doc-inhuszrw2761617.shtml"},
+      {"date": "2026-06-16", "deal": "d2", "kind": "confirmed", "round": "B2轮", "title": "极佳视界B2轮融资10亿元，估值破百亿成世界模型首个独角兽", "source": "新浪财经", "url": "https://finance.sina.com.cn/wm/2026-06-16/doc-inicrqci7437720.shtml"}
+    ]},
+    {"company": "临界点", "events": [
+      {"date": "2026-01-26", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "智元机器人旗下灵巧手子公司临界点连续完成两轮融资", "source": "新浪科技", "url": "https://finance.sina.com.cn/tech/roll/2026-01-26/doc-inhiriva6364581.shtml"},
+      {"date": "2026-02-11", "deal": "d2", "unsure": true, "kind": "confirmed", "round": "新一轮", "title": "智元灵巧手子公司临界点完成新一轮数亿元融资", "source": "新浪科技", "url": "https://finance.sina.com.cn/tech/roll/2026-02-11/doc-inhmmrti7607980.shtml"},
+      {"date": "2026-05-19", "deal": "d3", "unsure": true, "kind": "confirmed", "round": "未披露", "title": "首发｜智元孵化的灵巧手独角兽，融资数亿", "source": "新浪财经", "url": "https://finance.sina.com.cn/wm/2026-05-19/doc-inhykxfr2294953.shtml"}
+    ]},
+    {"company": "星海图", "events": [
+      {"date": "2026-02-11", "deal": "d1", "kind": "confirmed", "round": "B轮", "title": "新年首只百亿具身独角兽诞生！星海图完成10亿元B轮融资", "source": "新浪财经", "url": "https://finance.sina.com.cn/roll/2026-02-11/doc-inhmmfcr4885868.shtml"},
+      {"date": "2026-04-02", "deal": "d2", "kind": "confirmed", "round": "B+轮", "title": "星海图完成近20亿元B+轮融资，估值超200亿元", "source": "新浪财经", "url": "https://finance.sina.com.cn/jjxw/2026-04-02/doc-inhtavkc4379780.shtml"}
+    ]},
+    {"company": "灵初智能", "events": [
+      {"date": "2026-03-10", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "灵初智能获20亿元融资 推进物流场景具身智能规模化落地", "source": "新浪科技", "url": "https://finance.sina.com.cn/tech/roll/2026-03-10/doc-inhqnmhs6383314.shtml"},
+      {"date": "2026-08-29", "deal": "d2", "kind": "confirmed", "round": "未披露", "title": "灵初智能已完成过亿美元融资，全面提速具身智能商业化进程", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/hkstock/hkzmt/2026-08-29/doc-inipxusz5605713.shtml"}
+    ]},
+    {"company": "星尘智能", "events": [
+      {"date": "2026-06-03", "deal": "d1", "kind": "confirmed", "round": "B轮", "title": "星尘智能完成B轮超10亿元融资，中科创达战略注资", "source": "新浪科技", "url": "https://finance.sina.com.cn/tech/shenji/2026-06-03/doc-iniachnr0892516.shtml"},
+      {"date": "2026-10-13", "deal": "d2", "kind": "confirmed", "round": "新一轮", "title": "星尘智能完成新一轮融资，公司估值达150亿元", "source": "新浪财经", "url": "https://finance.sina.com.cn/roll/2026-10-13/doc-inivafqh0454002.shtml"}
+    ]},
+    {"company": "逐际动力", "events": [
+      {"date": "2026-02-02", "deal": "d1", "kind": "confirmed", "round": "B轮", "title": "逐际动力完成2亿美元B轮融资", "source": "新浪财经", "url": "https://finance.sina.com.cn/jjxw/2026-02-02/doc-inhkkqum4366812.shtml"},
+      {"date": "2026-07-14", "deal": "d2", "kind": "confirmed", "round": "Pre-IPO轮", "title": "逐际动力完成2亿美金Pre-IPO轮融资", "source": "新浪科技", "url": "https://finance.sina.com.cn/tech/roll/2026-07-14/doc-inihtrnn5360571.shtml"}
+    ]},
+    {"company": "银河通用", "events": [
+      {"date": "2025-12-19", "deal": "d1", "kind": "confirmed", "round": "新一轮", "title": "银河通用机器人完成新一轮3亿美元融资，估值达30亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/jjxw/2025-12-19/doc-inhchwwm7478938.shtml"},
+      {"date": "2026-03-02", "deal": "d2", "kind": "confirmed", "round": "新一轮", "title": "银河通用完成新一轮25亿元融资 刷新国内具身智能单轮融资纪录", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/hkstock/ggscyd/2026-03-02/doc-inhprfsk5169186.shtml"}
+    ]},
+    {"company": "Harvey", "events": [
+      {"date": "2025-01-17", "deal": "r1", "kind": "rumour", "round": "未披露", "title": "红杉资本拟领投3亿美元 法律AI初创公司Harvey估值将翻倍至30亿美元", "source": "新浪财经", "url": "https://finance.sina.com.cn/stock/hkstock/ggscyd/2025-01-17/doc-ineffuih6743331.shtml"},
+      {"date": "2025-06-23", "deal": "d1", "kind": "confirmed", "round": "未披露", "title": "法务AI初创公司Harvey按50亿美元估值融资3亿美元。", "source": "新浪财经", "url": "https://finance.sina.com.cn/7x24/2025-06-23/doc-infcataw0265574.shtml"},
+      {"date": "2025-12-06", "deal": "d2", "kind": "confirmed", "round": "未披露", "title": "AI企业Harvey融资1.6亿美元 估值80亿美元 红杉是股东", "source": "新浪科技", "url": "https://finance.sina.com.cn/tech/csj/2025-12-06/doc-infzwuew5346130.shtml"},
+      {"date": "2026-03-26", "deal": "d3", "kind": "confirmed", "round": "未披露", "title": "速递｜红杉资本三度押注，法律AI独角兽Harvey完成2亿美元融资，估值110亿美元，一年内暴涨3.5倍", "source": "新浪财经", "url": "https://finance.sina.com.cn/cj/2026-03-26/doc-inhshtfc9090900.shtml"}
+    ]}
+  ]
+}

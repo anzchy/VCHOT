@@ -1,0 +1,60 @@
+// The funding-round rule prototype (issue #18) is measured by scripts/eval-funding.ts against the labelled samples in
+// tests/fixtures/funding/. These checks hold what step 0 promises for later rule changes: on the development split
+// the hard gates of docs/funding-rules.md still pass with their minimum denominators, the table does not depend on
+// the order the reports come in (A / AB / ABC / BC) and compares company names only by equality, the single-report
+// rules keep and drop what the parse cases say, and the frozen sets are not run by accident.
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { test } from "node:test";
+import { promisify } from "node:util";
+
+const exec = promisify(execFile);
+const script = path.join(import.meta.dirname, "..", "scripts", "eval-funding.ts");
+const run = async (...args: string[]) => JSON.parse((await exec(process.execPath, [script, ...args, "--json"])).stdout);
+
+test("the development split passes the hard gates with their minimum denominators", async () => {
+  const dev = await run("--set", "dev");
+  assert.equal(dev.reports, 40);
+  assert.equal(dev.kindErrors.n, 0);
+  assert.equal(dev.grouping.wrongMerges.verdict, "通过", dev.grouping.wrongMergeRows.join("; "));
+  assert.ok(dev.grouping.wrongMerges.d >= 10, "the split still contains ten merges to judge");
+  for (const field of ["company", "label", "amount", "investors"]) assert.equal(dev.precision[field].verdict, "通过", field);
+});
+
+test("too few samples is never a pass, and an observed zero-tolerance error fails at any size", async () => {
+  const old = await run("--set", "holdout-r1");
+  assert.equal(old.grouping.wrongMerges.n, 0);
+  assert.ok(old.grouping.wrongMerges.d < 10);
+  assert.equal(old.grouping.wrongMerges.verdict, "样本不足");
+  const roundups = await run("--set", "roundups-r1");
+  assert.equal(roundups.roundupsInConfirmedRows.n, 0);
+  assert.equal(roundups.roundupsInConfirmedRows.verdict, "样本不足", "17 roundups are under the minimum of 20");
+});
+
+test("rows do not depend on input order, two anchors make a report abstain, and names match only when equal", async () => {
+  const order = await run("--set", "order");
+  for (const c of order.cases) {
+    assert.ok(c.stable, `${c.name}: rows change with input order`);
+    assert.deepEqual(c.rows, c.expect, c.name);
+  }
+  assert.ok(order.snapshotStable, "the snapshot table changes when its reports are shuffled");
+});
+
+test("single-report rules keep and drop what the parse cases say", async () => {
+  const cases = await run("--set", "cases");
+  assert.ok(cases.cases >= 30);
+  assert.deepEqual(cases.failed, []);
+});
+
+test("a rumour is paired only with its own deal's confirmation", async () => {
+  const history = await run("--set", "history");
+  for (const c of history.checks) assert.equal(c.absorbedWrong, 0, `rumourDays ${c.rumourDays}`);
+  assert.ok(!history.rumourToConfirmDays.some((x: string) => x.endsWith(" Harvey")), "Harvey's unconfirmed rumour has no pair");
+});
+
+test("the frozen sets refuse to run without --final", async () => {
+  for (const set of ["holdout-r2", "rumours-r2", "negatives-r2", "roundups-r2"]) {
+    await assert.rejects(exec(process.execPath, [script, "--set", set]), (error: { code?: number }) => error.code === 2);
+  }
+});
