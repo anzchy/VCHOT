@@ -2,6 +2,16 @@
 
 本站（创投线索 / vcleads）从 [KKKKhazix/AIHOT](https://github.com/KKKKhazix/AIHOT) 的 AI 热点框架 fork 而来，改造成面向创投投资人的融资线索 Hub。下面只记录自 fork 以来新增和改变的内容；框架本身的更新见上游。
 
+## 未发布
+
+自 v0.0.1 之后已经合并或正在合并的内容：
+
+- **公网上线**：通过 Cloudflare Tunnel 发布在 `https://vchot.jackcheng.tech`，服务器不开放 80、443；`/admin`、`/api/admin*`、`/api/auth*` 由 Cloudflare Access 保护；SSH 只允许密钥登录。
+- **信源**：智东西 RSS、投资界快讯（投融资，第 1 到 8 页，按类型标签 `t76` 过滤、详情页取发布时间）；`industry/sources.json` 与线上一致，共 17 个信源。
+- **新开关 `FIXED_SOURCE_INTERVALS`**：打开后不再注册“每日把采集间隔改成 15–60 分钟”的任务，保持 24 小时；`PUBLISH_ALL`、`HOME_IS_ALL`、`FIXED_SOURCE_INTERVALS` 已写进 `.env.example`。
+- **去掉页脚“由 AIHOT 驱动”署名**。
+- **设计与台账文档**：`design/DESIGN.md`（现有设计如实整理）、`design/mockup/`（用户旅程页面与 12 张单页稿）、`docs/feature-ledger.md`（读者页面、API、RSS、MCP、后台共 84 行，含线上实测证据）。
+
 ## v0.0.1 — 2026-12-06
 
 第一个可运行版本：部署在香港服务器上，通过 SSH 隧道访问，尚未对公网开放（Cloudflare、`/admin` 保护、SSH 加固待做）。

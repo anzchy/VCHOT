@@ -1,0 +1,148 @@
+{
+  "$comment": "单页稿清单：journeys.html 按这里的 id 嵌入每个页面。status：live=线上有这个页面；paused=线上页面在但功能暂停；admin=后台。改页面时同步这里、journeys.html、docs/feature-ledger.md。",
+  "updated": "2026-12-06",
+  "states": [
+    {
+      "id": "feed-desktop",
+      "file": "feed-desktop.html",
+      "title": "全部动态（桌面）",
+      "route": "/all",
+      "role": "reader",
+      "status": "live",
+      "ledger": [
+        "READ-02",
+        "READ-03",
+        "NAV-01"
+      ]
+    },
+    {
+      "id": "feed-mobile",
+      "file": "feed-mobile.html",
+      "title": "全部动态（手机）",
+      "route": "/all",
+      "role": "reader",
+      "status": "live",
+      "ledger": [
+        "READ-02",
+        "NAV-02",
+        "NAV-04"
+      ]
+    },
+    {
+      "id": "item-detail",
+      "file": "item-detail.html",
+      "title": "条目详情",
+      "route": "/items/:id",
+      "role": "reader",
+      "status": "live",
+      "ledger": [
+        "READ-07",
+        "READ-08",
+        "READ-10"
+      ]
+    },
+    {
+      "id": "search-results",
+      "file": "search-results.html",
+      "title": "搜索结果",
+      "route": "/all?q=",
+      "role": "reader",
+      "status": "live",
+      "ledger": [
+        "READ-04"
+      ]
+    },
+    {
+      "id": "search-empty",
+      "file": "search-empty.html",
+      "title": "搜索无结果",
+      "route": "/all?q=",
+      "role": "reader",
+      "status": "live",
+      "ledger": [
+        "READ-04"
+      ]
+    },
+    {
+      "id": "hot",
+      "file": "hot.html",
+      "title": "热点榜",
+      "route": "/hot",
+      "role": "reader",
+      "status": "live",
+      "ledger": [
+        "READ-11",
+        "READ-12"
+      ]
+    },
+    {
+      "id": "starred",
+      "file": "starred.html",
+      "title": "收藏",
+      "route": "/starred",
+      "role": "reader",
+      "status": "live",
+      "ledger": [
+        "READ-23"
+      ]
+    },
+    {
+      "id": "daily-paused",
+      "file": "daily-paused.html",
+      "title": "日报（已暂停）",
+      "route": "/daily",
+      "role": "reader",
+      "status": "paused",
+      "ledger": [
+        "READ-15"
+      ]
+    },
+    {
+      "id": "more-mobile",
+      "file": "more-mobile.html",
+      "title": "我的（手机）",
+      "route": "/more",
+      "role": "reader",
+      "status": "live",
+      "ledger": [
+        "READ-22"
+      ]
+    },
+    {
+      "id": "agent-rss",
+      "file": "agent-rss.html",
+      "title": "Agent 接入 · RSS",
+      "route": "/agent?tab=rss",
+      "role": "subscriber",
+      "status": "live",
+      "ledger": [
+        "READ-20",
+        "FEED-01",
+        "FEED-03"
+      ]
+    },
+    {
+      "id": "admin-login",
+      "file": "admin-login.html",
+      "title": "后台登录",
+      "route": "/admin/login",
+      "role": "admin",
+      "status": "live",
+      "ledger": [
+        "ADMIN-01",
+        "ADMIN-02"
+      ]
+    },
+    {
+      "id": "admin-sources",
+      "file": "admin-sources.html",
+      "title": "后台 · 信源列表",
+      "route": "/admin/sources",
+      "role": "admin",
+      "status": "live",
+      "ledger": [
+        "ADMIN-03"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+/*
+  创投线索 设计变量，单页稿专用。数值逐字取自 apps/web/app/app.css（2026-12-06，提交 278d913）。
+  改了 app.css 里的 token，同一次提交里改这里；规则见 design/DESIGN.md 第 4 节。
+  这份文件只服务静态示意稿，线上页面不会读它。
+*/
+:root {
+  /* 颜色，浅色（app.css:170-218） */
+  --bg: #faf9f6; --bg-sunk: #f3f3ef; --bg-muted: #e9ede9;
+  --surface: #ffffff; --raised: #ffffff; --sidebar: #fdfdfb; --daybar: #f0f2ee;
+  --ink: #202a30; --ink-2: #303c42; --ink-3: #59656b; --ink-4: #657176;
+  --line: #dfe4e1; --line-strong: #d1d9d5; --line-soft: #e9ede9;
+  --accent: #176b75; --accent-ink: #145f68; --accent-soft: rgba(23, 107, 117, 0.08); --accent-contrast: #ffffff;
+  --note: #526f72; --hot: #b3402a; --hot-soft: rgba(179, 64, 42, 0.08);
+  --amber: #b8873a; --amber-ink: #7c5a24; --amber-soft: rgba(184, 135, 58, 0.1);
+  --ok: #2f7d5c; --ok-soft: rgba(47, 125, 92, 0.1);
+  --shadow-card: 0 1px 2px rgba(32, 42, 48, 0.025);
+  --shadow-card-hover: 0 3px 12px rgba(32, 42, 48, 0.055);
+  --shadow-thumb: 0 1px 3px rgba(28, 39, 51, 0.12);
+  --shadow-pop: 0 12px 32px rgba(28, 39, 51, 0.12);
+
+  /* 圆角（app.css:117-122） */
+  --radius-mark: 5px; --radius-control: 8px; --radius-tile: 10px; --radius-card: 12px; --radius-panel: 14px; --radius-sheet: 16px;
+
+  /* 字体（app.css:26-27），没有自托管字体 */
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  /* 字号：只列单页稿用到的（app.css:29-76，全部为 px） */
+  --text-ui-micro-8: 10.5px; --text-ui-caption-sm: 11px; --text-ui-caption: 12px; --text-ui-caption-lg: 12.5px;
+  --text-ui-label: 13px; --text-ui-body-sm: 14px; --text-ui-body-sm-plus: 14.5px; --text-ui-body: 15px;
+  --text-ui-body-lg: 16px; --text-ui-subheading-sm: 17px; --text-ui-heading-sm: 18px; --text-ui-heading: 20px;
+  --text-ui-heading-lg: 24px; --text-ui-title-2: 26px;
+
+  /* 布局（app.css:138-158） */
+  --bar-h: 48px; --gutter: 16px;
+  --page-max-wide: 1200px; --page-max-reading: 1100px;
+  --dur-feedback: 150ms; --dur-move: 240ms;
+}
+
+/* 深色（app.css:229-276）；用 <html data-theme="dark"> 打开 */
+[data-theme="dark"] {
+  --bg: #13191c; --bg-sunk: #182024; --bg-muted: #202a2f;
+  --surface: #1a2226; --raised: #202a2f; --sidebar: #161e21; --daybar: #182024;
+  --ink: #e7eceb; --ink-2: #d2dada; --ink-3: #a5b0b3; --ink-4: #89979d;
+  --line: rgba(255, 255, 255, 0.08); --line-strong: rgba(255, 255, 255, 0.12); --line-soft: rgba(255, 255, 255, 0.06);
+  --accent: #12ccd8; --accent-ink: #2ce2e8; --accent-soft: rgba(18, 204, 216, 0.12); --accent-contrast: #000000;
+  --note: #8fb8a8; --hot: #d86a52; --hot-soft: rgba(216, 106, 82, 0.12);
+  --amber: #d3b26a; --amber-ink: #d3b26a; --amber-soft: rgba(211, 178, 106, 0.12);
+  --ok: #5fc79a; --ok-soft: rgba(95, 199, 154, 0.12);
+  --shadow-card: none; --shadow-card-hover: none; --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
