@@ -3,7 +3,7 @@
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
 import { addFundingFields, fundingSectors, type FundingFields } from "./fields.ts";
-import { REGION_NOTE } from "./report-text.ts";
+import { doneIn, REGION_NOTE } from "./report-text.ts";
 
 export interface FundingReport {
   article_id: string;
@@ -159,9 +159,6 @@ function readLabel(title: string, summary: string): RoundLabel {
   return { display: leadRuns[0]!.display, key: leadRuns[0]!.keys[0]! };
 }
 
-const DONE = /(?:已经|已|正式|成功|顺利|宣布)?(?:(?<!将)完成|获得|获|斩获|拿下|收获|再获|又获|喜获|落地|交割|官宣)/;
-/** 「获…扶持」「再获加码」: 获 with a non-funding object is not a completed round. */
-const NOT_A_ROUND = /^[^，,\s]{0,10}?(?:扶持|补贴|奖励|大奖|认证|批复|资质)|^加码(?:\s|$)/;
 const PENDING = /(?:正在|正)?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|拟议|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近)/;
 /** A source word opening the deal clause. A bare 传 only before a latin name within a few characters (传OpenAI, 传国防科技新贵Anduril; 传音 stays a name). */
 const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透露)?|据报道|报道称|据传|传闻|传(?=[^，,\s完获融轮]{0,8}[A-Za-z]{2}))[，,：:\s]*/;
@@ -178,12 +175,6 @@ function dealClause(title: string): string {
   const clauses = nfkc(title).split(/[，,；;。!！|｜]|\s[-—–]\s/).map((c) => c.trim()).filter(Boolean);
   // A valuation-only clause (估值或超7800亿元！…被曝寻求千亿融资) is a deal clause only when no clause names the deal.
   return clauses.find((c) => DEAL_WORD.test(c)) ?? clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "";
-}
-
-/** The completion verb of a clause, skipping 获 with a non-funding object (获政府资金扶持, 再获加码). */
-function doneIn(text: string): RegExpExecArray | null {
-  for (const m of text.matchAll(new RegExp(DONE.source, "g"))) if (!NOT_A_ROUND.test(text.slice(m.index + m[0].length))) return m as RegExpExecArray;
-  return null;
 }
 
 function headlineSkipReason(title: string): SkipReason | null {

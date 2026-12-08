@@ -1,7 +1,7 @@
 // Read only what the report attributes to the round (docs/funding-rules.md).
 import { TOPIC_TAGS } from "@aihot/industry/taxonomy";
 import type { FundingWindowRow } from "../contract.ts";
-import { REGION_NOTE } from "./report-text.ts";
+import { doneIn, REGION_NOTE } from "./report-text.ts";
 
 type Tier = NonNullable<FundingWindowRow["amountTier"]>;
 type Amount = { text: string; tier: Tier; currency: string; value: string | null };
@@ -200,6 +200,8 @@ function* readInvestors(summary: string, lastRound: string | null) {
         yield* investorNames(body.slice(open[0].length).replace(/(?:作为|担任).*$/, ""));
         continue;
       }
+      // Completion clauses describe the financed company unless the text introduces an investor.
+      if (doneIn(body) && !/^(?:其中)?(?:(?:本轮|本次|此轮)\s*)?(?:由|获)/.test(body)) continue;
       let from = 0;
       for (const m of body.matchAll(INVESTOR_CLOSE)) {
         yield* investorNames(body.slice(from, m.index));

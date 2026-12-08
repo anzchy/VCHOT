@@ -324,3 +324,18 @@ test("places and generic capital are omitted without dropping names that contain
   const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
   for (const [index, [, summary, expected]] of cases.entries()) assert.deepEqual(rows.get(ids[index]!)?.investors, expected, summary);
 });
+
+test("company completion verbs do not turn the financing company into an investor", async () => {
+  const at = "2026-02-07T02:00:00Z";
+  const cases = [
+    ["星桥", "星桥获战略投资。", []],
+    ["星溪", "星溪官宣战略投资，金额未披露。", []],
+    ["星亭", "星亭完成首期出资。", []],
+    ["星原", "星原获战略投资，本轮由金获资本参与。", ["金获资本"]],
+    ["星港", "星港官宣战略投资，投资方包括合肥产投。", ["合肥产投"]],
+  ] as const;
+  const ids = await Promise.all(cases.map(([company, summary]) => publish({ at, title: `${company}完成战略融资`, summary })));
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  for (const [index, [, summary, expected]] of cases.entries()) assert.deepEqual(rows.get(ids[index]!)?.investors, expected, summary);
+});
