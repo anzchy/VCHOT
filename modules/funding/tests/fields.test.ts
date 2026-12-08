@@ -970,3 +970,30 @@ test("recognized list tails leave every named investor and generic parties stay 
     return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [[clause, expected, actual]];
   }), []);
 });
+
+test("history and a first-tranche receipt do not become the current round amount", async () => {
+  const cases: [string, string | null][] = [
+    ["完成A轮融资，本轮融资首期已到账5000万元。", null],
+    ["完成A轮融资，2024年公司曾完成1亿元天使轮融资。", null],
+    ["完成A轮融资，成立以来已获得超3亿元融资。", null],
+    ["完成A轮融资，成立三年来已获得超3亿元融资。", null],
+    ["完成A轮融资，此前完成1亿元天使轮融资。", null],
+    ["完成A轮融资，公司去年完成1亿元天使轮融资。", null],
+    ["完成A轮融资，至此公司已完成超3亿元融资。", null],
+    ["完成A轮融资，今年以来公司已完成两轮共3亿元融资。", null],
+    ["完成A轮融资，本轮融资1亿元，公司去年完成5000万元天使轮融资。", "1亿元"],
+    ["完成A轮融资，本轮金额2亿元，首期已到账5000万元。", "2亿元"],
+    ["完成A轮融资，资金已到账，本轮融资金额5000万元。", "5000万元"],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    const company = `阶段金额测试公司${i}`;
+    ids.push(await publish({ at: "2026-05-06T02:00:00Z", title: `${company}完成A轮融资`, summary: company + summary }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
