@@ -1,6 +1,7 @@
 // Run after `npm run build -w @aihot/web`. Real production server/router, synthetic HTTP API only.
 // Failure cases: the masthead numbering the newest of 405 issues 400 (the navigation index's length); an
-// issue older than the index losing its number; the calendar marking that issue as not published.
+// issue older than the index losing its number; the calendar marking that issue as not published; the
+// daily archive counting 400 issues beside a masthead that numbers 405.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { ReportDetail, ReportKind, ReportNavigationEntry } from "@aihot/contracts/reports";
@@ -25,6 +26,7 @@ function report(kind: ReportKind, key: string): ReportDetail {
 let web: WebServer;
 const api = fakeApi((url) => {
   const path = url.pathname;
+  if (path === "/api/site/reports/daily") return { kind: "daily", items: index("daily").map((entry) => ({ ...entry, count: 1 })) };
   const match = /^\/api\/site\/reports\/(daily|weekly|monthly)\/(.+)$/.exec(path);
   if (match) {
     const kind = match[1] as ReportKind;
@@ -38,7 +40,7 @@ const api = fakeApi((url) => {
 before(async () => { web = await startWebServer(api); });
 after(() => web.stop());
 
-/** The masthead's visible text. */
+/** The masthead's visible text (the archive's has the same frame). */
 function masthead(html: string): string {
   const header = /<header class="pt-5 lg:pt-0">([\s\S]*?)<\/header>/.exec(html);
   assert.ok(header, "the report masthead is rendered");
@@ -74,6 +76,12 @@ for (const kind of kinds) {
     assert.match(stale.cells.find((cell) => cell.key === first)!.label, /第 10 期/, "the report's own number wins over an older navigation");
   });
 }
+
+test("the daily archive counts every issue, as the masthead numbers them", async () => {
+  const response = await fetch(`${web.origin}/daily/archive`);
+  assert.equal(response.status, 200, web.logs());
+  assert.match(masthead(await response.text()), /共\s*405\s*期/);
+});
 
 // On 2 January 2027 the chip for the 31 December issue read "12月31日" and the 1 January issue's "前一日"
 // link "前一日 · 12月31日": both read as 2027's (KKKKhazix/AIHOT#274).

@@ -333,6 +333,7 @@ test("public routes turn upstream 503 into 503 instead of 500", async () => {
     }
     if ([
       "/api/site/changelog",
+      "/api/site/reports/daily",
       "/api/site/topics",
       "/api/site/reports/daily/navigation/2026-10-15",
     ].includes(url.pathname)) {
@@ -342,7 +343,7 @@ test("public routes turn upstream 503 into 503 instead of 500", async () => {
   });
   const srv = await startWebServer(routeApi);
   try {
-    for (const pathname of ["/changelog", "/topics", "/daily/2026-10-15"]) {
+    for (const pathname of ["/changelog", "/daily/archive", "/topics", "/daily/2026-10-15"]) {
       const res = await fetch(srv.origin + pathname);
       assert.equal(res.status, 503, pathname);
       assert.equal(res.headers.get("Cache-Control"), "private, no-store", pathname);

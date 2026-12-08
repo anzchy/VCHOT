@@ -80,7 +80,7 @@
 | READ-13 | 主题目录：39 个主题 | Partial | 线上 | `apps/web/app/routes/topics.tsx`、`industry/topics.json` | 打开 `/topics`，返回 200，列出 39 个主题链接。限制：每个主题的“近 30 天”计数读的是精选集合，恒为 0。 |
 | READ-14 | 主题页：主题简介、“共收录 N 条”、文章列表 | Stub | 线上 | `apps/web/app/routes/topic.tsx`、`packages/backend/src/publication/topics.ts` | 打开 `/topics/big-fund`，显示“这个主题暂时还没有精选内容”，文章列表为空，“共收录”有数。原因：列表读精选集合，本站没有精选（#34 第二步处理）。同一事实的几篇精选报道只列一次、计一次，由读取时选出的代表出面。 |
 | READ-15 | 日报、周报、月报最新一期 | Stub | 线上 | `apps/web/app/routes/report-latest.tsx` | 打开 `/daily`、`/weekly`，返回 200 并显示“还没有发布”。`REPORTS.enabled=false`，没有开关能隐藏这些入口。 |
-| READ-16 | 旧期刊详情与存档跳转 | Stub | 代码 | `apps/web/app/routes/report-detail.tsx`、`modules/funding/module.ts` | 旧存档地址 `/daily/archive` 301 到 `/daily`。旧期刊详情页仍由期刊路由提供。 |
+| READ-16 | 某一期与日报合订本 | Stub | 线上 | `apps/web/app/routes/report-detail.tsx`、`apps/web/app/routes/daily-archive.tsx` | `/daily/2026-10-01` 返回 404，`/daily/archive` 返回 200 且为空。 |
 | READ-17 | 关于页：站点介绍、信源河动画、实时统计 | Partial | 线上 | `apps/web/app/routes/about.tsx` | 打开 `/about`，返回 200。限制：页面仍有“精选”步骤和“精选条数、日报期数”两个恒为 0 的统计，与 ADR-0002 矛盾；动画和统计的显示未验。 |
 | READ-18 | 更新日志，带未读红点 | Partial | 线上 | `apps/web/app/routes/changelog.tsx`、`site/changelog.json` | 打开 `/changelog`，有“网站上线”。限制：只有一条 2026-10-01 的公告，正文还写“精选”“每天出一份日报”。 |
 | READ-19 | 反馈表单：内容、邮箱、截图 | Partial | 线上 | `apps/web/app/routes/feedback.tsx`、`apps/api/src/routes/feedback.ts` | 打开 `/feedback`，返回 200；空提交 `POST /api/site/feedback` 返回 400。限制：成功提交会写库，未在线上提交过；`SITE.contactEmail` 为空，没有别的联系方式。 |
@@ -92,7 +92,7 @@
 | READ-25 | 分享卡片图（OG）：站点、页面、条目 | Shipped | 线上 | `apps/api/src/routes/og.ts`、`packages/backend/src/media/og.ts` | `/og/site.png` 返回 200 且为 `image/png`；`/og/pages/all.png`、`/og/items/<id>.png` 返回 200。 |
 | READ-26 | 手机搜索浮层：近期搜索、主题快捷、当前热点 | Partial | 线上 | `apps/web/app/features/search/SearchOverlay.tsx` | `/api/site/search/suggestions` 返回 200。限制：浮层的显示和近期搜索的本地存储需在手机宽度下验证。 |
 | READ-27 | 英文版 `/en/*` | Absent | 线上 | `site/site.ts` | `/en/all` 返回 404；`ENGLISH = null`，界面中的英文参数不会渲染。 |
-| READ-28 | 融资日、周、月窗口 | Stub | 代码 | `modules/funding/`、`apps/web/tests/funding-windows.test.ts` | 预览用户从 `/preview/daily`、`/preview/weekly`、`/preview/monthly` 查看按北京时间分组的融资报道。默认显示最近有数据的一天或其周期，可按有数据的窗口翻页、选择日期、切换日周月及回到最新。区间内的空窗口仍能打开，区间外 404。匿名页面 404、数据接口 401。旧 `/daily/archive` 301 到 `/daily`。当前仍是一篇报道一行，融资表手动重建（见 `docs/deploy.md`），页面保留“解析可能有误”。 |
+| READ-28 | 融资日、周、月窗口 | Stub | 代码 | `modules/funding/`、`apps/web/tests/funding-windows.test.ts` | 预览用户从 `/preview/daily`、`/preview/weekly`、`/preview/monthly` 查看按北京时间分组的融资报道。默认显示最近有数据的一天或其周期，可按有数据的窗口翻页、选择日期、切换日周月及回到最新。区间内的空窗口仍能打开，区间外 404。匿名页面 404、数据接口 401。预览存档及尾斜杠别名在鉴权后 301。当前仍是一篇报道一行，融资表手动重建（见 `docs/deploy.md`），页面保留“解析可能有误”。 |
 
 ## Part 2 — 导航与本地偏好（NAV、LOCAL）
 

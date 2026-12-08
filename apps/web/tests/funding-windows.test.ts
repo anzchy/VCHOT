@@ -20,6 +20,7 @@ const monthly: FundingWindow = {
   availableKeys: ["2025-01", "2024-12"],
 };
 const api = fakeApi((url, res, req) => {
+  if (url.pathname === "/api/site/reports/daily") return { kind: "daily", items: [] };
   if (url.pathname === "/api/admin/preview" || url.pathname.startsWith("/api/funding/")) {
     if (req.headers.cookie !== PREVIEWER) { res.statusCode = 401; return { code: "unauthorized" }; }
     if (url.pathname === "/api/admin/preview") return { name: "Previewer" };
@@ -89,9 +90,6 @@ test("default daily explains fallback and navigation only offers populated dates
 
 test("archive and trailing slashes redirect once, after authorization for private URLs", async () => {
   for (const [path, location] of [
-    ["/daily/archive/?from=old", "/daily?from=old"],
-    ["/daily/archive", "/daily"],
-    ["/daily/", "/daily"],
     ["/preview/daily/archive/", "/preview/daily"],
     ["/preview/daily/2025-01-02/", "/preview/daily/2025-01-02"],
     ["/preview/weekly/2025-W01/?from=old", "/preview/weekly/2025-W01?from=old"],
@@ -109,8 +107,15 @@ test("archive and trailing slashes redirect once, after authorization for privat
   }
 });
 
-test("the legacy archive navigation payload redirects to the daily page", async () => {
-  const res = await get("/daily/archive.data");
-  assert.equal(res.status, 202);
-  assert.match(await res.text(), /"redirect"[^\n]*"\/daily"/);
+test("anonymous readers and admins can still open the public archive and its navigation data", async () => {
+  for (const cookie of [undefined, PREVIEWER]) {
+    for (const path of ["/daily/archive", "/daily/archive/?from=old", "/daily/archive.data"]) {
+      const res = await get(path, cookie);
+      assert.equal(res.status, 200, path);
+      assert.equal(res.headers.get("location"), null, path);
+      const body = await res.text();
+      if (path.endsWith(".data")) assert.doesNotMatch(body, /"redirect"/);
+      else assert.match(body, /日报合订本/);
+    }
+  }
 });

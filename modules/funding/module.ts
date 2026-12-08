@@ -8,8 +8,4 @@ export default defineModule({
     { path: kind, file: "web/daily.tsx", id: `funding-${kind}`, gray: true },
     { path: `${kind}/:key`, file: "web/daily.tsx", id: `funding-${kind}-key`, gray: true },
   ]),
-  redirects: [
-    { match: "regex", path: "^/daily/archive/*$", location: "/daily", status: 301, keepQuery: true },
-    { match: "regex", path: "^/(daily|weekly|monthly)/+$", location: "/$1", status: 301, keepQuery: true },
-  ],
 });
