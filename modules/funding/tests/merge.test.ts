@@ -233,7 +233,7 @@ test("single-round reports survive wording that would otherwise suggest a rumour
     "春与科技获B轮融资",
     "青岬材料完成D轮融资，3家机构联合投资",
   ];
-  const ids = [];
+  const ids: string[] = [];
   for (const [index, title] of titles.entries()) {
     ids.push(await publish({ title, at: `2025-12-03T0${index + 1}:00:00Z` }));
   }
