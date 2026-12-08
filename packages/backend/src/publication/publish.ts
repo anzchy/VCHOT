@@ -348,7 +348,7 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
 export async function setSeoDecision(tx: Tx, articleId: string, indexed: boolean): Promise<PublishResult | null> {
   await tx`UPDATE publications SET seo_indexed_at = CASE WHEN ${indexed} THEN coalesce(seo_indexed_at, now()) ELSE NULL END,
               seo_excluded_at = CASE WHEN ${indexed} THEN NULL ELSE now() END, updated_at = now() WHERE article_id = ${articleId}`;
-  return publishArticleTx(tx, articleId);
+  return publishAndNotifyTx(tx, articleId);
 }
 
 /**

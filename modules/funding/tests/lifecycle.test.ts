@@ -4,13 +4,14 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { correctPublicationDate, overrideFields, previewPublicationDateCorrection, setVisibility } from "@aihot/backend/admin/content";
+import { correctPublicationDate, overrideFields, previewPublicationDateCorrection, setSeoIndexed, setVisibility } from "@aihot/backend/admin/content";
 import { updateSource } from "@aihot/backend/admin/sources";
 import { closeDb, sql } from "@aihot/backend/db";
 import { defineServerModule, installModules } from "@aihot/backend/modules";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { getBoss, QUEUES, stopBoss, workModuleQueues } from "@aihot/backend/jobs/queue";
 import { registerPublicationJobs, republishKey } from "@aihot/backend/jobs/publication";
+import { requestRegroup } from "@aihot/backend/events/corrections";
 import { collectFindings } from "@aihot/backend/operations/alerts";
 import { publishArticle, publishArticleTx } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
@@ -421,5 +422,26 @@ test("the deployment command can request the initial rebuild through the queue",
   execFileSync(process.execPath, [script, "--enqueue"], { timeout: 10_000 });
   assert.ok(!(await readDaily()).rows.some((row) => row.id === articleId), "the deployment command only submits the job");
   await runNextRebuild("explicit enqueue reaches the funding worker");
+  assert.ok((await readDaily()).rows.some((row) => row.id === articleId));
+});
+
+test("an indexing decision cannot leave a published funding row hidden until the nightly rebuild", async () => {
+  const { articleId } = await fixture("indexing", "2025-08-13");
+  await runNextRebuild("initial publication queues a rebuild");
+  assert.ok((await readDaily()).rows.some((row) => row.id === articleId));
+  await setSeoIndexed(articleId, { indexed: true, reason: "测试索引决定" }, "test");
+  assert.ok(!(await readDaily()).rows.some((row) => row.id === articleId), "indexing revised the projection");
+  await runNextRebuild("the new projection revision queues a rebuild");
+  assert.ok((await readDaily()).rows.some((row) => row.id === articleId));
+});
+
+test("requesting regrouping still refreshes the funding preview before the grouping job completes", async () => {
+  const { articleId } = await fixture("regroup", "2025-08-14");
+  await sql`UPDATE articles SET grouping_status = 'complete' WHERE id = ${articleId}`;
+  await overrideFields(articleId, { fields: { selected: true }, version: 0, reason: "测试精选" }, "test");
+  await runNextRebuild("the completed projection has a funding row");
+  assert.ok((await readDaily()).rows.some((row) => row.id === articleId));
+  assert.ok(await requestRegroup(articleId, "test-funding-regroup"));
+  await runNextRebuild("the regroup request changed the published revision");
   assert.ok((await readDaily()).rows.some((row) => row.id === articleId));
 });

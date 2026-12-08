@@ -6,7 +6,7 @@ import { audit, Conflict } from "../audit.ts";
 import { sql, type Db, type Tx } from "../db.ts";
 import { enqueue, QUEUES } from "../jobs/queue.ts";
 import { groupingReset } from "../content/provenance.ts";
-import { publishArticle, publishArticleTx } from "../publication/publish.ts";
+import { publishArticle, publishAndNotifyTx } from "../publication/publish.ts";
 import { recordSignal, resetAutomatic } from "./group.ts";
 import { composeStoryDigest } from "./digest.ts";
 import { mergeStoryInto } from "./merge.ts";
@@ -128,7 +128,7 @@ export async function requestRegroup(articleId: string, requestId: string, db: D
   await db`DELETE FROM grouping_overrides WHERE article_id = ${articleId}`;
   await resetAutomatic(db as Tx, articleId);
   await db`UPDATE articles SET ${groupingReset()} WHERE id = ${articleId}`;
-  const published = await publishArticleTx(db as Tx, articleId);
+  const published = await publishAndNotifyTx(db as Tx, articleId);
   if (published?.changed || previous.length) await emit("articleChanged", {
     id: articleId, kind: "content", reduced: published?.reduced, reason: "regroup requested", previousStoryIds: previous.map((r) => r.story_id),
   }, db);

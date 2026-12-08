@@ -31,7 +31,7 @@ import { articlePriority, enqueue, QUEUES } from "../jobs/queue.ts";
 import { shutdownSignal } from "../lib/shutdown.ts";
 import { syncArticleEventCopyTx } from "./copy.ts";
 import { editorialPolicy } from "../modules.ts";
-import { publishArticle, publishArticleTx, republishTx } from "../publication/publish.ts";
+import { publishArticle, publishAndNotifyTx, republishTx } from "../publication/publish.ts";
 import { isIndependentSelectedSource } from "../publication/rules.ts";
 import { groupingEvidenceCondition, latestCompositeCondition } from "../publication/scope.ts";
 import { alreadyOnCard, echoesOnCard, factHasCard, foldsUnder, ownArticleOnCard, readerOf, retireCardTx, seenOnCard } from "./cards.ts";
@@ -286,7 +286,7 @@ async function runGroupArticle(articleId: string, opts: GroupOptions): Promise<G
     // An unfinished decision (new material, a failure, an explicit regroup) must withdraw its old public
     // seat in this transaction. Ordinary repeats of a completed identity reuse it immediately without
     // a transient withdrawal.
-    if (current.grouping_status !== 'complete') await publishArticleTx(tx, articleId);
+    if (current.grouping_status !== 'complete') await publishAndNotifyTx(tx, articleId);
     return current;
   });
   if (!input) return { verdict: "skipped" };
