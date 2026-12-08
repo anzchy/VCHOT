@@ -178,15 +178,17 @@ function readLabel(title: string, summary: string): Parsed["label"] {
   const leadRuns = leadAnnounces ? labelRuns(lead) : [];
   const leadKeys = leadRuns.flatMap((r) => r.keys);
   const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || (leadAnnounces && SEVERAL_ROUNDS.test(lead));
+  const jointTotal = leadRuns.find((run) => run.jointTotal);
   if (joint) {
     const latest = titleRuns.find((run) => run.latest) ?? leadRuns.find((run) => run.latest);
     if (latest) return { display: latest.display, key: latest.keys[0]!, multi: true };
     if (titleKeys.length > 1) return { display: titleRuns.map((r) => r.display).join("、"), key: titleKeys[titleKeys.length - 1]!, multi: true };
-    if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
-    return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
+    if (!jointTotal) {
+      if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
+      return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
+    }
   }
   // A contiguous list with a joint total is itself a disclosure, even without 连续完成 or 两轮.
-  const jointTotal = leadRuns.find((run) => run.jointTotal);
   if (jointTotal) return { display: jointTotal.display, key: jointTotal.keys.at(-1)!, multi: true };
   if (titleRuns.length) return { display: titleRuns[0]!.display, key: titleKeys[0]!, multi: false };
   // 新一轮 in the title says the source does not know the stage; the summary is not asked.
