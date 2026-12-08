@@ -178,3 +178,9 @@ test("Final output identifies the members of correctly merged rounds", async () 
   assert.equal(out.grouping.wrongMerges.n, 0);
   assert.deepEqual(out.grouping.mergedRows, [{ company: "澄岭", label: "A", members: ["a", "b"] }]);
 });
+
+test("the archived rumours include the proposed DeepSeek raise", async () => {
+  const out = await run("--set", "rumours-r1");
+  assert.equal(out.rumourRecall.n, 33);
+  assert.equal(out.rumourRecall.d, 33);
+});
