@@ -1,6 +1,7 @@
 // Read only what the report attributes to the round (docs/funding-rules.md).
 import { TOPIC_TAGS } from "@aihot/industry/taxonomy";
 import type { FundingWindowRow } from "../contract.ts";
+import { REGION_NOTE } from "./report-text.ts";
 
 type Tier = NonNullable<FundingWindowRow["amountTier"]>;
 type Amount = { text: string; tier: Tier; currency: string; value: string | null };
@@ -137,6 +138,8 @@ function addAmount(fields: FundingFields, articleId: string, title: string, deal
 }
 
 const GENERIC_INVESTOR = /^(?:多家|知名|头部|国际|若干|一家|数家|多位|其他|部分|产业|专业|地方|全球|国内|海外|老股东$|新股东$|现有股东$|原有股东$|个人$|高净值个人$)|(?:机构|投资方|投资人们|股东|资本方|产业方|资方|合作伙伴|国资平台|现有方|新投资方|相关方|参与方)$/;
+const GENERIC_CAPITAL = /^(?:多方|社会资本|基金|国资|省市区(?:[一二三四五六七八九0-9]级)?基金)$/;
+const REGION_CAPITAL_SUFFIX = /(?:(?:[两二三四五多]地)(?:产业)?基金|(?:等地)?国资(?:平台)?)$/;
 // Bare 投资 only closes at the end of the clause, since it can be part of a name.
 const INVESTOR_CLOSE = /(?:联合领投|共同领投|领投|独家投资|联合投资|共同投资|共同出资|联合出资|共同参与|战略投资|联手加注|持续加注|继续追加投资|追加投资|继续追加|超额跟投|跟投|参投|追投|继投|跟进|加码|加注|入局|入股|注资|参与|出资)(?=$|[、])|投资$/g;
 const INVESTOR_ROLE = "(?:产业|战略)?(?:投资方|投资者|投资机构|出资方)";
@@ -157,7 +160,8 @@ function cleanInvestor(raw: string): string | null {
     .replace(/等.*$|[两三四五多数](?:名|家|位).*$/, "")
     .replace(/(?:作为|分别|均为|持续|继续|联合|共同|超额|联手)$/, "")
     .replace(/\s+/g, " ").trim();
-  if (name.length < 2 || name.length > 24 || GENERIC_INVESTOR.test(name)) return null;
+  if (name.length < 2 || name.length > 24 || GENERIC_INVESTOR.test(name) || GENERIC_CAPITAL.test(name)) return null;
+  if (REGION_NOTE.test(name.replace(REGION_CAPITAL_SUFFIX, ""))) return null;
   if (AMOUNT_IN_NAME.test(name) || /融资|轮|[\d一二三四五六七八九十]+(?:万|亿)|公司$|有限公司|估值|资金|产品|用于|团队|创办|成立|孵化|发起/.test(name)) return null;
   return name;
 }

@@ -308,3 +308,19 @@ test("an investor list needs an explicit invitation to names or a stated investo
   const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
   for (const [index, [, summary, expected]] of cases.entries()) assert.deepEqual(rows.get(ids[index]!)?.investors, expected, summary);
 });
+
+test("places and generic capital are omitted without dropping names that contain them", async () => {
+  const at = "2026-02-06T02:00:00Z";
+  const cases = [
+    ["河庭", "上海、南京、合肥等地方国资平台跟投。", []],
+    ["河山", "杭州、宁波两地产业基金参与，合肥、苏州等地国资出资。", []],
+    ["河谷", "多方参与，由中金资本旗下基金领投，省市区三级基金、社会资本跟投。", []],
+    ["河岸", "上海国投、合肥产投、南京创投基金等共同投资。", ["上海国投", "合肥产投", "南京创投基金"]],
+    ["河桥", "由中金资本旗下远河基金领投，元禾原点和国元创新跟投。", ["远河基金", "元禾原点", "国元创新"]],
+    ["河湾", "由国家产业投资基金二期领投，省市区三级基金、沐曦股份等联合投资。", ["国家产业投资基金二期", "沐曦股份"]],
+  ] as const;
+  const ids = await Promise.all(cases.map(([company, summary]) => publish({ at, title: `${company}完成A轮融资`, summary })));
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  for (const [index, [, summary, expected]] of cases.entries()) assert.deepEqual(rows.get(ids[index]!)?.investors, expected, summary);
+});

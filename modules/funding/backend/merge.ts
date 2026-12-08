@@ -3,6 +3,7 @@
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
 import { addFundingFields, fundingSectors, type FundingFields } from "./fields.ts";
+import { REGION_NOTE } from "./report-text.ts";
 
 export interface FundingReport {
   article_id: string;
@@ -30,9 +31,6 @@ interface Round {
 
 type RoundLabel = { display: string; key: string; multi?: true };
 const nfkc = (s: string) => s.normalize("NFKC");
-const REGIONS = "北京|上海|天津|重庆|深圳|广州|杭州|苏州|南京|无锡|常州|宁波|合肥|武汉|成都|西安|长沙|郑州|济南|青岛|厦门|福州|珠海|东莞|佛山|昆山|嘉兴|绍兴|扬州|连云港|大连|沈阳|哈尔滨|长春|石家庄|太原|南昌|贵阳|昆明|南宁|海口|兰州|西宁|银川|乌鲁木齐|呼和浩特|拉萨|香港|澳门|台湾|江苏|浙江|广东|山东|河南|河北|湖北|湖南|四川|福建|安徽|江西|陕西|山西|辽宁|吉林|黑龙江|云南|贵州|广西|海南|甘肃|青海|宁夏|新疆|内蒙古|西藏|中国|美国|英国|日本|韩国|德国|法国|新加坡|开曼";
-/** A parenthesis that only names a place (（上海）, （中国）) is a note, not an alias. */
-const REGION_NOTE = new RegExp(`^(?:${REGIONS})(?:市|省)?$`);
 const LEGAL_SUFFIX = /(?:股份有限公司|有限责任公司|有限公司)$/;
 const LEGAL_NAME = String.raw`[一-鿿A-Za-z0-9()（）·&.\- ]{2,40}?(?:股份有限公司|有限责任公司|有限公司)`;
 
