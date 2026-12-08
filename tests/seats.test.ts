@@ -11,7 +11,7 @@ import { stopBoss } from "@aihot/backend/jobs/queue";
 import { publishArticle } from "@aihot/backend/publication/publish";
 import { ITEM_COPY } from "@aihot/site";
 import { encodeCursor, queryBinding } from "@aihot/backend/lib/cursor";
-import { loadTimeline } from "@aihot/backend/publication/timeline";
+import { loadGroupReports } from "@aihot/backend/publication/groups";
 import { buildApp } from "../apps/api/src/app.ts";
 
 const T = tag();
@@ -76,23 +76,19 @@ test("the selected reports of one fact name one representative, which takes the 
   assert.equal(detail.reason, null);
   assert.ok(!(await get(`/items/${first}/markdown`)).body.includes(ITEM_COPY.reasonLabel));
   assert.ok((await get(`/items/${official}/markdown`)).body.includes(ITEM_COPY.reasonLabel));
-  // The website still folds every report of the fact into the reading group.
-  const home = (await get(`/api/site/timeline?limit=40&tag=${encodeURIComponent(`t-${T}`)}`)).json.cards as Array<{ item: { id: string }; group: { reportCount: number } | null }>;
-  const card = home.find((c) => c.item.id === official);
-  assert.equal(card?.group?.reportCount, 3);
+  // "另外 N 家也报道了" still opens every report of the fact.
+  const group = await loadGroupReports({ factPublicId: `seat-${T}`, channel: "all", category: null, tag: `t-${T}` }, new Date());
+  assert.equal(group?.reports.length, 3);
 
-  // A later evaluation of the same product is another news item in every selected outlet.
-  // It must not replace the launch, inherit its copy, or lift its original timeline position.
-  const timelineQuery = { channel: "all" as const, category: null, tag: `t-${T}`, now: new Date() };
-  const before = await loadTimeline(timelineQuery);
+  // A later evaluation of the same product is another news item: it takes neither the launch's place nor its copy.
   const [evaluation] = await sql<{ id: number }[]>`INSERT INTO facts (public_id, story_id, title)
     VALUES (${`evaluation-${T}`}, ${story!.id}, 'New evaluation') RETURNING id`;
   const evaluated = await report(MEDIA, evaluation!.id);
-  const after = await loadTimeline({ ...timelineQuery, now: new Date() });
-  assert.deepEqual(after.cards.map(c => c.item.id), [evaluated, official]);
-  assert.equal(after.cards.find(c => c.item.id === official)!.anchorAt, before.cards[0]!.anchorAt);
-  assert.equal(after.cards[0]!.item.source.name, 'Media');
-  assert.equal(after.cards[0]!.group, null, 'one report needs no duplicate-report expansion');
+  const evaluatedDetail = (await get(`/api/site/items/${evaluated}`)).json as { source: { name: string }; sameEvent?: { id: string } | null };
+  assert.equal(evaluatedDetail.sameEvent ?? null, null);
+  assert.equal(evaluatedDetail.source.name, "Media");
+  assert.ok((await get(`/items/${official}/markdown`)).body.includes(ITEM_COPY.reasonLabel));
+  assert.ok((await get(`/items/${evaluated}/markdown`)).body.includes(ITEM_COPY.reasonLabel), "its own fact's representative keeps its own reason");
 
 });
 

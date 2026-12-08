@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
 import { heatRows, snapshotHeat, type HotEntry } from "@aihot/backend/events/hot";
-import { loadHotStrip, rankingParticipants } from "@aihot/backend/publication/hot";
+import { rankingParticipants } from "@aihot/backend/publication/hot";
 import { loadHot, loadStoryDetail, v1HotTopics } from "@aihot/backend/publication/stories";
 import { buildApp } from "../apps/api/src/app.ts";
 
@@ -271,14 +271,11 @@ test("faces are 精选组 sources by tier (T1, T1.5, T2), at most 6; 氛围组 o
   const ranking = { id: saved!.id, computedAt: at.toISOString(), ruleVersion: "test", entries, coverage: null };
   const participants = await rankingParticipants(ranking);
   const full = participants(entries[0]!);
-  const home = (await loadHotStrip())![0]!;
   const hot = (await loadHot()).entries[0]!;
   const order = [5, 2, 3, 1, 6, 8, 9, 7, 0, 4];
   assert.deepEqual(full.map(p => p.name), order.map(faceName));
-  assert.deepEqual(home.participants, full, "home shows the same faces");
   assert.deepEqual(hot.participants, full, "/hot shows the same faces");
-  assert.equal(home.participantCount, 12, "the +N count still includes everyone");
-  assert.equal(hot.participantCount, 12);
+  assert.equal(hot.participantCount, 12, "the +N count still includes everyone");
   assert.deepEqual(full.slice(0, 6).map(p => p.iconUrl ? new URL(p.iconUrl, "http://localhost").searchParams.get("u") : null), order.slice(0, 6).map(imageUrl), "visible faces keep their image or initial");
   assert.equal(full[1]!.iconUrl, null, "a visible initial still takes one of the six slots");
   const signals = participants({ ...entries[0]!, participants: entries[0]!.participants.filter(p => p.kind === "signal") });

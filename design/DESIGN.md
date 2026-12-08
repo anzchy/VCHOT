@@ -12,7 +12,7 @@
 
 ## 2. 产品方向与非目标
 
-- 读者是做项目线索的投资人。站点“抓到的都展示，不做价值判断”（[ADR-0002](../docs/adr/0002-show-everything-no-value-judgement.md)）：模型只标注，不决定条目收不收；`ITEM_COPY.showScore=false`（`site/site.ts`），读者看不到分数；日报、周报、月报暂停（`REPORTS.enabled=false`）；`HOME_IS_ALL=true` 时首页 `/` 重定向到 `/all`。
+- 读者是做项目线索的投资人。站点“抓到的都展示，不做价值判断”（[ADR-0002](../docs/adr/0002-show-everything-no-value-judgement.md)）：模型只标注，不决定条目收不收；`ITEM_COPY.showScore=false`（`site/site.ts`），读者看不到分数；日报、周报、月报暂停（`REPORTS.enabled=false`）；首页 `/` 一律重定向到 `/all`（#34）。
 - 信息流按时间排列，一条一个卡片，整张可点，指向条目详情，详情里有原文链接。
 - **非目标（新页面不要加）：** 精选或评分的徽章与文案、“AI 导读”之类强调模型判断的标签、营销首屏、装饰渐变、自家字体文件、给每个控件另起一套样式。
 - 融资事件表（issue #13）是下一个大功能，目前**没有**专门的融资页或结构化融资卡片。
@@ -180,7 +180,7 @@ Tailwind 4，配置全在 `app.css` 的 `@theme`，无 `tailwind.config.*`。语
 
 - 关于页第 3 步仍写死“精选 / Pick”和“过去 24 小时 N 条进了精选”（`routes/about.tsx:124-130`），`SignalRiver` 动画里有“精选闸门”（`features/about/SignalRiver.tsx`），按钮“看今天的精选”（`about.tsx`）。
 - 条目详情页摘要上方的标签是“AI 导读”（线上抽样的 6 条条目全部如此；`routes/item.tsx:459`、`features/item/ItemChrome.tsx:131`）。只有可见性为“仅摘要”（`summary-only`）的条目才显示“摘要”和“本站只提供摘要与原文链接。”；站内全文关闭（`site_fulltext`）只会让条目没有正文，不会换成这个标签。“AI 评分”文案代码仍在（`Score.tsx`），`showScore=false` 时隐藏。
-- 导航仍有 精选 `/`（`HOME_IS_ALL=true` 时重定向到 `/all`，和“全部动态”同一内容）和 日报 `/daily`（`REPORTS.enabled=false`，不再产出新期）；`NAV.hidden` 只支持 `/hot` 与 `/topics`，**不能隐藏精选和日报**（`site/site.ts`、`nav.ts`）。
+- 导航仍有 精选 `/`（重定向到 `/all`，和“全部动态”同一内容；改导航见 #35）和 日报 `/daily`（`REPORTS.enabled=false`，不再产出新期）；`NAV.hidden` 只支持 `/hot` 与 `/topics`，**不能隐藏精选和日报**（`site/site.ts`、`nav.ts`）。
 - 主题页的“N 条精选”读精选集合的总数，本站恒为 0；“共收录 N 条”读全部条目，有真数字；文章列表读精选集合，所以恒空（`routes/topic.tsx`、`packages/backend/src/publication/topics.ts`）。
 - `site/changelog.json` 里的上线公告仍写“精选”“日报”；`apps/web/app/lib/seo.ts:265` 英文描述写“AI score”“daily top picks”。
 - `industry/taxonomy.ts` 的 `ENTITIES`、`IDENTITY_LEXICON`、`PUBLISHER_DOMAINS` 仍有大量 AI 公司。

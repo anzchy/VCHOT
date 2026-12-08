@@ -1,7 +1,7 @@
 // The latest hot ranking through the public read layer. A stored entry is shown only while its
 // representative is still listed evidence of the story (regrouping or a withdrawal can undo it before
 // the next ranking); the web shows heat values, machine exits only ranks (stories.ts).
-import { HOT_FACE_LIMIT, type HotParticipant, type HotStripEntry } from "@aihot/contracts/site";
+import { HOT_FACE_LIMIT, type HotParticipant } from "@aihot/contracts/site";
 import { sql } from "../db.ts";
 import { storedHotRanking, tierRank, type HotEntry, type HotRanking } from "../events/hot.ts";
 import { shared } from "../lib/cache.ts";
@@ -91,19 +91,3 @@ async function queryRankingParticipants(ranking: HotRanking) {
   };
 }
 
-/** Home "current hot" strip: 3–5 entries from the same ranking, hidden when there are fewer than 3. */
-export async function loadHotStrip(): Promise<HotStripEntry[] | null> {
-  const ranking = await latestHotRanking();
-  if (!ranking || ranking.entries.length < 3) return null;
-  const participants = await rankingParticipants(ranking);
-  return ranking.entries.slice(0, 5).map((e) => ({
-    rank: e.rank,
-    title: e.title,
-    heat: e.heat,
-    trend: e.trend,
-    storyPublicId: e.storyPublicId,
-    itemId: e.representativeItemId,
-    participants: participants(e),
-    participantCount: e.participantCount,
-  }));
-}

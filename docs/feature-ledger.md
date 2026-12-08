@@ -61,12 +61,12 @@
 
 ## Part 1 — 读者网页（READ）
 
-线上验证日期 2026-12-06。生产环境设置：`HOME_IS_ALL=true`、`PUBLISH_ALL=true`、`REPORTS.enabled=false`、所有信源 tier 为 `EXCLUDE_MP`（不打分、不精选）。
+线上验证日期 2026-12-06。生产环境设置：`HOME_IS_ALL=true`（#34 起不再读取，首页一律跳转）、`PUBLISH_ALL=true`、`REPORTS.enabled=false`、所有信源 tier 为 `EXCLUDE_MP`（不打分、不精选）。
 
 | ID | 能力 | 状态 | 验证 | 在哪 | 怎么确认 |
 |---|---|---|---|---|---|
-| READ-01 | 首页 `/` 跳转到全部动态，并带上原查询串 | Shipped | 线上 | `apps/web/app/routes/home.tsx` | 请求 `/`，应 302 到 `/all`；`/?category=funding` 带着参数跳转。 |
-| READ-02 | 全部动态：按日分组、从新到旧的卡片流，每页 40 条 | Shipped | 线上 | `apps/web/app/routes/all.tsx`、`packages/backend/src/publication/pool.ts` | 打开 `/all`，页面有 40 条条目链接，底部有分页。 |
+| READ-01 | 首页 `/` 跳转到全部动态，并带上原查询串 | Shipped | 线上 | `apps/web/app/routes/home.tsx` | 请求 `/`，应 302 到 `/all`；`/?category=funding` 带着参数跳转。#34 起跳转不再依赖 `HOME_IS_ALL`，原来的精选时间线页面已删除。 |
+| READ-02 | 全部动态：按日分组、从新到旧的卡片流，每页 40 条 | Shipped | 线上 | `apps/web/app/routes/all.tsx`、`packages/backend/src/publication/pool.ts` | 打开 `/all`，页面有 40 条条目链接，底部有分页。#34 起无筛选的第一页还带站点结构化数据（Organization、WebSite）和站长验证标签（从旧首页移来），缓存期限与 API 的 `X-Accel-Expires` 对齐；这两点线上未验。 |
 | READ-03 | 分页：越界跳到末页，最多 50 页 | Shipped | 线上 | `apps/web/app/routes/all.tsx` | 请求 `/all?page=9999`，302 到真实末页（当前是 `page=5`）；`page=abc` 按第 1 页，返回 200。结果为空时（例如筛选后没有条目）不会跳转。 |
 | READ-04 | 搜索：标题与摘要；`tab=relevance` 按相关度并含正文；无结果给出提示 | Partial | 线上 | `apps/web/app/routes/all.tsx`、`packages/backend/src/publication/search-index.ts` | 打开 `/all?q=融资`，页面出现“找到 N 条”；打开 `/all?q=zzzzqqq`，出现“没有找到相关内容”，并给“试试按相关度”（只有存在筛选时才多一个“去掉筛选”）。限制：`tab=relevance` 只验证了返回 200，没有验证排序结果。 |
 | READ-05 | 筛选：类别（融资、并购上市、基金募资、政策、产业动态、观点）、标签、频道 | Partial | 线上 | `apps/web/app/features/feed/Filters.tsx` | 打开 `/all?category=funding`，有 40 条；`category=bogus` 被忽略，按无筛选显示。限制：“一手”频道（`channel=firstParty`）返回 0 条，因为没有一手信源；标签筛选和筛选面板的点击未验。 |
@@ -103,10 +103,10 @@
 | NAV-01 | 桌面侧栏（≥941px）：精选、全部动态、热点榜、日报、主题、收藏，另有 Agent 接入、关于、更新日志、反馈 | Partial | 代码 | `apps/web/app/components/shell/nav.ts`、`apps/web/app/components/shell/Sidebar.tsx` | 桌面宽度打开任一页看侧栏。限制：“精选”指向 `/`，而 `/` 又跳到 `/all`，与“全部动态”是同一页；“日报”指向空页；`NAV.hidden` 不支持隐藏这两项。 |
 | NAV-02 | 手机底栏：精选、热点、日报、我的 | Partial | 代码 | `apps/web/app/components/shell/TabBar.tsx` | 手机宽度打开 `/all` 看底栏。限制：同 NAV-01，“精选”与“日报”是死入口。 |
 | NAV-03 | 窄桌面（700–940px）左侧 64px 竖条 | Partial | 代码 | `apps/web/app/components/shell/Sidebar.tsx` | 浏览器宽 700–940px 打开任一页。限制：同 NAV-01。 |
-| NAV-04 | 手机顶部“精选 \| 全部”切换条 | Partial | 代码 | `apps/web/app/features/feed/Filters.tsx` | 手机宽度打开 `/all`，点“精选”。限制：两项分别指向 `/` 和 `/all`，而 `/` 在 `HOME_IS_ALL=true` 时又跳到 `/all`，切换没有效果。 |
+| NAV-04 | 手机顶部“精选 \| 全部”切换条 | Partial | 代码 | `apps/web/app/features/feed/Filters.tsx` | 手机宽度打开 `/all`，点“精选”。限制：两项分别指向 `/` 和 `/all`，而 `/` 又跳到 `/all`，切换没有效果。 |
 | NAV-05 | “更多”浮层（桌面）：外观、字体 | Partial | 代码 | `apps/web/app/components/shell/MoreMenu.tsx` | 桌面侧栏底部点“更多”。限制：浏览器操作未验；语言项因无英文版不显示。 |
 | LOCAL-01 | 深浅色与字体偏好，存在浏览器本地（键 `aihot-theme`、`aihot-font`） | Partial | 代码 | `apps/web/app/lib/local-state.ts` | 在“更多”里切换深色，刷新后保持。限制：浏览器操作未验。 |
-| LOCAL-02 | 已读记录与“只看未读”，最多 5000 条（键 `aihot-read-items`、`aihot-unread-only`） | Partial | 代码 | `apps/web/app/features/feed/Timeline.tsx` | 点开一条再回到列表，标题变灰。限制：仅首页流有“只看未读”开关，而首页现在跳转到 `/all`；是否出现未验。 |
+| LOCAL-02 | 已读记录，最多 5000 条（键 `aihot-read-items`） | Partial | 代码 | `apps/web/app/features/feed/DayList.tsx`、`apps/web/app/lib/local-state.ts` | 在 `/all` 点开一条再回到列表，标题变灰。限制：浏览器操作未验。“只看未读”开关只在旧首页时间线上，#34 随之删除；读者浏览器里可能还留着键 `aihot-unread-only`，不再读取。 |
 | LOCAL-03 | 近期搜索与反馈草稿（键 `aihot-recent-searches`、`aihot-feedback-draft-v1`） | Partial | 代码 | `apps/web/app/lib/local-state.ts` | 搜索一次再打开手机搜索浮层，看到近期搜索。限制：浏览器操作未验。 |
 
 ## Part 3 — 公开 API（API）
@@ -126,7 +126,7 @@
 | API-09 | 接口约束：写方法 405，未知参数 400，未知路径 404 | Shipped | 线上 | `apps/api/src/routes/v1.ts` | `POST /api/v1/items` 返回 405；`/api/v1/items?foo=1` 返回 400；`/api/v1/nope` 返回 404。 |
 | API-10 | OpenAPI 描述 `/openapi-v1.json` | Partial | 线上 | `site/public/openapi-v1.json` | 请求返回 200，含 25 个路径。限制：仍列出已暂停的报告端点；#34 删除了精选同步的两个路径。 |
 | API-11 | 站内 API（网页自用，不承诺稳定）：元信息、全部池、统计、联想、条目、事件 | Shipped | 线上 | `apps/api/src/routes/site.ts` | `/api/site/pool?page=1` 返回 40 条、`total` 183；`/api/site/stats` 返回 17 个信源（6 个 RSS、11 个网页列表）、`selected: 0`。 |
-| API-12 | 站内 API：精选时间轴 `/api/site/timeline` | Stub | 线上 | `apps/api/src/routes/site.ts` | 请求返回 `cards: []`。 |
+| API-12 | 站内 API：精选时间轴 `/api/site/timeline` | Absent | 代码 | `apps/api/src/routes/site.ts` | #34 随旧首页删除；请求返回 404。 |
 | API-13 | 提交反馈 `POST /api/site/feedback` | Partial | 线上 | `apps/api/src/routes/feedback.ts` | 空请求体返回 400。限制：成功路径（201）与限流未验，会写库。 |
 | API-14 | 图片代理 `/api/img-proxy`：只接受本站签名的地址 | Partial | 代码 | `apps/api/src/routes/media.ts` | 卡片里的图片请求走这里。限制：线上未验。 |
 | API-15 | 采集上报入口 `POST /api/ingest/items`（Bearer 令牌） | Partial | 线上 | `apps/api/src/routes/ingest.ts` | 不带令牌请求返回 401。限制：成功路径未验；本站 17 个信源都是 RSS 和网页列表，不用它。 |
@@ -209,7 +209,7 @@
 
 站点定位是“抓到的都展示，不做价值判断”（[ADR-0002](adr/0002-show-everything-no-value-judgement.md)）。下面这些出口或文案仍按“精选”设计：
 
-1. **订阅出口为空（影响最大）。** `/feed.xml` 是页面自动发现、`/feed`、`/rss`、“我的”页脚和 `/agent` 推荐卡片的目标，却是空的；有内容的 `/feed/all.xml` 没被推荐。REST 的 `/api/v1/items` 默认也是空的，只有 `mode=all` 才有数据。（FEED-01、FEED-04、FEED-06、API-02、API-07）
+1. ~~**订阅出口为空（影响最大）。**~~ #34 已改：RSS、`/api/v1/items`、Agent 和 MCP 默认读全部动态，`/api/v1/selected/*` 删除；线上未验。（FEED-01、FEED-04、FEED-06、API-02、API-07）
 2. **导航有死入口。** “精选”与“全部动态”是同一页，“日报”是空页，手机“精选 | 全部”切换条无效。（NAV-01 到 NAV-04、READ-15）
 3. **主题页没有文章。** 列表读精选集合，恒为空。（READ-13、READ-14）
 4. **站点地图和 `llms.txt` 仍在宣传已暂停的功能；条目页不在站点地图里。**（SITE-01、SITE-03）

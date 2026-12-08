@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
 import { itemFeed } from "@aihot/backend/publication/feeds";
-import { loadTimeline } from "@aihot/backend/publication/timeline";
+import { loadPool } from "@aihot/backend/publication/pool";
 import { v1Items } from "@aihot/backend/publication/v1";
 import { CATEGORY_KEYS, PUBLIC_API_CATEGORY_KEYS, toPublicApiCategory } from "@aihot/contracts/taxonomy";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
@@ -53,8 +53,8 @@ test("a public category takes in the categories the site publishes as it, and on
 
 test("the website filters by each of its own categories", async () => {
   for (const key of CATEGORY_KEYS) {
-    const timeline = await loadTimeline({ channel: "all", category: key, tag: T, limit: 40, now });
-    assert.deepEqual(ours(timeline.cards.map((c) => c.item.title)), [title(key)], key);
+    const pool = await loadPool({ channel: "all", category: key, tag: T, now });
+    assert.deepEqual(ours(pool.items.map((c) => c.title)), [title(key)], key);
   }
 });
 

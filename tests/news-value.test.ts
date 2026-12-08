@@ -26,7 +26,7 @@ import { groupArticle } from "@aihot/backend/events/group";
 import { candidateViews } from "@aihot/backend/events/recall";
 import { BatchSchema } from "@aihot/backend/events/relate";
 import { publishArticle } from "@aihot/backend/publication/publish";
-import { loadTimeline } from "@aihot/backend/publication/timeline";
+import { candidates } from "@aihot/backend/reports/edition";
 import { setVisibility } from "@aihot/backend/admin/content";
 import { installModules } from "@aihot/backend/modules";
 import { stopBoss } from "@aihot/backend/jobs/queue";
@@ -371,11 +371,11 @@ function sameNewsAhead() {
   pairCalls = 0;
 }
 const otherNews = (answer: string) => { pairAnswers = { deepseek: answer, mimo: answer }; };
-async function cards(ids: string[]) {
-  const { cards } = await loadTimeline({ channel: "all", category: null, tag: null, limit: 40, now: new Date(Date.now() + 1000) } as never);
-  return cards.filter((c) => ids.includes(c.item.id)).length;
-}
 const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+/** How many entries these reports make in a report edition: one per news card. */
+async function cards(ids: string[]) {
+  return (await candidates(daysAgo(10), new Date(Date.now() + 1000))).filter((c) => ids.includes(c.itemId)).length;
+}
 
 test("a report the judge calls a development of the fact's first report joins the card telling the same news", async () => {
   sameNewsAhead();

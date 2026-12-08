@@ -7,9 +7,8 @@ import { fakeApi, startWebServer, type WebServer } from "./web-server.ts";
 
 let web: WebServer;
 const upstreamPaths: string[] = [];
-const api = fakeApi((url, _res, req) => {
+const api = fakeApi((_url, _res, req) => {
   upstreamPaths.push(req.url ?? "");
-  if (url.pathname === "/api/site/timeline") return { cards: [], nextCursor: null, dayCounts: {}, hot: [], filters: { category: null, channel: null, tag: null } };
 });
 
 before(async () => { web = await startWebServer(api); });
@@ -29,15 +28,13 @@ function raw(path: string, method: "GET" | "HEAD") {
   });
 }
 
-test("origin-form slashes keep the router's homepage and unknown-route semantics", async () => {
+test("origin-form slashes keep the router's front-page and unknown-route semantics", async () => {
   for (const method of ["GET", "HEAD"] as const) {
-    const home = await raw("/", method);
-    assert.equal(home.status, 200, web.logs());
-    for (const path of ["//", "////", "//?category=funding"]) {
-      const res = await raw(path, method);
-      assert.equal(res.status, 200, `${method} ${path}: ${web.logs()}`);
-      assert.equal(res.headers["content-type"], home.headers["content-type"]);
-      assert.match(res.headers["cache-control"] ?? "", /^public, max-age=\d+, s-maxage=\d+, must-revalidate$/);
+    // The front page sends readers to 全部动态 on this site, never to another host.
+    for (const [path, target] of [["/", "/all"], ["//", "/all"], ["////", "/all"], ["//?category=funding", "/all?category=funding"]]) {
+      const res = await raw(path!, method);
+      assert.equal(res.status, 302, `${method} ${path}: ${web.logs()}`);
+      assert.equal(res.headers.location, target, `${method} ${path}`);
       if (method === "HEAD") assert.equal(res.body, "");
     }
     for (const path of ["/unknown-page", "//unknown-page", "//evil.invalid/unknown-page", "//unknown-page.data?token=private"]) {

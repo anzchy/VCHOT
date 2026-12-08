@@ -11,7 +11,6 @@ const app = await buildApp();
 after(async () => { await app.close(); await closeDb(); });
 
 for (const url of [
-  '/api/site/timeline?tag=AI%00',
   '/api/site/pool?q=AI%00',
   '/api/v1/items?q=AI%00',
   '/api/v1/agent/search?q=AI%00',

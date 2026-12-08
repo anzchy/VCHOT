@@ -109,7 +109,7 @@
   <div class="meta"><span class="tag unv">交互未验</span><code>READ-07</code></div>
   
 </li></ol>
-  <div class="outcome">结果：读者在站外决定要不要跟进线索。</div><div class="note">手机版的信息流是单独的布局（步骤 2 的第二张缩略图）；底栏“精选”在 /all 上高亮，是 <code>/all</code> 页面自己把底栏高亮设在“精选”上，与 <code>HOME_IS_ALL</code> 无关。</div>
+  <div class="outcome">结果：读者在站外决定要不要跟进线索。</div><div class="note">手机版的信息流是单独的布局（步骤 2 的第二张缩略图）；底栏“精选”在 /all 上高亮，是 <code>/all</code> 页面自己把底栏高亮设在“精选”上（首页 <code>/</code> 一律跳到 <code>/all</code>）。</div>
 </section><section class="journey" id="R2">
   <header><h3><span class="jid">R2</span>找某家公司或某个赛道</h3><p>投资人想看某个公司或赛道最近有没有融资。</p></header>
   <ol class="flow" tabindex="0" aria-label="找某家公司或某个赛道：步骤，可左右滚动"><li class="step st-unv">
@@ -237,60 +237,44 @@
 </section></section>
   <section class="role" id="subscriber"><h2>订阅者与 Agent（RSS、API、MCP）</h2><p class="desc">用 RSS 阅读器、脚本或 AI 助手读取同样的内容；匿名只读。</p><section class="journey" id="S1">
   <header><h3><span class="jid">S1</span>用 RSS 订阅</h3><p>订阅者想在 RSS 阅读器里看到最新融资。</p></header>
-  <ol class="flow" tabindex="0" aria-label="用 RSS 订阅：步骤，可左右滚动"><li class="step st-dead">
+  <ol class="flow" tabindex="0" aria-label="用 RSS 订阅：步骤，可左右滚动"><li class="step st-unv">
   <div class="n">1</div>
   <h4>打开 Agent 接入页</h4>
   <div class="route">/agent?tab=rss</div>
   <div class="thumb"><iframe src="agent-rss.html" title="单页稿 agent-rss" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="agent-rss.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 agent-rss"></a></div>
-  <p>推荐订阅 <code>/feed.xml</code>（“精选摘要”）；<code>/feed/all.xml</code> 没被推荐。</p>
-  <div class="meta"><span class="tag dead">断路</span><code>READ-20</code> <code>FEED-01</code></div>
+  <p>推荐订阅 <code>/feed.xml</code>（“全部动态”），另有全文版 <code>/feed/full.xml</code>（#34 起，线上未验）。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>READ-20</code> <code>FEED-01</code></div>
   
-</li><li class="step st-dead">
+</li><li class="step st-unv">
   <div class="n">2</div>
   <h4>订阅推荐地址</h4>
   <div class="route">/feed.xml</div>
   
-  <p>0 条。所有信源都不进“精选”，所以这个订阅是空的；页面自动发现和 <code>/rss</code>、<code>/feed</code> 别名也都指向它。</p>
-  <div class="meta"><span class="tag dead">断路</span><code>FEED-01</code> <code>FEED-06</code></div>
-  
-</li><li class="step st-ok">
-  <div class="n">3</div>
-  <h4>改订“全部动态”</h4>
-  <div class="route">/feed/all.xml</div>
-  
-  <p>最近 7 天，最新 50 条，有内容。要靠读者自己发现。</p>
-  <div class="meta"><span class="tag ok">线上可用</span><code>FEED-03</code></div>
-  <ul class="br"><li><b>分类 RSS（6 类）</b> <span>↩ 全部为空</span></li><li><b>日报、周报、月报 RSS</b> <span>↩ 空，已暂停</span></li></ul>
+  <p>最近 7 天的全部动态，最新 50 条（#34 起；之前读精选，是空的）。页面自动发现和 <code>/rss</code>、<code>/feed</code>、<code>/feed/all.xml</code> 都是同一个订阅。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>FEED-01</code> <code>FEED-03</code> <code>FEED-06</code></div>
+  <ul class="br"><li><b>分类 RSS（6 类）</b> <span>↩ 读该类的全部动态</span></li><li><b>日报、周报、月报 RSS</b> <span>↩ 空，已暂停</span></li></ul>
 </li></ol>
-  <div class="outcome">结果：订阅者按页面推荐订了空的源，要自己找到 <code>/feed/all.xml</code> 才有内容。</div><div class="note">待处理：把推荐和自动发现指向 <code>/feed/all.xml</code>（见台账“与定位不一致的地方”）。</div>
+  <div class="outcome">结果：订阅者按页面推荐订到有内容的源。</div>
 </section><section class="journey" id="S2">
   <header><h3><span class="jid">S2</span>用 REST API 读取</h3><p>脚本或应用读取最新融资。</p></header>
-  <ol class="flow" tabindex="0" aria-label="用 REST API 读取：步骤，可左右滚动"><li class="step st-dead">
+  <ol class="flow" tabindex="0" aria-label="用 REST API 读取：步骤，可左右滚动"><li class="step st-unv">
   <div class="n">1</div>
   <h4>看接入示例</h4>
   <div class="route">/agent?tab=api</div>
   
-  <p>示例使用 <code>mode=selected</code>。</p>
-  <div class="meta"><span class="tag dead">断路</span><code>READ-20</code> <code>API-10</code></div>
+  <p>示例直接请求全部动态，不带 <code>mode</code>（#34 起）。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>READ-20</code> <code>API-10</code></div>
   
-</li><li class="step st-dead">
+</li><li class="step st-unv">
   <div class="n">2</div>
-  <h4>不带 mode 请求</h4>
-  <div class="route">/api/v1/items</div>
+  <h4>请求最新</h4>
+  <div class="route">/api/v1/items?limit=50</div>
   
-  <p>返回空：默认 <code>mode=selected</code>，读精选集合；带 <code>q</code> 也一样。</p>
-  <div class="meta"><span class="tag dead">断路</span><code>API-02</code></div>
-  
-</li><li class="step st-ok">
-  <div class="n">3</div>
-  <h4>加上 mode=all</h4>
-  <div class="route">/api/v1/items?mode=all&amp;limit=50</div>
-  
-  <p>有数据：每条含标题、摘要、来源、类别、原文链接；最多 100 条一页，用 <code>cursor</code> 翻页，窗口 7 天。</p>
-  <div class="meta"><span class="tag ok">线上可用</span><code>API-01</code> <code>API-03</code></div>
-  <ul class="br"><li><b>未知参数</b> <span>↩ 400</span></li><li><b>写方法</b> <span>↩ 405</span></li></ul>
+  <p>默认读全部动态：每条含标题、摘要、来源、类别、原文链接；最多 100 条一页，用 <code>cursor</code> 翻页，窗口 7 天（#34 起，线上未验）。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>API-01</code> <code>API-02</code> <code>API-03</code></div>
+  <ul class="br"><li><b>mode=selected</b> <span>↩ 400，提示只有 mode=all</span></li><li><b>/api/v1/selected/*</b> <span>↩ 404</span></li><li><b>未知参数</b> <span>↩ 400</span></li><li><b>写方法</b> <span>↩ 405</span></li></ul>
 </li></ol>
-  <div class="outcome">结果：调用方必须知道要加 <code>mode=all</code>。</div>
+  <div class="outcome">结果：调用方不用加参数就拿到全部动态。</div>
 </section><section class="journey" id="S3">
   <header><h3><span class="jid">S3</span>AI Agent 通过 MCP 读取</h3><p>AI 助手查询最近的融资线索。</p></header>
   <ol class="flow" tabindex="0" aria-label="AI Agent 通过 MCP 读取：步骤，可左右滚动"><li class="step st-ok">
@@ -306,17 +290,16 @@
   <h4>搜索</h4>
   <div class="route">vcleads_search</div>
   
-  <p>先搜精选，没有就自动扩到全部公开动态，如实告诉调用方来自哪里。</p>
+  <p>直接搜全部公开动态（#34 起不再先搜精选）。</p>
   <div class="meta"><span class="tag ok">线上可用</span><code>MCP-02</code></div>
   
-</li><li class="step st-dead">
+</li><li class="step st-unv">
   <div class="n">3</div>
   <h4>取最新</h4>
   <div class="route">vcleads_get_latest</div>
   
-  <p>默认返回“没有符合条件的精选”；提示换 <code>mode=all</code> 或 <code>window=7d</code> 再查。</p>
-  <div class="meta"><span class="tag dead">断路</span><code>MCP-03</code></div>
-  <ul class="br"><li><b>改成 mode=all</b> <span>↩ 返回 10 条全部公开动态</span></li></ul>
+  <p>默认返回全部公开动态（#34 起，线上未验）。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>MCP-03</code></div>
 </li><li class="step st-paused">
   <div class="n">4</div>
   <h4>取日报</h4>

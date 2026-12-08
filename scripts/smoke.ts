@@ -28,7 +28,7 @@ async function check(path: string, expect: (res: Response, body: string) => stri
   try {
     const res = await fetch(base + path, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
     const body = res.headers.get("content-type")?.startsWith("image/") ? "" : await res.text();
-    // A deployment that publishes everything it collects (HOME_IS_ALL=true) sends the front page to the whole feed.
+    // The front page sends readers to the whole feed, 全部动态 (#34).
     const toFeed = path === "/" && res.status === 302 && (res.headers.get("location") ?? "").startsWith("/all");
     const problem = toFeed ? null : res.status !== 200 ? `HTTP ${res.status}` : expect(res, body);
     console.log(`${problem ? "✗" : "✓"} ${path}${problem ? `  ${problem}` : ""}`);

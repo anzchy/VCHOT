@@ -11,7 +11,6 @@ import { closeDb, sql } from '@aihot/backend/db';
 import { installModules } from '@aihot/backend/modules';
 import { upsertMaterial } from '@aihot/backend/content/materials';
 import { publishArticle, republishSource } from '@aihot/backend/publication/publish';
-import { loadTimeline } from '@aihot/backend/publication/timeline';
 import { setVisibility } from '@aihot/backend/admin/content';
 import { stopBoss } from '@aihot/backend/jobs/queue';
 import { buildApp } from '../apps/api/src/app.ts';
@@ -58,16 +57,6 @@ test('independent selected sources retain identity and their own cards across pu
   await publishArticle(other,{now});
   assert.equal((await sql`SELECT count(*) AS n FROM analyses`)[0]!.n,analysisCount,'republication reuses the judgement');
   assert.deepEqual(await sql`SELECT article_id,fact_id,role,manual FROM fact_articles WHERE fact_id=${fact!.id} ORDER BY article_id`,before);
-  const filters = {channel:'all' as const,category:null,tag:T,now:new Date()};
-  const timeline = await loadTimeline(filters);
-  assert.deepEqual(timeline.cards.map(c=>c.item.id),[laterOwn,official,firstOwn]);
-  assert.equal(timeline.cards[1]!.anchorAt,new Date(+now-1_800_000).toISOString(),'independent arrival does not date the ordinary reading group');
-  for (const id of [firstOwn,laterOwn]) assert.equal(timeline.cards.find(c=>c.item.id===id)!.group,null);
-  const paged = []; let cursor: string|null = null;
-  do { const page = await loadTimeline({...filters,limit:1,cursor}); paged.push(...page.cards.map(c=>c.item.id)); cursor=page.nextCursor; } while(cursor);
-  assert.deepEqual(paged,timeline.cards.map(c=>c.item.id));
-  const channel = await loadTimeline({...filters,channel:'x'});
-  assert.deepEqual(channel.cards.map(c=>c.item.id),[other],'other channel follows ordinary grouping');
   for (const id of [firstOwn,laterOwn]) {
     const detail = (await get(`/api/site/items/${id}`)).json();
     assert.equal(detail.sameEvent ?? null,null); assert.equal(detail.selected,true); assert.ok(detail.reason);
@@ -79,7 +68,8 @@ test('independent selected sources retain identity and their own cards across pu
     for (const id of [firstOwn,laterOwn,official]) assert.ok(body.includes(id),`${url}: ${id}`);
   }
   await setVisibility(laterOwn,{visibility:'withdrawn',reason:'test withdrawal',version:0},'test');
-  const remaining=(await loadTimeline(filters)).cards.map(c=>c.item.id);
-  assert.deepEqual(new Set(remaining),new Set([firstOwn,official]));
+  const topic=(await get('/api/site/topics/openai')).body;
+  assert.ok(!topic.includes(laterOwn),'a withdrawn report leaves the topic');
+  for (const id of [firstOwn,official]) assert.ok(topic.includes(id),id);
   assert.equal((await get(`/api/site/items/${other}`)).json().sameEvent.id,official);
 });

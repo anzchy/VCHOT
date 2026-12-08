@@ -20,15 +20,11 @@ const api = fakeApi(async (url, res, req) => {
   if (/^\/api\/site(?:\/en)?\/items\/long-lived(?:\/original)?$/.test(url.pathname)) return { id: "long-lived", title: url.pathname };
   // The English edition's answers (/api/site/en/…) as the Chinese ones here.
   if (url.pathname.startsWith("/api/site/en/")) url.pathname = url.pathname.replace("/api/site/en/", "/api/site/");
-  if (url.pathname === "/api/site/timeline") {
-    const filters = { channel: "all", category: url.searchParams.get("category"), tag: null };
-    res.setHeader("X-Accel-Expires", `@${deadline}`);
-    res.setHeader("Cache-Control", "public, max-age=30, s-maxage=30");
-    return { filters, cards: [], nextCursor: null, dayCounts: [], hot: null };
-  }
   if (url.pathname === "/api/site/hot") return { entries: [] };
   if (url.pathname === "/api/site/pool") {
-    return { filters: { channel: "all", category: null, tag: null, q: null, tab: null }, items: [], tagTopics: {}, page: Number(url.searchParams.get("page") ?? 1), pageCount: 3, total: 0, todayCount: 0, freshness: new Date().toISOString() };
+    res.setHeader("X-Accel-Expires", `@${deadline}`);
+    res.setHeader("Cache-Control", "public, max-age=30, s-maxage=30");
+    return { filters: { channel: "all", category: url.searchParams.get("category"), tag: null, q: null, tab: null }, items: [], tagTopics: {}, page: Number(url.searchParams.get("page") ?? 1), pageCount: 3, total: 0, todayCount: 0, freshness: "2026-10-04T08:00:00.000Z" };
   }
   if (url.pathname === "/api/site/echo-client") return { forwarded: req.headers["x-forwarded-for"], real: req.headers["x-real-ip"] };
   if (url.pathname === "/api/site/download") {
@@ -55,26 +51,26 @@ before(async () => {
 after(() => web.stop());
 
 test("public route subsets produce the same complete navigation data; filters still differ", async () => {
-  const answers = await Promise.all(["", "?_routes=root", "?_routes=routes%2Fhome", "?_routes=unknown"].map(async (query) => {
-    const res = await fetch(`${origin}/_.data${query}`);
+  const answers = await Promise.all(["", "?_routes=root", "?_routes=routes%2Fall", "?_routes=unknown"].map(async (query) => {
+    const res = await fetch(`${origin}/all.data${query}`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get("Cache-Control")!, /^public,/);
     assert.equal(res.headers.get("X-Accel-Expires"), `@${deadline}`);
     assert.doesNotMatch(res.headers.get("Cache-Control")!, /stale/);
     const body = await res.text();
-    assert.ok(body.includes("root") && body.includes("routes/home"));
+    assert.ok(body.includes("root") && body.includes("routes/all"));
     return body;
   }));
   assert.ok(answers.every((body) => body === answers[0]));
   const category = CATEGORY_KEYS.at(-1)!;
-  const filtered = await fetch(`${origin}/_.data?category=${category}&_routes=root`);
+  const filtered = await fetch(`${origin}/all.data?category=${category}&_routes=root`);
   const body = await filtered.text();
   assert.ok(body.includes(category));
   assert.notEqual(body, answers[0]);
 });
 
 test("navigation streams are plain text for download managers, including errors", async () => {
-  for (const [pathname, status] of [["/_.data?_routes=root", 200], ["/items/missing.data", 404]] as const) {
+  for (const [pathname, status] of [["/all.data?_routes=root", 200], ["/items/missing.data", 404]] as const) {
     const res = await fetch(origin + pathname);
     assert.equal(res.status, status, pathname);
     assert.equal(res.headers.get("Content-Type"), "text/plain; charset=utf-8", pathname);
@@ -88,13 +84,13 @@ test("navigation streams are plain text for download managers, including errors"
 });
 
 test("HTML and navigation share freshness; cookies do not personalize public results", async () => {
-  const html = await fetch(`${origin}/`);
+  const html = await fetch(`${origin}/all`);
   assert.equal(html.status, 200);
   assert.equal(html.headers.get("X-Accel-Expires"), `@${deadline}`);
-  assert.match(await html.text(), /精选/);
+  assert.match(await html.text(), /<h1/);
   // The api's deadline also fixes the result's own expiry, so reads seconds apart compare byte for byte.
-  const plain = await fetch(`${origin}/_.data`);
-  const signedIn = await fetch(`${origin}/_.data?_routes=root`, { headers: { cookie: "admin_session=private; reader=returning" } });
+  const plain = await fetch(`${origin}/all.data`);
+  const signedIn = await fetch(`${origin}/all.data?_routes=root`, { headers: { cookie: "admin_session=private; reader=returning" } });
   assert.match(plain.headers.get("Cache-Control")!, /^public,/);
   assert.equal(plain.headers.get("X-Accel-Expires"), `@${deadline}`);
   assert.equal(signedIn.headers.get("Set-Cookie"), null);
@@ -152,7 +148,7 @@ test("browser freshness shares the selected deadline and never renews an expired
   const savedDeadline = deadline;
   try {
     deadline = Math.floor(Date.now() / 1000) + 20;
-    for (const pathname of ["/", "/_.data?_routes=routes%2Fhome"]) {
+    for (const pathname of ["/all", "/all.data?_routes=routes%2Fall"]) {
       const res = await fetch(origin + pathname);
       const cc = res.headers.get("Cache-Control")!;
       const browser = Number(cc.match(/(?:^|,)\s*max-age=(\d+)/)![1]);
@@ -165,7 +161,7 @@ test("browser freshness shares the selected deadline and never renews an expired
       await res.text();
     }
     deadline = Math.floor(Date.now() / 1000) - 1;
-    await Promise.all(["/", "/_.data?_routes=routes%2Fhome"].map(async (pathname) => {
+    await Promise.all(["/all", "/all.data?_routes=routes%2Fall"].map(async (pathname) => {
       const res = await fetch(origin + pathname);
       assert.equal(res.status, 200);
       assert.equal(res.headers.get("Cache-Control"), "no-cache");
@@ -180,8 +176,8 @@ test("browser freshness shares the selected deadline and never renews an expired
 // A withdrawal purges the list pages at their bare addresses (modules/ops/backend/purge.ts): a filtered or later page
 // is an entry of its own at the edge, gone only when it expires. Check every language the site serves.
 test("filtered and later list pages stay in shared caches a minute at most", async () => {
-  const pathnames = ["/?tag=x", "/?category=funding", "/_.data?tag=x", "/all?page=2", "/all.data?page=2"];
-  if (ENGLISH) pathnames.push("/en?tag=x", "/en.data?tag=x", "/en/all?page=2", "/en/all.data?page=2");
+  const pathnames = ["/all?tag=x", "/all?category=funding", "/all.data?tag=x", "/all?page=2", "/all.data?page=2"];
+  if (ENGLISH) pathnames.push("/en/all?tag=x", "/en/all.data?tag=x", "/en/all?page=2", "/en/all.data?page=2");
   const savedDeadline = deadline;
   try {
     deadline = Math.floor(Date.now() / 1000) + 3600;

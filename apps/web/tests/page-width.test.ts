@@ -8,12 +8,12 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium, webkit, expect, type Browser, type Page } from "@playwright/test";
 import type { ReportDetail, ReportKind } from "@aihot/contracts/reports";
-import { FIXTURE_AT as at, fakeApi, feedItem, itemDetail, startWebServer, visit, type WebServer } from "./web-server.ts";
+import { FIXTURE_AT as at, fakeApi, itemDetail, startWebServer, visit, type WebServer } from "./web-server.ts";
 
 const longText = "查看完整说明 https://example.org/announcements/" + "a".repeat(100) + "。";
 const longTitle = "一条很长的标题".repeat(30);
 const keys = { daily: "2026-10-15", weekly: "2026-W42", monthly: "2026-10" };
-const groupCard = { key: "g1", anchorAt: at, item: feedItem({ id: "rep-1", title: "代表文章" }), group: { factId: "f1", additionalSourceCount: 1, reportCount: 2, memberIds: ["rep-1"] } };
+const grouped = itemDetail({ id: "rep-1", title: "代表文章", group: { factId: "f1", additionalSourceCount: 1, reportCount: 2 } });
 const outline = Array.from({ length: 4 }, (_, i) => ({ id: `part-${i}`, level: 2, text: `第${i + 1}部分` }));
 const article = itemDetail({
   id: "fit", title: "宽度检查文章", topics: [{ slug: "fixture-topic", name: "固定主题" }], outline,
@@ -25,7 +25,7 @@ const api = fakeApi((url) => {
   if (path === "/api/site/items/fit") return article;
   if (path === "/api/site/topics") return { groups: [], topics: [] };
   if (path === "/api/site/hot") return { computedAt: at, windowHours: 48, entries: [] };
-  if (path === "/api/site/timeline") return { filters: { channel: "all", category: null, tag: null }, cards: [groupCard], nextCursor: null, hot: null, dayCounts: { "2026-10-04": 1 } };
+  if (path === "/api/site/items/rep-1") return grouped;
   if (path === "/api/site/groups/f1/reports") {
     return { factId: "f1", reports: [
       { id: "rep-1", title: "代表文章", source: { name: "Fixture" }, timelineAt: at, originalUrl: "https://example.org/1" },
@@ -54,7 +54,7 @@ before(async () => {
 });
 after(async () => { await chrome?.close(); await safari?.close(); await web?.stop(); });
 
-/** Each page with what widened it: a report's long lead, and the home list with its reading group open. */
+/** Each page with what widened it: a report's long lead, and an article with its other reports open. */
 const PAGES: Array<{ path: string; ready: (page: Page, width: number) => Promise<void> }> = [
   ...["daily", "weekly", "monthly"].map((kind) => ({
     path: `/${kind}`,
@@ -76,10 +76,10 @@ const PAGES: Array<{ path: string; ready: (page: Page, width: number) => Promise
     },
   },
   {
-    path: "/",
+    path: "/items/rep-1",
     ready: async (page: Page, width: number) => {
       // Desktop opens the group in place; phones open it in a sheet.
-      if (width < 700) return expect(page.getByRole("link", { name: "代表文章", exact: true })).toBeVisible();
+      if (width < 700) return expect(page.getByRole("heading", { name: "代表文章", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "另外 1 家也报道了" }).filter({ visible: true }).click();
       await expect(page.getByRole("link", { name: longTitle })).toBeVisible();
     },

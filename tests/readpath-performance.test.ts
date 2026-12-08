@@ -128,10 +128,13 @@ test('report directories skip a withdrawn lead for the next citation, including 
   assert.equal(month.find((e: { key: string }) => e.key === key).title, 'Historical fallback');
 });
 
-test('unchanged pool and timeline revalidate with 304 while a content change returns a new body', async () => {
-  for (const path of [`/api/site/pool?tag=${T}`, `/api/site/timeline?tag=${T}`]) {
+test('an unchanged pool revalidates with 304 while a content change returns a new body', async () => {
+  for (const path of [`/api/site/pool?tag=${T}`]) {
     const first = await app.inject({ method: 'GET', url: path });
     assert.equal(first.statusCode, 200, path);
+    // The page built from it and any cache in front expire together, a minute after the read.
+    const deadline = Number(String(first.headers['x-accel-expires']).replace(/^@/, ''));
+    assert.ok(Math.abs(deadline - (Date.now() / 1000 + 60)) <= 5, `${path}: ${first.headers['x-accel-expires']}`);
     const same = await app.inject({ method: 'GET', url: path, headers: { 'if-none-match': String(first.headers.etag) } });
     assert.equal(same.statusCode, 304, path);
     assert.equal(same.body, '');

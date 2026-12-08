@@ -46,7 +46,7 @@ async function report(source: string, opts: { selected: boolean; hoursAgo: numbe
   return articleId;
 }
 
-test("a folded card's other sources are those of the fact its representative reports", async () => {
+test("a fact's other sources are those of the fact its representative reports", async () => {
   const [story] = await sql<{ id: number }[]>`INSERT INTO stories (public_id, title, first_report_at, latest_at) VALUES (${randomUUID()}, ${`S-${T}`}, now(), now()) RETURNING id`;
   const [leak] = await sql<{ id: number; public_id: string }[]>`INSERT INTO facts (public_id, story_id, title) VALUES (${`leak-${T}`}, ${story!.id}, '疑似泄露') RETURNING id, public_id`;
   const [launch] = await sql<{ id: number; public_id: string }[]>`INSERT INTO facts (public_id, story_id, title) VALUES (${`launch-${T}`}, ${story!.id}, '正式发布') RETURNING id, public_id`;
@@ -58,12 +58,10 @@ test("a folded card's other sources are those of the fact its representative rep
   await sql`UPDATE articles SET grouping_status = 'complete', grouped_at = now() WHERE id IN ${sql([leaked, official, media])}`;
   for (const id of [leaked, official, media]) await publishArticle(id, { releasedAt: new Date(Date.now() - 60_000) });
 
-  // This test's reports only.
-  const res = await app.inject({ method: "GET", url: `/api/site/timeline?limit=40&tag=${encodeURIComponent(`t-${T}`)}` });
-  const card = (JSON.parse(res.body).cards as Array<{ item: { id: string }; group: { factId: string; additionalSourceCount: number } | null }>)
-    .find((c) => c.item.id === official || c.item.id === media);
-  assert.ok(card, "the story has a card");
-  assert.equal(card.item.id, official, "first-party representative");
+  const detail = async (id: string) => JSON.parse((await app.inject({ method: "GET", url: `/api/site/items/${id}` })).body) as { sameEvent?: { id: string } | null; group: { factId: string; additionalSourceCount: number } | null };
+  assert.equal((await detail(media)).sameEvent?.id, official, "first-party representative");
+  const card = await detail(official);
+  assert.equal(card.sameEvent ?? null, null);
   assert.equal(card.group?.factId, launch!.public_id, "the fact the representative reports");
   assert.equal(card.group?.additionalSourceCount, 1, "the launch's other source, not the leak's");
 });

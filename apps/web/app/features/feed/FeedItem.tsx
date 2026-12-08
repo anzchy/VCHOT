@@ -1,11 +1,10 @@
 // One report in a feed. Desktop (≥ 700px): a white card beside the time rail. Phones: a compact row with
-// the time in the source line, the bookmark at hand, the reason in one line and duplicate reports
-// behind one button that opens a sheet. One markup, two presentations. The card is a link as a whole, so
+// the time in the source line, the bookmark at hand and the reason in one line. One markup, two presentations. The card is a link as a whole, so
 // addresses in its text read short as plain words.
 import { memo } from "react";
 import { shortAddresses } from "@aihot/contracts/addresses";
 import { IntentLink } from "../../components/ui/IntentLink";
-import type { GroupInfo, FeedItemSummary, TimelineFilters } from "@aihot/contracts/site";
+import type { FeedItemSummary } from "@aihot/contracts/site";
 import { categoryLabel, displayTagIn } from "@aihot/contracts/taxonomy";
 import { ITEM_COPY } from "@aihot/site";
 import { ENGLISH } from "@aihot/contracts/english";
@@ -13,7 +12,6 @@ import { SameEventBadge, SelectedBadge } from "../../components/ui/Badge";
 import { ScoreLabel } from "../../components/ui/Score";
 import { beijingTime } from "@aihot/contracts/time";
 import { MediaThumbs, SourceLine, StarButton, readTone } from "./parts";
-import { GroupButton, GroupSources } from "./ReadingGroup";
 import { QuotedLine } from "../item/QuotedPost";
 import { rememberPreview } from "../item/preview";
 import { Link } from "../../lib/link";
@@ -21,8 +19,6 @@ import { useLocale, useT } from "../../lib/i18n";
 
 export interface FeedItemProps {
   item: FeedItemSummary;
-  group?: GroupInfo | null;
-  filters?: TimelineFilters;
   read?: boolean;
   onOpen?: (id: string) => void;
   /** Show category and tags under the text (全部动态, topics, search). */
@@ -35,7 +31,7 @@ export interface FeedItemProps {
   at?: string;
 }
 
-export const FeedItem = memo(function FeedItem({ item, group, filters, read = false, onOpen, showTags = false, tagTopics, currentTopicSlug, at }: FeedItemProps) {
+export const FeedItem = memo(function FeedItem({ item, read = false, onOpen, showTags = false, tagTopics, currentTopicSlug, at }: FeedItemProps) {
   const t = useT();
   const locale = useLocale();
   const isX = item.channel === "x" && !!item.x;
@@ -43,7 +39,6 @@ export const FeedItem = memo(function FeedItem({ item, group, filters, read = fa
     rememberPreview(item);
     onOpen?.(item.id);
   };
-  const showSources = !!group && (group.additionalSourceCount > 0 || group.reportCount > 1);
   const tags = showTags
     ? item.tags
         .flatMap((tag) => {
@@ -127,20 +122,12 @@ export const FeedItem = memo(function FeedItem({ item, group, filters, read = fa
           </Link>
         </p>
       )}
-      {group && showSources && (
-        <div className="mt-2 hidden lg:block">
-          <GroupSources group={group} filters={filters} parentId={item.id} />
-        </div>
-      )}
 
       {item.reason && (
         <div className="mt-1 lg:mt-3 lg:border-t lg:border-line-soft lg:pt-3">
           <p className="line-clamp-1 text-ui-label leading-[1.65] text-note lg:line-clamp-none lg:leading-[1.75]">{t(`${ITEM_COPY.reasonLabel}：`, `${ENGLISH?.reasonLabel ?? ITEM_COPY.reasonLabel}: `)}{item.reason}</p>
         </div>
       )}
-
-      {/* Phones: duplicate reports open in a sheet. */}
-      {group && showSources && <GroupButton group={group} filters={filters} parentId={item.id} />}
     </article>
   );
 });
