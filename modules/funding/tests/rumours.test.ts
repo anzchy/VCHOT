@@ -211,3 +211,14 @@ test("the server renders guarded rumours below confirmed rounds", {
   assert.ok(after("main details").text().includes(title));
   assert.equal(after(`main a[href="/items/${target}"]`).length, 0);
 });
+
+test("an amount approaching a threshold does not make the deal a rumour", async () => {
+  const day = "2025-09-05";
+  const title = "火爆！云潮智造新一轮融资逼近千亿！";
+  const id = await publish(title, day + "T01:00:00Z");
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(answer.rows.map(({ id, title }) => ({ id, title })), [{ id, title }]);
+  assert.deepEqual(answer.rumours, []);
+});
