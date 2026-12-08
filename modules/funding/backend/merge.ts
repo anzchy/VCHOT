@@ -99,9 +99,9 @@ function keyOf(label: string): string {
 }
 
 /** Label runs in reading order, each a list of keys (several = one report announcing several rounds). */
-function labelRuns(raw: string) {
+function labelRuns(raw: string): { display: string; keys: string[] }[] {
   const text = nfkc(raw);
-  const runs: { at: number; display: string; disclosed: string; keys: string[] }[] = [];
+  const runs: { at: number; display: string; keys: string[] }[] = [];
   for (const m of text.matchAll(LABEL_RUN)) {
     const run = m[1]!;
     const tail = m[2] ?? "";
@@ -112,14 +112,11 @@ function labelRuns(raw: string) {
     if (latin && !tail) continue;
     if (!latin && !tail && parts.length === 1 && !/\+/.test(run)) continue;
     if (/^(?:天使|种子)/.test(run) && !tail && /^(?:基石|投资|基金|湾)/.test(after)) continue;
-    const at = m.index!;
-    const display = `${run.replace(/\s+/g, "")}${tail === "系列" ? "轮系列" : "轮"}`;
-    const disclosed = tail === "轮" ? m[0] : display;
-    runs.push({ at, display, disclosed, keys: parts.map(keyOf) });
+    runs.push({ at: m.index!, display: `${run.replace(/\s+/g, "")}${tail === "系列" ? "轮系列" : "轮"}`, keys: parts.map(keyOf) });
   }
   // 战略融资 / 战略投资 / 战略轮 are the strategic label; 战略注资 and 战略合作 are not a stage.
-  for (const m of text.matchAll(/战略(?:融资|投资|轮)/g)) runs.push({ at: m.index!, display: "战略融资", disclosed: m[0], keys: ["战略"] });
-  return runs.sort((a, b) => a.at - b.at);
+  for (const m of text.matchAll(/战略(?:融资|投资|轮)/g)) runs.push({ at: m.index!, display: "战略融资", keys: ["战略"] });
+  return runs.sort((a, b) => a.at - b.at).map(({ display, keys }) => ({ display, keys }));
 }
 
 /** This report announces several rounds together: 连续完成, 两轮融资, 三轮天使融资 (not 第三轮, not 连续三轮投资 by an investor). */
@@ -151,8 +148,8 @@ function readLabel(title: string, summary: string): RoundLabel {
       const latest = LATEST.exec(text);
       if (latest) return { display: `${latest[1]!.replace(/\s+/g, "")}轮`, key: keyOf(latest[1]!), multi: true };
     }
-    if (titleKeys.length > 1) return { display: titleRuns.map((r) => r.disclosed).join("、"), key: titleKeys[titleKeys.length - 1]!, multi: true };
-    if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.disclosed).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
+    if (titleKeys.length > 1) return { display: titleRuns.map((r) => r.display).join("、"), key: titleKeys[titleKeys.length - 1]!, multi: true };
+    if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
     return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
   }
   if (titleRuns.length) return { display: titleRuns[0]!.display, key: titleKeys[0]!, multi: false };

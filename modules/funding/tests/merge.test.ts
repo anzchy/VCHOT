@@ -183,7 +183,7 @@ test("displayed, exact and filter round labels stay distinct even for a joint an
     [a, ["A轮", "A", "A轮"]],
     [plus, ["A+轮", "A+", "A轮"]],
     [unknown, ["新一轮", "未标注", "A轮"]],
-    [joint, ["A+ / A++ 轮", "A++", "A轮"]],
+    [joint, ["A+/A++轮", "A++", "A轮"]],
     [d, ["D轮", "D", "C轮及以后"]],
     [g, ["G轮", "G", "C轮及以后"]],
     [untagged, ["未标注", "未标注", "未标注"]],
