@@ -702,3 +702,120 @@ test("audited investor clauses return complete contiguous names with their origi
   }), []);
   assert.deepEqual(rows.get(real)?.investors, ["综改（西安）基金"]);
 });
+
+test("audited amount phrases keep only the disclosed currency and exclude combined or tranche figures", async () => {
+  const headline: Array<[string, string | null, FundingWindow["rows"][number]["amountTier"]]> = [
+    ["完成1.5亿元A轮融资", "1.5亿元", "exact"],
+    ["完成1.5亿人民币A轮融资", "1.5亿人民币", "exact"],
+    ["完成近2亿人民币A轮融资", "近2亿人民币", "approximate"],
+    ["完成2亿美金A轮融资", "2亿美金", "exact"],
+    ["完成1亿港元A轮融资", "1亿港元", "exact"],
+    ["完成5000万欧元A轮融资", "5000万欧元", "exact"],
+    ["完成US$1亿A轮融资", null, null],
+    ["完成1亿美元（约7亿元人民币）A轮融资", "1亿美元", "exact"],
+    ["完成7亿元人民币（约1亿美元）A轮融资", "7亿元人民币", "exact"],
+    ["完成数千万美元A轮融资", "数千万美元", "fuzzy"],
+    ["完成超千万美元A轮融资", "超千万美元", "approximate"],
+    ["完成千万美元级A轮融资", "千万美元级", "fuzzy"],
+    ["完成数亿人民币A轮融资", "数亿人民币", "fuzzy"],
+    ["完成近十亿元人民币A轮融资", "近十亿元人民币", "approximate"],
+    ["完成10亿+A轮融资", null, null],
+    ["完成过亿A轮融资", "过亿", "approximate"],
+    ["完成超5亿A轮融资", "超5亿", "approximate"],
+    ["完成5亿A轮融资", "5亿", "exact"],
+    ["完成五亿A轮融资", "五亿", "exact"],
+    ["完成两亿A轮融资", "两亿", "exact"],
+    ["完成1亿元及以上A轮融资", null, null],
+    ["完成2.3亿A轮融资", "2.3亿", "exact"],
+    ["完成100亿日元A轮融资", "100亿日元", "exact"],
+    ["完成3000万新加坡元A轮融资", "3000万新加坡元", "exact"],
+    ["完成数百万元A轮融资", "数百万元", "fuzzy"],
+    ["完成百万级A轮融资", "百万级", "fuzzy"],
+    ["完成1500万A轮融资", "1500万", "exact"],
+    ["完成1,500万元A轮融资", null, null],
+    ["完成1.2亿元Pre-A及Pre-A+A轮融资", null, null],
+    ["完成A轮2亿元融资", "2亿元", "exact"],
+    ["完成2亿元A轮及A+轮融资", null, null],
+    ["累计融资10亿元，最新完成A轮融资", null, null],
+    ["估值10亿元，完成A轮融资", null, null],
+    ["完成A轮融资，投后估值10亿元", null, null],
+    ["获1亿元A轮融资，估值达10亿美元", "1亿元", "exact"],
+    ["完成近亿元A+轮融资，半年内连获两轮", "近亿元", "approximate"],
+    ["一年内连续完成两轮共3亿元融资", null, null],
+    ["完成新一轮2亿元融资", "2亿元", "exact"],
+    ["完成B轮融资：2亿元", "2亿元", "exact"],
+    ["完成B轮融资（2亿元）", "2亿元", "exact"],
+    ["获得亿元A轮融资", "亿元", "fuzzy"],
+    ["获得亿元级A轮融资", "亿元级", "fuzzy"],
+    ["完成A轮1亿元融资，B轮5亿元正在推进", "1亿元", "exact"],
+    ["连获两轮融资共计3亿元", null, null],
+    ["完成A轮及A+轮共3亿元融资", null, null],
+    ["完成A轮、A+轮两轮合计3亿元融资", null, null],
+    ["半年内完成两轮融资，金额超3亿元", null, null],
+    ["完成天使轮和天使+轮共计5000万元融资", null, null],
+    ["连续完成天使轮、Pre-A轮融资，累计金额近亿元", null, null],
+    ["完成数千万元天使+轮融资，半年内连获三轮", "数千万元", "fuzzy"],
+    ["完成A轮融资，金额1亿元", "1亿元", "exact"],
+    ["完成近2亿元A轮融资，IDG资本领投", "近2亿元", "approximate"],
+    ["完成A轮融资，红杉中国独家领投", null, null],
+    ["获宁德时代战略入股", null, null],
+    ["获红杉中国独家投资", null, null],
+    ["完成1亿澳元A轮融资", "1亿澳元", "exact"],
+    ["完成1亿余美元A轮融资", "1亿余美元", "approximate"],
+    ["完成5000万加元A轮融资", "5000万加元", "exact"],
+    ["完成1亿韩元A轮融资", "1亿韩元", "exact"],
+    ["完成1亿卢比A轮融资", "1亿卢比", "exact"],
+    ["完成1亿瑞士法郎A轮融资", "1亿瑞士法郎", "exact"],
+    ["完成1亿暹罗币A轮融资", null, null],
+    ["完成2亿星元A轮融资", null, null],
+    ["完成2亿XYZ轮融资", null, null],
+  ];
+  const notes: Array<[string, string, string | null, FundingWindow["rows"][number]["amountTier"]]> = [
+    ["完成A轮融资", "宣布完成A轮融资，融资金额为2亿元人民币，由红杉中国领投。", "2亿元人民币", "exact"],
+    ["完成A轮融资", "完成A轮融资，本轮融资金额达1.5亿元。", "达1.5亿元", "approximate"],
+    ["完成A轮融资", "完成A轮融资，募资总额3亿元。", "3亿元", "exact"],
+    ["完成A轮融资", "完成A轮融资，投后估值20亿元，融资金额2亿元。", "2亿元", "exact"],
+    ["完成A轮融资", "完成A轮和A+轮融资，合计金额3亿元。", null, null],
+    ["完成A轮融资", "完成A轮融资，首期资金5000万元已到账。", null, null],
+    ["完成A轮融资", "完成A轮融资，其中红杉中国出资1亿元。", null, null],
+    ["完成A轮融资", "完成A轮融资，累计融资超5亿元。", null, null],
+    ["完成A轮融资", "完成2亿元A轮融资，本轮由红杉中国领投，此前公司曾获5000万元天使轮融资。", "2亿元", "exact"],
+    ["完成A轮融资", "完成A轮融资，金额为1亿元，估值较上轮翻倍。", "1亿元", "exact"],
+    ["完成A轮融资", "近日完成A轮融资，融资规模数亿元。", "数亿元", "fuzzy"],
+    ["完成A轮融资", "近日完成A轮融资，融资规模达数亿元人民币。", "达数亿元人民币", "fuzzy"],
+    ["完成A轮融资", "完成A轮融资，融资额1亿美元。", "1亿美元", "exact"],
+    ["完成A轮融资", "完成A轮融资，融资1亿美元，折合人民币约7亿元。", "1亿美元", "exact"],
+    ["完成A轮融资", "完成A轮融资，募集资金约3亿元，用于建设10亿元产能项目。", "约3亿元", "approximate"],
+    ["完成A+轮融资", "近期连续完成A轮及A+轮融资，共计3亿元，由红杉中国领投。", null, null],
+    ["完成两轮融资", "完成两轮融资，共3亿元。", null, null],
+    ["完成A轮及A+轮融资", "本次A轮及A+轮融资共2亿元。", null, null],
+    ["完成A+轮融资", "完成A轮及A+轮融资，本次A轮及A+轮融资共2亿元。", null, null],
+    ["完成A轮融资", "完成A轮融资，其中金额5000万元为首期到账资金。", null, null],
+    ["完成A轮融资", "完成A轮融资，此前，仍曾完成一笔规模达1亿元的融资。", null, null],
+    ["完成A轮融资", "完成A轮融资，本轮融资金额约合1亿元。", "约合1亿元", "approximate"],
+    ["完成A轮融资", "完成A轮融资，本轮融资金额为5000万元至人民币1亿元。", null, null],
+    ["完成A轮融资", "完成A轮融资，由宁德时代独家领投。", null, null],
+    ["完成A轮融资", "完成A轮融资，本轮金额2亿元，首期已到账5000万元。", "2亿元", "exact"],
+  ];
+  const cases = [
+    ...headline.map(([title, amount, tier]) => ({ title, summary: undefined, amount, tier })),
+    ...notes.map(([title, summary, amount, tier]) => ({ title, summary, amount, tier })),
+  ];
+  const at = "2026-04-02T02:00:00Z";
+  const ids: string[] = [];
+  for (const [index, { title, summary }] of cases.entries()) {
+    const company = `云湾科技${index}`;
+    ids.push(await publish({ at, title: company + title, summary: summary ? company + summary : undefined }));
+  }
+  const original = await publish({ at, title: "皓星完成约1亿澳元A轮融资" });
+  await publish({ at: "2026-04-03T02:00:00Z", title: "皓星完成2亿元A轮融资", source: 2 });
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  const failures = cases.flatMap(({ title, summary, amount, tier }, index) => {
+    const row = rows.get(ids[index]!);
+    const actual = [row?.amount ?? null, row?.amountTier ?? null];
+    return actual[0] === amount && actual[1] === tier ? [] : [[title, summary, [amount, tier], actual]];
+  });
+  assert.deepEqual(failures, []);
+  assert.equal(rows.get(original)?.amount, "约1亿澳元", "a more precise RMB report cannot replace AUD");
+});

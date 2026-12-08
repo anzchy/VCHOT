@@ -14,25 +14,32 @@ export interface FundingFields {
   sectors: string[];
 }
 
-const CURRENCY = "新加坡元|人民币|美元|美金|欧元|港元|港币|英镑|日元|元";
+const CURRENCY = "澳大利亚元|加拿大元|新加坡元|新西兰元|瑞士法郎|印度卢比|人民币|美元|美金|欧元|港元|港币|英镑|日元|澳元|加元|韩元|韩币|纽元|瑞郎|卢比|泰铢|元";
+const CURRENCY_ALIAS: Readonly<Record<string, string>> = {
+  美金: "美元", 港币: "港元", 元: "人民币", 澳大利亚元: "澳元", 加拿大元: "加元",
+  韩币: "韩元", 纽元: "新西兰元", 瑞郎: "瑞士法郎", 印度卢比: "卢比",
+};
 const DIGITS = "一二两三四五六七八九";
 const NUMERAL = `0-9.点零〇${DIGITS}十百千万亿数几半壹贰叁肆伍陆柒捌玖拾佰仟个多余`;
-const QUALIFIER = "接近|近乎|超过|将近|约为|近|约|超|逾|过|上|达|突破";
+const QUALIFIER = "接近|近乎|超过|将近|约为|约合|近|约|超|逾|过|上|达|突破";
 const CANDIDATE = new RegExp(String.raw`(?:${QUALIFIER})?\s*[${NUMERAL}]+(?:\s+[\d.点零〇${DIGITS}十百千万亿数几半个多余]+)*\s*(?:级\s*)?(?:(?:${CURRENCY})(?:\s*人民币)?\s*)?级?`, "g");
-const MONEY_PHRASE = new RegExp(`^(?<qualifier>${QUALIFIER})?(?<number>[${NUMERAL}]+?)(?<currency>${CURRENCY})?(?<rmb>人民币)?(?<level>级)?$`);
+const MONEY_PHRASE = new RegExp(`^(?<qualifier>${QUALIFIER})?(?<number>[${NUMERAL}]+?)(?<margin>余)?(?<currency>${CURRENCY})?(?<rmb>人民币)?(?<level>级)?$`);
 const CHINESE_INTEGER = new RegExp(`^(?!.*[千百][${DIGITS}]$)(?:([${DIGITS}])千)?(?:[零〇]?([${DIGITS}])百)?(?:[零〇]?([${DIGITS}]?十))?(?:[零〇]?([${DIGITS}]))?$`);
 const MULTIPLIER: Readonly<Record<string, bigint>> = { "": 1n, 十: 10n, 百: 100n, 千: 1000n };
 const HAN_DIGIT: Readonly<Record<string, number>> = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 const FORMAL_DIGIT: Readonly<Record<string, string>> = { 壹: "一", 贰: "二", 叁: "三", 肆: "四", 伍: "五", 陆: "六", 柒: "七", 捌: "八", 玖: "九", 拾: "十", 佰: "百", 仟: "千" };
-const CUMULATIVE = /(?:累计|合计|共计|总计|累积)[^,。;]{0,8}$/;
+const CUMULATIVE = /(?:累计|合计|共计|总计|累积|共(?!同|享))[^,。;]{0,8}$/;
 const OTHER_AMOUNT = /(?:估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟|注册资本|授信)[^,。;]{0,8}$/;
 const RANGE_LINK = "(?:至|到|[-–—−~、]|或者?)";
 const RANGE_LEFT = new RegExp(String.raw`[${NUMERAL}]\s*(?:(?:${CURRENCY})\s*)?(?:人民币\s*)?[,]?\s*${RANGE_LINK}\s*$`);
-const RANGE_RIGHT = new RegExp(String.raw`^\s*[,]?\s*${RANGE_LINK}\s*(?:(?:${QUALIFIER})\s*)?[\d零〇${DIGITS}十百千万亿数几半]`);
+const RANGE_RIGHT = new RegExp(String.raw`^\s*[,]?\s*${RANGE_LINK}\s*(?:(?:${CURRENCY})\s*)?(?:(?:${QUALIFIER})\s*)?[\d零〇${DIGITS}十百千万亿数几半]`);
 const BOUND_LEFT = /(?:不少于|不高于|不低于|不超过|不超|至多|至少|高于|低于|少于|最多|最少|不足|大于|小于|下限|上限)\s*$/;
 const CURRENCY_BEFORE = new RegExp(`(?:${CURRENCY})$`);
 const MONEY_PREFIX = /(?:[不未<>=≤≥≲≳≈±+−~$¥€£-]|\b(?:USD|CNY|RMB|EUR|GBP|JPY|HKD|SGD))$/i;
-const BOUND_RIGHT = /^(?:\s*)(?:以上|以下|左右|上下|以内|以外|起步|起|不等|之间|[多几余])/;
+const BOUND_RIGHT = /^(?:\s*)(?:(?:及)?(?:以上|以下)|左右|上下|以内|以外|起步|起|不等|之间|[+多几余])/;
+const AMOUNT_TAIL = /^(?:$|[,;:。!?|()（）[\]“”"、]|[-—–]\s|(?:pre-?\s*)?[A-H](?:\d+|\+{1,2})?\s*(?:轮|系列|融资)|(?:Pre-?IPO|天使|种子)(?:\+{1,2})?\s*(?:轮|系列|融资)|(?:首轮|新一?轮|股权|战略|融资|募资|增资|用于|资金|到账|到位|的融资|将用于))/i;
+const TRANCHE_BEFORE = /(?:首期|一期|分期)(?:的)?(?:投资款|到账资金|到位资金|金额|款项|资金)(?:为|达|约|超|[:：])?\s*$/;
+const TRANCHE_AFTER = /^(?:为|系|是|属(?:于)?|作为)(?:已披露的)?(?:首期|一期|分期)/;
 const TIER: Record<Tier, number> = { fuzzy: 0, approximate: 1, exact: 2 };
 const normalized = (s: string) => s.normalize("NFKC").replace(/\s+/g, "");
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -80,14 +87,14 @@ function parseMoney(text: string): Omit<Amount, "text"> | null {
   if (/[\d零〇一二两三四五六七八九]\s+[\d零〇一二两三四五六七八九]/.test(text)) return null;
   const match = MONEY_PHRASE.exec(normalized(text));
   if (!match?.groups) return null;
-  const { qualifier, number = "", currency, rmb, level } = match.groups;
+  const { qualifier, margin, number = "", currency, rmb, level } = match.groups;
   if (rmb && currency && currency !== "元") return null;
   const value = readValue(number, !!(currency || rmb));
   const fuzzy = /^数[十百千]?[万亿]$/.test(number);
   const bareUnit = /^(?:亿|[十百千]?万)$/.test(number);
   if (value === null && !fuzzy && !(bareUnit && (qualifier || level || currency || rmb))) return null;
-  const tier = fuzzy || level ? "fuzzy" : qualifier ? "approximate" : value === null ? "fuzzy" : "exact";
-  const money = currency === "美金" ? "美元" : currency === "港币" ? "港元" : !currency || currency === "元" ? "人民币" : currency;
+  const tier = fuzzy || level ? "fuzzy" : qualifier || margin ? "approximate" : value === null ? "fuzzy" : "exact";
+  const money = currency ? (CURRENCY_ALIAS[currency] ?? currency) : "人民币";
   return { tier, currency: money, value };
 }
 
@@ -125,8 +132,7 @@ function hasAmountBoundary(text: string, { index, end }: LocatedAmount): boolean
   if (RANGE_LEFT.test(left) || RANGE_RIGHT.test(right) || BOUND_LEFT.test(left) || BOUND_RIGHT.test(right)) return false;
   // A second currency-marked component makes the expression ambiguous.
   if (CURRENCY_BEFORE.test(left) || /^[\d零〇一二两三四五六七八九]/.test(right)) return false;
-  if (MONEY_PREFIX.test(left)) return false;
-  return true;
+  return !MONEY_PREFIX.test(left) && AMOUNT_TAIL.test(right);
 }
 
 const CLAUSE = /[,;。!|]|\s[-—–]\s/g;
@@ -149,11 +155,11 @@ function lastRoundPrefix(clause: string, lastRound: string): string | undefined 
   const stage = lastRound === "战略" ? "战略(?:轮|融资|投资)" : escapeRegex(lastRound).replace(/^Pre-/, "Pre[- ]?") + "\\s*轮";
   const explicit = lastRound === "未标注" ? "" : `|${stage}`;
   const prefix = new RegExp(`^(?:其中[：:]?)?(?:最新一轮|最后一轮|本轮|本次${explicit})`, "i").exec(text)?.[0];
-  if (prefix && !/^[\s:：]*(?:[两二三四五多0-9]轮|合计|共计|总计|累计)/.test(text.slice(prefix.length))) return prefix;
+  if (prefix && !/^[\s:：]*(?:[两二三四五多0-9]轮|合计|共计|总计|累计|共(?!同|享))/.test(text.slice(prefix.length))) return prefix;
   return undefined;
 }
 
-function readAmount(title: string, deal: string, summary: string, lastRound: string | null): Amount | null {
+function readAmount(title: string, deal: string, summary: string, lastRound: string | null, hasStageList: (text: string) => boolean): Amount | null {
   const headline = amountsIn(title);
   const body = amountsIn(summary);
   const totals = body.amounts.filter((amount) => CUMULATIVE.test(body.text.slice(0, amount.index)) && hasAmountBoundary(body.text, amount));
@@ -162,6 +168,7 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
       if (amount.index < start || amount.end > end || !hasAmountBoundary(source.text, amount)) continue;
       const left = source.text.slice(0, amount.index);
       if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left)) continue;
+      if (TRANCHE_BEFORE.test(left) || TRANCHE_AFTER.test(source.text.slice(amount.end, end).trimStart())) continue;
       if (totals.some((total) => total.currency === amount.currency && (amount.value === null
         ? normalized(total.text) === normalized(amount.text) : total.value === amount.value))) return null;
       return amount;
@@ -173,7 +180,11 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
   const summaryEnd = [...body.text.matchAll(/[。;]/g)][lastRound === null ? 0 : 1]?.index ?? body.text.length;
   const summaryClauses = clauses(body.text.slice(0, summaryEnd), lastRound === null ? SUMMARY_CLAUSE : /[,。;]/g);
   for (const [source, parts] of [[headline, titleClauses], [body, summaryClauses]] as const) {
+    let lookingBack = false;
     for (const part of parts) {
+      if (/^(?:此前|之前|上一轮|前一轮)/.test(part.text)) lookingBack = true;
+      else if (/^(?:本轮|本次|此次)/.test(part.text)) lookingBack = false;
+      if (lookingBack || hasStageList(part.text)) continue;
       const relevant = lastRound !== null ? !!lastRoundPrefix(part.text, lastRound)
         : source === headline ? part.text === deal || /^(?:本轮)?金额/.test(part.text)
         : AMOUNT_CONTEXT.test(part.text);
@@ -185,8 +196,7 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
   return null;
 }
 
-function addAmount(fields: FundingFields, articleId: string, title: string, deal: string, summary: string, lastRound: string | null): boolean {
-  const amount = readAmount(title, deal, summary, lastRound);
+function addAmount(fields: FundingFields, articleId: string, amount: Amount | null): boolean {
   const current = fields.amount;
   if (!amount || (current && amount.currency !== current.currency)) return false;
 
@@ -354,9 +364,11 @@ export function addFundingFields(
   fields: FundingFields,
   report: { article_id: string; title: string; summary: string | null },
   deal: string, company: string, lastRound: string | null, day: string, firstDay: string,
+  hasStageList: (text: string) => boolean,
 ) {
   const summary = report.summary ?? "";
-  const improvedAmount = addAmount(fields, report.article_id, report.title, deal, summary, lastRound);
+  const amount = readAmount(report.title, deal, summary, lastRound, hasStageList);
+  const improvedAmount = addAmount(fields, report.article_id, amount);
   const before = fields.investors.length;
   for (const investor of readInvestors(summary, company, lastRound)) {
     if (!fields.investors.some((current) => investorKey(current) === investorKey(investor))) fields.investors.push(investor);
