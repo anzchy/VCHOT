@@ -195,6 +195,20 @@ test("拟 keeps its deal meaning across time, methods and IPO context", async ()
     new Map([[completed, "澄海智造"], [name, "华拟真科技"]]));
 });
 
+test("inline 据悉 keeps the investee of a completed lead and does not link a pending lead to the investor", async () => {
+  const day = "2025-07-20";
+  const at = day + "T01:00:00Z";
+  const completed = await publish("智元据悉领投星辰科技A轮融资", at);
+  const title = "红杉资本据悉拟领投岩谷科技A轮融资";
+  const pending = await publish(title, at);
+  await publish("红杉资本完成A轮融资", "2025-07-21T01:00:00Z");
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(answer.rows.map(({ id, company }) => ({ id, company })), [{ id: completed, company: "星辰科技" }]);
+  assert.deepEqual(answer.rumours.map(({ id, confirmation }) => ({ id, confirmation })), [{ id: pending, confirmation: null }]);
+});
+
 // The ordinary DB suite can run before the web build. Enable this seam after building @aihot/web.
 test("the server renders guarded rumours below confirmed rounds", {
   skip: !process.env.FUNDING_TEST_SSR && "run with FUNDING_TEST_SSR=1 after the web build",
