@@ -175,7 +175,7 @@ const INVESTOR_VERB = /(?:联合领投|共同领投|领投|独家投资|战略�
 
 /** The clause of a title that carries the deal (the rest are add-ons: 专注…, 估值…, 用于…). */
 function dealClause(title: string): string {
-  const clauses = nfkc(title).split(/[，,；;。!！|｜]|\s[-—–]\s/).map((c) => c.trim()).filter(Boolean);
+  const clauses = title.split(/[，,；;。!！|｜]|\s[-—–]\s/).map((c) => c.trim()).filter(Boolean);
   // A valuation-only clause (估值或超7800亿元！…被曝寻求千亿融资) is a deal clause only when no clause names the deal.
   return clauses.find((c) => DEAL_WORD.test(c)) ?? clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "";
 }
@@ -217,15 +217,11 @@ function leadingInvestorVerb(text: string) {
   return verb?.index === 0 ? verb[0] : null;
 }
 
-function headlineSkipReason(title: string): SkipReason | null {
-  const t = nfkc(title);
-  const clause = dealClause(t);
+function headlineSkipReason(title: string, body: string, attributed: boolean): SkipReason | null {
   // Only the deal clause: 「完成A轮融资，上一轮融资失败后重启」 is a confirmed round.
-  if (NEGATIVE.test(clause)) return "负面进展";
-  if (ROUNDUP.test(t)) return "汇总标题";
-  const body = clause.replace(ATTRIBUTION, "");
+  if (NEGATIVE.test(body)) return "负面进展";
+  if (ROUNDUP.test(title)) return "汇总标题";
   const inline = INLINE_ATTRIBUTION.exec(body);
-  const attributed = body !== clause || inline !== null;
   const done = doneIn(body);
   // A hedge counts only before the completion verb and only when it is not about the amount or valuation.
   for (const m of pendingMatches(body)) {
@@ -238,7 +234,7 @@ function headlineSkipReason(title: string): SkipReason | null {
     if (listing && !/^前[^，,]{0,16}(?:融资|募资)/.test(rest.slice(listing[0].length))) continue;
     return "传闻";
   }
-  if (attributed && !done) {
+  if ((attributed || inline) && !done) {
     const rest = inline ? afterAttribution(body, inline) : "";
     const verb = leadingInvestorVerb(rest);
     if (!verb || !investeeAfterVerb(rest.slice(verb.length))) return "传闻";
@@ -250,8 +246,7 @@ const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新
 const DESCRIPTOR = /^.*(?:旗下|子公司|孙公司|控股的|分拆的|孵化的|(?<=[一-鿿A-Za-z])(?:企业|品牌|公司|供应商|厂商|开发商|独角兽|服务商|平台|初创|新锐|明星))(?=[一-鿿A-Za-z「“"])/;
 const TRAILING_NOISE = /(?:据悉|据报道|据传|消息称|被曝|已经|已|宣布|正式|(?:已?于)?(?:近日|今日|日前)|再次|又|再|也|即将|首次|成功|顺利|连续|先后|于\d{1,2}月\d{1,2}日|\d{1,2}月\d{1,2}日)+$/;
 
-function readCompany(title: string): { name: string | null; several?: boolean } {
-  const t = nfkc(dealClause(title)).replace(ATTRIBUTION, "").replace(LEADING_NOISE, "").replace(ATTRIBUTION, "");
+function readCompany(t: string): { name: string | null; several?: boolean } {
   const quoted = /「([^」]{2,30})」/.exec(t);
   const done = doneIn(t);
   const pending = pendingMatches(t)[0];
@@ -327,9 +322,14 @@ export function orderedFundingReports(input: readonly FundingReport[]) {
 }
 
 export function fundingReportSubject(report: FundingReport) {
-  const { name: company, several } = readCompany(report.title);
-  const headline = headlineSkipReason(report.title);
-  const deal = dealClause(report.title);
+  const title = nfkc(report.title);
+  const clause = dealClause(title);
+  const withoutAttribution = clause.replace(ATTRIBUTION, "");
+  const withoutPrefix = withoutAttribution.replace(LEADING_NOISE, "");
+  const deal = withoutPrefix.replace(ATTRIBUTION, "");
+  const attributed = withoutAttribution !== clause || deal !== withoutPrefix;
+  const { name: company, several } = readCompany(deal);
+  const headline = headlineSkipReason(title, deal, attributed);
   const reason = headline === "负面进展" || headline === "汇总标题" ? headline
     : several ? "标题列出多家公司"
     : report.composite && !(company && (labelRuns(deal).length || hasAmount(deal))) ? "复合范围且标题没有单笔交易的证据"
