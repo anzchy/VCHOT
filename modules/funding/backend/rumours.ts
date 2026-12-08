@@ -1,4 +1,5 @@
-import { fundingReportSubject, matchingCompanyKeys, namesOf, orderedFundingReports, readLabel, type FundingReport } from "./merge.ts";
+import { addDays } from "@aihot/contracts/time";
+import { fundingReportSubject, matchingCompanyKeys, mergeFundingReports, namesOf, orderedFundingReports, readLabel, type FundingReport } from "./merge.ts";
 
 interface Rumour {
   day: string;
@@ -6,11 +7,39 @@ interface Rumour {
   members: FundingReport[];
   companyKey: string;
   mergeKey: string;
+  confirmationArticleId: string | null;
+}
+
+type ConfirmedRound = ReturnType<typeof mergeFundingReports>["rounds"][number];
+
+// Provisional and uncalibrated. Cross-month history is needed to calibrate this limit.
+const CONFIRMATION_DAYS = 60;
+
+function confirmedAnchors(rounds: readonly ConfirmedRound[]) {
+  const anchors = new Map<string, Set<string>>();
+  for (const round of rounds) {
+    // A round may have its own key after an ambiguous match. It must not become an anchor.
+    if (round.companyKey !== round.main.article_id) continue;
+    const names = namesOf(round.company, round.main.summary ?? "");
+    if (matchingCompanyKeys(anchors, names).length === 0) anchors.set(round.companyKey, new Set(names));
+  }
+  return anchors;
+}
+
+function isLater(round: ConfirmedRound, day: string, report: FundingReport) {
+  if (round.day !== day) return round.day > day;
+  // Date-only sources do not establish ordering within a Beijing day.
+  return !round.main.date_only && !report.date_only && round.main.published_at > report.published_at;
+}
+
+function conflicts(left: string, right: string) {
+  return left !== "未标注" && right !== "未标注" && left !== right;
 }
 
 /** Keep first disclosure and every supporting article. The window folds their current publisher names. */
-export function mergeFundingRumours(input: readonly FundingReport[]): Rumour[] {
+export function mergeFundingRumours(input: readonly FundingReport[], rounds: readonly ConfirmedRound[]): Rumour[] {
   const rumours: Rumour[] = [];
+  const confirmed = confirmedAnchors(rounds);
   let currentDay = "";
   const anchors = new Map<string, Set<string>>();
   for (const { report, day } of orderedFundingReports(input)) {
@@ -28,7 +57,16 @@ export function mergeFundingRumours(input: readonly FundingReport[]): Rumour[] {
     const existing = rumours.find((rumour) =>
       rumour.day === day && rumour.companyKey === companyKey && rumour.mergeKey === mergeKey);
     if (existing) existing.members.push(report);
-    else rumours.push({ day, main: report, members: [report], companyKey, mergeKey });
+    else {
+      const keys = matchingCompanyKeys(confirmed, names);
+      const cutoff = addDays(day, CONFIRMATION_DAYS);
+      const first = keys.length === 1 ? rounds.find((round) =>
+        round.companyKey === keys[0] && isLater(round, day, report) && round.day <= cutoff) : undefined;
+      rumours.push({
+        day, main: report, members: [report], companyKey, mergeKey,
+        confirmationArticleId: first && !conflicts(mergeKey, first.mergeKey) ? first.main.article_id : null,
+      });
+    }
   }
   return rumours;
 }
