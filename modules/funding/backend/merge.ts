@@ -194,7 +194,14 @@ function doneIn(text: string): RegExpExecArray | null {
 }
 
 const COMPANY_NAME_END = "(?:数据|科技|智能|技术|系统|网络|软件|信息|生物|医药|医疗|光电|材料|半导体|公司|集团|股份)";
-const LEADING_NI_COMPANY = new RegExp(String.raw`^拟[\p{Script=Han}A-Za-z0-9]*?${COMPANY_NAME_END}(?=\s*(?:拟|已|于|近日|今日|日前|宣布|完成|获|拿下|斩获|[」”"]|$))`, "u");
+const SHORT_NI_COMPANY = /^拟\p{Script=Han}{1,4}$/u;
+const NI_NAME_ACTION = /拟|于|的|通过|发行|增资|领投|出资|引入|设立|投资|参投|收购|入股|受让/;
+const COMPLETION_MODIFIERS = /^[」”"]?\s*(?:(?:近日|今日|日前|已于|已经|已|于|宣布|正式|成功|顺利)\s*)*$/;
+
+function isShortNiCompany(name: string): boolean {
+  return SHORT_NI_COMPANY.test(name) && !NI_NAME_ACTION.test(name.slice(1)) && !name.includes("股份");
+}
+
 const RECOGNISABLE_NAME_END = new RegExp(`${COMPANY_NAME_END}$`);
 const COMPANY_QUOTE = /「([^」]{2,30})」|[“"]([^”"]{2,30})[”"]/;
 const SUMMARY_NAME_BOUNDARY = /^(?:$|[，,。；;（(」”"：:、]|成立|总部|位于|是一(?:家|个)|专注|致力)/;
@@ -221,12 +228,15 @@ function namedCompletion(text: string, done: RegExpExecArray | null) {
   const name = quote?.[1] ?? quote?.[2] ?? cleanCompanyName(subject);
   if (!name) return null;
   const start = subject.lastIndexOf(name);
-  return start < 0 ? null : { name, start };
+  return start < 0 ? null : { name, start, completionAt: done.index };
 }
 
 function niIsNameOrDescriptor(text: string, at: number, named: ReturnType<typeof namedCompletion>, summary: string) {
   const first = /^[「“"]?/.exec(text)![0].length;
-  if (at === first && (LEADING_NI_COMPANY.test(text.slice(first)) || (first > 0 && named?.start === first))) return true;
+  if (at === first) {
+    return named?.start === first && isShortNiCompany(named.name)
+      && COMPLETION_MODIFIERS.test(text.slice(first + named.name.length, named.completionAt));
+  }
   if (!named) return false;
   // 虚拟投资顾问平台「投研云」: the compound describes a named company. 星河智模拟完成 keeps the hedge.
   if (at + 1 < named.start && /[虚模]/.test(text[at - 1] ?? "") && /\p{Script=Han}/u.test(text[at + 1] ?? "")) return true;
@@ -361,7 +371,11 @@ function companyCandidate(text: string, { done, inline, pending: hedges }: DealE
   if (pending && (pending.index === cut || attributedDeal.startsWith(pending[0]))
       && isPendingInvestor(text.slice(pending.index + pending[0].length).trimStart())) return { name: null };
 
-  if (pending?.index === 0 && pending[0].startsWith("拟") && !DESCRIPTOR.test(text.slice(0, done?.index))) return { name: null };
+  if (pending?.index === 0 && pending[0].startsWith("拟") && !DESCRIPTOR.test(text.slice(0, done?.index))) {
+    const repeated = hedges[1];
+    const name = repeated?.[0] === "拟" ? text.slice(0, repeated.index).trim() : "";
+    return { name: isShortNiCompany(name) ? name : null };
+  }
   const quoted = companyQuotation(text, cut);
   if (quoted) {
     const afterQuote = text.slice(quoted.index + quoted[0].length).trimStart();
