@@ -264,6 +264,19 @@ test("attributed investment headlines name the investee across quotes, first rou
     [{ id: pending, confirmation: null }]);
 });
 
+test("a headline editorial prefix leaves attributed completed funding unchanged", async () => {
+  const day = "2024-12-16";
+  const plain = await publish("据传华拟智能完成A轮融资", day + "T01:00:00Z");
+  await publish("独家 据传华拟智能完成A轮融资", day + "T02:00:00Z", 2);
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(answer.rows.map(({ id, company, publishers }) => ({ id, company, publishers })), [
+    { id: plain, company: "华拟智能", publishers: ["虚构创投报", "虚构商业报"] },
+  ]);
+});
+
 test("same-day confirmations need a later known time and an identified company", async () => {
   const day = "2025-07-22";
   await publish("栖浪智造完成A轮融资", day + "T01:00:00Z");
