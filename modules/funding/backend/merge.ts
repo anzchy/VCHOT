@@ -195,7 +195,7 @@ function doneIn(text: string): RegExpExecArray | null {
 
 const LEADING_NI_COMPANY = /^拟[\p{Script=Han}A-Za-z0-9]*?(?:数据|科技|智能|技术|系统|网络|软件|信息|生物|医药|医疗|光电|材料|半导体|有限责任公司|有限公司)(?=\s*(?:拟|已|于|近日|今日|日前|宣布|完成|获|拿下|斩获|[」”"]|$))/u;
 const COMPANY_QUOTE = /「([^」]{2,30})」|[“"]([^”"]{2,30})[”"]/;
-const SUMMARY_NAME_BOUNDARY = /^(?:$|[，,。；;（(」”"：:、]|成立|总部|位于|是一(?:家|个)|是|为|专注|致力|宣布|表示|称)/;
+const SUMMARY_NAME_BOUNDARY = /^(?:$|[，,。；;（(」”"：:、]|成立|总部|位于|是一(?:家|个)|专注|致力|宣布|表示|称)/;
 
 function summaryNamesCompany(summary: string, name: string): boolean {
   let from = 0;
@@ -212,7 +212,7 @@ function summaryNamesCompany(summary: string, name: string): boolean {
 function namedCompletion(text: string, done: RegExpExecArray | null) {
   if (!done) return null;
   const subject = text.slice(0, done.index);
-  const quote = COMPANY_QUOTE.exec(subject);
+  const quote = companyQuotation(text, done.index);
   const name = quote?.[1] ?? quote?.[2] ?? cleanCompanyName(subject);
   if (!name) return null;
   const start = subject.lastIndexOf(name);
@@ -318,6 +318,15 @@ const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新
 const DESCRIPTOR = /^.*(?:旗下|子公司|孙公司|控股的|分拆的|孵化的|(?<=[一-鿿A-Za-z])(?:企业|品牌|公司|供应商|厂商|开发商|独角兽|服务商|平台|初创|新锐|明星))(?=[一-鿿A-Za-z「“"])/;
 const TRAILING_NOISE = /(?:据悉|据报道|据传|消息称|被曝|已经|已|宣布|正式|(?:已?于)?(?:近日|今日|日前)|再次|又|再|也|即将|首次|成功|顺利|连续|先后|于\d{1,2}月\d{1,2}日|\d{1,2}月\d{1,2}日)+$/;
 
+function companyQuotation(text: string, cut: number) {
+  const quote = COMPANY_QUOTE.exec(text);
+  if (!quote || quote.index >= cut) return null;
+  if (quote[1]) return quote;
+  // Ordinary quotation marks also introduce descriptions such as “中国版星舰”太空起源.
+  const between = text.slice(quote[0].length, cut).trim().replace(TRAILING_NOISE, "");
+  return quote.index === 0 && Number.isFinite(cut) && !between ? quote : null;
+}
+
 interface CompanyCandidate {
   name: string | null;
   investee?: true;
@@ -347,9 +356,9 @@ function companyCandidate(text: string, { done, inline, pending: hedges }: DealE
   if (pending && (pending.index === cut || attributedDeal.startsWith(pending[0]))
       && isPendingInvestor(text.slice(pending.index + pending[0].length).trimStart())) return { name: null };
 
-  if (pending?.index === 0 && !DESCRIPTOR.test(text.slice(0, done?.index))) return { name: null };
-  const quoted = COMPANY_QUOTE.exec(text);
-  if (quoted && quoted.index < cut) {
+  if (pending?.index === 0 && pending[0].startsWith("拟") && !DESCRIPTOR.test(text.slice(0, done?.index))) return { name: null };
+  const quoted = companyQuotation(text, cut);
+  if (quoted) {
     const afterQuote = text.slice(quoted.index + quoted[0].length).trimStart();
     return leadingInvestee(afterQuote) ?? { name: quoted[1] ?? quoted[2]! };
   }
