@@ -217,3 +217,24 @@ test("roundups and failed deals never appear, while a company and an investor ca
             WHERE article_id = ${single}`;
   assert.deepEqual((await daily()).rows.map(({ id }) => id), [inHistory, investorFirst]);
 });
+
+test("single-round reports survive wording that would otherwise suggest a rumour or roundup", async () => {
+  const titles = [
+    "棱浦数据首轮融资有望超40亿元",
+    "白汀精密完成A轮融资，拟投资建设新工厂",
+    "传音云栖完成B轮融资",
+    "据悉溪云微电已完成C轮融资",
+    "云和科技获A轮融资",
+    "春与科技获B轮融资",
+    "青岬材料完成D轮融资，3家机构联合投资",
+  ];
+  const ids = [];
+  for (const [index, title] of titles.entries()) {
+    ids.push(await publish({ title, at: `2025-12-03T0${index + 1}:00:00Z` }));
+  }
+  await rebuildFundingRounds();
+
+  assert.deepEqual((await daily()).rows.map(({ id, title }) => ({ id, title })), titles.map((title, index) => ({
+    id: ids[index], title,
+  })).reverse());
+});
