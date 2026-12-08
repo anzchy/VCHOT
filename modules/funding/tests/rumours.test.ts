@@ -76,3 +76,80 @@ test("a rumour-only window is populated and groups same-day reports by folded pu
     assert.equal(latest.day, "2025-01-03");
   }
 });
+
+test("only the earliest later confirmation within 60 Beijing days can annotate a rumour", async () => {
+  const at = "2024-12-31T16:00:00Z"; // January 1 in Beijing.
+  const earlier = await publish("霜湾智造完成新一轮融资", "2024-12-30T16:00:00Z");
+  const awaiting = await publish("霜湾智造洽谈新一轮融资", at);
+  const edge = await publish("雾溪智造洽谈A轮融资", at);
+  await publish("雾溪智造正在洽谈A轮融资", "2025-01-01T02:00:00Z", 2);
+  const expired = await publish("晴浦智造洽谈A轮融资", at);
+  const conflict = await publish("雪原智造洽谈A轮融资", at);
+  const missedAlias = await publish("远山生物洽谈A轮融资", at);
+  const alias = await publish("月湾智造洽谈A轮融资", at, 0, "其全称为苏州月湾智造有限公司。");
+  const unspecified = await publish("澄谷智造洽谈B轮融资", at);
+  const edgeConfirmation = await publish("雾溪智造完成A轮融资", "2025-03-01T16:00:00Z");
+  const repeatConfirmation = await publish("雾溪智造获A轮融资", "2025-03-02T02:00:00Z", 1);
+  await publish("晴浦智造完成A轮融资", "2025-03-02T16:00:00Z");
+  await publish("雪原智造完成B轮融资", "2025-01-09T16:00:00Z");
+  await publish("雪原智造完成A轮融资", "2025-01-10T16:00:00Z");
+  await publish("远山科技完成A轮融资", "2025-01-09T16:00:00Z");
+  const aliasConfirmation = await publish("苏州月湾智造完成A轮融资", "2025-01-09T16:00:00Z");
+  const unspecifiedConfirmation = await publish("澄谷智造完成新一轮融资", "2025-01-09T16:00:00Z");
+  const laterConfirmation = await publish("霜湾智造完成C轮融资", "2025-02-08T16:00:00Z");
+
+  const sameDay = await publish("暮潮智造洽谈B轮融资", "2025-01-01T04:00:00Z");
+  const sameDayConfirmation = await publish("暮潮智造完成B轮融资", "2025-01-01T05:00:00Z");
+
+  await rebuildFundingRounds();
+  const path = "daily?key=2025-01-01";
+  const initial = await get(path);
+  assert.equal(initial.statusCode, 200);
+  const initialEtag = String(initial.headers.etag);
+  assert.equal((await get(path, initialEtag)).statusCode, 304);
+  const answer = initial.json<FundingWindow>();
+  assert.deepEqual(Object.fromEntries(answer.rumours.map(({ id, confirmation }) => [id, confirmation])), {
+    [edge]: { id: edgeConfirmation, disclosedOn: "2025-03-02" },
+    [expired]: null,
+    [conflict]: null,
+    [awaiting]: { id: laterConfirmation, disclosedOn: "2025-02-09" },
+    [missedAlias]: null,
+    [alias]: { id: aliasConfirmation, disclosedOn: "2025-01-10" },
+    [unspecified]: { id: unspecifiedConfirmation, disclosedOn: "2025-01-10" },
+    [sameDay]: { id: sameDayConfirmation, disclosedOn: "2025-01-01" },
+  });
+  assert.equal(answer.count, 1);
+  assert.deepEqual((await window("daily?key=2024-12-31")).rows.map(({ id }) => id), [earlier]);
+  const confirmed = (await window("daily?key=2025-03-02")).rows.find(({ id }) => id === edgeConfirmation);
+  assert.deepEqual(confirmed?.publishers, ["虚构创投报"], "rumour publishers do not contribute to confirmed rounds");
+
+  // Withdrawing a secondary confirmed member invalidates the row even though the linked article remains public.
+  await setVisibility(repeatConfirmation, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  const refreshed = await get(path, initialEtag);
+  assert.equal(refreshed.statusCode, 200);
+  assert.notEqual(refreshed.headers.etag, initialEtag);
+  assert.deepEqual(refreshed.json<FundingWindow>().rumours.find(({ id }) => id === edge), {
+    ...answer.rumours.find(({ id }) => id === edge),
+    confirmation: null,
+  });
+  assert.ok(!(await window("daily?key=2025-03-02")).rows.some(({ id }) => id === edgeConfirmation));
+});
+
+test("withdrawing one rumour report hides its entire derived row until rebuild", async () => {
+  const day = "2025-05-20";
+  const first = await publish("砾溪光学洽谈新一轮融资", day + "T01:00:00Z");
+  const member = await publish("砾溪光学正在洽谈新一轮融资", day + "T02:00:00Z", 1);
+  await rebuildFundingRounds();
+  const path = `daily?key=${day}`;
+  const initial = await get(path);
+  assert.equal(initial.statusCode, 200);
+  assert.deepEqual(initial.json<FundingWindow>().rumours.map(({ id }) => id), [first]);
+
+  await setVisibility(member, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  const stale = await get(path, String(initial.headers.etag));
+  assert.equal(stale.statusCode, 200);
+  assert.deepEqual(stale.json<FundingWindow>().rumours, []);
+  assert.ok(!stale.json<FundingWindow>().availableKeys.includes(day));
+  await rebuildFundingRounds();
+  assert.deepEqual((await window(path)).rumours.map(({ id }) => id), [first]);
+});
