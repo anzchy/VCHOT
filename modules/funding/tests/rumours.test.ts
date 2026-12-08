@@ -326,6 +326,28 @@ test("拟 in company names survives time modifiers and unfamiliar name endings",
   assert.deepEqual(actual, expected);
 });
 
+test("leading 拟 cannot turn an announcement or a long subject into a confirmed deal", async () => {
+  const titles = [
+    "岩谷股份公告，拟增资星河科技获得51%股权",
+    "独家｜拟增资星河科技获得控股权",
+    "快讯：拟增资星河科技获得控股权",
+    "岩谷股份，拟投资星河科技获得20%股权",
+    "岩谷股份公告，拟发行股份获得10亿元融资",
+    "拟通过发行股份获得10亿元融资",
+    "拟于下月完成新一轮融资的星河科技",
+    "拟领投星河科技完成B轮融资",
+    "拟出资设立合资公司 获得51%股权",
+    "拟云岬远岭科技完成A轮融资",
+  ];
+  const day = "2024-06-03";
+  for (const title of titles) await publish(title, day + "T01:00:00Z");
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(answer.rows, []);
+  assert.deepEqual(new Set(answer.rumours.map(({ title }) => title)), new Set(titles));
+});
+
 test("a middle 拟 needs independent full-name evidence in the summary", async () => {
   const day = "2022-11-04";
   const reports = [
