@@ -7,7 +7,7 @@ import { listedCondition } from "@aihot/backend/publication/scope";
 import type { FundingDaily } from "../contract.ts";
 
 /** The category the table is built from (industry/taxonomy.ts). */
-const FUNDING = "funding";
+export const FUNDING = "funding";
 
 /**
  * An article the table takes, over `publications p JOIN sources s`: listed now (scope.ts), of the funding
@@ -24,16 +24,34 @@ function fundingArticleCondition(now: Date) {
  * Replaces the whole table in one transaction (DELETE then insert, never TRUNCATE, which would block readers):
  * readers see the previous table until it commits, and all of it if it fails. Its input is one statement.
  */
-export async function rebuildFundingRounds(now = new Date()): Promise<{ rows: number }> {
+interface RoundInput {
+  article_id: string;
+  revision: number;
+  title: string;
+  summary: string | null;
+  published_at: Date;
+}
+
+export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } = {}): Promise<{ rows: number }> {
   return sql.begin(async (tx) => {
     // One rebuild at a time, taken before reading the input: one started meanwhile waits and then reads what
     // the first committed, so neither inserts beside the other's rows nor replaces them with an older input.
     await tx`SELECT pg_advisory_xact_lock(hashtext('funding.rebuild'))`;
-    const input = await tx<Array<{ article_id: string; revision: number; title: string; summary: string | null; published_at: Date }>>`
-      SELECT p.article_id, p.revision, p.title, p.summary, p.published_at
-      FROM publications p JOIN sources s ON s.id = p.source_id
-      WHERE ${fundingArticleCondition(now)}
-      ORDER BY p.published_at, p.article_id`;
+    const snapshot = await tx<Array<({ article_id: null } | RoundInput) & { requested: number; applied: number }>>`
+      WITH state AS (
+        SELECT coalesce(requested, 0) AS requested, coalesce(applied, 0) AS applied
+        FROM (VALUES (true)) singleton(id) LEFT JOIN funding_rebuild_state USING (id)
+      )
+      SELECT state.*, articles.*
+      FROM state LEFT JOIN LATERAL (
+        SELECT p.article_id, p.revision, p.title, p.summary, p.published_at
+        FROM publications p JOIN sources s ON s.id = p.source_id
+        WHERE ${fundingArticleCondition(now ?? new Date())} AND (${!pendingOnly} OR state.requested > state.applied)
+      ) articles ON true
+      ORDER BY articles.published_at, articles.article_id`;
+    const { requested, applied } = snapshot[0]!;
+    if (pendingOnly && requested === applied) return { rows: 0 };
+    const input = snapshot.filter((article): article is RoundInput & { requested: number; applied: number } => article.article_id !== null);
     await tx`DELETE FROM funding_rounds`;
     for (const a of input) {
       const [round] = await tx<{ id: number }[]>`
@@ -41,6 +59,8 @@ export async function rebuildFundingRounds(now = new Date()): Promise<{ rows: nu
         VALUES (${beijingDate(a.published_at)}, ${a.published_at}, ${a.title}, ${a.summary}) RETURNING id`;
       await tx`INSERT INTO funding_round_articles (round_id, article_id, revision) VALUES (${round!.id}, ${a.article_id}, ${a.revision})`;
     }
+    await tx`INSERT INTO funding_rebuild_state (applied) VALUES (${requested})
+      ON CONFLICT (id) DO UPDATE SET applied = excluded.applied`;
     return { rows: input.length };
   });
 }

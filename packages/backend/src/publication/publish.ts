@@ -7,11 +7,11 @@ import { collapseWhitespace, isChineseText } from "../lib/text.ts";
 import type { XPostData } from "../content/materials.ts";
 import { originalPostCopy } from "../content/posts.ts";
 import { shutdownSignal } from "../lib/shutdown.ts";
-import { emit } from "../modules.ts";
+import { emit, serverModules, type ArticlePublication } from "../modules.ts";
 import {
   bodyModeOf, channelOf, displayTags, isAwaitingReview, isIndexable, isOriginalSuppressed, isPoolEligible, isSelectable, isIndependentSelectedSource, mayRedistribute, publicSourceName, type SourceFacts,
 } from "./rules.ts";
-import { foldableSelectionCondition, latestCompositeCondition } from "./scope.ts";
+import { foldableSelectionCondition, latestCompositeCondition, listedCondition } from "./scope.ts";
 
 interface ArticleRow {
   id: string;
@@ -121,11 +121,32 @@ export async function publishArticle(articleId: string, options: PublishOptions 
 export async function republishTx(tx: Tx, articleId: string, options: PublishOptions = {}): Promise<PublishResult | null> {
   await tx`SELECT 1 FROM articles WHERE id = ${articleId} FOR UPDATE`;
   const [previous] = await tx<{ story_id: number | null }[]>`SELECT story_id FROM publications WHERE article_id = ${articleId}`;
-  const result = await publishArticleTx(tx, articleId, options);
+  const result = await publishAndNotifyTx(tx, articleId, options);
   // Body and translation writes announce their own changes; an unchanged projection needs no purge.
   if (previous && result?.changed) await emit("articleChanged", {
     id: articleId, reason: "republication", kind: result.changeKind, reduced: result.reduced, previousStoryIds: previous.story_id === null ? [] : [previous.story_id],
   }, tx);
+  return result;
+}
+
+/**
+ * Single-article publication for callers holding its article lock. Bulk source republishing
+ * writes the projection directly and announces the completed batch once.
+ */
+export async function publishAndNotifyTx(tx: Tx, articleId: string, options: PublishOptions = {}): Promise<PublishResult | null> {
+  if (!serverModules().some((m) => m.on?.articlePublished)) return publishArticleTx(tx, articleId, options);
+
+  const now = options.now ?? new Date();
+  const snapshot = async () => (await tx<ArticlePublication[]>`
+    SELECT (${listedCondition(now)}) IS TRUE AS listed, p.category, p.revision,
+           p.analysis_id AS "analysisId", p.source_id AS "sourceId"
+    FROM publications p WHERE p.article_id = ${articleId}`)[0] ?? null;
+  const before = await snapshot();
+  const result = await publishArticleTx(tx, articleId, { ...options, now });
+  if (result) {
+    const after = await snapshot();
+    if (after && stableJson(before) !== stableJson(after)) await emit("articlePublished", { id: articleId, before, after }, tx);
+  }
   return result;
 }
 

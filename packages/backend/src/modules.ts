@@ -7,7 +7,7 @@ import type { WorkOptions } from "pg-boss";
 import type { z } from "zod";
 import type { MentionTarget } from "@aihot/contracts/mentions";
 import type { Brand } from "@aihot/contracts/site";
-import type { Db } from "./db.ts";
+import type { Db, Tx } from "./db.ts";
 import type { EditorialPolicy } from "./editorial/policy.ts";
 import type { QueueOptions } from "./jobs/queue.ts";
 import type { Finding, FollowUp } from "./lib/alerts.ts";
@@ -109,6 +109,15 @@ export interface SitemapEntry {
   english?: boolean;
 }
 
+/** A publication's committed projection as seen inside its writing transaction. */
+export interface ArticlePublication {
+  listed: boolean;
+  category: string | null;
+  revision: number;
+  analysisId: number | null;
+  sourceId: string;
+}
+
 /**
  * What happened in the engine, for modules that act on it (`emit` below). A handler runs in the process
  * that made the change and, given one, inside its transaction.
@@ -119,6 +128,8 @@ export interface EngineHooks {
    * `reduced`: something public is now shown less, as publication judged it (`PublishResult`).
    */
   articleChanged: (change: { id: string; kind: "detail" | "body" | "content"; reduced?: boolean; reason: string; previousStoryIds?: number[] }, tx: Db) => Promise<void>;
+  /** A single article was projected with a new state, including its first publication. */
+  articlePublished: (change: { id: string; before: ArticlePublication | null; after: ArticlePublication }, tx: Tx) => Promise<void>;
   /** A source's articles were published again after changing its public metadata or permissions. */
   sourceRepublished: (change: { sourceId: string }) => Promise<void>;
   /** A report was published, or what one shows changed. */
