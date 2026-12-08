@@ -9,7 +9,7 @@ import { sql, type Db, type Tx } from "../db.ts";
 import { enqueue, QUEUES } from "../jobs/queue.ts";
 import { needsGrouping, queueProcessing } from "../jobs/content.ts";
 import { identityKeyForUrl, normalizeUrl } from "../lib/url.ts";
-import { publishArticleTx, setSeoDecision } from "../publication/publish.ts";
+import { publishAndNotifyTx, setSeoDecision } from "../publication/publish.ts";
 import { emit } from "../modules.ts";
 import { requestRegroup } from "../events/corrections.ts";
 import { syncArticleEventCopyTx } from "../events/copy.ts";
@@ -157,7 +157,7 @@ export async function correctPublicationDate(id: string, input: { version: numbe
     await tx`UPDATE articles SET publication_time=${plan.after.publishedAt},published_at=${plan.after.publishedAt === null ? null : new Date(plan.after.publishedAt)},published_at_claim=${plan.after.publishedAtClaim === null ? null : new Date(plan.after.publishedAtClaim)},
       timeline_at=${new Date(plan.after.timelineAt)},backfill=${plan.after.backfill},backfill_reason=${plan.after.backfillReason},updated_at=now() WHERE id=${id}`;
     if (previous) {
-      await publishArticleTx(tx, id);
+      await publishAndNotifyTx(tx, id);
       const [next] = await tx<{ decision: unknown }[]>`SELECT to_jsonb(p)-ARRAY['published_at','timeline_at','sort_at','revision','updated_at'] AS decision FROM publications p WHERE article_id=${id}`;
       if (!plan.archive && stableJson(previous.decision) !== stableJson(next?.decision)) {
         const old = previous.decision as Record<string, unknown>;
@@ -253,7 +253,7 @@ export async function setVisibility(id: string, input: { visibility: "public" | 
     await tx`
       INSERT INTO editorial_overrides (article_id, visibility, reason, version, updated_by) VALUES (${id}, ${input.visibility}, ${input.reason}, 1, ${actor})
       ON CONFLICT (article_id) DO UPDATE SET visibility = EXCLUDED.visibility, reason = EXCLUDED.reason, version = editorial_overrides.version + 1, updated_by = EXCLUDED.updated_by, updated_at = now()`;
-    const published = await publishArticleTx(tx, id);
+    const published = await publishAndNotifyTx(tx, id);
     await syncArticleEventCopyTx(tx, id);
     let hot = false;
     if (published?.reduced || (before.visibility ?? "public") !== input.visibility) {
@@ -310,7 +310,7 @@ export async function overrideFields(id: string, input: { fields: unknown; clear
     await tx`
       INSERT INTO editorial_overrides (article_id, fields, reason, version, updated_by) VALUES (${id}, ${tx.json(next as never)}, ${input.reason}, 1, ${actor})
       ON CONFLICT (article_id) DO UPDATE SET fields = EXCLUDED.fields, reason = EXCLUDED.reason, version = editorial_overrides.version + 1, updated_by = EXCLUDED.updated_by, updated_at = now()`;
-    const published = await publishArticleTx(tx, id);
+    const published = await publishAndNotifyTx(tx, id);
     await syncArticleEventCopyTx(tx, id);
     if (published?.changed) {
       await emit("articleChanged", { id, kind: "content", reduced: published.reduced, reason: "manual correction" }, tx);
