@@ -385,7 +385,7 @@ export interface TopicSummary extends TopicLink {
   definition: string;
   /** Companies: their logo mark where the site has one, else their initial. */
   brand: Brand | null;
-  /** Selected reports, one per fact (as v1 and RSS count the selected set). */
+  /** Selected reports, one per news card: a fact's representative stands for its other reports. */
   total: number;
   /** Of those, in the last 30 days. */
   recent: number;

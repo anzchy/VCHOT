@@ -3,7 +3,8 @@
 // is one SQL predicate, `membership`: a direction or a form takes its tags; a company takes the reports
 // it is a subject of, but not those that only mention it — among several subject companies, its name must
 // appear in the Chinese or the original title. Lists and counts read the selected set one report per
-// fact, as v1 and RSS do.
+// news card: a fact's representative, picked when read (items.ts representativesOnly), stands for its other
+// reports. (v1 and RSS list every public report, one entry each.)
 import type { CategoryKey } from "@aihot/contracts/taxonomy";
 import type {
   Brand, TopicGroup, TopicGroupKey, TopicLink, TopicPage, TopicSummary, TopicsResponse,
@@ -16,7 +17,7 @@ import { ENTITIES, entityNames } from "../editorial/vocabulary.ts";
 import { cached, type Cached } from "../lib/cache.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { serverModules, type ServerModule } from "../modules.ts";
-import { ITEM_COLUMNS, ITEM_FROM, toFeedItemSummary, type ItemRow } from "./items.ts";
+import { ITEM_COLUMNS, ITEM_FROM, representativesOnly, toFeedItemSummary, type ItemRow } from "./items.ts";
 import { evidenceCondition, listedCondition, ownFactEvidenceCondition, selectedCondition, storyReportCondition } from "./scope.ts";
 
 export interface Topic {
@@ -208,7 +209,7 @@ async function readSeats(now: Date, ids?: string[], topics: Topic[] = TOPICS): P
     )
     SELECT seats.*, dates.fact_published_at FROM seats LEFT JOIN dates ON dates.fact_id = seats.fact_id
     ORDER BY seats.at DESC, seats.id DESC`;
-  return rows.map((r) => ({
+  return (await representativesOnly(rows, now)).map((r) => ({
     id: r.id, revision: r.revision, at: r.at, released: r.released, title: r.title, topics: r.topics,
     score: r.score, firstParty: r.first_party, category: r.category, factId: r.fact_id, story: r.story,
     originalTitle: r.original_title, publishedAt: r.published_at, factPublishedAt: r.fact_published_at, tags: r.tags,

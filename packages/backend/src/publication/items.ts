@@ -293,7 +293,7 @@ export function exportTranslation(a: { language?: string | null; body_text?: str
  * the rest are represented by one (representative.ts), picked when read. Flat lists say which report
  * stands for the others; the reason goes with the representative.
  */
-export async function seatHolders(rows: ItemRow[], now: Date, db: Db = sql): Promise<Map<string, { id: string; title: string }>> {
+export async function seatHolders(rows: Pick<ItemRow, "id" | "selected" | "fact_id">[], now: Date, db: Db = sql): Promise<Map<string, { id: string; title: string }>> {
   const facts = [...new Set(rows.filter((r) => r.selected && r.fact_id !== null).map((r) => Number(r.fact_id)))];
   if (!facts.length) return new Map();
   type Member = RepresentativeRow & { fact_id: number; id: string; title: string };
@@ -309,4 +309,13 @@ export async function seatHolders(rows: ItemRow[], now: Date, db: Db = sql): Pro
     const rep = r.fact_id === null ? undefined : reps.get(Number(r.fact_id));
     return rep && represented.has(r.id) && rep.id !== r.id ? [[r.id, { id: rep.id, title: rep.title }] as const] : [];
   }));
+}
+
+/**
+ * Selected reports one per news card: a fact's representative stands for its other foldable reports;
+ * independent sources and reports without a fact stay. For lists and pools that read the selected set.
+ */
+export async function representativesOnly<T extends { id: string; fact_id: number | string | null }>(rows: T[], now: Date): Promise<T[]> {
+  const represented = await seatHolders(rows.map((r) => ({ id: r.id, selected: true, fact_id: r.fact_id === null ? null : Number(r.fact_id) })), now);
+  return rows.filter((r) => !represented.has(r.id));
 }
