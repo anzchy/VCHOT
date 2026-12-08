@@ -302,8 +302,8 @@ const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|
 const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
 const NOT_THIS_ROUND = /(?:估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划)[^，,。；;]{0,6}$/;
 
-function amountsIn(text: string): (Amount & { index: number })[] {
-  const out: (Amount & { index: number })[] = [];
+function amountsIn(text: string): (Amount & { index: number; end: number })[] {
+  const out: (Amount & { index: number; end: number })[] = [];
   for (const m of nfkc(text).matchAll(AMOUNT)) {
     const [whole, prefix = "", num = "", currency = "", rmb = ""] = m;
     const n = num.replace(/\s+/g, "");
@@ -315,6 +315,7 @@ function amountsIn(text: string): (Amount & { index: number })[] {
       tier: /数|级|多/.test(whole) ? "fuzzy" : prefix || /余|多/.test(whole) ? "approximate" : "exact",
       currency: foreign ?? "人民币",
       index: m.index!,
+      end: m.index! + whole.length,
     });
   }
   return out;
@@ -356,7 +357,9 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
       if (!ofLastRound(clause, label.key)) continue;
       const a = amountsIn(clause).find((x) => {
         const before = clause.slice(0, x.index);
-        return !notThisRound(clause, x.index) && !aggregateBefore(before);
+        const stages = labelRuns(before).flatMap((run) => run.keys);
+        return stages.every((key) => key === label.key) && !/^\s*的/.test(clause.slice(x.end)) &&
+          !notThisRound(clause, x.index) && !aggregateBefore(before);
       });
       if (a) return strip(a);
     }
@@ -386,6 +389,7 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
   const first = sentences[0] ?? "";
   for (const clause of first.split(/[，,]/)) {
     if (!/融资|募资|增资|投资/.test(clause)) continue;
+    if (/^\s*(?:投资方|投资人|领投方|跟投方)/.test(clause) && doneIn(clause)) continue;
     const at = first.indexOf(clause);
     const found = pick(clause, at, first);
     if (found && (!totals.has(amountText(found.text)) || /(?:本轮|本次|此轮|单轮)/.test(clause) || doneIn(clause))) return strip(found);
