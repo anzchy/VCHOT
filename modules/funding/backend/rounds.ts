@@ -27,10 +27,6 @@ export async function hasFundingInput(tx: Tx, sourceId: string): Promise<boolean
   return rows.length > 0;
 }
 
-/**
- * Replaces the whole table in one transaction (DELETE then insert, never TRUNCATE, which would block readers):
- * readers see the previous table until it commits, and all of it if it fails. Its input is one statement.
- */
 interface RoundInput {
   article_id: string;
   revision: number;
@@ -39,6 +35,10 @@ interface RoundInput {
   published_at: Date;
 }
 
+/**
+ * Replaces the whole table in one transaction (DELETE then insert, never TRUNCATE, which would block readers):
+ * readers see the previous table until it commits, and all of it if it fails. Its input is one statement.
+ */
 export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } = {}): Promise<{ rows: number }> {
   return sql.begin(async (tx) => {
     // One rebuild at a time, taken before reading the input: one started meanwhile waits and then reads what

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
-import { setTimeout } from "node:timers/promises";
+import { pollFor } from "../../../tests/poll.ts";
 import { correctPublicationDate, overrideFields, previewPublicationDateCorrection, setSeoIndexed, setVisibility } from "@aihot/backend/admin/content";
 import { updateSource } from "@aihot/backend/admin/sources";
 import { closeDb, sql } from "@aihot/backend/db";
@@ -69,15 +69,6 @@ async function fixture(...options: Parameters<typeof prepareArticle>) {
 
 const runRebuild = () => funding.queues!.find((queue) => queue.name === QUEUE)!.run([]);
 
-async function waitFor(condition: () => Promise<boolean>, message: string) {
-  const deadline = Date.now() + 10_000;
-  do {
-    if (await condition()) return;
-    await setTimeout(25);
-  } while (Date.now() < deadline);
-  assert.fail(message);
-}
-
 async function runNextRebuild(message: string) {
   const boss = await getBoss();
   const [job] = await boss.fetch(QUEUE);
@@ -94,12 +85,10 @@ test("the first publication schedules a rebuild that appears in the funding prev
   await workModuleQueues(boss);
   t.after(() => boss.offWork(QUEUE, { wait: true }));
 
-  const deadline = Date.now() + 12_000;
-  let daily = await readDaily();
-  while (daily.count === 0 && Date.now() < deadline) {
-    await setTimeout(50);
-    daily = await readDaily();
-  }
+  const daily = await pollFor(async () => {
+    const page = await readDaily();
+    return page.count > 0 ? page : null;
+  }, "the first worker result to appear", 12_000);
   assert.equal(daily.day, "2025-07-01");
   assert.deepEqual(daily.rows.map((row) => [row.id, row.title]), [[articleId, title]]);
 });
@@ -223,15 +212,10 @@ test("isolating and restoring a funding source each requests one rebuild after t
     await updateSource(sourceId, {
       patch: { participation_mode: mode }, version: source!.updated_at.toISOString(), reason: "测试信源生命周期",
     }, "test");
-    const deadline = Date.now() + 12_000;
-    let status: string | undefined;
-    do {
+    await pollFor(async () => {
       const [progress] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
-      status = progress?.status;
-      if (status === "done") break;
-      await setTimeout(50);
-    } while (Date.now() < deadline);
-    assert.equal(status, "done");
+      return progress?.status === "done";
+    }, "the publication worker to complete the source batch", 12_000);
     if (mode === "isolated") assert.ok(!(await readDaily()).rows.some((row) => ids.includes(row.id)));
     await runNextRebuild(`${mode} source completed and queued a rebuild`);
     assert.equal((await generations()).requested, before.requested + 1, "one request for a batch of two");
@@ -287,7 +271,7 @@ test("a rebuild catches a committed change after its snapshot even if the waitin
   void running.catch(() => {});
   let second: Awaited<ReturnType<typeof fixture>>;
   try {
-    await waitFor(async () => (await lockWaiters("funding20.pause-insert")) === 1, "rebuild is paused after reading its input");
+    await pollFor(async () => (await lockWaiters("funding20.pause-insert")) === 1, "rebuild is paused after reading its input");
     assert.deepEqual(await readDaily(), oldDaily, "no intermediate result is visible");
     second = await fixture("snapshot-successor", "2025-08-06");
     assert.deepEqual(await readDaily(), oldDaily);
@@ -326,7 +310,7 @@ test("two concurrent jobs apply the newest generation in one committed replaceme
   void running.catch(() => {});
   let third: Awaited<ReturnType<typeof fixture>>;
   try {
-    await waitFor(async () => (await lockWaiters(QUEUE)) === 2, "both rebuilds wait before reading input");
+    await pollFor(async () => (await lockWaiters(QUEUE)) === 2, "both rebuilds wait before reading input");
     third = await fixture("concurrent-third", "2025-08-07");
   } finally {
     await unlock();
