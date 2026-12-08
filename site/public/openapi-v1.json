@@ -2227,7 +2227,7 @@
       "get": {
         "operationId": "agentLatest",
         "summary": "Latest items as an agent answer",
-        "description": "The same items as /api/v1/items (timeline order), rendered for an agent to relay: titles linked to {{siteName}}, source, Beijing time, summary and reason. Defaults to the editorial picks of the past 24 hours, 10 items.",
+        "description": "The same items as /api/v1/items (timeline order), rendered for an agent to relay: titles linked to {{siteName}}, source, Beijing time, summary and reason. Defaults to every public item of the past 24 hours, 10 items.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ActorUserAgent"
@@ -2309,7 +2309,7 @@
       "get": {
         "operationId": "agentSearch",
         "summary": "Search as an agent answer",
-        "description": "Searches the editorial picks first and, only when they have nothing, every public item, and says which. Defaults to the latest 7 days.",
+        "description": "Searches every public item. Defaults to the latest 7 days.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ActorUserAgent"
@@ -3164,7 +3164,6 @@
               "mode": {
                 "type": "string",
                 "enum": [
-                  "selected",
                   "all"
                 ]
               },

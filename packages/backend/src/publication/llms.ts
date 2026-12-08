@@ -112,9 +112,8 @@ export function llmsTxt(opts: {
   if (ACCESS.ratePerMinute) lines.push(`- 单个 IP 超过约每分钟 ${ACCESS.ratePerMinute} 次会收到 429；请按 Retry-After 等待，不要并发重试。`);
   lines.push("");
   lines.push("## 网站主要页面", "");
-  lines.push(`- [首页 · 精选](${u("/")}): ${subjectAfter("每日", "精选动态")}`);
   lines.push(`- [${withSubject("热点榜")}](${u("/hot")}): 过去 48 小时内被多个独立信源${subjectAfter("共同讨论的", "事件")}；可进入事件页查看最新进展、热度变化、报道时间线和 AI 综述`);
-  lines.push(`- [全部动态](${u("/all")}): ${subjectAfter("全量", "资讯流")}，可按分类筛选`);
+  lines.push(`- [全部动态](${u("/all")}): ${subjectAfter("全量", "资讯流")}，可按分类筛选；首页 ${u("/")} 打开的就是它`);
   if (opts.hasDailies) {
     lines.push(`- [${withSubject("日报")}](${u("/daily")}): ${subjectAfter("每日", "行业精编汇总")}`);
     lines.push(`- [日报存档](${u("/daily/archive")}): ${subjectAfter("历史", "日报归档")}`);
@@ -125,7 +124,7 @@ export function llmsTxt(opts: {
   lines.push(...opts.modules.pages);
   if (opts.topics.length) {
     lines.push("", `## 主题：各公司与${field}的最新动态`, "");
-    lines.push(`每个主题页持续更新最新精选${opts.modules.topics.map((clause) => `；${clause}`).join("")}。`);
+    lines.push(`每个主题页持续更新最新动态${opts.modules.topics.map((clause) => `；${clause}`).join("")}。`);
     lines.push("");
     for (const t of opts.topics) lines.push(`- [${t.name}](${u(`/topics/${t.slug}`)}): ${t.definition}`);
   }

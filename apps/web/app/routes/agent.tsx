@@ -93,17 +93,17 @@ function tabMeta(tab: string, track: AgentTrack | undefined, locale: Locale): { 
     return {
       title: t(`${withSubject("新闻")} MCP 服务：接入 Claude、Cursor 等客户端`, `${SITE.subject} News MCP Server: Connect Claude, Cursor and Other Clients`),
       description: t(
-        `免费接入 ${SITE.name} 远程 MCP 服务（${mcpToolCount()} 个工具）：支持 Claude 桌面版、Cursor 等客户端，匿名只读、无需 API Key，实时获取${withSubject("精选")}、热点与日报。`,
-        `Connect to ${SITE.name}'s remote MCP server for free (${mcpToolCount()} tools): works with Claude Desktop, Cursor and other clients. Anonymous and read-only, no API key. Get ${SITE.subject} top picks, trending stories and the ${SITE.subject} Daily as they happen.`,
+        `免费接入 ${SITE.name} 远程 MCP 服务（${mcpToolCount()} 个工具）：支持 Claude 桌面版、Cursor 等客户端，匿名只读、无需 API Key，实时获取全部${withSubject("动态")}、热点与日报。`,
+        `Connect to ${SITE.name}'s remote MCP server for free (${mcpToolCount()} tools): works with Claude Desktop, Cursor and other clients. Anonymous and read-only, no API key. Get all ${SITE.subject} news, trending stories and the ${SITE.subject} Daily as they happen.`,
       ),
     };
   }
   if (tab === "rss") {
     return {
-      title: t(`${withSubject("新闻")} RSS 订阅：精选、全部动态与日报 Feed`, `${SITE.subject} News RSS Feeds: Top Picks, All ${SITE.subject} News and ${SITE.subject} Daily`),
+      title: t(`${withSubject("新闻")} RSS 订阅：全部动态、全文与日报 Feed`, `${SITE.subject} News RSS Feeds: All ${SITE.subject} News, Full Text and ${SITE.subject} Daily`),
       description: t(
-        `订阅 ${SITE.name} 的${withSubject("资讯")} RSS（精选、全部动态、日报、周报、月报）：支持 Reeder、Folo、Inoreader、n8n，免费匿名订阅，无需注册。`,
-        `Subscribe to ${SITE.name}'s ${SITE.subject} news via RSS (top picks, all news, and the daily, weekly and monthly reports): works with Reeder, Folo, Inoreader and n8n. Free and anonymous, no sign-up.`,
+        `订阅 ${SITE.name} 的${withSubject("资讯")} RSS（全部动态、全文、日报、周报、月报）：支持 Reeder、Folo、Inoreader、n8n，免费匿名订阅，无需注册。`,
+        `Subscribe to ${SITE.name}'s ${SITE.subject} news via RSS (all news, full text, and the daily, weekly and monthly reports): works with Reeder, Folo, Inoreader and n8n. Free and anonymous, no sign-up.`,
       ),
     };
   }
@@ -111,8 +111,8 @@ function tabMeta(tab: string, track: AgentTrack | undefined, locale: Locale): { 
     return {
       title: t(`${withSubject("新闻")}免费 REST API 与 OpenAPI 文档`, `Free ${SITE.subject} News REST API and OpenAPI Docs`),
       description: t(
-        `${SITE.name} 公开只读 REST API（v${V}）：匿名 GET 请求，无需 API Key，提供${withSubject("精选动态")}、全文搜索、热点与日报 JSON 接口及 OpenAPI 3.1 定义。`,
-        `${SITE.name}'s public read-only REST API (v${V}): anonymous GET requests, no API key. JSON endpoints for ${SITE.subject} top picks, full-text search, trending stories and daily reports, plus an OpenAPI 3.1 definition.`,
+        `${SITE.name} 公开只读 REST API（v${V}）：匿名 GET 请求，无需 API Key，提供全部${withSubject("动态")}、全文搜索、热点与日报 JSON 接口及 OpenAPI 3.1 定义。`,
+        `${SITE.name}'s public read-only REST API (v${V}): anonymous GET requests, no API key. JSON endpoints for all ${SITE.subject} news, full-text search, trending stories and daily reports, plus an OpenAPI 3.1 definition.`,
       ),
     };
   }
@@ -240,7 +240,7 @@ export default function AgentPage() {
       <header className="lg:pt-5">
         <Kicker>{t("AGENT 接入", "For Agents")}</Kicker>
         <h1 data-page-title="" className="mt-4 text-ui-title-4 font-semibold leading-[1.3] text-ink sm:text-ui-title-6">{t(`把 ${SITE.name} 接进你的 Agent`, `Plug ${SITE.name} into your agent`)}</h1>
-        <p className="mt-3 max-w-[40em] text-ui-body leading-[1.8] text-ink-3">{t(`${TRACKS.map((w) => w.short).join("、")} ${WAYS.zh}种方式读的是同一份数据：精选、热点、日报、周报和月报，按你用的工具选一种就行。全部匿名只读，不用注册，也不用 API Key。`, `${namesEn(TRACKS.map((w) => w.short))}: ${WAYS.en} ways to read the same data, from top picks and trending stories to the daily, weekly and monthly reports. Pick whichever suits the tools you use. All anonymous and read-only: no sign-up, no API key.`)}</p>
+        <p className="mt-3 max-w-[40em] text-ui-body leading-[1.8] text-ink-3">{t(`${TRACKS.map((w) => w.short).join("、")} ${WAYS.zh}种方式读的是同一份数据：全部动态、热点、日报、周报和月报，按你用的工具选一种就行。全部匿名只读，不用注册，也不用 API Key。`, `${namesEn(TRACKS.map((w) => w.short))}: ${WAYS.en} ways to read the same data, from all news and trending stories to the daily, weekly and monthly reports. Pick whichever suits the tools you use. All anonymous and read-only: no sign-up, no API key.`)}</p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <span className={`${chip} ${healthy ? "text-ok" : "text-hot"}`}>
             <span className={`size-1.5 rounded-full ${healthy ? "bg-ok" : "bg-hot"}`} aria-hidden="true" />
