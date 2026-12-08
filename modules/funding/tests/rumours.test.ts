@@ -443,6 +443,45 @@ test("a listing after a planned financing does not confirm the financing", async
   ]));
 });
 
+test("IPO plans and negated completions stay out of the funding count", async () => {
+  const first = "2022-12-05";
+  await publish("云泽科技完成A轮融资", first + "T01:00:00Z");
+  const before = (await rebuildFundingRounds()).skipped["上市计划"] ?? 0;
+  const cases = [
+    ["星河生物拟募资赴港上市但尚未完成B轮融资", "rumour"],
+    ["星河生物拟募资赴港上市但未完成B轮融资", "rumour"],
+    ["星河生物拟募资赴港上市但没有完成B轮融资", "rumour"],
+    ["星河生物拟募资赴港上市并已完成B轮融资", "round"],
+    ["星河智造拟赴港上市募资10亿元", "listing"],
+    ["星河智造拟于明年递表赴港上市", "listing"],
+    ["计划赴美上市前", "listing"],
+    ["正洽谈赴港IPO前", "listing"],
+    ["正洽谈赴港IPO前最后一轮融资", "rumour"],
+    ["正在洽谈下一轮融资", "rumour"],
+    ["拟完成融资后赴港上市", "rumour"],
+    ["拟年内完成B轮融资：星河智造", "rumour"],
+    ["拟启动IPO但已完成A轮融资", "unknown"],
+    ["星河智造拟领投岩谷科技A轮融资", "rumour"],
+    ["红杉拟领投星河智造B轮融资", "rumour"],
+    ["红杉资本拟领投星河智造B轮融资", "rumour"],
+  ] as const;
+  const expected = [];
+  for (const [i, [title, kind]] of cases.entries()) {
+    const day = addDays(first, i + 1);
+    const id = await publish(title, day + "T01:00:00Z");
+    expected.push({ day, rows: kind === "round" ? [id] : [], rumours: kind === "rumour" ? [id] : [] });
+  }
+  const { skipped } = await rebuildFundingRounds();
+
+  const actual = [];
+  for (const { day } of expected) {
+    const answer = await window(`daily?key=${day}`);
+    actual.push({ day, rows: answer.rows.map(({ id }) => id), rumours: answer.rumours.map(({ id }) => id) });
+  }
+  assert.deepEqual(actual, expected);
+  assert.equal(skipped["上市计划"], before + cases.filter(([, kind]) => kind === "listing").length);
+});
+
 test("incomplete and listing-only audit titles do not create financing disclosures", async () => {
   const day = "2024-12-02";
   const at = day + "T01:00:00Z";
