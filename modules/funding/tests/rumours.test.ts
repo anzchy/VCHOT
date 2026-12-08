@@ -397,6 +397,9 @@ test("investor probes resolve quoted leads and merge hyphenated stages under the
   const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
   const unnamed = [
     "高瓴据悉投资数亿元参与一家机器人公司B轮融资",
+    "高瓴据悉投资数亿元参与未披露名称的机器人公司B轮融资",
+    "高瓴据悉投资数亿元参与未公开名称的机器人企业B轮融资",
+    "高瓴据悉投资数亿元参与不具名机器人公司B轮融资",
     "智元据悉投资数亿元参与未具名企业B轮融资",
     "智元据悉投资数亿元参与B轮融资",
     "智元据悉投资数亿元参与某机器人公司B轮融资",
