@@ -256,6 +256,10 @@ test("Chinese amounts keep their full original spelling and the correct precisio
     ["青澜完成两三亿元A轮融资", null, null],
     ["青峰完成千万元A轮融资", "千万元", "fuzzy"],
     ["青石完成约6千万元A轮融资", "约6千万元", "approximate"],
+    ["青柏完成超六 千万元A轮融资", "超六 千万元", "approximate"],
+    ["青溪完成半亿元A轮融资", null, null],
+    ["青桦完成一千二万元A轮融资", null, null],
+    ["青枝完成一千零二万元A轮融资", "一千零二万元", "exact"],
   ] as const;
   const ids = await Promise.all(cases.map(([title]) => publish({ at, title })));
   const approx = await publish({ at: "2026-02-03T02:00:00Z", title: "青源完成近二亿元A轮融资", source: 2 });

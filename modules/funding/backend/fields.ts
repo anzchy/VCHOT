@@ -16,10 +16,11 @@ export interface FundingFields {
 
 const CURRENCY = "新加坡元|美元|美金|欧元|港元|港币|英镑|日元|元";
 const DIGITS = "一二两三四五六七八九";
-const NUMERAL = `0-9０-９.．点零〇${DIGITS}十百千万亿数`;
+const NUMERAL = `0-9０-９.．点零〇${DIGITS}十百千万亿数半壹贰叁肆伍陆柒捌玖拾佰仟`;
 const QUALIFIER = "超过|将近|近|约|超|逾|过|上|达|突破";
-const AMOUNT = new RegExp(String.raw`(?<![${NUMERAL}])(${QUALIFIER})?\s*([${NUMERAL}]*\s*[万亿](?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
-const CHINESE_QUANTITY = new RegExp(`^(?:([${DIGITS}])千)?(?:[零〇]?([${DIGITS}])百)?(?:[零〇]?([${DIGITS}]?十))?(?:[零〇]?([${DIGITS}]))?$`);
+const AMOUNT = new RegExp(String.raw`(?<![${NUMERAL}])(${QUALIFIER})?\s*([${NUMERAL}]*\s*(?:[十百千]\s*)?[万亿](?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
+// A colloquial ending such as 一千二 can refer to 1200. Require an explicit unit or zero.
+const CHINESE_QUANTITY = new RegExp(`^(?!.*[千百][${DIGITS}]$)(?:([${DIGITS}])千)?(?:[零〇]?([${DIGITS}])百)?(?:[零〇]?([${DIGITS}]?十))?(?:[零〇]?([${DIGITS}]))?$`);
 const MULTIPLIER: Readonly<Record<string, number>> = { "": 1, 十: 10, 百: 100, 千: 1000 };
 const NOT_THIS_ROUND = /(?:累计|合计|共计|总计|累积|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟)[^，,。；;]{0,6}$/;
 const RANGE_LINK = "至|到|[-－–—−~～]";
