@@ -72,8 +72,12 @@ function namesOf(company: string, summary: string): string[] {
     if (n.length >= 2) out.add(n);
   };
   const plain = nfkc(company);
-  add(plain.replace(/[（(][^）)]*[）)]/g, ""));
-  for (const m of plain.matchAll(/[（(]([^）)]+)[）)]/g)) if (!REGION_NOTE.test(m[1]!.trim())) add(m[1]);
+  const legal = LEGAL_SUFFIX.test(plain);
+  add(legal || /\([^)]*\)$/.test(plain) && REGION_NOTE.test(plain.slice(plain.lastIndexOf("(") + 1, -1).trim())
+    ? plain : plain.replace(/\([^)]*\)/g, ""));
+  if (!legal) {
+    for (const m of plain.matchAll(/\(([^)]+)\)/g)) if (!REGION_NOTE.test(m[1]!.trim())) add(m[1]);
+  }
   const own = new Set(out);
   const text = nfkc(summary);
   // 「上海某某科技有限公司（以下简称“某某”）」「上海某某科技有限公司（某某）」 and the reverse 「某某（上海某某科技有限公司）」.
