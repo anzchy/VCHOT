@@ -279,7 +279,7 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
 
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
 const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
-const NOT_THIS_ROUND = /(?:累计|合计|共计|总计|累积|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟)[^，,。；;]{0,6}$/;
+const NOT_THIS_ROUND = /(?:累计|合计|共计|总计|累积|总额|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟)[^，,。；;]{0,6}$/;
 
 function amountsIn(text: string): (Amount & { index: number })[] {
   const out: (Amount & { index: number })[] = [];
@@ -299,6 +299,11 @@ function amountsIn(text: string): (Amount & { index: number })[] {
   return out;
 }
 
+/** Aggregate markers can precede the financing verb and other qualifiers. */
+function aggregateBefore(before: string): boolean {
+  return /(?:累计|合计|共计|总计|累积|总额|总金额|(?:两轮|多轮|系列)[^，,。；;]*共)[^，,。；;]*$/.test(before);
+}
+
 /** A clause of the summary's lead that the text ties to the chosen last round: 「天使+轮由…」「最新一轮…」「本轮…」. */
 function ofLastRound(clause: string, key: string): boolean {
   if (/^(?:其中)?(?:最新一轮|最后一轮|最新(?=引入|由|获))/.test(clause)) return true;
@@ -310,7 +315,10 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
   // Several rounds: an amount only when a clause ties it to the last round (a total of the rounds is not this round's).
   if (label.multi) {
     for (const clause of summaryLead(summary).split(/[，,]/).map((c) => c.trim()).filter((c) => ofLastRound(c, label.key))) {
-      const a = amountsIn(clause).find((x) => !NOT_THIS_ROUND.test(clause.slice(0, x.index)));
+      const a = amountsIn(clause).find((x) => {
+        const before = clause.slice(0, x.index);
+        return !NOT_THIS_ROUND.test(before) && !aggregateBefore(before);
+      });
       if (a) return strip(a);
     }
     return null;
@@ -318,31 +326,26 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
   const t = nfkc(title);
   const deal = dealClause(t);
   const dealAt = t.indexOf(deal);
-  const pick = (text: string, base: number, whole: string) => {
-    for (const a of amountsIn(text)) {
-      const before = whole.slice(0, base + a.index);
-      if (NOT_THIS_ROUND.test(before)) continue;
-      // An amount the summary calls cumulative (三轮累计近亿元) is not this round's, even when the title drops 累计.
-      if (new RegExp(`(?:累计|共计|总计)[^，,。]{0,8}${escapeRegExp(a.text.replace(/元$/, ""))}`).test(nfkc(summary))) return null;
-      return a;
-    }
-    return undefined;
-  };
+  const totals = new Set(nfkc(summary).split(/[，,。；;]/).flatMap((clause) => amountsIn(clause)
+    .filter((a) => aggregateBefore(clause.slice(0, a.index)))
+    .map((a) => amountText(a.text))));
+  const pick = (text: string, base: number, whole: string) => amountsIn(text).find((a) => {
+    const before = whole.slice(0, base + a.index);
+    return !NOT_THIS_ROUND.test(before) && !aggregateBefore(before) && !totals.has(amountText(a.text));
+  });
   const fromTitle = pick(deal, dealAt, t);
-  if (fromTitle !== undefined) return fromTitle ? strip(fromTitle) : null;
+  if (fromTitle) return strip(fromTitle);
   const first = nfkc(summary).split(/[。；;]/)[0] ?? "";
   for (const clause of first.split(/[，,]/)) {
     if (!/融资|募资|增资|投资/.test(clause)) continue;
     const at = first.indexOf(clause);
     const found = pick(clause, at, first);
-    if (found === null) return null;
     if (found) return strip(found);
   }
   return null;
 }
 
 const strip = (a: Amount & { index?: number }): Amount => ({ text: a.text, tier: a.tier, currency: a.currency });
-const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const GENERIC_INVESTOR = /^(?:多家|知名|头部|国际|若干|一家|数家|多位|其他|部分|产业|专业|地方|全球|国内|海外|老股东$|新股东$|现有股东$|原有股东$|个人$|高净值个人$)|(?:^[省市区县、和及与]+[两二三四]级基金$|机构|投资方|投资人们|股东|资本方|产业方|资方|合作伙伴|国资平台|现有方|新投资方|相关方|参与方)$/;
 /**
