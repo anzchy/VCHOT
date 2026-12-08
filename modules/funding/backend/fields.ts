@@ -3,7 +3,7 @@ import { TOPIC_TAGS } from "@aihot/industry/taxonomy";
 import type { FundingWindowRow } from "../contract.ts";
 
 type Tier = NonNullable<FundingWindowRow["amountTier"]>;
-type Amount = { text: string; tier: Tier; currency: string; value: string };
+type Amount = { text: string; tier: Tier; currency: string; value: string | null };
 export interface FundingFields {
   amount: Amount | null;
   amountReports: Array<{ articleId: string; amount: string }>;
@@ -14,7 +14,11 @@ export interface FundingFields {
 }
 
 const CURRENCY = "新加坡元|美元|美金|欧元|港元|港币|英镑|日元|元";
-const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:[0-9０-９]+(?:[.．][0-9０-９]+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
+const DIGITS = "一二两三四五六七八九";
+const NUMERAL = `0-9０-９.．点零〇${DIGITS}十百千万亿数`;
+const AMOUNT = new RegExp(String.raw`(?<![${NUMERAL}])(超过|将近|近|约|超|逾|过|上|达|突破)?\s*([${NUMERAL}]*\s*[万亿](?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
+const CHINESE_QUANTITY = new RegExp(`^(?:([${DIGITS}])千)?(?:[零〇]?([${DIGITS}])百)?(?:[零〇]?([${DIGITS}]?十))?(?:[零〇]?([${DIGITS}]))?$`);
+const MULTIPLIER: Readonly<Record<string, number>> = { "": 1, 十: 10, 百: 100, 千: 1000 };
 const NOT_THIS_ROUND = /(?:累计|合计|共计|总计|累积|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟)[^，,。；;]{0,6}$/;
 const RANGE_LEFT = /[0-9０-９](?:[.．][0-9０-９]+)?\s*(?:万|亿)?\s*(?:美元|美金|欧元|港元|港币|元)?\s*(?:至|到|[-–—−~～])\s*$/;
 const RANGE_RIGHT = /^\s*(?:至|到|[-–—−~～])\s*[0-9０-９]/;
@@ -23,16 +27,32 @@ const TIER: Record<Tier, number> = { fuzzy: 0, approximate: 1, exact: 2 };
 const normalized = (s: string) => s.normalize("NFKC").replace(/\s+/g, "");
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Compare concrete values written in the same unit without changing the displayed amount. */
+function concreteValue(quantity: string, unit: string): string | null {
+  const arabic = /^(\d+(?:\.\d+)?)([十百千]?)$/.exec(quantity);
+  if (arabic) return `${Number(arabic[1]) * MULTIPLIER[arabic[2]!]!}${unit}`;
+  if (!quantity) return null;
+  const chinese = CHINESE_QUANTITY.exec(quantity);
+  if (!chinese) return null;
+  const digit = (s = "") => s ? "一二三四五六七八九".indexOf(s === "两" ? "二" : s) + 1 : 0;
+  const [, thousands, hundreds, tens, ones] = chinese;
+  const value = digit(thousands) * 1000 + digit(hundreds) * 100 + (tens ? (digit(tens.slice(0, -1)) || 1) * 10 : 0) + digit(ones);
+  return value ? `${value}${unit}` : null;
+}
+
 function* amountsIn(text: string): Generator<Amount & { index: number }> {
   for (const m of text.matchAll(AMOUNT)) {
     const [whole, prefix, num, currency, rmb] = m;
-    if (!currency && !rmb && !/级/.test(whole) && !/[0-9０-９数]/.test(num!)) continue;
+    const [, quantity, unit] = /^(.*)([万亿])(?:多|余)?(?:级)?$/.exec(normalized(num!))!;
+    const value = concreteValue(quantity!, unit!);
+    const vague = /^(?:数[十百千]?|[百千]?)$/.test(quantity!);
+    if (!value && (!vague || (!currency && !rmb && !/[数级]/.test(whole)))) continue;
     const index = m.index + whole.length - whole.trimStart().length;
     if (RANGE_LEFT.test(text.slice(0, index)) || RANGE_RIGHT.test(text.slice(m.index + whole.length))) continue;
     yield {
       text: whole.trim(),
-      value: normalized(num!).replace(/余$/, ""),
-      tier: /数|级|多/.test(whole) ? "fuzzy" : prefix || /余/.test(whole) ? "approximate" : "exact",
+      value,
+      tier: /数|级|多/.test(whole) ? "fuzzy" : prefix || /余/.test(whole) ? "approximate" : value === null ? "fuzzy" : "exact",
       currency: currency === "美金" ? "美元" : currency === "港币" ? "港元" : !currency || currency === "元" ? "人民币" : currency,
       index,
     };
@@ -107,7 +127,7 @@ function addAmount(fields: FundingFields, articleId: string, title: string, deal
   }
   if (amount.tier === current.tier && amount.tier !== "fuzzy") {
     fields.amountReports.push(report);
-    if (amount.value !== current.value) fields.amountConflict = true;
+    if (current.value !== null && amount.value !== null && amount.value !== current.value) fields.amountConflict = true;
   }
   return false;
 }

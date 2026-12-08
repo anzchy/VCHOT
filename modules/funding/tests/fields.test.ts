@@ -245,3 +245,29 @@ test("ranges, joint totals and tentative investors do not become confirmed field
   assert.deepEqual(rows.get("远岬")?.investors, []);
   assert.deepEqual(rows.get("栖峰")?.investors, ["松湾资本"]);
 });
+
+test("Chinese amounts keep their full original spelling and the correct precision", async () => {
+  const at = "2026-02-02T02:00:00Z";
+  const cases = [
+    ["青晶完成超六千万元A轮融资", "超六千万元", "approximate"],
+    ["青源完成近一亿元A轮融资", "近一亿元", "approximate"],
+    ["青原完成三亿元A轮融资", "三亿元", "exact"],
+    ["青禾完成五千万元A轮融资", "五千万元", "exact"],
+    ["青澜完成两三亿元A轮融资", null, null],
+    ["青峰完成千万元A轮融资", "千万元", "fuzzy"],
+    ["青石完成约6千万元A轮融资", "约6千万元", "approximate"],
+  ] as const;
+  const ids = await Promise.all(cases.map(([title]) => publish({ at, title })));
+  const approx = await publish({ at: "2026-02-03T02:00:00Z", title: "青源完成近二亿元A轮融资", source: 2 });
+  await publish({ at: "2026-02-03T02:00:00Z", title: "青原完成3亿元A轮融资", source: 2 });
+  await rebuildFundingRounds();
+
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(rows.get(ids[2]!)?.amountDisclosures, [], "三亿元 and 3亿元 describe the same value");
+  for (const [[title, amount, tier], id] of cases.map((item, index) => [item, ids[index]!] as const)) {
+    assert.deepEqual([rows.get(id)?.amount, rows.get(id)?.amountTier], [amount, tier], title);
+  }
+  assert.deepEqual(rows.get(ids[1]!)?.amountDisclosures.map(({ articleId, amount }) => [articleId, amount]), [
+    [ids[1], "近一亿元"], [approx, "近二亿元"],
+  ]);
+});
