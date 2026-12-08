@@ -1,6 +1,7 @@
 import "../../../tests/setup.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { addDays } from "@aihot/contracts/time";
 import { setVisibility } from "@aihot/backend/admin/content";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { closeDb, sql } from "@aihot/backend/db";
@@ -195,6 +196,49 @@ test("拟 keeps its deal meaning across time, methods and IPO context", async ()
     new Map([[completed, "澄海智造"], [name, "华拟真科技"]]));
 });
 
+test("拟 defaults to a hedge and keeps the proposing company across audit wordings", async () => {
+  const company = "星河智造";
+  const suffixes = [
+    "拟于年内完成B轮融资", "拟再融资10亿元", "拟赴港IPO前完成最后一轮融资", "拟通过增资引入战投", "拟定增募资10亿",
+    "拟在年内完成B轮融资", "拟今年完成新一轮融资", "拟年内完成B轮融资", "拟明年完成C轮融资", "拟上半年完成B轮融资",
+    "拟近期完成B轮融资", "拟尽快完成新一轮融资", "拟在年底前完成新一轮融资", "拟年底前完成新一轮融资",
+    "拟开展新一轮融资", "拟展开新一轮融资", "拟进一步融资", "拟分拆子公司融资", "拟冲刺IPO前完成最后一轮融资",
+    "拟在港上市前完成融资", "拟由红杉领投新一轮融资", "拟以10亿元增资岩谷科技", "拟引进战略投资者",
+    "拟今年内启动新一轮融资", "拟寻求新一轮融资", "拟引入战投", "拟B+轮融资", "拟Pre-A轮融资",
+    "拟以现金认购股份", "拟出资5亿元入股岩谷科技", "拟定向增发募资", "拟非公开发行股票募资", "拟追加投资", "拟受让股权",
+  ];
+  const cases = [
+    ...suffixes.map((suffix) => [company + suffix, company] as const),
+    ["星辰科技拟议A轮融资", "星辰科技"],
+    ["星河科技拟由红杉领投B轮融资", "星河科技"],
+    ["星河科技拟在年底前完成B轮融资", "星河科技"],
+    ["快讯：据悉星河智造拟年内完成B轮融资", company],
+    ["「星河智造」拟年内完成B轮融资", company],
+    ["星河智造股份拟以2亿元增资岩谷科技", "星河智造股份"],
+  ] as const;
+  const firstDay = "2024-02-01";
+  const confirmationDay = addDays(firstDay, cases.length);
+  const confirmationIds = new Map<string, string>();
+  for (const name of new Set(cases.map(([, company]) => company))) {
+    confirmationIds.set(name, await publish(`${name}完成新一轮融资`, confirmationDay + "T02:00:00Z"));
+  }
+  const expected = [];
+  for (const [index, [title, name]] of cases.entries()) {
+    const day = addDays(firstDay, index);
+    const id = await publish(title, day + "T01:00:00Z");
+    expected.push({ day, rows: [], rumours: [{ id, title, confirmation: { id: confirmationIds.get(name), disclosedOn: confirmationDay } }] });
+  }
+  await rebuildFundingRounds();
+
+  const actual = [];
+  for (const { day } of expected) {
+    const answer = await window(`daily?key=${day}`);
+    actual.push({ day, rows: answer.rows.map(({ company }) => company),
+      rumours: answer.rumours.map(({ id, title, confirmation }) => ({ id, title, confirmation })) });
+  }
+  assert.deepEqual(actual, expected);
+});
+
 test("拟 in company names survives time modifiers and unfamiliar name endings", async () => {
   // Separate disclosure windows so the 华拟智能 A-round reports each become their own primary report.
   const cases = [
@@ -206,6 +250,14 @@ test("拟 in company names survives time modifiers and unfamiliar name endings",
     ["2023-08-02", "华拟智能科技完成A轮融资", "华拟智能科技"],
     ["2023-09-12", "拟合数据完成A轮融资", "拟合数据"],
     ["2023-10-23", "拟境科技获得B轮融资", "拟境科技"],
+    ["2023-11-15", "华拟获数千万元融资", "华拟"],
+    ["2023-11-16", "华拟完成A轮融资", "华拟"],
+    ["2023-12-27", "华拟于近日完成A轮融资", "华拟"],
+    ["2024-01-02", "华拟真于近日完成A轮融资", "华拟真"],
+    ["2024-01-03", "虚拟投资顾问平台「投研云」完成A轮融资", "投研云"],
+    ["2024-01-04", "虚拟现实公司星河科技完成A轮融资", "星河科技"],
+    ["2023-10-28", "模拟芯片公司星河科技完成A轮融资", "星河科技"],
+    ["2024-01-06", "拟上市公司星河智造完成Pre-IPO轮融资", "星河智造"],
   ] as const;
   const expected = [];
   for (const [day, title, company] of cases) {
