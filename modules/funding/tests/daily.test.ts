@@ -72,3 +72,40 @@ test("a manual rebuild shows each public funding article of the newest Beijing d
 
   for (const headers of [{}, { cookie: "funding-previewer=no" }]) assert.equal((await daily(headers)).status, 401);
 });
+
+test("a withdrawn, summary-only, recategorised or corrected article, or one whose source left the editorial pool, hides its whole row until the next rebuild", async () => {
+  const kept = await article("2025-04-01T01:00:00Z", `戊公司完成Pre-A轮融资-${T}`);
+  const withdrawn = await article("2025-04-01T02:00:00Z", `己公司完成5亿元C轮融资-${T}`);
+  const summaryOnly = await article("2025-04-01T03:00:00Z", `庚公司完成战略融资-${T}`);
+  const recategorised = await article("2025-04-01T04:00:00Z", `辛公司完成种子轮融资-${T}`);
+  const corrected = await article("2025-04-01T05:00:00Z", `壬公司完成A+轮融资-${T}`);
+  await rebuildFundingRounds();
+  const first = await daily();
+  assert.equal(first.body!.count, 5);
+  assert.equal(first.cacheControl, "private, no-cache", "checked at the origin on every request, never kept by a shared cache");
+  assert.equal((await daily({ cookie: PREVIEWER, "if-none-match": first.etag! })).status, 304, "an unchanged answer revalidates");
+
+  // No rebuild runs between these changes and the reads below.
+  await setVisibility(withdrawn, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  await setVisibility(summaryOnly, { visibility: "summary-only", reason: "仅摘要", version: 0 }, "test");
+  await overrideFields(recategorised, { fields: { category: "policy" }, reason: "改类别", version: 0 }, "test");
+  await overrideFields(corrected, { fields: { title: `壬公司完成A+轮融资（更正）-${T}` }, reason: "更正标题", version: 0 }, "test");
+  const after = await daily({ cookie: PREVIEWER, "if-none-match": first.etag! });
+  assert.equal(after.status, 200, "the guarded answer has a new ETag");
+  assert.deepEqual(after.body!.rows.map((r) => r.id), [kept]);
+  assert.equal(after.body!.count, 1);
+  assert.ok(!JSON.stringify(after.body).includes("5亿元"), "nothing the withdrawn article supplied is in the answer");
+  assert.notEqual(after.etag, first.etag);
+
+  await sql`UPDATE sources SET participation_mode = 'isolated' WHERE id = ${SOURCE}`;
+  try {
+    assert.deepEqual((await daily()).body, { day: null, count: 0, rows: [] }, "a source isolated since the rebuild hides its rows");
+  } finally {
+    await sql`UPDATE sources SET participation_mode = 'editorial' WHERE id = ${SOURCE}`;
+  }
+
+  await rebuildFundingRounds();
+  const rebuilt = await daily();
+  assert.deepEqual(rebuilt.body!.rows.map((r) => r.id), [corrected, kept], "the rebuild takes the correction and leaves out the rest");
+  assert.equal(rebuilt.body!.rows[0]!.title, `壬公司完成A+轮融资（更正）-${T}`);
+});
