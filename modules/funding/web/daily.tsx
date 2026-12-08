@@ -176,10 +176,10 @@ export default function FundingWindowPreview() {
                     <span className="text-ink-4">{t(`${row.filterBucket}（标签来自模型）`, `${BUCKET_EN[row.filterBucket]} (model label)`)}</span>
                   )}
                 </div>
-                <Link to={`/items/${row.id}`} className="mt-1 block text-ui-subheading-sm font-[650] leading-[1.5] text-ink hover:text-accent">
-                  {row.company}
-                  {row.title !== row.company && <span className="block text-ui-body-sm text-ink-3">{row.title}</span>}
-                </Link>
+                <h2 className="mt-1 text-ui-subheading-sm font-[650] leading-[1.5] text-ink">
+                  <Link to={`/items/${row.id}`} className="hover:text-accent">{row.company}</Link>
+                </h2>
+                {row.title !== row.company && <p className="text-ui-body-sm text-ink-3">{row.title}</p>}
                 {row.summary && <p className="mt-1 text-ui-body-sm-plus leading-[1.7] text-ink-3 lg:text-ui-body lg:leading-[1.75]">{row.summary}</p>}
                 {row.publishers.length > 1 ? (
                   <details className="mt-2 text-ui-caption-lg text-ink-3">

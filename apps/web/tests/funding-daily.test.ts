@@ -91,7 +91,9 @@ test("the preview names the round, opens its primary report and lists its unique
   assert.equal(res.status, 200, web.logs());
   const $ = cheerio.load(await res.text());
   assert.match($("main").text(), /1 笔融资/);
-  assert.match($('a[href="/items/primary-1"]').text(), /云湾科技/);
+  const link = $('a[href="/items/primary-1"]');
+  assert.equal(link.text().trim(), "云湾科技");
+  assert.equal(link.closest("h2").next().text(), "虚构行业动态", "the headline is ordinary text below the company link");
   assert.match($("main").text(), /轮次未标注/);
   assert.match($("main").text(), /标签来自模型/);
   assert.match($("details > summary").text(), /2 家报道/);
