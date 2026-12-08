@@ -1,37 +1,11 @@
 {
-  "status": "已标注（第三回合，2026-12-07）：候选由调度者从公开页面原样采集，标注在任何解析器运行之前完成并单独提交。",
-  "labelledBy": "implementor (issue #18, round 3), 2026-12-07, from title and summary only, before any parser run on these items; pending Codex review and a 15-item spot check by the site owner",
-  "frozenAt": "see docs/funding-rules.md 「冻结」; run once with --set rumours-r2 --final",
-  "protocol": "Blind rumour set. At least 20 true rumours and 20 confusers (gold confirmed or negative) that the rules have never been tuned on: deduplicate verbatim against rumours.json, history.json, roundups.json, the snapshot and the other r2 files. Confusers must include real titles where 有望 modifies an amount or valuation of a completed round, and where 拟 / 拟投资 appears in a completed round (trap: amount-hedge, ni-in-completed). A rumour and its confirmation share a pair id and stay in this file together. Prefer Chinese start-ups; record how many are overseas.",
+  "status": "第三回合历史样本，现为开发资料。禁止作为独立留出集。",
+  "labelledBy": "Issue #18 第三回合实施者原始标注，Codex 已独立复核，按 #33 更正。使用者抽查 15 条待完成。",
+  "frozenAt": "历史冻结 4c86b80，原始标注 d6fde4a。现有标注仅供开发资料和溯源。",
+  "protocol": "新独立样本只采用站点公开出口形状，逐字核对并排除与所有已见资料同一笔的报道（含转载、传闻及确认）。本文件及 excluded 中的记录都纳入重叠核对。",
   "fields": "id, title, summary (optional), publishedAt, source, url, gold (rumour | confirmed | negative), pair, company, trap",
   "collection": "投资界快讯 /first/1-400（全部类别，2026-07 至 2026-11-24 的条目；第 31 页起列表只有月日，按文章 id 连续性定为 2026 年）与新浪财经 7x24 公开接口（2026-12-01 至 12-07）。标题原样复制；新浪快讯取【】内为标题、其后为摘要。已与现有样本和 holdout-r3 逐字去重（去掉 2 条）。 新浪财经 7x24 不是站点信源（使用者 2026-12-07 决定保留，结果按 sourceId 分开报数）。DeepSeek 的确认报道 c3-e906da52ac 来自汇总稿候选，按规程与它的传闻放在本文件。source 是信源名，sourceId 是信源 id。",
   "items": [
-    {
-      "id": "c3-5120a5b2c2",
-      "title": "OpenAI据悉以1.25万亿美元估值融资150亿美元",
-      "summary": "据报道，OpenAI以1.25万亿美元估值融资150亿美元。（界面新闻）",
-      "publishedAt": "2026-11-13T08:20:00+08:00",
-      "source": "投资界快讯",
-      "sourceId": "pedaily-first",
-      "url": "https://www.pedaily.cn/first/192088.shtml",
-      "gold": "rumour",
-      "company": "OpenAI",
-      "pair": "openai-2026h2",
-      "overseas": true
-    },
-    {
-      "id": "c3-63c9080e45",
-      "title": "OpenAI拟融资300亿美元",
-      "summary": "9月30日消息，据报道，OpenAI正计划筹集至少300亿美元资金，并寻求约1.4万亿美元估值。报道称，此轮融资可能作为IPO前的过渡性融资，为公司提供进一步扩张所需资本。OpenAI此前已于今年3月完成一轮融资，获得1220亿美元承诺资本，公司估值达到8520亿美元。OpenAI首席执行官山姆·奥特曼此前表示，公司不会在2026年上市，并称这一决定与人工智能安全方面的考虑有关。（财联社）",
-      "publishedAt": "2026-09-30T08:18:00+08:00",
-      "source": "投资界快讯",
-      "sourceId": "pedaily-first",
-      "url": "https://www.pedaily.cn/first/182893.shtml",
-      "gold": "rumour",
-      "company": "OpenAI",
-      "pair": "openai-2026h2",
-      "overseas": true
-    },
     {
       "id": "c3-c564f24e73",
       "title": "曝Manus正商谈融资 5 亿美元，估值拟达40亿美元",
@@ -54,44 +28,6 @@
       "url": "https://www.pedaily.cn/first/179346.shtml",
       "gold": "confirmed",
       "company": "金竟科技",
-      "overseas": false
-    },
-    {
-      "id": "c3-a65449b2e6",
-      "title": "OpenAI据悉考虑新一轮融资，估值或超1.2万亿美元",
-      "summary": "9月16日消息，据报道，OpenAI正与投资者就新一轮融资展开初步磋商，这轮融资可能令这家ChatGPT开发商在首次公开募股（IPO）前的估值超过1.2万亿美元。OpenAI首席执行官山姆·奥特曼此前表示，IPO仍在筹备之中，但今年不会上市。与此同时，这轮融资将使OpenAI的估值超过其主要竞争对手Anthropic。Anthropic今年5月完成融资后的估值为9,650亿美元。（界面新闻）",
-      "publishedAt": "2026-09-16T08:18:00+08:00",
-      "source": "投资界快讯",
-      "sourceId": "pedaily-first",
-      "url": "https://www.pedaily.cn/first/179296.shtml",
-      "gold": "rumour",
-      "company": "OpenAI",
-      "pair": "openai-2026h2",
-      "overseas": true
-    },
-    {
-      "id": "c3-878d2485e8",
-      "title": "月之暗面Kimi将以投前500亿美元估值洽谈IPO前最后一轮融资",
-      "summary": "国内大模型独角兽月之暗面计划于8月启动上市前最后一轮融资谈判，目标估值为投前500亿美元。据知情人士透露，公司预计将在未来几天完成KimiK3发布前启动的一轮融资，该轮融资估值约投前315亿美元。融资完成后，月之暗面将立即启动新一轮融资洽谈，这将成为公司赴港上市前的最后一次私募股权融资。公司最快可能于6个月内登陆香港资本市场。（财联社）",
-      "publishedAt": "2026-07-22T08:08:00+08:00",
-      "source": "投资界快讯",
-      "sourceId": "pedaily-first",
-      "url": "https://www.pedaily.cn/first/167067.shtml",
-      "gold": "rumour",
-      "company": "月之暗面Kimi/月之暗面",
-      "overseas": false
-    },
-    {
-      "id": "c3-2ce8ff5484",
-      "title": "据报道DeepSeek开启第二轮外部融资，募资规模约为500亿",
-      "summary": "据科技媒体The Information报道，中国头部AI大模型独角兽DeepSeek正计划以高达 5000亿元人民币的估值开启第二轮外部融资，募资规模约为500亿元人民币。此外，DeepSeek已聘请投资银行，筹备于明年在上海证券交易所上市。（投资界）",
-      "publishedAt": "2026-08-27T08:10:00+08:00",
-      "source": "投资界快讯",
-      "sourceId": "pedaily-first",
-      "url": "https://www.pedaily.cn/first/174208.shtml",
-      "gold": "rumour",
-      "company": "DeepSeek",
-      "pair": "deepseek-r2",
       "overseas": false
     },
     {
@@ -119,45 +55,6 @@
       "overseas": true
     },
     {
-      "id": "c3-aa9db67f65",
-      "title": "Databricks据悉洽谈新一轮融资，估值将达2320亿美元",
-      "summary": "当地时间12月2日，据报道，知情人士透露，Databricks正在洽谈新一轮融资，估值将达到2320亿美元（不含此次筹集的资金）。若交易达成，Databricks将进一步巩固其作为全球最具价值初创企业之一的地位。知情人士称，TPG正就领投该轮融资进行商讨；Databricks计划筹集20亿至30亿美元资金。目前谈判仍在进行中，具体细节仍有可能发生变化。",
-      "publishedAt": "2026-12-03T08:16:47+08:00",
-      "source": "新浪财经 7x24",
-      "sourceId": "sina-7x24",
-      "url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkavcqk6456767.d.html",
-      "gold": "rumour",
-      "company": "Databricks",
-      "pair": "databricks-2026-12",
-      "overseas": true
-    },
-    {
-      "id": "c3-d478a32a3b",
-      "title": "Waymo洽谈获得大约1400亿美元估值。",
-      "summary": "Waymo洽谈获得大约1400亿美元估值。",
-      "publishedAt": "2026-12-04T03:30:48+08:00",
-      "source": "新浪财经 7x24",
-      "sourceId": "sina-7x24",
-      "url": "https://finance.sina.cn/7x24/2026-12-04/detail-inkaxafv0006096.d.html",
-      "gold": "rumour",
-      "company": "Waymo",
-      "overseas": true,
-      "unsure": "标题只说“洽谈获得估值”，没写融资；按融资洽谈记传闻"
-    },
-    {
-      "id": "c3-824ec03977",
-      "title": "Databricks正洽谈新一轮融资，估值或达2320亿美元。",
-      "summary": "Databricks正洽谈新一轮融资，估值或达2320亿美元。",
-      "publishedAt": "2026-12-03T05:14:23+08:00",
-      "source": "新浪财经 7x24",
-      "sourceId": "sina-7x24",
-      "url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkauxhs9075868.d.html",
-      "gold": "rumour",
-      "company": "Databricks",
-      "pair": "databricks-2026-12",
-      "overseas": true
-    },
-    {
       "id": "c3-1532298e70",
       "title": "知情人士称国货鞋履PANE正在进行新一轮融资",
       "summary": "12月4日，从知情人士处获悉，国货鞋履品牌PANE正在进行新一轮融资。此前有市场传闻称，红杉资本与真格基金成为了PANE的最新股东。就该消息向PANE、红杉资本及真格基金求证，截至发稿未获回复。",
@@ -179,7 +76,7 @@
       "url": "https://www.pedaily.cn/first/193484.shtml",
       "gold": "confirmed",
       "company": "安纳智芯",
-      "trap": "ni-in-completed",
+      "trap": null,
       "overseas": false
     },
     {
@@ -192,7 +89,7 @@
       "url": "https://www.pedaily.cn/first/193413.shtml",
       "gold": "confirmed",
       "company": "元示科技",
-      "trap": "ni-in-completed",
+      "trap": null,
       "overseas": false
     },
     {
@@ -205,7 +102,7 @@
       "url": "https://www.pedaily.cn/first/192583.shtml",
       "gold": "confirmed",
       "company": "无界进化",
-      "trap": "ni-in-completed",
+      "trap": null,
       "overseas": false
     },
     {
@@ -218,7 +115,7 @@
       "url": "https://www.pedaily.cn/first/186422.shtml",
       "gold": "confirmed",
       "company": "粒曼生物",
-      "trap": "ni-in-completed",
+      "trap": null,
       "overseas": false
     },
     {
@@ -244,8 +141,121 @@
       "url": "https://www.pedaily.cn/first/178491.shtml",
       "gold": "confirmed",
       "company": "超维动力",
-      "trap": "ni-in-completed",
+      "trap": null,
       "overseas": false
+    }
+  ],
+  "excluded": [
+    {
+      "id": "c3-5120a5b2c2",
+      "title": "OpenAI据悉以1.25万亿美元估值融资150亿美元",
+      "summary": "据报道，OpenAI以1.25万亿美元估值融资150亿美元。（界面新闻）",
+      "publishedAt": "2026-11-13T08:20:00+08:00",
+      "source": "投资界快讯",
+      "sourceId": "pedaily-first",
+      "url": "https://www.pedaily.cn/first/192088.shtml",
+      "gold": "rumour",
+      "company": "OpenAI",
+      "pair": "openai-2026h2",
+      "overseas": true,
+      "exclusion": "与已见数据同一笔交易"
+    },
+    {
+      "id": "c3-63c9080e45",
+      "title": "OpenAI拟融资300亿美元",
+      "summary": "9月30日消息，据报道，OpenAI正计划筹集至少300亿美元资金，并寻求约1.4万亿美元估值。报道称，此轮融资可能作为IPO前的过渡性融资，为公司提供进一步扩张所需资本。OpenAI此前已于今年3月完成一轮融资，获得1220亿美元承诺资本，公司估值达到8520亿美元。OpenAI首席执行官山姆·奥特曼此前表示，公司不会在2026年上市，并称这一决定与人工智能安全方面的考虑有关。（财联社）",
+      "publishedAt": "2026-09-30T08:18:00+08:00",
+      "source": "投资界快讯",
+      "sourceId": "pedaily-first",
+      "url": "https://www.pedaily.cn/first/182893.shtml",
+      "gold": "rumour",
+      "company": "OpenAI",
+      "pair": "openai-2026h2",
+      "overseas": true,
+      "exclusion": "与已见数据同一笔交易"
+    },
+    {
+      "id": "c3-a65449b2e6",
+      "title": "OpenAI据悉考虑新一轮融资，估值或超1.2万亿美元",
+      "summary": "9月16日消息，据报道，OpenAI正与投资者就新一轮融资展开初步磋商，这轮融资可能令这家ChatGPT开发商在首次公开募股（IPO）前的估值超过1.2万亿美元。OpenAI首席执行官山姆·奥特曼此前表示，IPO仍在筹备之中，但今年不会上市。与此同时，这轮融资将使OpenAI的估值超过其主要竞争对手Anthropic。Anthropic今年5月完成融资后的估值为9,650亿美元。（界面新闻）",
+      "publishedAt": "2026-09-16T08:18:00+08:00",
+      "source": "投资界快讯",
+      "sourceId": "pedaily-first",
+      "url": "https://www.pedaily.cn/first/179296.shtml",
+      "gold": "rumour",
+      "company": "OpenAI",
+      "pair": "openai-2026h2",
+      "overseas": true,
+      "exclusion": "与已见数据同一笔交易"
+    },
+    {
+      "id": "c3-878d2485e8",
+      "title": "月之暗面Kimi将以投前500亿美元估值洽谈IPO前最后一轮融资",
+      "summary": "国内大模型独角兽月之暗面计划于8月启动上市前最后一轮融资谈判，目标估值为投前500亿美元。据知情人士透露，公司预计将在未来几天完成KimiK3发布前启动的一轮融资，该轮融资估值约投前315亿美元。融资完成后，月之暗面将立即启动新一轮融资洽谈，这将成为公司赴港上市前的最后一次私募股权融资。公司最快可能于6个月内登陆香港资本市场。（财联社）",
+      "publishedAt": "2026-07-22T08:08:00+08:00",
+      "source": "投资界快讯",
+      "sourceId": "pedaily-first",
+      "url": "https://www.pedaily.cn/first/167067.shtml",
+      "gold": "rumour",
+      "company": "月之暗面Kimi",
+      "overseas": false,
+      "exclusion": "与已见数据同一笔交易"
+    },
+    {
+      "id": "c3-2ce8ff5484",
+      "title": "据报道DeepSeek开启第二轮外部融资，募资规模约为500亿",
+      "summary": "据科技媒体The Information报道，中国头部AI大模型独角兽DeepSeek正计划以高达 5000亿元人民币的估值开启第二轮外部融资，募资规模约为500亿元人民币。此外，DeepSeek已聘请投资银行，筹备于明年在上海证券交易所上市。（投资界）",
+      "publishedAt": "2026-08-27T08:10:00+08:00",
+      "source": "投资界快讯",
+      "sourceId": "pedaily-first",
+      "url": "https://www.pedaily.cn/first/174208.shtml",
+      "gold": "rumour",
+      "company": "DeepSeek",
+      "pair": "deepseek-r2",
+      "overseas": false,
+      "exclusion": "与已见数据同一笔交易"
+    },
+    {
+      "id": "c3-aa9db67f65",
+      "title": "Databricks据悉洽谈新一轮融资，估值将达2320亿美元",
+      "summary": "当地时间12月2日，据报道，知情人士透露，Databricks正在洽谈新一轮融资，估值将达到2320亿美元（不含此次筹集的资金）。若交易达成，Databricks将进一步巩固其作为全球最具价值初创企业之一的地位。知情人士称，TPG正就领投该轮融资进行商讨；Databricks计划筹集20亿至30亿美元资金。目前谈判仍在进行中，具体细节仍有可能发生变化。",
+      "publishedAt": "2026-12-03T08:16:47+08:00",
+      "source": "新浪财经 7x24",
+      "sourceId": "sina-7x24",
+      "url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkavcqk6456767.d.html",
+      "gold": "rumour",
+      "company": "Databricks",
+      "pair": "databricks-2026-12",
+      "overseas": true,
+      "exclusion": "与已见数据同一笔交易"
+    },
+    {
+      "id": "c3-d478a32a3b",
+      "title": "Waymo洽谈获得大约1400亿美元估值。",
+      "summary": "Waymo洽谈获得大约1400亿美元估值。",
+      "publishedAt": "2026-12-04T03:30:48+08:00",
+      "source": "新浪财经 7x24",
+      "sourceId": "sina-7x24",
+      "url": "https://finance.sina.cn/7x24/2026-12-04/detail-inkaxafv0006096.d.html",
+      "gold": "rumour",
+      "company": "Waymo",
+      "overseas": true,
+      "unsure": "标题只说“洽谈获得估值”，没写融资；按融资洽谈记传闻",
+      "exclusion": "标题只写估值洽谈，没有融资交易，按复核暂排除，待使用者确认。"
+    },
+    {
+      "id": "c3-824ec03977",
+      "title": "Databricks正洽谈新一轮融资，估值或达2320亿美元。",
+      "summary": "Databricks正洽谈新一轮融资，估值或达2320亿美元。",
+      "publishedAt": "2026-12-03T05:14:23+08:00",
+      "source": "新浪财经 7x24",
+      "sourceId": "sina-7x24",
+      "url": "https://finance.sina.cn/7x24/2026-12-03/detail-inkauxhs9075868.d.html",
+      "gold": "rumour",
+      "company": "Databricks",
+      "pair": "databricks-2026-12",
+      "overseas": true,
+      "exclusion": "与已见数据同一笔交易"
     },
     {
       "id": "c3-caaaaf79c8",
@@ -258,7 +268,8 @@
       "gold": "rumour",
       "company": "翱捷创芯",
       "overseas": false,
-      "unsure": "上市公司控股子公司董事会通过、协议未签的增资扩股；按未完成的私募融资记传闻。它的完成报道在快照里（开发数据），不在本文件"
+      "unsure": "上市公司控股子公司董事会通过、协议未签的增资扩股；按未完成的私募融资记传闻。它的完成报道在快照里（开发数据），不在本文件",
+      "exclusion": "与已见数据同一笔交易"
     },
     {
       "id": "c3-e906da52ac",
@@ -272,7 +283,11 @@
       "company": "DeepSeek",
       "pair": "deepseek-r2",
       "overseas": false,
-      "unsure": "传闻写“第二轮外部融资、募资约500亿元”，确认写“第二轮融资”“千亿融资”；按同一笔第二轮配对"
+      "unsure": "传闻写“第二轮外部融资、募资约500亿元”，确认写“第二轮融资”“千亿融资”；按同一笔第二轮配对",
+      "exclusion": "与已见数据同一笔交易"
     }
-  ]
+  ],
+  "pendingOwner": {
+    "c3-14c67edd26": "一位创业者洽谈为其初创企业融资，标题未写公司名。是否纳入传闻待使用者确认。"
+  }
 }
