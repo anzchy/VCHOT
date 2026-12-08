@@ -213,3 +213,21 @@ test("a multi-member round appears once and is hidden if its other member is wit
   assert.deepEqual(after.json().availableKeys, []);
   assert.notEqual(after.headers.etag, before.headers.etag);
 });
+
+test("the first disclosure day moves the lower bound when its only row is withdrawn", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-03-15T08:00:00Z") });
+  const article = await fundingArticles(t);
+  const first = await article("较早披露", "2027-02-23T01:00:00Z");
+  await article("较晚披露", "2027-03-04T01:00:00Z");
+  await rebuildFundingRounds();
+
+  const old = ["daily?key=2027-02-23", "weekly?key=2027-W08", "monthly?key=2027-02"];
+  for (const path of old) assert.equal((await get(path)).statusCode, 200, path);
+  await setVisibility(first, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  for (const path of old) assert.equal((await get(path)).statusCode, 404, path);
+  for (const path of ["daily?key=2027-03-04", "weekly?key=2027-W09", "monthly?key=2027-03"]) {
+    const boundary = await get(path);
+    assert.equal(boundary.statusCode, 200, boundary.body);
+    assert.equal(boundary.json().count, 1);
+  }
+});
