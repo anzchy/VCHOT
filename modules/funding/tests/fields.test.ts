@@ -857,3 +857,37 @@ test("short investor names separate at explicit 和 and 及 connections", async 
   const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
   for (const [i, [clause, expected]] of examples.entries()) assert.deepEqual(rows.get(ids[i]!)?.investors, expected, clause);
 });
+
+test("complete affirmative investment predicates consume subscription and follow-on modifiers", async () => {
+  const clauses: [string, string[]][] = [
+    ["由红杉中国参与认购", ["红杉中国"]],
+    ["由红杉中国全额认购", ["红杉中国"]],
+    ["由红杉中国认购", ["红杉中国"]],
+    ["红杉中国并未认购", []],
+    ["红杉中国和高瓴并未认购", []],
+    ["由公司管理层牵头", []],
+    ["红杉中国将于下月跟投", []],
+    ["红杉中国将于交割后认购", []],
+    ["老股东高瓴持续加码", ["高瓴"]],
+    ["高瓴再度加码", ["高瓴"]],
+    ["高瓴继续加码", ["高瓴"]],
+    ["高瓴连续加码", ["高瓴"]],
+    ["高瓴同步跟投", ["高瓴"]],
+    ["高瓴积极跟投", ["高瓴"]],
+    ["高瓴再次跟投", ["高瓴"]],
+    ["高瓴均有参与", ["高瓴"]],
+    ["由红杉中国连续领投，高瓴跟投", ["红杉中国", "高瓴"]],
+    ["由红杉中国再度领投", ["红杉中国"]],
+  ];
+  const ids: string[] = [];
+  for (const [i, [clause]] of clauses.entries()) {
+    const title = `申购测试公司${i}完成A轮融资`;
+    ids.push(await publish({ at: "2026-05-02T02:00:00Z", title, summary: `${title}，${clause}。` }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(clauses.flatMap(([clause, expected], i) => {
+    const actual = rows.get(ids[i]!)?.investors;
+    return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [[clause, expected, actual]];
+  }), []);
+});

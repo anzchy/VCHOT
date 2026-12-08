@@ -221,7 +221,7 @@ const GENERIC_NAMES = new Set([
   "基金", "引导基金", "政府引导基金", "政府投资基金", "政府产业基金", "产业基金", "产业资本",
   "美元基金", "人民币基金", "双币基金", "主权基金", "国资背景基金", "国有产业基金", "社会资本", "国有资本", "国家队",
   "国资", "国企", "国资平台", "国资机构", "国有企业", "券商", "上市公司", "政府",
-  "老股东", "原股东", "新股东", "现有股东", "原有股东", "股东", "管理层", "创始团队", "员工持股平台",
+  "老股东", "原股东", "新股东", "现有股东", "原有股东", "股东", "管理层", "公司管理层", "创始团队", "员工持股平台",
 ]);
 const GENERIC_PREFIX = /^(?:(?:某|多家|数家|一家|几家|若干|多位|几位|其他|部分|一线|知名|头部|国际|境内|境外|国内|海外|地方|市属|区属|省属|中东)\s*)+/;
 const ROLE_DESCRIPTION = /(?:机构|投资方|投资人|投资者|股东|相关方|持股平台|项目(?:直接)?股权投资)$/;
@@ -235,7 +235,10 @@ const INVESTOR_ROLE = "(?:产业|战略)?(?:投资方|投资人|投资者|投资
 const LIST_OPEN = new RegExp(`^(?:(?:新增|引入)?${INVESTOR_ROLE}|(?:新增|新|现有|老)股东)(?:包括|为|含|有(?!待)|涵盖|系|[:：])`);
 const ADDED_INVESTORS = new RegExp(`^(?:新增|引入)(.+?)(?:作为|担任)${INVESTOR_ROLE}$`);
 const INTRODUCED_ROLE = new RegExp(String.raw`^引入(?:(?:产业|战略)(?:投资者|投资人|投资方)\s*|([^\s,、]*?)投资机构\s+(?=[A-Za-z]))`);
-const ROLE_END = /(?:(?:独家|战略|联合|共同|完成|领衔|持续|继续|超额)?(?:领投|跟投|参投|追投|继投|入股|注资|认购|出资|参与)|(?:独家|战略|联合|共同|领衔|追加|继续追加)投资|继续追加|(?:联手|持续)?加注|牵头(?:投资)?|跟进|加码|入局|加持|投资)$/;
+const ROLE_MODIFIERS = "独家|战略|联合|共同|完成|领衔|联手|持续|继续|超额|再度|再次|连续|同步|积极|均有|全额";
+const ROLE_VERBS = "参与认购|领投|跟投|参投|追投|继投|入股|注资|认购|出资|参与|追加投资|继续追加|加注|牵头(?:投资)?|跟进|加码|入局|加持|投资";
+const ROLE_END = new RegExp(`(?:(?:${ROLE_MODIFIERS}))?(?:${ROLE_VERBS})$`);
+const NONAFFIRMATIVE_ROLE = /(?:并未|将(?:于[^，,。；;]*|继续)?)\s*$/;
 const ORGANIZATION_KIND = "资本|基金|国投|产投|创投|投资|集团|股份|公司|中心|研究院|实验室|机器人|证券|银行|金融|金控|合伙|控股|产权交易所";
 const BARE_ORGANIZATION_KIND = new RegExp(`^(?:${ORGANIZATION_KIND})$`);
 const SHORT_ORGANIZATIONS = new Set<string>(ENTITY_TAGS);
@@ -376,8 +379,9 @@ function* clauseInvestors(text: string, company: string) {
     // In a name list, the last item supplies the role; 海汇投资 is a complete name.
     const nameEnding = role && /^(?:联合|战略)?投资$/.test(role[0]) && index < chunks.length - 1;
     if (role && !nameEnding) {
-      pending.push(chunk.slice(0, role.index));
-      if (role[0] !== "投资" || intro) yield* investorList(pending.join("、"));
+      const subject = chunk.slice(0, role.index);
+      pending.push(subject);
+      if (!NONAFFIRMATIVE_ROLE.test(subject) && (role[0] !== "投资" || intro)) yield* investorList(pending.join("、"));
       pending.length = 0;
     } else {
       pending.push(chunk);
