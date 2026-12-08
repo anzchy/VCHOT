@@ -83,15 +83,28 @@ function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boo
         <nav className="flex flex-wrap items-center gap-2" aria-label={t("融资窗口翻页", "Browse funding windows")}>
           {older && <Link className={button} to={previewPath(kind, older)}>{t("上一个", "Previous")}</Link>}
           {availableKeys.length > 0 && (
-            <Select
+            <form
               key={key}
-              aria-label={t("选择有融资的日期", "Choose a date with funding")}
-              defaultValue={available ? key : ""}
-              onChange={(event) => void navigate(previewPath(kind, event.currentTarget.value))}
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const selected = new FormData(event.currentTarget).get("key");
+                if (typeof selected === "string" && availableKeys.includes(selected)) {
+                  void navigate(previewPath(kind, selected));
+                }
+              }}
             >
-              {!available && <option value="" disabled>{t("选择日期", "Choose a date")}</option>}
-              {availableKeys.map((option) => <option value={option} key={option}>{option}</option>)}
-            </Select>
+              <Select
+                name="key"
+                required
+                aria-label={t("选择有融资的日期", "Choose a date with funding")}
+                defaultValue={available ? key : ""}
+              >
+                {!available && <option value="" disabled>{t("选择日期", "Choose a date")}</option>}
+                {availableKeys.map((option) => <option value={option} key={option}>{option}</option>)}
+              </Select>
+              <button className={button} type="submit">{t("前往", "Go")}</button>
+            </form>
           )}
           {newer && <Link className={button} to={previewPath(kind, newer)}>{t("下一个", "Next")}</Link>}
           {explicit && <Link className={button} to={previewPath(kind)}>{t("回到最新", "Back to latest")}</Link>}

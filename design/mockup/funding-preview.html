@@ -11,7 +11,8 @@
   .funding { max-width: var(--page-max-reading); margin-inline: auto; padding: 32px 24px; }
   .funding p { color: var(--ink-3); }
   .funding nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; }
-  .funding nav :is(a, select) { border: 1px solid var(--line-strong); border-radius: 9999px; padding: 8px 14px; color: var(--ink-2); background: var(--surface); font: inherit; text-decoration: none; }
+  .funding nav form { display: flex; flex-wrap: wrap; gap: 8px; }
+  .funding nav :is(a, select, button) { border: 1px solid var(--line-strong); border-radius: 9999px; padding: 8px 14px; color: var(--ink-2); background: var(--surface); font: inherit; text-decoration: none; }
   .funding nav a[aria-current] { background: var(--bg-sunk); font-weight: 600; }
   .funding article { border-block-start: 1px solid var(--line-soft); padding-block: 16px; }
 </style>
@@ -28,7 +29,10 @@
   </nav>
   <nav aria-label="融资窗口翻页">
     <a href="#older">上一个</a>
-    <select aria-label="选择有融资的日期"><option>2025-01-02</option><option>2024-12-29</option></select>
+    <form>
+      <select aria-label="选择有融资的日期"><option>2025-01-02</option><option>2024-12-29</option></select>
+      <button type="button">前往</button>
+    </form>
   </nav>
   <article>
     <p><time datetime="2025-01-02T09:00:00+08:00">1月2日 09:00</time> · 示例信源</p>

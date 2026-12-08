@@ -92,7 +92,7 @@
 | READ-25 | 分享卡片图（OG）：站点、页面、条目 | Shipped | 线上 | `apps/api/src/routes/og.ts`、`packages/backend/src/media/og.ts` | `/og/site.png` 返回 200 且为 `image/png`；`/og/pages/all.png`、`/og/items/<id>.png` 返回 200。 |
 | READ-26 | 手机搜索浮层：近期搜索、主题快捷、当前热点 | Partial | 线上 | `apps/web/app/features/search/SearchOverlay.tsx` | `/api/site/search/suggestions` 返回 200。限制：浮层的显示和近期搜索的本地存储需在手机宽度下验证。 |
 | READ-27 | 英文版 `/en/*` | Absent | 线上 | `site/site.ts` | `/en/all` 返回 404；`ENGLISH = null`，界面中的英文参数不会渲染。 |
-| READ-28 | 融资日、周、月窗口 | Stub | 代码 | `modules/funding/`、`apps/web/tests/funding-windows.test.ts` | 预览用户从 `/preview/daily`、`/preview/weekly`、`/preview/monthly` 查看按北京时间分组的融资报道。默认显示最近有数据的一天或其周期，可按有数据的窗口翻页、选择日期、切换日周月及回到最新。区间内的空窗口仍能打开，区间外 404。整表为空时仅当前日、周、月有效。匿名页面 404、数据接口 401。预览存档及尾斜杠别名在鉴权后 301。当前仍是一篇报道一行，融资表手动重建（见 `docs/deploy.md`），页面保留“解析可能有误”。 |
+| READ-28 | 融资日、周、月窗口 | Stub | 代码 | `modules/funding/`、`apps/web/tests/funding-windows.test.ts` | 预览用户从 `/preview/daily`、`/preview/weekly`、`/preview/monthly` 查看按北京时间分组的融资报道。默认显示最近有数据的一天或其周期，可按有数据的窗口翻页、选择日期后确认、切换日周月及回到最新。区间内的空窗口仍能打开，区间外 404。整表为空时仅当前日、周、月有效。匿名页面 404、数据接口 401。预览存档及尾斜杠别名在鉴权后 301。当前仍是一篇报道一行，融资表手动重建（见 `docs/deploy.md`），页面保留“解析可能有误”。 |
 
 ## Part 2 — 导航与本地偏好（NAV、LOCAL）
 

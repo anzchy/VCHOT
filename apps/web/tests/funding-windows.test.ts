@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import * as cheerio from "cheerio";
+import { chromium } from "@playwright/test";
 import type { FundingWindow } from "../../../modules/funding/contract.ts";
-import { fakeApi, startWebServer, type WebServer } from "./web-server.ts";
+import { fakeApi, startWebServer, visit, type WebServer } from "./web-server.ts";
 
 const PREVIEWER = "funding-previewer=yes";
 const row = { id: "window-test", title: "星河公司完成融资", summary: null, publishedAt: "2025-01-02T01:00:00Z", source: { name: "窗口测试源" } };
@@ -117,5 +118,30 @@ test("anonymous readers and admins can still open the public archive and its nav
       if (path.endsWith(".data")) assert.doesNotMatch(body, /"redirect"/);
       else assert.match(body, /日报合订本/);
     }
+  }
+});
+
+test("changing the date picker stays on the page until the reader submits it", async () => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  try {
+    const context = await browser.newContext();
+    await context.addCookies([{ url: web.origin, name: "funding-previewer", value: "yes" }]);
+    const page = await context.newPage();
+    const current = `${web.origin}/preview/daily`;
+    await visit(page, current);
+    const picker = page.getByRole("combobox", { name: "选择有融资的日期" });
+    await picker.selectOption("2024-12-29");
+    // Changing the selection used to start an asynchronous navigation.
+    const unexpected = await page.waitForURL("**/preview/daily/2024-12-29", { timeout: 500 })
+      .then(() => true, (error: Error) => {
+        if (error.name === "TimeoutError") return false;
+        throw error;
+      });
+    assert.equal(unexpected, false, "changing an option navigated without a submit");
+    assert.equal(page.url(), current);
+    await page.getByRole("button", { name: "前往" }).press("Enter");
+    await page.waitForURL("**/preview/daily/2024-12-29");
+  } finally {
+    await browser.close();
   }
 });
