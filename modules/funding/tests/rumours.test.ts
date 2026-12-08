@@ -159,7 +159,7 @@ test("only wording attached to the transaction puts a title among rumours", asyn
   const at = day + "T01:00:00Z";
   const withName = await publish("华拟智能完成数千万元天使轮融资，专注研发高拟真度的人形机器人头产品", at);
   const settled = await publish("流湾智造据悉已完成C轮融资", at);
-  const laterListing = await publish("溪海智造完成A轮融资，拟启动IPO", at);
+  const laterListing = await publish("溪海智造拟启动IPO但已完成A轮融资", at);
   const hedgeAmount = await publish("棱浦数据首轮融资有望超40亿元", at, 0, "棱浦数据正在洽谈下一轮融资。");
   const inline = await publish("OpenAI据悉以1.25万亿美元估值融资150亿美元", at);
   const listingContext = await publish("月之暗面Kimi将以投前500亿美元估值洽谈IPO前最后一轮融资", at);
@@ -169,6 +169,30 @@ test("only wording attached to the transaction puts a title among rumours", asyn
   assert.deepEqual(new Set(answer.rows.map(({ id }) => id)), new Set([withName, settled, laterListing, hedgeAmount]));
   assert.equal(answer.rows.find(({ id }) => id === withName)?.company, "华拟智能");
   assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set([inline, listingContext]));
+});
+
+test("拟 keeps its deal meaning across time, methods and IPO context", async () => {
+  const day = "2025-07-19";
+  const at = day + "T01:00:00Z";
+  const titles = [
+    "星河智造拟于年内完成B轮融资",
+    "岚河智造拟再融资10亿元",
+    "星辰科技拟议A轮融资",
+    "星汀智造拟赴港IPO前完成最后一轮融资",
+    "溪谷智造拟通过增资引入战投",
+    "山湾科技拟定增募资10亿",
+    "月之暗面Kimi正洽谈赴港IPO前最后一轮融资",
+    "雾海智造计划赴美上市前融资5亿美元",
+  ];
+  for (const title of titles) await publish(title, at);
+  const completed = await publish("澄海智造完成IPO前最后一轮融资", at);
+  const name = await publish("华拟真科技完成B轮融资", at);
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Set(answer.rumours.map(({ title }) => title)), new Set(titles));
+  assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])),
+    new Map([[completed, "澄海智造"], [name, "华拟真科技"]]));
 });
 
 // The ordinary DB suite can run before the web build. Enable this seam after building @aihot/web.
