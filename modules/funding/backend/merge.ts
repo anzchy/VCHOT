@@ -197,9 +197,15 @@ function pendingMatches(text: string) {
 const INLINE_ATTRIBUTION = /据悉(?=[^，,；;]*(?:融资|募资|增资|投资))/;
 const INVESTOR_HEDGE = /^(?:领投|投资|注资|入股|增持|收购|向|对)/;
 
+const ROUND_NOUN = String.raw`(?:首|新一?|${ONE_LABEL}|\d+)\s*轮`;
+const DEAL_NOUN = new RegExp(`(?:${ROUND_NOUN}|融资)`, "i");
+const INVESTEE = new RegExp(String.raw`^(.{2,20}?)(?:的)?(?:${ROUND_NOUN}|融资|战略)`, "i");
+
 function investeeAfterVerb(text: string) {
-  const after = text.replace(/^(?:了|的)/, "");
-  return /^(.{2,20}?)(?:的)?(?:新一?轮|[A-Za-z0-9+\-]*轮|融资|战略)/.exec(after)?.[1] ?? null;
+  const after = text.trimStart().replace(/^(?:了|的)/, "");
+  const participation = AMOUNT_BEFORE_PARTICIPATION.exec(after);
+  const target = participation && hasAmount(participation[0]) ? after.slice(participation[0].length) : after;
+  return INVESTEE.exec(target)?.[1] ?? null;
 }
 
 function afterAttribution(text: string, attribution: RegExpExecArray) {
@@ -255,18 +261,18 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
   const attributedDeal = inline && inline.index === cut ? afterAttribution(t, inline) : "";
   const attributedInvestorVerb = leadingInvestorVerb(attributedDeal);
   let subject: string | null = null;
-  if (quoted && quoted.index < cut) subject = quoted[1]!;
-  else if (attributedInvestorVerb) subject = investeeAfterVerb(attributedDeal.slice(attributedInvestorVerb.length));
+  if (attributedInvestorVerb) subject = investeeAfterVerb(attributedDeal.slice(attributedInvestorVerb.length));
   // A pending investor action does not establish a company key, even when attributed with 据悉.
   else if (pending && (pending.index === cut || attributedDeal.startsWith(pending[0]))
       && INVESTOR_HEDGE.test(t.slice(pending.index + pending[0].length))) subject = null;
+  else if (quoted && quoted.index < cut) subject = quoted[1]!;
   // Before the verb, and before a deal noun the verb follows: 蚂蚁旗下OceanBase首轮融资有望超40亿元.
-  else if (cuts.length) subject = t.slice(0, cut).replace(/(?:(?:首|新一?|[A-Za-z]\+*|\d)轮|融资).*$/, "");
+  else if (cuts.length) subject = t.slice(0, cut).split(DEAL_NOUN, 1)[0] ?? null;
   else {
     // No verb. An investor as the subject, "红杉中国领投某公司A轮", names the company after the investor's verb;
     // otherwise the name stands before the deal noun: 天机智能宣布融资10亿, 某公司融资数亿元.
     const inv = INVESTOR_VERB.exec(t);
-    const noun = /(?:(?:首|新一?|[A-Za-z]\+*|\d)轮|融资)/.exec(t);
+    const noun = DEAL_NOUN.exec(t);
     if (inv && (!noun || inv.index < noun.index)) {
       subject = investeeAfterVerb(t.slice(inv.index + inv[0].length));
     } else if (noun && noun.index > 0) subject = t.slice(0, noun.index);
@@ -282,6 +288,7 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
 
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
 const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
+const AMOUNT_BEFORE_PARTICIPATION = new RegExp(String.raw`^(?:${AMOUNT.source})\s*参与\s*`);
 
 function hasAmount(text: string): boolean {
   for (const [whole, , num = "", currency, rmb] of nfkc(text).matchAll(AMOUNT)) {
