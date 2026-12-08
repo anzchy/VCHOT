@@ -16,6 +16,8 @@ export interface FundingFields {
 const CURRENCY = "新加坡元|美元|美金|欧元|港元|港币|英镑|日元|元";
 const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:[0-9０-９]+(?:[.．][0-9０-９]+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
 const NOT_THIS_ROUND = /(?:累计|合计|共计|总计|累积|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟)[^，,。；;]{0,6}$/;
+const RANGE_LEFT = /[0-9０-９](?:[.．][0-9０-９]+)?\s*(?:万|亿)?\s*(?:美元|美金|欧元|港元|港币|元)?\s*(?:至|到|[-–—−~～])\s*$/;
+const RANGE_RIGHT = /^\s*(?:至|到|[-–—−~～])\s*[0-9０-９]/;
 const TIER: Record<Tier, number> = { fuzzy: 0, approximate: 1, exact: 2 };
 
 const normalized = (s: string) => s.normalize("NFKC").replace(/\s+/g, "");
@@ -25,12 +27,14 @@ function* amountsIn(text: string): Generator<Amount & { index: number }> {
   for (const m of text.matchAll(AMOUNT)) {
     const [whole, prefix, num, currency, rmb] = m;
     if (!currency && !rmb && !/级/.test(whole) && !/[0-9０-９数]/.test(num!)) continue;
+    const index = m.index + whole.length - whole.trimStart().length;
+    if (RANGE_LEFT.test(text.slice(0, index)) || RANGE_RIGHT.test(text.slice(m.index + whole.length))) continue;
     yield {
       text: whole.trim(),
       value: normalized(num!).replace(/余$/, ""),
       tier: /数|级|多/.test(whole) ? "fuzzy" : prefix || /余/.test(whole) ? "approximate" : "exact",
       currency: currency === "美金" ? "美元" : currency === "港币" ? "港元" : !currency || currency === "元" ? "人民币" : currency,
-      index: m.index + whole.length - whole.trimStart().length,
+      index,
     };
   }
 }
@@ -41,7 +45,9 @@ function lastRoundPrefix(clause: string, lastRound: string): string | undefined 
   const text = clause.normalize("NFKC");
   const stage = lastRound === "战略" ? "战略(?:轮|融资|投资)" : escapeRegex(lastRound).replace(/^Pre-/, "Pre[- ]?") + "\\s*轮";
   const explicit = lastRound === "未标注" ? "" : `|${stage}`;
-  return new RegExp(`^(?:其中[：:]?)?(?:最新一轮|最后一轮|本轮|本次${explicit})`, "i").exec(text)?.[0];
+  const prefix = new RegExp(`^(?:其中[：:]?)?(?:最新一轮|最后一轮|本轮|本次${explicit})`, "i").exec(text)?.[0];
+  if (prefix && !/^[\s:：]*(?:[两二三四五多0-9]轮|合计|共计|总计|累计)/.test(text.slice(prefix.length))) return prefix;
+  return undefined;
 }
 
 function readAmount(title: string, deal: string, summary: string, lastRound: string | null): Amount | null {
@@ -110,6 +116,7 @@ const GENERIC_INVESTOR = /^(?:多家|知名|头部|国际|若干|一家|数家|�
 // Bare 投资 only closes at the end of the clause, since it can be part of a name.
 const INVESTOR_CLOSE = /(?:联合领投|共同领投|领投|独家投资|联合投资|共同投资|共同出资|联合出资|共同参与|战略投资|联手加注|持续加注|继续追加投资|追加投资|继续追加|超额跟投|跟投|参投|追投|继投|跟进|加码|加注|入局|入股|注资|参与|出资)(?=$|[、])|投资$/g;
 const LIST_OPEN = /^(?:其中)?(?:本轮|此轮|本次|最新一轮|最新)?(?:新增|引入)?(?:产业)?(?:投资方|投资者|投资机构|出资方)(?:包括|为|含|有|涵盖|系)?|^股东阵容[^，]*?(?:包括|涵盖)|^(?:其中)?(?:本轮|本次|最新一轮)?(?:新增|引入)/;
+const TENTATIVE_INVESTORS = /^(?:其中)?(?:本轮|本次|此轮)?\s*(?:拟|计划|预计|考虑|有望|将)/;
 const AMOUNT_IN_NAME = /(?:\d+(?:\.\d+)?|[一二三四五六七八九十百千]+|数)\s*[十百千]?\s*(?:万|亿)?\s*(?:元|美元|美金|欧元)/;
 const investorKey = (name: string) => normalized(name).toLowerCase().replace(/^["'“”‘’「」『』《》]+|["'“”‘’「」『』《》]+$/g, "");
 
@@ -147,7 +154,9 @@ function* readInvestors(summary: string, lastRound: string | null) {
       if (lookingBack) continue;
       const prefix = lastRound === null ? "" : lastRoundPrefix(clause, lastRound);
       if (prefix === undefined) continue;
-      const body = clause.slice(prefix.length).trim().replace(/^[:：]\s*/, "");
+      const text = clause.slice(prefix.length).trim().replace(/^[:：]\s*/, "");
+      if (TENTATIVE_INVESTORS.test(text)) continue;
+      const body = text.replace(/^已(?=由)/, "");
       const open = LIST_OPEN.exec(body);
       if (open) {
         yield* investorNames(body.slice(open[0].length).replace(/(?:作为|担任|为).*$/, ""));

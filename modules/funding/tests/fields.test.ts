@@ -230,3 +230,18 @@ test("the preview HTML shows guarded amounts, investors, sectors and their confi
     await web.close();
   }
 });
+
+test("ranges, joint totals and tentative investors do not become confirmed fields", async () => {
+  const at = "2026-02-01T02:00:00Z";
+  await publish({ at, title: "桐湾完成约2至3亿元A轮融资" });
+  await publish({ at, title: "石溪完成2亿元至3亿元B轮融资" });
+  await publish({ at, title: "远岬完成A+/A++轮融资", summary: "本次两轮融资5亿元，投资方包括南汀基金。" });
+  await publish({ at, title: "栖峰完成B轮融资", summary: "本轮拟由北岭资本追加投资，已由松湾资本领投。" });
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.company, row]));
+  assert.equal(rows.get("桐湾")?.amount, null);
+  assert.equal(rows.get("石溪")?.amount, null);
+  assert.equal(rows.get("远岬")?.amount, null);
+  assert.deepEqual(rows.get("远岬")?.investors, []);
+  assert.deepEqual(rows.get("栖峰")?.investors, ["松湾资本"]);
+});
