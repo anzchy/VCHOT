@@ -1,6 +1,7 @@
 {
   "note": "Fictional reports (invented companies and investors) for single-report rules. Each case lists only the fields it is about; a field set to null must be empty. Wording-based drops are tested with a case that keeps the same words where they belong to the text (AGENTS.md).",
   "cases": [
+    {"name": "Exclude pending stages after confirmed rounds", "title": "澄岭已完成F轮融资 G轮或下周关闭", "summary": "", "expect": {"key": "F"}},
     {"name": "Use the last jointly disclosed stage in the summary lead", "title": "澄岭完成近亿元B轮系列融资", "summary": "澄岭宣布完成B1、B2轮合计近亿元融资。", "expect": {"key": "B2", "amount": null}},
     {"name": "Preserve triple-plus angel round labels", "title": "澄岭完成天使+++轮融资", "summary": "", "expect": {"key": "天使+++"}},
     {"name": "An investor whose name contains 元 is kept", "title": "澄岭完成数千万元A轮融资", "summary": "澄岭完成数千万元A轮融资，由元禾原点领投，国元创新跟投。", "expect": {"investors": ["元禾原点", "国元创新"]}},

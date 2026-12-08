@@ -127,7 +127,12 @@ function labelRuns(raw: string): { display: string; keys: string[] }[] {
   for (const m of text.matchAll(LABEL_RUN)) {
     const run = m[1]!;
     const tail = m[2] ?? "";
-    const after = text.slice(m.index! + m[0].length, m.index! + m[0].length + 2);
+    const after = text.slice(m.index! + m[0].length);
+    if (/^\s*(?:或(?:于|将|在|下周|本周|月底|月内|最快|仍|未)|尚未|仍在|预计|有望|即将|将于|待定)/.test(after)) {
+      // An amount hedge describes the disclosed round without making its stage pending.
+      const hedge = /^\s*(有望|预计|或将)/.exec(after);
+      if (!hedge || !AMOUNT_AFTER.test(after.slice(hedge[0].length))) continue;
+    }
     const parts = run.split(new RegExp(SEP, "i")).map((p) => p.trim()).filter(Boolean);
     const latin = parts.some((p) => /^(?:pre-?\s?)?[a-h]/i.test(p) && !/^pre-?ipo$/i.test(p));
     // A latin letter is a stage only when 轮/系列/融资 follows (AI, B端, G端 are not); 天使/种子 need 轮/融资/+ or a list.
