@@ -148,7 +148,7 @@ function labelRuns(raw: string): { end: number; display: string; keys: string[];
     if (!latin && !tail && parts.length === 1 && !/\+/.test(run)) continue;
     if (/^(?:天使|种子)/.test(run) && !tail && /^(?:基石|投资|基金|湾)/.test(after)) continue;
     runs.push({ at: m.index!, end: m.index! + m[0].length, display: `${run.replace(/\s+/g, "")}${tail === "系列" ? "轮系列" : "轮"}`, keys: parts.map(keyOf),
-      latest: parts.length === 1 && /(?:最新一轮|最后一轮)(?:为|是)?\s*$/.test(before),
+      latest: new Set(parts.map(keyOf)).size === 1 && /(?:最新一轮|最后一轮)(?:为|是)?\s*$/.test(before),
       jointTotal: parts.length > 1 && !!tail && /^\s*(?:融资\s*)?(?:合计|累计|共(?!同|享|有|用|创))/.test(after),
     });
   }
@@ -178,10 +178,12 @@ function readLabel(title: string, summary: string): Parsed["label"] {
   const leadRuns = leadAnnounces ? labelRuns(lead) : [];
   const leadKeys = leadRuns.flatMap((r) => r.keys);
   const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || (leadAnnounces && SEVERAL_ROUNDS.test(lead));
-  const jointTotal = leadRuns.find((run) => run.jointTotal);
+  // A headline series label is not a specific round.
+  const jointTotal = titleRuns.length === 0 || /轮\s*系列/.test(deal)
+    ? leadRuns.find((run) => run.jointTotal) : undefined;
+  const latest = titleRuns.find((run) => run.latest) ?? leadRuns.find((run) => run.latest);
+  if ((joint || jointTotal) && latest) return { display: latest.display, key: latest.keys[0]!, multi: true };
   if (joint) {
-    const latest = titleRuns.find((run) => run.latest) ?? leadRuns.find((run) => run.latest);
-    if (latest) return { display: latest.display, key: latest.keys[0]!, multi: true };
     if (titleKeys.length > 1) return { display: titleRuns.map((r) => r.display).join("、"), key: titleKeys[titleKeys.length - 1]!, multi: true };
     if (!jointTotal) {
       if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
