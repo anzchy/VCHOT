@@ -238,3 +238,15 @@ test("single-round reports survive wording that would otherwise suggest a rumour
     id: ids[index], title,
   })).reverse());
 });
+
+test("two unlabelled reports merge even when their model tags disagree", async () => {
+  const earliest = await publish({ at: "2025-12-04T02:00:00Z", title: "砾湾智造完成新一轮融资", tags: ["A轮"] });
+  await publish({ at: "2025-12-04T03:00:00Z", title: "砾湾智造获新一轮融资", source: 2, tags: ["C轮及以后"] });
+  const labelled = await publish({ at: "2025-12-04T04:00:00Z", title: "砾湾智造完成A轮融资" });
+  await rebuildFundingRounds();
+
+  assert.deepEqual((await daily()).rows.map(({ id, roundKey, publishers }) => ({ id, roundKey, publishers })), [
+    { id: labelled, roundKey: "A", publishers: ["虚构创投报"] },
+    { id: earliest, roundKey: "未标注", publishers: ["虚构创投报", "虚构商业报"] },
+  ]);
+});
