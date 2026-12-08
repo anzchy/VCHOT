@@ -80,7 +80,7 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
       if (NOT_THIS_ROUND.test(left)) continue;
       if (RANGE_LEFT.test(left) || RANGE_RIGHT.test(clause.slice(end) + after)) continue;
       const value = escapeRegex(normalized(amount.text).replace(/(?:人民币|元)$/, ""));
-      if (new RegExp(`(?:累计|合计|共计|总计|累积)[^，,。;]{0,8}${value}`).test(compactSummary)) return null;
+      if (new RegExp(`(?:累计|合计|共计|总计|累积)[^，,。;]{0,8}(?<![${NUMERAL}])${value}(?![${NUMERAL}])`).test(compactSummary)) return null;
       return amount;
     }
     return undefined;

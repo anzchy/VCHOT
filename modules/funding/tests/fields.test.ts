@@ -354,3 +354,16 @@ test("investors joined by 联合 can be separated while an organization named �
   assert.deepEqual(rows.get(main)?.investors, ["上海国投", "深创投", "金沙江联合资本"]);
   assert.deepEqual(rows.get(unsure)?.investors, ["上海联合投资"]);
 });
+
+test("a different cumulative total cannot erase the disclosed amount", async () => {
+  const at = "2026-02-09T02:00:00Z";
+  const cases = [
+    ["澄湖", "澄湖累计融资21亿元。", "1亿元"],
+    ["澄海", "澄海累计融资1亿2000万元。", "1亿元"],
+    ["澄湾", "澄湾累计融资1亿元。", null],
+  ] as const;
+  const ids = await Promise.all(cases.map(([company, summary]) => publish({ at, title: `${company}完成1亿元A轮融资`, summary })));
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  for (const [index, [, summary, expected]] of cases.entries()) assert.equal(rows.get(ids[index]!)?.amount, expected, summary);
+});
