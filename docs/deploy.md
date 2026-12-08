@@ -99,6 +99,29 @@ docker compose run --rm setup && docker compose up -d
 
 下面按时间从新到旧列出每次更新要注意的事。
 
+#### 所有出口改读全部动态，删掉精选同步、精选推送和存下的代表条目（2026 年 12 月 7 日）
+
+**这次会删数据，先按下面“备份”一节备份数据库。** `setup` 会执行四条迁移：
+
+- `0201_drop_selected_ledger.sql` 删掉 `selected_ledger` 表（精选同步的变更账本）；
+- `0202_drop_selected_state.sql` 删掉 `selected_state` 表（精选同步记下的当前集合）；
+- `0203_drop_publications_seat.sql` 删掉 `publications.seat` 列（每件事存下的代表条目，现在读取时现选）；
+- `0204_drop_delivery_leases.sql` 删掉 `delivery_leases` 表（精选推送防止同一件事推两次的租约）。
+
+旧代码还会读写这些表和列，所以一次发布完：按上面的顺序先停掉旧的 API、worker 和 web，再迁移，再启动新版本，不要让新旧版本同时运行。
+
+升级后的变化：
+
+- RSS（`/feed.xml` 及其别名、`/feed/full.xml`、分类订阅）、`/api/v1/items`、Agent 的最新与搜索、MCP 的 `get_latest` 默认都读全部动态。`mode` 只接受 `all`，传 `mode=selected` 返回 400。分类订阅改读该类的全部动态，不再为空。
+- `/api/v1/selected/snapshot` 和 `/api/v1/selected/changes` 删除，返回 404；靠它们同步的下游改用 `/api/v1/items`。
+- 首页 `/` 一律跳转到 `/all`，带着筛选和搜索；`HOME_IS_ALL` 不再读取，可以从 `.env` 删掉（`docker-compose.yml` 已不再传它）。旧首页的精选时间线和它的接口 `/api/site/timeline`、热点条、“只看未读”开关一起删除。站点的结构化数据和站长平台验证标签（`SITE.siteVerification`）改放在 `/all` 不带筛选的第一页。
+- 新入选条目推送到内容群的功能删除，入选时预先准备文章图片也删除（读者打开时按需生成不变）。worker 启动时删掉旧队列 `notify.selected` 和其中还没发出的任务。`FEISHU_CONTENT_PUSH_ENABLED`、`DINGTALK_CONTENT_PUSH_ENABLED` 仍由模块的内容推送使用，保留。
+- 精选同步留在 `settings` 里的 `selected_ledger_epoch` 不再使用，迁移不动它；想清掉的话手动执行：
+
+  ```sql
+  DELETE FROM settings WHERE key = 'selected_ledger_epoch';
+  ```
+
 #### 界面文字中英文并排（2026 年 11 月 24 日）
 
 没有迁移，没有新的环境变量。网页的界面文字改成中英文写在一起（为英文版准备），中文页面显示不变。`site/site.ts` 新增 `ENGLISH`：英文版上站点自己写的文案，开源版写 `export const ENGLISH = null;`，网站只有中文版。自己维护 `site/site.ts` 的站，合并时加上这一行；不加的话构建会报找不到 `ENGLISH`。
