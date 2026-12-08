@@ -83,7 +83,7 @@ function trimLead(s: string): string {
   return s.replace(/^.*(?:企业|品牌|厂商|平台|初创|宣布|公告|旗下|子公司)(?=[一-鿿A-Za-z]{2})/, "").trim();
 }
 
-const LATIN_LABEL = String.raw`(?:pre-?\s?)?[A-Ha-h](?:\d+|\+{1,2})?`;
+const LATIN_LABEL = String.raw`(?:pre-?\s?)?[A-Ha-h](?:-?\d+|\+{1,2})?`;
 const CJK_LABEL = String.raw`(?:天使|种子)\+{0,2}`;
 const ONE_LABEL = `(?:${LATIN_LABEL}|${CJK_LABEL}|pre-?ipo|Pre-?IPO)`;
 const SEP = String.raw`\s*(?:轮)?\s*(?:[、/,，]|和|及|与|以及)\s*`;
@@ -221,7 +221,9 @@ function investeeAfterVerb(text: string) {
   const after = text.trimStart().replace(/^(?:了|的)/, "");
   const participation = AMOUNT_BEFORE_PARTICIPATION.exec(after);
   const target = participation && hasAmount(participation[0]) ? after.slice(participation[0].length) : after;
-  return INVESTEE.exec(target)?.[1] ?? null;
+  if (DEAL_NOUN.exec(target)?.index === 0) return null;
+  const name = INVESTEE.exec(target)?.[1]?.trim();
+  return name && !/^[「“"]?(?:一家|某|未具名|未透露)/.test(name) ? name : null;
 }
 
 function afterAttribution(text: string, attribution: RegExpExecArray) {
@@ -273,39 +275,54 @@ const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新
 const DESCRIPTOR = /^.*(?:旗下|子公司|孙公司|控股的|分拆的|孵化的|(?<=[一-鿿A-Za-z])(?:企业|品牌|公司|供应商|厂商|开发商|独角兽|服务商|平台|初创|新锐|明星))(?=[一-鿿A-Za-z「“"])/;
 const TRAILING_NOISE = /(?:据悉|据报道|据传|消息称|被曝|已经|已|宣布|正式|(?:已?于)?(?:近日|今日|日前)|再次|又|再|也|即将|首次|成功|顺利|连续|先后|于\d{1,2}月\d{1,2}日|\d{1,2}月\d{1,2}日)+$/;
 
-function readCompany(t: string): { name: string | null; several?: boolean } {
-  const quoted = /「([^」]{2,30})」/.exec(t);
-  const done = doneIn(t);
-  const pending = pendingMatches(t, done)[0];
-  const inline = INLINE_ATTRIBUTION.exec(t);
-  const cuts = [done?.index, pending?.index, inline?.index].filter((n): n is number => n !== undefined && n > 0);
-  const cut = Math.min(...cuts);
-  const attributedDeal = inline && inline.index === cut ? afterAttribution(t, inline) : "";
-  const attributedInvestorVerb = leadingInvestorVerb(attributedDeal);
-  let subject: string | null = null;
-  if (attributedInvestorVerb) subject = investeeAfterVerb(attributedDeal.slice(attributedInvestorVerb.length));
-  // A pending investor action does not establish a company key, even when attributed with 据悉.
-  else if (pending && (pending.index === cut || attributedDeal.startsWith(pending[0]))
-      && INVESTOR_HEDGE.test(t.slice(pending.index + pending[0].length))) subject = null;
-  else if (quoted && quoted.index < cut) subject = quoted[1]!;
-  // Before the verb, and before a deal noun the verb follows: 蚂蚁旗下OceanBase首轮融资有望超40亿元.
-  else if (cuts.length) subject = t.slice(0, cut).split(DEAL_NOUN, 1)[0] ?? null;
-  else {
-    // No verb. An investor as the subject, "红杉中国领投某公司A轮", names the company after the investor's verb;
-    // otherwise the name stands before the deal noun: 天机智能宣布融资10亿, 某公司融资数亿元.
-    const inv = INVESTOR_VERB.exec(t);
-    const noun = DEAL_NOUN.exec(t);
-    if (inv && (!noun || inv.index < noun.index)) {
-      subject = investeeAfterVerb(t.slice(inv.index + inv[0].length));
-    } else if (noun && noun.index > 0) subject = t.slice(0, noun.index);
+interface CompanyCandidate {
+  name: string | null;
+  investee?: true;
+}
+
+function leadingInvestee(text: string): CompanyCandidate | undefined {
+  const verb = leadingInvestorVerb(text);
+  return verb ? { name: investeeAfterVerb(text.slice(verb.length)), investee: true } : undefined;
+}
+
+function companyCandidate(text: string): CompanyCandidate {
+  const done = doneIn(text);
+  const pending = pendingMatches(text, done)[0];
+  const inline = INLINE_ATTRIBUTION.exec(text);
+  const cut = Math.min(...[done?.index, pending?.index, inline?.index]
+    .filter((index): index is number => index !== undefined && index > 0));
+  const attributedDeal = inline && inline.index === cut ? afterAttribution(text, inline) : "";
+  const attributedInvestee = leadingInvestee(attributedDeal);
+  if (attributedInvestee) return attributedInvestee;
+  // Pending investor actions and an attributed 参与 with no completed action do not name the investor's own deal.
+  if (attributedDeal.startsWith("参与")) return { name: null };
+  if (pending && (pending.index === cut || attributedDeal.startsWith(pending[0]))
+      && INVESTOR_HEDGE.test(text.slice(pending.index + pending[0].length).trimStart())) return { name: null };
+
+  const quoted = /「([^」]{2,30})」/.exec(text);
+  if (quoted && quoted.index < cut) {
+    const afterQuote = text.slice(quoted.index + quoted[0].length).trimStart();
+    return leadingInvestee(afterQuote) ?? { name: quoted[1]! };
   }
-  if (!subject) return { name: null };
-  subject = subject.replace(/^[“"]([^”"]{1,12})[”"]/, "").replace(DESCRIPTOR, "").replace(TRAILING_NOISE, "").trim();
-  subject = subject.replace(/^[“"「『]|[”"」』]$/g, "").trim();
+  if (Number.isFinite(cut)) return { name: text.slice(0, cut).split(DEAL_NOUN, 1)[0] ?? null };
+
+  const noun = DEAL_NOUN.exec(text);
+  const investorVerb = INVESTOR_VERB.exec(text);
+  if (investorVerb && (!noun || investorVerb.index < noun.index)) {
+    return { name: investeeAfterVerb(text.slice(investorVerb.index + investorVerb[0].length)), investee: true };
+  }
+  return { name: noun && noun.index > 0 ? text.slice(0, noun.index) : null };
+}
+
+function readCompany(text: string): { name: string | null; several?: boolean; unnamedInvestee?: boolean } {
+  const { name: candidate, investee } = companyCandidate(text);
+  if (!candidate) return { name: null, unnamedInvestee: investee };
+  const name = candidate.replace(/^[“"]([^”"]{1,12})[”"]/, "").replace(DESCRIPTOR, "").replace(TRAILING_NOISE, "").trim()
+    .replace(/^[“"「『]|[”"」』]$/g, "").trim();
   // Two organisations joined by 、和与 in the subject: a roundup or a co-subject, never guessed.
-  if (/[、]|(?<=[一-鿿]{2})[和与及](?=[一-鿿]{2})/.test(subject)) return { name: null, several: true };
-  if (subject.length < 2 || subject.length > 30 || /融资|\d+亿|\d+万/.test(subject)) return { name: null };
-  return { name: subject };
+  if (/[、]|(?<=[一-鿿]{2})[和与及](?=[一-鿿]{2})/.test(name)) return { name: null, several: true };
+  if (name.length < 2 || name.length > 30 || /融资|\d+亿|\d+万/.test(name)) return { name: null, unnamedInvestee: investee };
+  return { name };
 }
 
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
@@ -355,9 +372,10 @@ export function fundingReportSubject(report: FundingReport) {
   const withoutPrefix = withoutAttribution.replace(LEADING_NOISE, "");
   const deal = withoutPrefix.replace(ATTRIBUTION, "");
   const attributed = withoutAttribution !== clause || deal !== withoutPrefix;
-  const { name: company, several } = readCompany(deal);
+  const { name: company, several, unnamedInvestee } = readCompany(deal);
   const headline = headlineSkipReason(title, deal, attributed);
   const reason = headline === "负面进展" || headline === "汇总标题" ? headline
+    : unnamedInvestee ? "读不出公司"
     : several ? "标题列出多家公司"
     : report.composite && !(company && (labelRuns(deal).length || hasAmount(deal))) ? "复合范围且标题没有单笔交易的证据"
     : headline ?? (company ? null : "读不出公司");
