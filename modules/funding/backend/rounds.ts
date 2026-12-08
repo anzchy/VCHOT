@@ -58,7 +58,12 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
       ) articles ON true
       ORDER BY articles.published_at, articles.article_id`;
     const { requested, applied } = snapshot[0]!;
-    if (pendingOnly && requested === applied) return { rows: 0 };
+    if (pendingOnly && requested <= applied) {
+      // A publisher can have deduplicated against this job before we fetched it. Wait for its
+      // generation write to commit even when the input snapshot has no pending work.
+      await tx`SELECT id FROM funding_rebuild_state FOR SHARE`;
+      return { rows: 0 };
+    }
     const input = snapshot.filter((article): article is RoundInput & { requested: number; applied: number } => article.article_id !== null);
     await tx`DELETE FROM funding_rounds`;
     for (const a of input) {

@@ -15,8 +15,9 @@ export const fundingRebuild = defineQueue<Record<string, never>>({
   run: () => recordRun(REBUILD, async () => {
     for (;;) {
       const result = await rebuildFundingRounds(undefined, { pendingOnly: true });
-      const pending = await sql`SELECT 1 FROM funding_rebuild_state WHERE requested > applied`;
-      if (!pending.length) return result;
+      // Lock the row even if its last committed version appears clean.
+      const [state] = await sql<{ pending: boolean }[]>`SELECT requested > applied AS pending FROM funding_rebuild_state FOR SHARE`;
+      if (!state?.pending) return result;
     }
   }),
 });

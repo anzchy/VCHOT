@@ -13,7 +13,7 @@ import { getBoss, QUEUES, stopBoss, workModuleQueues } from "@aihot/backend/jobs
 import { registerPublicationJobs, republishKey } from "@aihot/backend/jobs/publication";
 import { requestRegroup } from "@aihot/backend/events/corrections";
 import { collectFindings } from "@aihot/backend/operations/alerts";
-import { publishArticle, publishArticleTx } from "@aihot/backend/publication/publish";
+import { publishArticle, publishArticleTx, republishTx } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import funding from "../server.ts";
 import type { FundingWindow } from "../contract.ts";
@@ -428,4 +428,73 @@ test("requesting regrouping still refreshes the funding preview before the group
   assert.ok(await requestRegroup(articleId, "test-funding-regroup"));
   await runNextRebuild("the regroup request changed the published revision");
   assert.ok((await readDaily()).rows.some((row) => row.id === articleId));
+});
+
+test("a job deduplicated before activation waits for the publishing transaction", async () => {
+  const date = "2025-08-15";
+  await fixture("dedup-active", date);
+  const boss = await getBoss();
+  const [active] = await boss.fetch(QUEUE);
+  assert.ok(active);
+  await fixture("dedup-waiting", date);
+  // The active job applies this generation, leaving a redundant job in the created state.
+  await runRebuild();
+  await boss.complete(QUEUE, active.id);
+  const initial = await generations();
+  assert.equal(initial.requested, initial.applied);
+
+  const { articleId } = await prepareArticle("dedup-uncommitted", date);
+  const sent = gate<number>();
+  const release = gate();
+  const publication = sql.begin(async (tx) => {
+    const [connection] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+    await republishTx(tx, articleId);
+    sent.open(connection!.pid);
+    await release.promise;
+  });
+  let running: Promise<unknown> | undefined;
+  let outcome: string | undefined;
+  try {
+    const pid = await Promise.race([sent.promise, publication.then(() => { throw new Error("publication committed before its gate"); })]);
+    const [redundant] = await boss.fetch(QUEUE);
+    assert.ok(redundant, "the publication attempted to enqueue before the redundant job was fetched");
+    let completed = false;
+    running = runRebuild().then(async () => {
+      await boss.complete(QUEUE, redundant.id);
+      completed = true;
+    });
+    void running.catch(() => {});
+    outcome = await pollFor(async () => {
+      if (completed) return "completed";
+      const [wait] = await sql<{ blocked: boolean }[]>`SELECT EXISTS (
+        SELECT 1 FROM pg_stat_activity a WHERE a.datname = current_database()
+          AND ${pid} = ANY(pg_blocking_pids(a.pid))
+      ) AS blocked`;
+      return wait?.blocked ? "waiting" : null;
+    }, "the redundant job to finish or wait for the publication");
+  } finally {
+    release.open();
+    await publication;
+    await running;
+  }
+
+  assert.ok((await readDaily()).rows.some((row) => row.id === articleId),
+    `the deduplicated publication must be applied after the job ${outcome}`);
+  assert.deepEqual(await generations(), { requested: initial.requested + 1, applied: initial.applied + 1 });
+  assert.equal((await boss.fetch(QUEUE)).length, 0, "the deduplicated wake did not create another job");
+});
+
+test("a job with requested below applied keeps the current funding table", async () => {
+  const { articleId } = await fixture("applied-ahead", "2025-08-16");
+  await runNextRebuild("initial publication queues a rebuild");
+  const previous = await readDaily();
+  assert.ok(previous.rows.some((row) => row.id === articleId));
+  const initial = await generations();
+  await sql`UPDATE funding_rebuild_state SET applied = requested + 1`;
+  try {
+    await runRebuild();
+    assert.deepEqual(await readDaily(), previous, "an already applied generation cannot clear the table");
+  } finally {
+    await sql`UPDATE funding_rebuild_state SET applied = ${initial.applied}`;
+  }
 });
