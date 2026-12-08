@@ -183,3 +183,33 @@ test("ISO week 53 ends on Sunday before the next ISO year starts at Beijing midn
   assert.deepEqual(week1.json().rows.map((row: { id: string }) => row.id), [monday]);
   assert.deepEqual(week1.json().availableKeys, ["2027-W01", "2026-W53"]);
 });
+
+test("a multi-member round appears once and is hidden if its other member is withdrawn", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-02-09T08:00:00Z") });
+  const article = await fundingArticles(t);
+  const lead = await article("主报道", "2027-02-09T01:00:00Z");
+  const other = await article("补充报道", "2027-02-09T03:00:00Z");
+  await rebuildFundingRounds();
+
+  // Set up what the #21 writer will produce: two articles referring to the same round.
+  await sql.begin(async (tx) => {
+    const [member] = await tx<{ round_id: string; revision: number }[]>`
+      SELECT round_id, revision FROM funding_round_articles WHERE article_id = ${other}`;
+    await tx`
+      INSERT INTO funding_round_articles (round_id, article_id, revision)
+      SELECT round_id, ${other}, ${member!.revision} FROM funding_round_articles WHERE article_id = ${lead}`;
+    await tx`DELETE FROM funding_rounds WHERE id = ${member!.round_id}`;
+  });
+
+  const path = "daily?key=2027-02-09";
+  const before = await get(path);
+  assert.equal(before.statusCode, 200, before.body);
+  assert.equal(before.json().count, 1);
+  assert.deepEqual(before.json().rows.map((row: { id: string }) => row.id), [lead]);
+  await setVisibility(other, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  const after = await get(path);
+  assert.equal(after.statusCode, 200, after.body);
+  assert.deepEqual(after.json().rows, [], "the lead cannot stand in for a stale second member");
+  assert.deepEqual(after.json().availableKeys, []);
+  assert.notEqual(after.headers.etag, before.headers.etag);
+});
