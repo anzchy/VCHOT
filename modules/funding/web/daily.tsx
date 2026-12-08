@@ -9,7 +9,7 @@ import { L, localeOf, translator, useLocale, useT, zh } from "@aihot/web/lib/i18
 import { Link, useNavigate } from "@aihot/web/lib/link";
 import { pageMeta } from "@aihot/web/lib/seo";
 import { buttonClass, Select } from "@aihot/web/components/ui/Controls";
-import { EmptyState, ReadingLayout } from "@aihot/web/components/ui/Page";
+import { EmptyState } from "@aihot/web/components/ui/Page";
 import { PillTabs } from "@aihot/web/components/ui/Tabs";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import type { Screen } from "@aihot/web/components/shell/screens";
@@ -220,7 +220,7 @@ export default function FundingWindowPreview() {
   return (
     <>
       <PhoneBar title={t(zhTitle, en)} />
-      <ReadingLayout>
+      <div className="mx-auto max-w-[var(--page-max-reading)] pb-14 pt-5 lg:pt-0">
         <header className="pb-5">
           <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{t(`${zhTitle}（预览）`, `${en} (preview)`)}</h1>
           <p className="mt-1.5 text-ui-label text-ink-3">
@@ -245,7 +245,7 @@ export default function FundingWindowPreview() {
         ) : (
           <FundingTable rows={rows} requestedDay={requestedDay} />
         )}
-      </ReadingLayout>
+      </div>
     </>
   );
 }

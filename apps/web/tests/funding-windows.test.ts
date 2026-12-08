@@ -187,3 +187,39 @@ test("date-only disclosures in a week each show their own Beijing date", async (
   const $ = cheerio.load(await res.text());
   assert.deepEqual($("main time").map((_, time) => $(time).attr("datetime")).get(), ["2025-01-02", "2024-12-31"]);
 });
+
+test("the funding table uses the desktop content width and scrolls within its region on phones", async () => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  try {
+    const context = await browser.newContext();
+    await context.addCookies([{ url: web.origin, name: "funding-previewer", value: "yes" }]);
+    const page = await context.newPage();
+    const table = page.getByRole("region", { name: "融资轮次表" });
+    const dimensions = () => table.evaluate((region) => {
+      const main = region.closest("main")!;
+      const { paddingLeft, paddingRight } = getComputedStyle(main);
+      return {
+        available: main.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight),
+        table: region.clientWidth,
+        scroll: region.scrollWidth,
+        page: document.documentElement.scrollWidth,
+      };
+    });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await visit(page, `${web.origin}/preview/daily`);
+    await table.getByRole("columnheader", { name: "来源", exact: true }).waitFor();
+    for (const width of [1280, 1536]) {
+      await page.setViewportSize({ width, height: 900 });
+      const size = await dimensions();
+      assert.ok(size.available - size.table <= 2, `the table leaves ${size.available - size.table}px unused at ${width}px`);
+      assert.ok(size.scroll <= size.table + 1, "all desktop columns fit");
+    }
+
+    await page.setViewportSize({ width: 320, height: 900 });
+    const phone = await dimensions();
+    assert.ok(phone.scroll > phone.table, "the phone can scroll to the later columns");
+    assert.ok(phone.page <= 320, "the table does not make the phone page scroll sideways");
+  } finally {
+    await browser.close();
+  }
+});
