@@ -159,3 +159,27 @@ test("long histories offer nearby populated dates while older windows remain add
   assert.equal(earliest.json().count, 1);
   assert.equal(earliest.json().availableKeys.at(-1), "2025-01-01");
 });
+
+test("ISO week 53 ends on Sunday before the next ISO year starts at Beijing midnight", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-06T00:00:00Z") });
+  const article = await fundingArticles(t);
+  const start = await article("五十三周周一", "2026-12-27T16:00:00Z");
+  const newYear = await article("新年披露", "2026-12-31T16:00:00Z");
+  const sunday = await article("五十三周周日", "2027-01-03T15:59:59Z");
+  const monday = await article("首周周一", "2027-01-03T16:00:00Z");
+  await rebuildFundingRounds();
+
+  t.mock.timers.setTime(Date.parse("2027-01-03T15:59:59Z"));
+  assert.equal((await get("weekly?key=2027-W01")).statusCode, 404);
+  const week53 = await get("weekly?key=2026-W53");
+  assert.equal(week53.statusCode, 200, week53.body);
+  assert.deepEqual(week53.json().window, { kind: "weekly", key: "2026-W53", start: "2026-12-28", end: "2027-01-03" });
+  assert.deepEqual(week53.json().rows.map((row: { id: string }) => row.id), [sunday, newYear, start]);
+
+  t.mock.timers.setTime(Date.parse("2027-01-03T16:00:00Z"));
+  const week1 = await get("weekly?key=2027-W01");
+  assert.equal(week1.statusCode, 200, week1.body);
+  assert.deepEqual(week1.json().window, { kind: "weekly", key: "2027-W01", start: "2027-01-04", end: "2027-01-10" });
+  assert.deepEqual(week1.json().rows.map((row: { id: string }) => row.id), [monday]);
+  assert.deepEqual(week1.json().availableKeys, ["2027-W01", "2026-W53"]);
+});
