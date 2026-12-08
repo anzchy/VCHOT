@@ -151,7 +151,7 @@ test("changing the date picker stays on the page until the reader submits it", a
     const page = await context.newPage();
     const current = `${web.origin}/preview/daily`;
     await visit(page, current);
-    const picker = page.getByRole("combobox", { name: "选择有融资的日期" });
+    const picker = page.getByRole("combobox", { name: "选择有融资或传闻的日期" });
     await picker.selectOption("2024-12-29");
     // Changing the selection used to start an asynchronous navigation.
     const unexpected = await page.waitForURL("**/preview/daily/2024-12-29", { timeout: 500 })

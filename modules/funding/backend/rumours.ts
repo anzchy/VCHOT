@@ -18,9 +18,9 @@ const CONFIRMATION_DAYS = 60;
 function confirmedAnchors(rounds: readonly ConfirmedRound[]) {
   const anchors = new Map<string, Set<string>>();
   for (const round of rounds) {
-    // A round may have its own key after an ambiguous match. It must not become an anchor.
     if (round.companyKey !== round.main.article_id) continue;
     const names = namesOf(round.company, round.main.summary ?? "");
+    // An ambiguous round also has its own key, but already matches existing anchors.
     if (matchingCompanyKeys(anchors, names).length === 0) anchors.set(round.companyKey, new Set(names));
   }
   return anchors;

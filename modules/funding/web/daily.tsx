@@ -111,7 +111,7 @@ function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boo
               <Select
                 name="key"
                 required
-                aria-label={t("选择有融资的日期", "Choose a date with funding")}
+                aria-label={t("选择有融资或传闻的日期", "Choose a date with funding or rumours")}
                 defaultValue={available ? key : ""}
               >
                 {!available && <option value="" disabled>{t("选择日期", "Choose a date")}</option>}
@@ -130,7 +130,8 @@ function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boo
 
 export default function FundingWindowPreview() {
   const answer = useLoaderData<typeof loader>();
-  const { requestedDay, day, window, count, rows, explicit } = answer;
+  const { requestedDay, day, window, count, rows, rumours, explicit } = answer;
+  const onlyRumours = rows.length === 0 && rumours.length > 0;
   const t = useT();
   const locale = useLocale();
   const { zh: zhTitle, en } = TITLES[window.kind];
@@ -146,7 +147,7 @@ export default function FundingWindowPreview() {
           <p className="mt-1.5 text-ui-label text-ink-3">
             {label} · {t(`${count} 笔融资`, `${count} funding ${count === 1 ? "round" : "rounds"}`)}
           </p>
-          {!explicit && window.kind === "daily" && day && day !== requestedDay && (
+          {!onlyRumours && !explicit && window.kind === "daily" && day && day !== requestedDay && (
             <p className="mt-2 text-ui-label text-ink-3">
               {t(`今天还没有新的融资轮次，显示的是 ${monthDay(day, requestedDay)}`,
                 `No new funding rounds today. Showing ${monthDayEn(day, requestedDay)}.`)}
@@ -160,7 +161,9 @@ export default function FundingWindowPreview() {
         </header>
         {rows.length === 0 ? (
           <div className="card">
-            <EmptyState title={t("还没有融资轮次", "No funding rounds yet")}>{t("所选时段没有融资轮次。", "There are no funding rounds in this period.")}</EmptyState>
+            <EmptyState title={onlyRumours ? t("所选时段仅有传闻", "This period contains only rumours") : t("还没有融资轮次", "No funding rounds yet")}>
+              {!onlyRumours && t("所选时段没有融资轮次。", "There are no funding rounds in this period.")}
+            </EmptyState>
           </div>
         ) : (
           <ol className="divide-y divide-line-soft">
@@ -195,7 +198,7 @@ export default function FundingWindowPreview() {
             ))}
           </ol>
         )}
-        <FundingRumours rumours={answer.rumours} requestedDay={requestedDay} />
+        <FundingRumours rumours={rumours} requestedDay={requestedDay} />
       </ReadingLayout>
     </>
   );
