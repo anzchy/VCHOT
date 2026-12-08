@@ -19,6 +19,8 @@ export interface FundingWindowRow {
   roundKey: string;
   filterBucket: FundingBucket;
   publishers: string[];
+  amount: string | null;
+  amountTier: "fuzzy" | "approximate" | "exact" | null;
 }
 
 export interface FundingWindow {

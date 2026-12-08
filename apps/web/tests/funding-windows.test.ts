@@ -9,7 +9,7 @@ const PREVIEWER = "funding-previewer=yes";
 const row: FundingWindow["rows"][number] = {
   id: "window-test", title: "星河公司完成融资", company: "星河公司", summary: null,
   disclosedOn: "2025-01-02", publishedAt: "2025-01-02T01:00:00Z", dateOnly: false, source: { name: "窗口测试源" },
-  roundLabel: "未标注", roundKey: "未标注", filterBucket: "未标注", publishers: ["窗口测试源"],
+  roundLabel: "未标注", roundKey: "未标注", filterBucket: "未标注", publishers: ["窗口测试源"], amount: null, amountTier: null,
 };
 const daily: FundingWindow = {
   requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row],

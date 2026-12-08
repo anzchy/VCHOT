@@ -4,7 +4,7 @@ import { beijingDate } from "@aihot/contracts/time";
 import { sql, type Tx } from "@aihot/backend/db";
 import { publicSourceName } from "@aihot/backend/publication/rules";
 import { compositeCondition, listedCondition } from "@aihot/backend/publication/scope";
-import type { FundingBucket, FundingWindow } from "../contract.ts";
+import type { FundingBucket, FundingWindow, FundingWindowRow } from "../contract.ts";
 import { mergeFundingReports, type FundingReport } from "./merge.ts";
 import { fundingKey, fundingRange, type FundingWindowKind } from "../windows.ts";
 
@@ -64,11 +64,11 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
     const input = snapshot.filter((article): article is FundingReport & { requested: number; applied: number } => article.article_id !== null);
     const { rounds, skipped } = mergeFundingReports(input);
     await tx`DELETE FROM funding_rounds`;
-    for (const { companyKey, company, mergeKey, roundLabel, filterBucket, day, main, members } of rounds) {
+    for (const { companyKey, company, mergeKey, roundLabel, filterBucket, day, main, members, fields } of rounds) {
       const [round] = await tx<{ id: number }[]>`
-        INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary, primary_article_id, company_name, company_key, round_key, round_label, filter_bucket)
+        INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary, primary_article_id, company_name, company_key, round_key, round_label, filter_bucket, amount, amount_tier)
         VALUES (${day}, ${main.published_at}, ${main.title}, ${main.summary}, ${main.article_id}, ${company}, ${companyKey},
-          ${mergeKey}, ${roundLabel}, ${filterBucket}) RETURNING id`;
+          ${mergeKey}, ${roundLabel}, ${filterBucket}, ${fields.amount?.text ?? null}, ${fields.amount?.tier ?? null}) RETURNING id`;
       for (const member of members) {
         await tx`INSERT INTO funding_round_articles (round_id, article_id, revision, date_only, composite)
           VALUES (${round!.id}, ${member.article_id}, ${member.revision}, ${member.date_only}, ${member.composite})`;
@@ -89,6 +89,7 @@ interface WindowRead {
     day: string; disclosed_at: string; title: string; summary: string | null; id: string; source_name: string;
     company_name: string; round_key: string; round_label: string; filter_bucket: FundingBucket; date_only: boolean;
     member_sources: string[];
+    amount: string | null; amount_tier: FundingWindowRow["amountTier"];
   }>;
 }
 
@@ -129,7 +130,7 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
       SELECT bucket FROM populated, target WHERE bucket = opened
     ), selected AS (
       SELECT v.disclosed_on::text AS day, r.disclosed_at, r.title, r.summary, r.company_name, r.round_key, r.round_label, r.filter_bucket,
-             main.date_only, p.discovered_at, p.article_id AS id, s.name AS source_name, ARRAY(
+             r.amount, r.amount_tier, main.date_only, p.discovered_at, p.article_id AS id, s.name AS source_name, ARRAY(
                SELECT ss.name FROM funding_round_articles m
                JOIN publications pp ON pp.article_id = m.article_id
                JOIN sources ss ON ss.id = pp.source_id
@@ -159,7 +160,7 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
     return {
       id: r.id, title: r.title, summary: r.summary, disclosedOn: r.day, publishedAt: new Date(r.disclosed_at).toISOString(),
       company: r.company_name, roundKey: r.round_key, roundLabel: r.round_label, filterBucket: r.filter_bucket,
-      dateOnly: r.date_only, source: { name: source },
+      dateOnly: r.date_only, source: { name: source }, amount: r.amount, amountTier: r.amount_tier,
       publishers: [...new Set([source, ...r.member_sources.map(publicSourceName)])],
     };
   });
