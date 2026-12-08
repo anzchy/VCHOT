@@ -333,11 +333,15 @@ test("a listing after a planned financing does not confirm the financing", async
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
   const confirmed = await publish("溪海精密拟启动IPO但已完成A轮融资", day + "T02:00:00Z");
+  const ipoFundraise = await publish("星河生物拟募资赴港上市但已完成B轮融资", day + "T03:00:00Z");
+  const separateClause = await publish("星河科技拟赴港上市募资10亿元，此前已完成B轮融资", day + "T04:00:00Z");
   await rebuildFundingRounds();
 
   const answer = await window(`daily?key=${day}`);
   assert.deepEqual(answer.rumours.map((rumour) => rumour.id), [id]);
-  assert.deepEqual(answer.rows.map((row) => row.id), [confirmed]);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), new Map([
+    [confirmed, "溪海精密"], [ipoFundraise, "星河生物"], [separateClause, "星河科技"],
+  ]));
 });
 
 test("same-day confirmations need a later known time and an identified company", async () => {
