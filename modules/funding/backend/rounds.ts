@@ -46,40 +46,51 @@ export async function rebuildFundingRounds(now = new Date()): Promise<{ rows: nu
   });
 }
 
-/**
- * A row with any stale member stays hidden until rebuild. Source names are read live. Navigation and
- * the selected window read the same snapshot, including when a rebuild replaces the table between reads.
- */
+interface WindowRead {
+  first_day: string | null;
+  opened: string;
+  options: string[];
+  selected: Array<{ day: string; disclosed_at: string; title: string; summary: string | null; id: string; source_name: string }>;
+}
+
+/** A row with any stale member stays hidden until rebuild. Every part of the answer uses one guarded snapshot. */
 export async function loadFundingWindow(kind: FundingWindowKind, key?: string, now = new Date()): Promise<FundingWindow | null> {
   const requestedDay = beijingDate(now);
   const requested = key === undefined ? null : fundingRange(kind, key);
   if (key !== undefined && (!requested || requested.start > requestedDay)) return null;
 
-  const shown = sql`
-    SELECT r.* FROM funding_rounds r
-    WHERE r.disclosed_on <= ${requestedDay}::date
-      AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id)
-      AND NOT EXISTS (
-        SELECT 1 FROM funding_round_articles m
-        WHERE m.round_id = r.id AND NOT EXISTS (
-          SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id
-          WHERE p.article_id = m.article_id AND p.revision = m.revision AND ${fundingArticleCondition(now)}))`;
-
-  return sql.begin("isolation level repeatable read read only", async (tx) => {
-    // Include guarded rumor disclosure days here when their storage is introduced (#25).
-    const days = await tx<{ day: string }[]>`
-      SELECT DISTINCT disclosed_on::text AS day FROM (${shown}) visible ORDER BY day DESC`;
-    const availableKeys = [...new Set(days.map(({ day }) => fundingKey(kind, day)))];
-    const current = fundingKey(kind, requestedDay);
-    const earliest = availableKeys.at(-1) ?? current;
-    if (key !== undefined && key < earliest) return null;
-
-    const resolved = key ?? availableKeys[0] ?? current;
-    const { start, end } = requested ?? fundingRange(kind, resolved)!;
-    const day = days.find((d) => d.day >= start && d.day <= end)?.day ?? null;
-    const selected = day === null ? [] : await tx<Array<{ disclosed_at: Date; title: string; summary: string | null; id: string; source_name: string }>>`
-      SELECT r.disclosed_at, r.title, r.summary, lead.id, lead.source_name
-      FROM (${shown}) r
+  // These are already Beijing calendar dates. Bucket without converting them through the session's time zone.
+  const unit = { daily: "day", weekly: "week", monthly: "month" }[kind];
+  const [result] = await sql<WindowRead[]>`
+    WITH visible AS MATERIALIZED (
+      SELECT r.id, r.disclosed_on, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
+      FROM funding_rounds r
+      WHERE r.disclosed_on <= ${requestedDay}::date
+        AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM funding_round_articles m
+          WHERE m.round_id = r.id AND NOT EXISTS (
+            SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id
+            WHERE p.article_id = m.article_id AND p.revision = m.revision AND ${fundingArticleCondition(now)}))
+    ), target AS (
+      SELECT min(disclosed_on) AS first_day,
+             coalesce(${requested?.start ?? null}::date, max(bucket),
+                      date_trunc(${unit}, ${requestedDay}::date::timestamp)::date) AS opened
+      FROM visible
+    ), populated AS (
+      -- Include guarded rumor disclosure dates in the window navigation when #25 introduces them.
+      SELECT DISTINCT bucket FROM visible
+    ), options AS (
+      (SELECT bucket FROM populated, target WHERE bucket < opened ORDER BY bucket DESC LIMIT 15)
+      UNION ALL
+      (SELECT bucket FROM populated, target WHERE bucket > opened ORDER BY bucket LIMIT 15)
+      UNION ALL
+      SELECT bucket FROM populated, target WHERE bucket = opened
+    ), selected AS (
+      SELECT v.disclosed_on::text AS day, r.disclosed_at, r.title, r.summary, lead.id, lead.source_name
+      FROM visible v
+      JOIN target t ON v.bucket = t.opened
+      JOIN funding_rounds r ON r.id = v.id
       CROSS JOIN LATERAL (
         SELECT m.article_id AS id, s.name AS source_name
         FROM funding_round_articles m
@@ -89,12 +100,24 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
         ORDER BY p.published_at, m.article_id
         LIMIT 1
       ) lead
-      WHERE r.disclosed_on BETWEEN ${start}::date AND ${end}::date
-      ORDER BY r.disclosed_on DESC, r.disclosed_at DESC, lead.id`;
-    const rows = selected.map((r) => ({
-      id: r.id, title: r.title, summary: r.summary, publishedAt: r.disclosed_at.toISOString(),
-      source: { name: publicSourceName(r.source_name) },
-    }));
-    return { requestedDay, day, window: { kind, key: resolved, start, end }, availableKeys, count: rows.length, rows };
-  });
+    )
+    SELECT first_day::text, opened::text,
+           ARRAY(SELECT bucket::text FROM options ORDER BY bucket DESC) AS options,
+           coalesce((SELECT jsonb_agg(selected ORDER BY day DESC, disclosed_at DESC, id) FROM selected), '[]'::jsonb) AS selected
+    FROM target`;
+
+  const { first_day: firstDay, opened, options, selected } = result!;
+  const earliest = fundingKey(kind, firstDay ?? requestedDay);
+  if (key !== undefined && key < earliest) return null;
+
+  const resolved = key ?? fundingKey(kind, opened);
+  const { start, end } = requested ?? fundingRange(kind, resolved)!;
+  const rows = selected.map((r) => ({
+    id: r.id, title: r.title, summary: r.summary, publishedAt: new Date(r.disclosed_at).toISOString(),
+    source: { name: publicSourceName(r.source_name) },
+  }));
+  return {
+    requestedDay, day: selected[0]?.day ?? null, window: { kind, key: resolved, start, end },
+    availableKeys: options.map((date) => fundingKey(kind, date)), count: rows.length, rows,
+  };
 }

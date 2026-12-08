@@ -16,7 +16,7 @@ export interface FundingWindow {
   /** Newest disclosure day in this window, or null when it is empty. */
   day: string | null;
   window: { kind: FundingWindowKind; key: string; start: string; end: string };
-  /** All windows with visible disclosures, newest first. */
+  /** Up to 15 populated windows on each side, plus the selected window if populated, newest first. */
   availableKeys: string[];
   count: number;
   rows: FundingWindowRow[];

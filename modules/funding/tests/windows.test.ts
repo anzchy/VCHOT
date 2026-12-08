@@ -1,6 +1,7 @@
 import { tag } from "../../../tests/setup.ts";
 import assert from "node:assert/strict";
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
+import { addDays } from "@aihot/contracts/time";
 import { closeDb, sql } from "@aihot/backend/db";
 import { setVisibility } from "@aihot/backend/admin/content";
 import { upsertMaterial } from "@aihot/backend/content/materials";
@@ -57,11 +58,12 @@ test("an empty funding table accepts only the current day, week and month", asyn
   }
 });
 
-test("windows, navigation and their ETag follow the guarded disclosure days", async (t) => {
+async function fundingArticles(t: TestContext) {
   const T = tag();
   const source = `test-funding-windows-${T}`;
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
             VALUES (${source}, '窗口测试源', 'rss', 'T2', 'editorial', '2100-01-01')`;
+  t.after(async () => { await sql`UPDATE sources SET participation_mode = 'isolated' WHERE id = ${source}`; });
   async function article(name: string, at: string) {
     const { articleId } = await upsertMaterial({
       sourceId: source, url: `https://example.com/funding-windows-${T}-${name}`, title: name,
@@ -73,7 +75,11 @@ test("windows, navigation and their ETag follow the guarded disclosure days", as
     await publishArticle(articleId);
     return articleId;
   }
+  return article;
+}
 
+test("windows, navigation and their ETag follow the guarded disclosure days", async (t) => {
+  const article = await fundingArticles(t);
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2025-01-06T00:00:00Z") });
   for (const [kind, key] of [["daily", "2025-01-06"], ["weekly", "2025-W02"], ["monthly", "2025-01"]]) {
     const empty = await get(`${kind}?key=${key}`);
@@ -131,4 +137,25 @@ test("windows, navigation and their ETag follow the guarded disclosure days", as
 
   t.mock.timers.setTime(new Date("2025-02-01T00:00:00Z").getTime());
   await window("monthly?key=2025-02", []);
+});
+
+test("long histories offer nearby populated dates while older windows remain addressable", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2025-02-11T00:00:00Z") });
+  const article = await fundingArticles(t);
+  for (let index = 0; index < 40; index++) {
+    await article(`窗口公司${index}`, `${addDays("2025-01-01", index)}T01:00:00Z`);
+  }
+  await rebuildFundingRounds();
+
+  const middle = await get("daily?key=2025-01-20");
+  assert.equal(middle.statusCode, 200, middle.body);
+  const keys = middle.json().availableKeys;
+  assert.equal(keys.length, 31);
+  assert.equal(keys[0], "2025-02-04");
+  assert.deepEqual(keys.slice(14, 17), ["2025-01-21", "2025-01-20", "2025-01-19"]);
+  assert.equal(keys.at(-1), "2025-01-05");
+  const earliest = await get("daily?key=2025-01-01");
+  assert.equal(earliest.statusCode, 200, earliest.body);
+  assert.equal(earliest.json().count, 1);
+  assert.equal(earliest.json().availableKeys.at(-1), "2025-01-01");
 });
