@@ -98,3 +98,20 @@ test("the preview names the round, opens its primary report and lists its unique
   assert.match($("details").text(), /融资测试源.*虚构商业报/s);
   assert.equal($("main time").attr("datetime"), "2025-03-02");
 });
+
+test("joint reports with an unknown last round show an unspecified round and a separate model label", async () => {
+  answer = { day: "2025-03-02", count: 2, rows: [
+    row("joint-first", "第一篇联合披露", { roundKey: "未标注", roundLabel: "天使轮", filterBucket: "A轮" }),
+    row("joint-second", "第二篇联合披露", { roundKey: "未标注", roundLabel: "多轮", filterBucket: "未标注" }),
+  ] };
+  const res = await get("/preview/daily", PREVIEWER);
+  assert.equal(res.status, 200, web.logs());
+  const $ = cheerio.load(await res.text());
+  const first = $('a[href="/items/joint-first"]').closest("li");
+  const second = $('a[href="/items/joint-second"]').closest("li");
+  assert.match(first.text(), /轮次未标注/);
+  assert.match(first.text(), /A轮（标签来自模型）/);
+  assert.doesNotMatch(first.text(), /天使轮/);
+  assert.match(second.text(), /轮次未标注/);
+  assert.doesNotMatch(second.text(), /多轮|标签来自模型/);
+});

@@ -169,11 +169,11 @@ export default function FundingWindowPreview() {
                     {row.dateOnly ? t(monthDay(day!, requestedDay), monthDayEn(day!, requestedDay)) : monthDayTime(row.publishedAt, locale)}
                   </time>
                   <span aria-hidden="true">·</span>
-                  <span>{row.roundKey === zh("未标注") && (row.roundLabel === zh("未标注") || row.roundLabel === zh("新一轮"))
+                  <span className="text-ink-3">{row.roundKey === zh("未标注")
                     ? t("轮次未标注", "Round unspecified")
                     : row.roundLabel}</span>
                   {row.roundKey === zh("未标注") && row.filterBucket !== zh("未标注") && (
-                    <span>{t(`${row.filterBucket}（标签来自模型）`, `${BUCKET_EN[row.filterBucket]} (model label)`)}</span>
+                    <span className="text-ink-4">{t(`${row.filterBucket}（标签来自模型）`, `${BUCKET_EN[row.filterBucket]} (model label)`)}</span>
                   )}
                 </div>
                 <Link to={`/items/${row.id}`} className="mt-1 block text-ui-subheading-sm font-[650] leading-[1.5] text-ink hover:text-accent">

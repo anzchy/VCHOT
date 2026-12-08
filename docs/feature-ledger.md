@@ -92,7 +92,7 @@
 | READ-25 | 分享卡片图（OG）：站点、页面、条目 | Shipped | 线上 | `apps/api/src/routes/og.ts`、`packages/backend/src/media/og.ts` | `/og/site.png` 返回 200 且为 `image/png`；`/og/pages/all.png`、`/og/items/<id>.png` 返回 200。 |
 | READ-26 | 手机搜索浮层：近期搜索、主题快捷、当前热点 | Partial | 线上 | `apps/web/app/features/search/SearchOverlay.tsx` | `/api/site/search/suggestions` 返回 200。限制：浮层的显示和近期搜索的本地存储需在手机宽度下验证。 |
 | READ-27 | 英文版 `/en/*` | Absent | 线上 | `site/site.ts` | `/en/all` 返回 404；`ENGLISH = null`，界面中的英文参数不会渲染。 |
-| READ-28 | 融资日、周、月窗口 | Stub | 代码 | `modules/funding/`、`apps/web/tests/funding-windows.test.ts` | 预览用户从 `/preview/daily`、`/preview/weekly`、`/preview/monthly` 查看按北京时间分组的融资轮次。默认显示最近有数据的一天或其周期，可按有数据的窗口翻页、日期框列出所选窗口前后最多各 15 个有数据的窗口，选好后确认。空周、月切到“日”时打开最近有披露日，如没有则打开无键日报。区间内的空窗口仍能打开，区间外 404。整表为空时仅当前日、周、月有效。匿名页面 404、数据接口 401。预览存档及尾斜杠别名在鉴权后 301。每轮一行，显示公司、轮次（如 A+/A++轮）、首次披露时间、主报道和去重后的发布者。页面保留“解析可能有误”。融资相关的发布、撤回和改动触发异步重建，北京时间凌晨补跑一次。版本失效的行在下一次请求隐藏。首次入队和手工重建见 `docs/deploy.md`。 |
+| READ-28 | 融资日、周、月窗口 | Stub | 代码 | `modules/funding/`、`apps/web/tests/funding-windows.test.ts` | 预览用户从 `/preview/daily`、`/preview/weekly`、`/preview/monthly` 查看按北京时间分组的融资轮次。默认显示最近有数据的一天或其周期，可按有数据的窗口翻页、日期框列出所选窗口前后最多各 15 个有数据的窗口，选好后确认。空周、月切到“日”时打开最近有披露日，如没有则打开无键日报。区间内的空窗口仍能打开，区间外 404。整表为空时仅当前日、周、月有效。匿名页面 404、数据接口 401。预览存档及尾斜杠别名在鉴权后 301。每轮一行，显示公司、轮次（如 A+/A++轮）、首次披露时间、主报道和去重后的发布者。末轮未标注时单独注明模型标签。页面保留“解析可能有误”。融资相关的发布、撤回和改动触发异步重建，北京时间凌晨补跑一次。版本失效的行在下一次请求隐藏。首次入队和手工重建见 `docs/deploy.md`。 |
 
 ## Part 2 — 导航与本地偏好（NAV、LOCAL）
 
