@@ -170,3 +170,44 @@ test("only wording attached to the transaction puts a title among rumours", asyn
   assert.equal(answer.rows.find(({ id }) => id === withName)?.company, "华拟智能");
   assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set([inline, listingContext]));
 });
+
+// The ordinary DB suite can run before the web build. Enable this seam after building @aihot/web.
+test("the server renders guarded rumours below confirmed rounds", {
+  skip: !process.env.FUNDING_TEST_SSR && "run with FUNDING_TEST_SSR=1 after the web build",
+}, async (t) => {
+  const { startWebServer } = await import("../../../apps/web/tests/web-server.ts");
+  const { load } = await import("cheerio");
+  const day = "2025-08-02";
+  const title = "潮湾光学洽谈A轮融资";
+  await publish(title, day + "T01:00:00Z");
+  await publish("潮湾光学正在洽谈A轮融资", day + "T02:00:00Z", 2);
+  await publish("云洲光学募资有望超40亿元", day + "T03:00:00Z");
+  const target = await publish("潮湾光学完成A轮融资", "2025-08-03T01:00:00Z");
+  await rebuildFundingRounds();
+
+  await app.ready();
+  const web = await startWebServer(app.server);
+  t.after(() => web.stop());
+  const render = async () => {
+    const res = await fetch(`${web.origin}/preview/daily/${day}`, { headers: { cookie } });
+    assert.equal(res.status, 200, web.logs());
+    return load(await res.text());
+  };
+
+  const page = await render();
+  assert.match(page("main").text(), /1 笔融资/);
+  assert.match(page("main h2").text(), /云洲光学/);
+  assert.doesNotMatch(page("main > *").find("h2").text(), /潮湾光学/);
+  const block = page("main details").filter((_, el) => page(el).children("summary").text().includes("传闻"));
+  assert.equal(block.length, 1);
+  assert.equal(block.attr("open"), undefined);
+  assert.equal(block.find("li").length, 1);
+  assert.ok(block.text().includes(title));
+  assert.match(block.text(), /虚构创投报.*虚构商业报/s);
+  assert.match(block.find(`a[href="/items/${target}"]`).text(), /已于.*确认/);
+
+  await setVisibility(target, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  const after = await render();
+  assert.ok(after("main details").text().includes(title));
+  assert.equal(after(`main a[href="/items/${target}"]`).length, 0);
+});
