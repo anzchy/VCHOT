@@ -225,6 +225,10 @@ const ROUNDUP = /(?:一周|本周|上周|每周|周报|日报|早报|晚报|快�
 /** 「有望超40亿元」「估值预计…」: these hedges then modify the amount or valuation, not the deal. 洽谈、拟、将完成 before an amount stay hedges on the deal. */
 // A bare 拟 inside a name is not a transaction hedge.
 const PLANNED_ACTION = /^\s*(?:完成|融资|募资|筹资|筹集|募集|增资|领投|跟投|投资|注资|入股|获投|收购|向|对|进行|启动|参与|引入|关闭|交割|新一?轮|[\d一二三四五六七八九十百千万亿]|(?:Pre-)?[A-H][+\d]*\s*轮)/i;
+function plansTransaction(rest: string): boolean {
+  // 「华拟投资完成B轮融资」: 投资 belongs to the name when a complete financing predicate follows.
+  return PLANNED_ACTION.test(rest) && !/^投资\s*(?:宣布|正式|已)?完成[^，,。；;]*(?:融资|募资)/.test(rest);
+}
 const AMOUNT_HEDGE = /^(?:有望|预计|或将)$/;
 const AMOUNT_AFTER = /^\s*(?:超过?|逾|达到?|突破|至|近|约|上|过|翻倍|数)?\s*(?:\d|[一二三四五六七八九十百千万亿]+(?:元|美元)|估值)/;
 const DEAL_WORD = /融资|募资|投资|轮|增资|领投|入股|注资|筹集|融到|获投/;
@@ -259,7 +263,7 @@ function kindOf(title: string): { kind: Kind; reason: string | null } {
   for (const m of body.matchAll(new RegExp(PENDING.source, "g"))) {
     if (done && m.index! > done.index) break;
     const rest = body.slice(m.index! + m[0].length);
-    if (m[0] === "拟" && !PLANNED_ACTION.test(rest)) continue;
+    if (m[0] === "拟" && !plansTransaction(rest)) continue;
     if (AMOUNT_HEDGE.test(m[0]) && AMOUNT_AFTER.test(rest)) continue;
     if (/^(?:用于|投入|建设|扩产|募投)/.test(rest)) continue;
     // 「拟最快上半年启动IPO」: a hedge on a listing, not on this funding.
@@ -279,7 +283,7 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
   const quoted = /「([^」]{2,30})」/.exec(t);
   const done = doneIn(t);
   const pending = [...t.matchAll(new RegExp(PENDING.source, "g"))].find((m) =>
-    m[0] !== "拟" || PLANNED_ACTION.test(t.slice(m.index + m[0].length)));
+    m[0] !== "拟" || plansTransaction(t.slice(m.index + m[0].length)));
   const cut = [done?.index, pending?.index].filter((n): n is number => n !== undefined && n > 0);
   let subject: string | null = null;
   const investment = done && new RegExp(String.raw`^\s*对\s*(.{2,30}?)(?:的)?\s*((?:${ONE_LABEL})\s*轮|战略)\s*投资`, "i").exec(t.slice(done.index + done[0].length));
@@ -313,7 +317,7 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
 
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
 const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
-const NOT_THIS_ROUND = /(?:累计|合计|共计|总计|累积|总额|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟)[^，,。；;]{0,6}$/;
+const NOT_THIS_ROUND = /(?:累计|合计|共计|总计|累积|总额|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划)[^，,。；;]{0,6}$/;
 
 function amountsIn(text: string): (Amount & { index: number })[] {
   const out: (Amount & { index: number })[] = [];
@@ -331,6 +335,12 @@ function amountsIn(text: string): (Amount & { index: number })[] {
     });
   }
   return out;
+}
+
+function notThisRound(clause: string, amountAt: number): boolean {
+  const before = clause.slice(0, amountAt);
+  return NOT_THIS_ROUND.test(before) || [...before.matchAll(/拟(?=[^，,。；;]{0,6}$)/g)]
+    .some((m) => plansTransaction(clause.slice(m.index + m[0].length)));
 }
 
 /** Aggregate markers can precede the financing verb and other qualifiers. */
@@ -351,7 +361,7 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
     for (const clause of summaryLead(summary).split(/[，,]/).map((c) => c.trim()).filter((c) => ofLastRound(c, label.key))) {
       const a = amountsIn(clause).find((x) => {
         const before = clause.slice(0, x.index);
-        return !NOT_THIS_ROUND.test(before) && !aggregateBefore(before);
+        return !notThisRound(clause, x.index) && !aggregateBefore(before);
       });
       if (a) return strip(a);
     }
@@ -365,7 +375,7 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
     .map((a) => amountText(a.text))));
   const pick = (text: string, base: number, whole: string) => amountsIn(text).find((a) => {
     const before = whole.slice(0, base + a.index);
-    return !NOT_THIS_ROUND.test(before) && !aggregateBefore(before) && !totals.has(amountText(a.text));
+    return !notThisRound(whole, base + a.index) && !aggregateBefore(before) && !totals.has(amountText(a.text));
   });
   const fromTitle = pick(deal, dealAt, t);
   if (fromTitle) return strip(fromTitle);
