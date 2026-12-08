@@ -131,6 +131,16 @@ docker compose run --rm setup && docker compose up -d
   ```
 - 精选推送留下的投递记录在后台不能再重发（返回“精选推送已停用”）。
 
+#### 融资日报灰度预览（2026 年 12 月 7 日）
+
+新增模块 `modules/funding`（issue #19），带两条迁移 `0199_funding_rounds.sql`、`0200_funding_round_articles.sql`（两张新表，不改已有的表），没有新的环境变量。页面只在 `/preview/daily` 给管理员看，接口 `/api/funding/daily` 也只回答管理员，匿名访问分别得到 404 和 401，站点地图和 IndexNow 里没有这两个地址。融资表还不会自动更新：迁移以后手动重建一次（第一次就是回填），以后想看新数据时再跑一次：
+
+```bash
+docker compose run --rm api npm run rebuild -w @aihot/funding   # 不用 Docker：npm run rebuild -w @aihot/funding
+```
+
+重建只读已有的公开文章，不调用模型。自动触发和每日兜底在 issue #20 里加上。
+
 #### 界面文字中英文并排（2026 年 11 月 24 日）
 
 没有迁移，没有新的环境变量。网页的界面文字改成中英文写在一起（为英文版准备），中文页面显示不变。`site/site.ts` 新增 `ENGLISH`：英文版上站点自己写的文案，开源版写 `export const ENGLISH = null;`，网站只有中文版。自己维护 `site/site.ts` 的站，合并时加上这一行；不加的话构建会报找不到 `ENGLISH`。
