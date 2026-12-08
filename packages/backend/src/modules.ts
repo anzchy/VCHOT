@@ -116,6 +116,7 @@ export interface ArticlePublication {
   revision: number;
   analysisId: number | null;
   sourceId: string;
+  publicationTime: string | null;
 }
 
 /**
@@ -131,7 +132,7 @@ export interface EngineHooks {
   /** A single article was projected with a new state, including its first publication. */
   articlePublished: (change: { id: string; before: ArticlePublication | null; after: ArticlePublication }, tx: Tx) => Promise<void>;
   /** A source's articles were published again after changing its public metadata or permissions. */
-  sourceRepublished: (change: { sourceId: string }) => Promise<void>;
+  sourceRepublished: (change: { sourceId: string; previousCategories: readonly string[] }) => Promise<void>;
   /** A report was published, or what one shows changed. */
   reportsChanged: (change: { reason: string }, tx: Db) => Promise<void>;
   /** The api answered a request. Never awaited and must not throw. */

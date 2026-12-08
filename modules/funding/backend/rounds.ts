@@ -1,7 +1,7 @@
 // The funding table (ADR-0003): a derived table of the public funding articles, rebuilt whole and read
 // through a version guard. For now one article is one row (issue #19); merging rounds comes later (#21).
 import { beijingDate } from "@aihot/contracts/time";
-import { sql } from "@aihot/backend/db";
+import { sql, type Tx } from "@aihot/backend/db";
 import { publicSourceName } from "@aihot/backend/publication/rules";
 import { listedCondition } from "@aihot/backend/publication/scope";
 import type { FundingDaily } from "../contract.ts";
@@ -18,6 +18,13 @@ export const FUNDING = "funding";
  */
 function fundingArticleCondition(now: Date) {
   return sql`${listedCondition(now)} AND p.category = ${FUNDING} AND s.participation_mode = 'editorial' AND p.published_at IS NOT NULL`;
+}
+
+/** Whether a source contributes to the current rebuild input. */
+export async function hasFundingInput(tx: Tx, sourceId: string): Promise<boolean> {
+  const rows = await tx`SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id
+    WHERE p.source_id = ${sourceId} AND ${fundingArticleCondition(new Date())} LIMIT 1`;
+  return rows.length > 0;
 }
 
 /**

@@ -134,19 +134,21 @@ export async function republishTx(tx: Tx, articleId: string, options: PublishOpt
  * writes the projection directly and announces the completed batch once.
  */
 export async function publishAndNotifyTx(tx: Tx, articleId: string, options: PublishOptions = {}): Promise<PublishResult | null> {
-  if (!serverModules().some((m) => m.on?.articlePublished)) return publishArticleTx(tx, articleId, options);
+  return trackPublicationTx(tx, articleId, () => publishArticleTx(tx, articleId, options), options.now);
+}
 
-  const now = options.now ?? new Date();
+/** Announces changes to a single article's publication inputs, including revision-neutral date precision. */
+export async function trackPublicationTx<T>(tx: Tx, articleId: string, write: () => Promise<T>, now?: Date): Promise<T> {
+  if (!serverModules().some((m) => m.on?.articlePublished)) return write();
+
   const snapshot = async () => (await tx<ArticlePublication[]>`
-    SELECT (${listedCondition(now)}) IS TRUE AS listed, p.category, p.revision,
-           p.analysis_id AS "analysisId", p.source_id AS "sourceId"
-    FROM publications p WHERE p.article_id = ${articleId}`)[0] ?? null;
+    SELECT (${listedCondition(now ?? new Date())}) IS TRUE AS listed, p.category, p.revision,
+           p.analysis_id AS "analysisId", p.source_id AS "sourceId", a.publication_time AS "publicationTime"
+    FROM publications p JOIN articles a ON a.id = p.article_id WHERE p.article_id = ${articleId}`)[0] ?? null;
   const before = await snapshot();
-  const result = await publishArticleTx(tx, articleId, { ...options, now });
-  if (result) {
-    const after = await snapshot();
-    if (after && stableJson(before) !== stableJson(after)) await emit("articlePublished", { id: articleId, before, after }, tx);
-  }
+  const result = await write();
+  const after = await snapshot();
+  if (after && stableJson(before) !== stableJson(after)) await emit("articlePublished", { id: articleId, before, after }, tx);
   return result;
 }
 
@@ -353,17 +355,20 @@ export async function setSeoDecision(tx: Tx, articleId: string, indexed: boolean
  * Re-derives every published article of one source (after its participation, licences, tier or name
  * changed) without calling models. Runs in the worker; progress goes to the callback.
  */
-export async function republishSource(sourceId: string, onProgress?: (done: number, total: number) => Promise<void>): Promise<{ total: number; changed: number; reduced: number }> {
+export async function republishSource(sourceId: string, onProgress?: (done: number, total: number) => Promise<void>): Promise<{ total: number; changed: number; reduced: number; previousCategories: string[] }> {
   const { total } = one(await sql<{ total: number }[]>`SELECT count(*)::int AS total FROM publications WHERE source_id = ${sourceId}`);
   let after = "";
   let done = 0;
   let changed = 0;
   let reduced = 0;
+  const previousCategories = new Set<string>();
   for (;;) {
-    const batch = await sql<{ article_id: string }[]>`
-      SELECT article_id FROM publications WHERE source_id = ${sourceId} AND article_id > ${after} ORDER BY article_id LIMIT 500`;
+    const batch = await sql<{ article_id: string; category: string | null; listed: boolean }[]>`
+      SELECT p.article_id, p.category, (${listedCondition(new Date())}) IS TRUE AS listed
+      FROM publications p WHERE p.source_id = ${sourceId} AND p.article_id > ${after} ORDER BY p.article_id LIMIT 500`;
     if (batch.length === 0) break;
-    for (const { article_id } of batch) {
+    for (const { article_id, category, listed } of batch) {
+      if (listed && category) previousCategories.add(category);
       // Stopping mid-way is safe: the job is retried after the restart and re-derives from the start.
       if (shutdownSignal.signal.aborted) throw new Error("worker is stopping; republish resumes after restart");
       // The source job refreshes all its exits once when the batch is complete.
@@ -375,5 +380,5 @@ export async function republishSource(sourceId: string, onProgress?: (done: numb
     after = batch[batch.length - 1]!.article_id;
     await onProgress?.(done, total);
   }
-  return { total, changed, reduced };
+  return { total, changed, reduced, previousCategories: [...previousCategories] };
 }

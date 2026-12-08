@@ -1,7 +1,7 @@
-import type { Tx } from "@aihot/backend/db";
+import { sql, type Tx } from "@aihot/backend/db";
 import { enqueueOn } from "@aihot/backend/jobs/queue";
 import { defineQueue, type EngineHooks } from "@aihot/backend/modules";
-import { FUNDING, rebuildFundingRounds } from "./rounds.ts";
+import { FUNDING, hasFundingInput, rebuildFundingRounds } from "./rounds.ts";
 
 export const fundingRebuild = defineQueue<Record<string, never>>({
   name: "funding.rebuild",
@@ -24,3 +24,8 @@ export async function requestFundingRebuild(tx: Tx) {
 export const fundingArticlePublished: EngineHooks["articlePublished"] = async ({ before, after }, tx) => {
   if ([before, after].some((state) => state?.listed && state.category === FUNDING)) await requestFundingRebuild(tx);
 };
+
+export const fundingSourceRepublished: EngineHooks["sourceRepublished"] = ({ sourceId, previousCategories }) =>
+  sql.begin(async (tx) => {
+    if (previousCategories.includes(FUNDING) || await hasFundingInput(tx, sourceId)) await requestFundingRebuild(tx);
+  });
