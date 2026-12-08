@@ -304,7 +304,7 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
 
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
 const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
-const NOT_THIS_ROUND = /(?:估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划)[^，,。；;]{0,6}$/;
+const NOT_THIS_ROUND = /(?:共计|总计|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划)[^，,。；;]{0,6}$/;
 
 function amountsIn(text: string): (Amount & { index: number; end: number })[] {
   const out: (Amount & { index: number; end: number })[] = [];
@@ -325,14 +325,20 @@ function amountsIn(text: string): (Amount & { index: number; end: number })[] {
   return out;
 }
 
+function historicalTotal(text: string, amountAt: number): boolean {
+  const before = text.slice(0, amountAt);
+  const local = before.split(/[，,。；;]/).at(-1) ?? "";
+  if (!/累计|累积|共计|总计|合计|总额|总金额/.test(local)) return false;
+  if (/(?:成立以来|迄今|至今|截至|至此|目前|近[^，,。；;]{0,5}[年月]|(?:本轮|本次|此轮)(?:融资|投资|交易)后)/.test(before)) return true;
+  if (/共计|总计/.test(local)) return true;
+  const after = text.slice(amountAt).split(/[，,。；;]/)[0] ?? "";
+  return /累计|累积/.test(local) && !/(?:本轮|本次|此轮|单轮)/.test(local) && !labelRuns(local + after).length;
+}
+
 function notThisRound(clause: string, amountAt: number): boolean {
   const before = clause.slice(0, amountAt);
-  const after = clause.slice(amountAt).split(/[，,。；;]/)[0] ?? "";
-  const localBefore = before.split(/[，,。；;]/).at(-1) ?? "";
-  const cumulative = /累计|累积/.test(localBefore) && !/(?:本轮|本次|此轮|单轮)/.test(localBefore) &&
-    !labelRuns(localBefore + after).length;
-  return cumulative || NOT_THIS_ROUND.test(before) || [...before.matchAll(/拟(?=[^，,。；;]{0,6}$)/g)]
-    .some((m) => plansTransaction(clause.slice(m.index + m[0].length)));
+  return historicalTotal(clause, amountAt) || NOT_THIS_ROUND.test(before) ||
+    [...before.matchAll(/拟(?=[^，,。；;]{0,6}$)/g)].some((m) => plansTransaction(clause.slice(m.index + m[0].length)));
 }
 
 /** A total must directly qualify a list of stages or an explicitly stated multi-round series. */
@@ -372,14 +378,13 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
   const t = nfkc(title);
   const deal = dealClause(t);
   const dealAt = t.indexOf(deal);
+  const totalValue = (text: string) => amountText(text).replace(/^达/, "");
   const totals = new Set<string>();
   const sentences = nfkc(summary).split(/[。；;]/);
   for (const sentence of sentences) {
-    for (const clause of sentence.split(/[，,]/)) {
-      for (const amount of amountsIn(clause)) {
-        const before = clause.slice(0, amount.index);
-        const historical = /(?:截至|迄今|至今)/.test(sentence) && /累计|累积/.test(before);
-        if (historical || aggregateBefore(before)) totals.add(amountText(amount.text));
+    for (const amount of amountsIn(sentence)) {
+      if (historicalTotal(sentence, amount.index) || aggregateBefore(sentence.slice(0, amount.index))) {
+        totals.add(totalValue(amount.text));
       }
     }
   }
@@ -389,14 +394,14 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
   });
   const fromTitle = pick(deal, dealAt, t);
   // A headline can omit the aggregate qualifier. A separately stated current amount in the summary still counts.
-  if (fromTitle && (!totals.has(amountText(fromTitle.text)) || /(?:本轮|本次|此轮|单轮)/.test(deal))) return strip(fromTitle);
+  if (fromTitle && (!totals.has(totalValue(fromTitle.text)) || /(?:本轮|本次|此轮|单轮)/.test(deal))) return strip(fromTitle);
   const first = sentences[0] ?? "";
   for (const clause of first.split(/[，,]/)) {
     if (!/融资|募资|增资|投资/.test(clause)) continue;
     if (/^\s*(?:投资方|投资人|领投方|跟投方)/.test(clause) && doneIn(clause)) continue;
     const at = first.indexOf(clause);
     const found = pick(clause, at, first);
-    if (found && (!totals.has(amountText(found.text)) || /(?:本轮|本次|此轮|单轮)/.test(clause) || doneIn(clause))) return strip(found);
+    if (found && (!totals.has(totalValue(found.text)) || /(?:本轮|本次|此轮|单轮)/.test(clause) || doneIn(clause))) return strip(found);
   }
   return null;
 }
