@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- 灰度融资页的静态示意。数据为虚构。 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>融资日报（预览） · 创投线索示意稿</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="mockup.css">
+<style>
+  .funding { max-width: var(--page-max-reading); margin-inline: auto; padding: 32px 24px; }
+  .funding p { color: var(--ink-3); }
+  .funding nav { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; }
+  .funding nav form { display: flex; flex-wrap: wrap; gap: 8px; }
+  .funding nav :is(a, select, button) { border: 1px solid var(--line-strong); border-radius: 9999px; padding: 8px 14px; color: var(--ink-2); background: var(--surface); font: inherit; text-decoration: none; }
+  .funding nav a[aria-current] { background: var(--bg-sunk); font-weight: 600; }
+  .funding article { border-block-start: 1px solid var(--line-soft); padding-block: 16px; }
+</style>
+</head>
+<body>
+<div class="stamp">示意稿 · 灰度预览</div>
+<main class="funding">
+  <h1 class="page">融资日报（预览）</h1>
+  <p>1月2日 · 1 篇融资报道</p>
+  <p>今天还没有新的融资轮次，显示的是 1月2日</p>
+  <p>灰度预览：每行是一篇融资报道，同一笔融资的多篇报道还没有归并；解析可能有误，请以原文为准。</p>
+  <nav aria-label="融资时间范围">
+    <a aria-current="page" href="#daily">日</a><a href="#weekly">周</a><a href="#monthly">月</a>
+  </nav>
+  <nav aria-label="融资窗口翻页">
+    <a href="#older">上一个</a>
+    <form>
+      <select aria-label="选择有融资的日期"><option>2025-01-02</option><option>2024-12-29</option></select>
+      <button type="button">前往</button>
+    </form>
+  </nav>
+  <article>
+    <p><time datetime="2025-01-02T09:00:00+08:00">1月2日 09:00</time> · 示例信源</p>
+    <h2>星河公司完成融资</h2>
+    <p>本轮资金将用于扩大生产。</p>
+  </article>
+</main>
+</body>
+</html>
