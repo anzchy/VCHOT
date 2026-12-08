@@ -12,7 +12,7 @@ const row: FundingWindow["rows"][number] = {
   roundLabel: "未标注", roundKey: "未标注", filterBucket: "未标注", publishers: ["窗口测试源"],
 };
 const daily: FundingWindow = {
-  requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row],
+  requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row], rumours: [],
   window: { kind: "daily", key: "2025-01-02", start: "2025-01-02", end: "2025-01-02" },
   availableKeys: ["2025-01-02", "2024-12-29"],
 };

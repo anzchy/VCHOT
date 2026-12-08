@@ -50,7 +50,7 @@ function nameKey(s: string): string {
  * brackets (not a place note), and a full name the summary explicitly ties to it (「全称为…」「…（以下简称“X”）」
  * 「…（X）」). A legal name that is merely mentioned in the summary is not added.
  */
-function namesOf(company: string, summary: string): string[] {
+export function namesOf(company: string, summary: string): string[] {
   const out = new Set<string>();
   const add = (s: string | undefined) => {
     const n = s ? nameKey(s) : "";
@@ -134,7 +134,7 @@ const summaryLead = (summary: string) => nfkc(summary).split(/[。；;]/)[0] ?? 
  * the listed labels, else 未标注 — this outranks the title's single label. Otherwise the title's own label wins; 新一轮
  * is 未标注; a title with no stage reads the summary's lead sentence. The display keeps the source's wording.
  */
-function readLabel(title: string, summary: string): RoundLabel {
+export function readLabel(title: string, summary: string): RoundLabel {
   const deal = dealClause(nfkc(title));
   const lead = summaryLead(summary);
   const leadAnnounces = !LOOKING_BACK.test(lead);
@@ -273,32 +273,45 @@ function filterBucket(key: string, tags: readonly string[]): FundingBucket {
   return "Pre-IPO";
 }
 
+/** Order reports by their Beijing disclosure date and the publication tie-breakers. */
+export function orderedFundingReports(input: readonly FundingReport[]) {
+  return input.map((report) => ({ report, day: beijingDate(report.published_at) }))
+    .sort(({ report: a, day: ad }, { report: b, day: bd }) =>
+      (ad < bd ? -1 : ad > bd ? 1 : 0)
+      || Number(a.date_only) - Number(b.date_only)
+      || a.published_at.getTime() - b.published_at.getTime()
+      || a.discovered_at.getTime() - b.discovered_at.getTime()
+      || (a.article_id < b.article_id ? -1 : a.article_id > b.article_id ? 1 : 0));
+}
+
+export function fundingReportSubject(report: FundingReport) {
+  const { name: company, several } = readCompany(report.title);
+  const headline = headlineSkipReason(report.title);
+  const deal = dealClause(report.title);
+  const reason = headline === "负面进展" || headline === "汇总标题" ? headline
+    : several ? "标题列出多家公司"
+    : report.composite && !(company && (labelRuns(deal).length || hasAmount(deal))) ? "复合范围且标题没有单笔交易的证据"
+    : headline ?? (company ? null : "读不出公司");
+  return { company, reason };
+}
+
+export function matchingCompanyKeys(anchors: ReadonlyMap<string, ReadonlySet<string>>, names: readonly string[]) {
+  return [...anchors].filter(([, anchorNames]) => names.some((name) => anchorNames.has(name))).map(([key]) => key);
+}
+
 export function mergeFundingReports(input: readonly FundingReport[]): { rounds: Round[]; skipped: Skipped } {
-  const reports = input.map((report) => ({ report, day: beijingDate(report.published_at) }));
-  reports.sort(({ report: a, day: ad }, { report: b, day: bd }) =>
-    (ad < bd ? -1 : ad > bd ? 1 : 0)
-    || Number(a.date_only) - Number(b.date_only)
-    || a.published_at.getTime() - b.published_at.getTime()
-    || a.discovered_at.getTime() - b.discovered_at.getTime()
-    || (a.article_id < b.article_id ? -1 : a.article_id > b.article_id ? 1 : 0));
   const rounds: Round[] = [];
   const skipped: Skipped = {};
   const anchors = new Map<string, Set<string>>();
-  for (const { report, day } of reports) {
-    const { name: company, several } = readCompany(report.title);
-    const headline = headlineSkipReason(report.title);
-    const deal = dealClause(report.title);
-    const reason = headline === "负面进展" || headline === "汇总标题" ? headline
-      : several ? "标题列出多家公司"
-      : report.composite && !(company && (labelRuns(deal).length || hasAmount(deal))) ? "复合范围且标题没有单笔交易的证据"
-      : headline ?? (company ? null : "读不出公司");
+  for (const { report, day } of orderedFundingReports(input)) {
+    const { company, reason } = fundingReportSubject(report);
     if (reason) skipped[reason] = (skipped[reason] ?? 0) + 1;
     if (reason || !company) continue;
-    const names = new Set(namesOf(company, report.summary ?? ""));
-    const matches = [...anchors].filter(([, anchorNames]) => [...names].some((name) => anchorNames.has(name)));
+    const names = namesOf(company, report.summary ?? "");
+    const matches = matchingCompanyKeys(anchors, names);
     // Only the first report's names can attract another report. An ambiguous report stands alone.
-    const companyKey = matches.length === 1 ? matches[0]![0] : report.article_id;
-    if (matches.length === 0) anchors.set(companyKey, names);
+    const companyKey = matches.length === 1 ? matches[0]! : report.article_id;
+    if (matches.length === 0) anchors.set(companyKey, new Set(names));
     const { key: mergeKey, display: roundLabel } = readLabel(report.title, report.summary ?? "");
     const round = rounds.find((r) => r.companyKey === companyKey && r.mergeKey === mergeKey && day <= addDays(r.day, MERGE_DAYS));
     if (round) round.members.push(report);
