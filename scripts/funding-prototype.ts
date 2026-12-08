@@ -160,38 +160,34 @@ const SEVERAL_ROUNDS = /(?:连续|先后|接连)(?:完成|获得|斩获)|(?<![�
 const LOOKING_BACK = /此前|上一轮|前一轮|曾获|曾完成|之前|上轮|前轮/;
 const summaryLead = (summary: string) => nfkc(summary).split(/[。；;]/)[0] ?? "";
 
-/** Attribute the lead's stages before using them to override the headline. */
+/** The headline supplies the default subject. Only an explicit change of financing subject breaks that context. */
 function subjectLead(summary: string, names: string[]): string {
-  const lead = summaryLead(summary);
-  if (LOOKING_BACK.test(lead)) return "";
-  const timeSuffix = /(?:近半年|同期|\d{1,2}月(?:\d{1,2}日)?|于)+$/;
+  const timeSuffix = /(?:已于|于|也|近日|近期|近半年|同期|今年|年内|目前|最近|(?:\d{4}年)?\d{1,2}月(?:\d{1,2}日|初|中旬|下旬|底)?)+$/;
   const placePrefix = new RegExp(`^(?:${REGIONS})(?:市|省)?`);
   const legalTail = /(?:\([^)]*\))?(?:控股)?(?:股份有限公司|有限责任公司|有限公司)$/;
-  const own = (subject: string) => {
-    const qualified = subject.replace(timeSuffix, "");
-    // A place or legal suffix can qualify the already named subject in this report.
-    return names.includes(nameKey(qualified)) || names.includes(nameKey(qualified.replace(placePrefix, "").replace(legalTail, "")));
-  };
-  const accepted: string[] = [];
+  const implicit = /^(?:(?:该|本|这家)?(?:公司|企业|集团|团队|机构)|其)?$/;
   const continuation = new RegExp(String.raw`^(?:其中)?(?:最新一轮|最后一轮|年内|并|(?:${ONE_LABEL})\s*轮)`, "i");
   const namedInvestee = new RegExp(String.raw`(?:公告|宣布)参与(?:对)?(.{2,40}?)(?:的)?(?=(?:${ONE_LABEL})\s*轮(?:融资|投资))`, "i");
-  let belongs = false;
-  for (const raw of lead.split(/[，,]|\s+(?=(?:投资方|投资人|领投方|跟投方))/)) {
+  const accepted: string[] = [];
+  let belongs = true;
+  for (const raw of summaryLead(summary).split(/[，,]|\s+(?=(?:投资方|投资人|领投方|跟投方))/)) {
     const clause = raw.trim();
     if (!continuation.test(clause)) {
       const investee = namedInvestee.exec(clause)?.[1];
       const subject = investee ? investee.replace(DESCRIPTOR, "") : readCompany(clause).name;
-      if (subject && own(subject)) {
-        belongs = true;
-        accepted.push(clause);
-      } else if (subject && (doneIn(clause) || labelRuns(clause).length > 0)) {
-        belongs = false;
+      const qualified = subject?.replace(timeSuffix, "").replace(/^(?:投资方|投资人|领投方|跟投方)/, "").trim() ?? "";
+      if (!implicit.test(qualified) && (doneIn(clause) || labelRuns(clause).length > 0)) {
+        const plain = qualified.replace(/\([^)]*\)$/, "");
+        const short = nameKey(plain.replace(placePrefix, "").replace(legalTail, ""));
+        const cjk = short.replace(/^[a-z][a-z0-9&.\-]*(?=[一-鿿])/, "");
+        belongs = names.includes(nameKey(qualified)) || names.includes(cjk) ||
+          (cjk.length >= 2 && names.some((name) => name.startsWith(cjk)));
       }
-      continue;
     }
     if (belongs) accepted.push(clause);
   }
-  return accepted.join("，");
+  const lead = accepted.join("，");
+  return LOOKING_BACK.test(lead) ? "" : lead;
 }
 
 /**
