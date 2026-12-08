@@ -296,7 +296,7 @@ test("拟 in company names survives time modifiers and unfamiliar name endings",
     ["2024-01-06", "拟上市公司星河智造完成Pre-IPO轮融资", "星河智造"],
     ["2024-01-07", "模拟议价平台「砾湾报价」完成A轮融资", "砾湾报价"],
     ["2022-01-01", "「华拟智能」完成A轮融资", "华拟智能"],
-    ["2022-02-04", "“华拟智能”近日完成A轮融资", "华拟智能"],
+    ["2022-02-04", "“华拟智能”完成A轮融资", "华拟智能"],
     ["2022-02-11", "华拟AI完成A轮融资", "华拟AI"],
     ["2022-03-24", "拟境科技拿下B轮融资", "拟境科技"],
     ["2022-04-29", "拟境科技完成B轮融资 拟年内赴港上市", "拟境科技"],
@@ -470,6 +470,26 @@ test("quoted descriptions do not replace the company or make an undetermined dea
   assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), new Map([
     [origin, "太空起源"], [databricks, "Databricks"],
   ]));
+});
+
+test("ordinary quotes do not make a generic investor or tentative phrase a company", async () => {
+  const day = "2024-12-19";
+  const lead = await publish("“青湾资本”完成对星辰科技的战略投资", day + "T01:00:00Z");
+  const named = await publish("“洁映光学”完成A轮融资", day + "T02:00:00Z");
+  const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
+  await publish("“国家队”完成对某机器人企业的战略投资", day + "T03:00:00Z");
+  await publish("“青湾资本”完成对某机器人企业的B轮投资", day + "T04:00:00Z");
+  await publish("“国家队”完成A轮融资", day + "T05:00:00Z");
+  const pending = await publish("“拟引入国资”宣布完成A轮融资", day + "T06:00:00Z");
+  const separated = await publish("“华拟智能”近日完成A轮融资", day + "T07:00:00Z", 0, "华拟智能成立于2019年。");
+  const { skipped } = await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), new Map([
+    [lead, "星辰科技"], [named, "洁映光学"],
+  ]));
+  assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set([pending, separated]));
+  assert.equal(skipped["读不出公司"], before + 3);
 });
 
 test("a listing after a planned financing does not confirm the financing", async () => {
