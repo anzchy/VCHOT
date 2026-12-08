@@ -348,7 +348,7 @@ function aggregateBefore(before: string): boolean {
   return /(?:累计|合计|共计|总计|累积|总额|总金额|(?:两轮|多轮|系列)[^，,。；;]*共)[^，,。；;]*$/.test(before);
 }
 
-/** A clause of the summary's lead that the text ties to the chosen last round: 「天使+轮由…」「最新一轮…」「本轮…」. */
+/** A clause that explicitly identifies the chosen last round: 「天使+轮由…」「最新一轮…」. */
 function ofLastRound(clause: string, key: string): boolean {
   if (/^(?:其中)?(?:最新一轮|最后一轮|最新(?=引入|由|获))/.test(clause)) return true;
   const m = new RegExp(String.raw`^(?:其中)?(${ONE_LABEL})\s*轮`, "i").exec(clause);
@@ -358,7 +358,10 @@ function ofLastRound(clause: string, key: string): boolean {
 function readAmount(title: string, summary: string, label: Parsed["label"]): Amount | null {
   // Several rounds: an amount only when a clause ties it to the last round (a total of the rounds is not this round's).
   if (label.multi) {
-    for (const clause of summaryLead(summary).split(/[，,]/).map((c) => c.trim()).filter((c) => ofLastRound(c, label.key))) {
+    const clauses = nfkc(summary).split(/[。；;]/).slice(0, 2).flatMap((sentence) => sentence.split(/[，,]/));
+    for (const raw of clauses) {
+      const clause = raw.trim();
+      if (!ofLastRound(clause, label.key)) continue;
       const a = amountsIn(clause).find((x) => {
         const before = clause.slice(0, x.index);
         return !notThisRound(clause, x.index) && !aggregateBefore(before);
@@ -375,16 +378,17 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
     .map((a) => amountText(a.text))));
   const pick = (text: string, base: number, whole: string) => amountsIn(text).find((a) => {
     const before = whole.slice(0, base + a.index);
-    return !notThisRound(whole, base + a.index) && !aggregateBefore(before) && !totals.has(amountText(a.text));
+    return !notThisRound(whole, base + a.index) && !aggregateBefore(before);
   });
   const fromTitle = pick(deal, dealAt, t);
-  if (fromTitle) return strip(fromTitle);
+  // A headline can omit the aggregate qualifier. A separately stated current amount in the summary still counts.
+  if (fromTitle && (!totals.has(amountText(fromTitle.text)) || /(?:本轮|本次|此轮|单轮)/.test(deal))) return strip(fromTitle);
   const first = nfkc(summary).split(/[。；;]/)[0] ?? "";
   for (const clause of first.split(/[，,]/)) {
     if (!/融资|募资|增资|投资/.test(clause)) continue;
     const at = first.indexOf(clause);
     const found = pick(clause, at, first);
-    if (found) return strip(found);
+    if (found && (!totals.has(amountText(found.text)) || /(?:本轮|本次|此轮|单轮)/.test(clause) || doneIn(clause))) return strip(found);
   }
   return null;
 }
