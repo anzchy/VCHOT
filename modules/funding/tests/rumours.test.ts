@@ -32,11 +32,11 @@ after(async () => {
 });
 
 let nextId = 0;
-async function publish(title: string, at: string, source = 0, summary = "虚构摘要") {
+async function publish(title: string, at: string, source = 0, summary = "虚构摘要", publicationTime?: string) {
   const { articleId } = await upsertMaterial({
     sourceId: `funding-rumours-${source}`, url: `https://example.com/funding-rumours/${nextId++}`,
     title, bodyText: "正文", bodyHtml: "<p>正文</p>", bodyStatus: "ok", via: "fetch",
-    publishedAt: new Date(at), discoveredAt: new Date(at),
+    publishedAt: new Date(at), discoveredAt: new Date(at), publicationTime,
   });
   await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected)
             VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, ${summary}, '理由', 60, false)`;
@@ -207,6 +207,30 @@ test("inline 据悉 keeps the investee of a completed lead and does not link a p
   const answer = await window(`daily?key=${day}`);
   assert.deepEqual(answer.rows.map(({ id, company }) => ({ id, company })), [{ id: completed, company: "星辰科技" }]);
   assert.deepEqual(answer.rumours.map(({ id, confirmation }) => ({ id, confirmation })), [{ id: pending, confirmation: null }]);
+});
+
+test("same-day confirmations need a later known time and an identified company", async () => {
+  const day = "2025-07-22";
+  await publish("栖浪智造完成A轮融资", day + "T01:00:00Z");
+  const earlierConfirmation = await publish("栖浪智造洽谈新一轮融资", day + "T02:00:00Z");
+  const dateOnlyRumour = await publish("棱湾智造洽谈A轮融资", "2025-07-21T16:00:00Z", 0, undefined, day);
+  await publish("棱湾智造完成A轮融资", day + "T03:00:00Z");
+  const dateOnlyConfirmation = await publish("寒洲智造洽谈A轮融资", day + "T03:00:00Z");
+  // A date-only source can store midnight in a different source timezone, after a timed Beijing disclosure.
+  await publish("寒洲智造完成A轮融资", day + "T07:00:00Z", 0, undefined, day);
+  const unknownTitle = "南岬资本拟向一家未具名企业注资";
+  const unknownCompany = await publish(unknownTitle, day + "T04:00:00Z");
+  await publish("南岬资本完成A轮融资", day + "T05:00:00Z");
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  for (const id of [earlierConfirmation, dateOnlyRumour, dateOnlyConfirmation, unknownCompany]) {
+    const rumour = answer.rumours.find((r) => r.id === id);
+    assert.ok(rumour, `missing rumour ${id}`);
+    assert.equal(rumour.confirmation, null, rumour.title);
+  }
+  assert.equal(answer.rumours.find((r) => r.id === unknownCompany)?.title, unknownTitle);
+  assert.equal(answer.count, 4);
 });
 
 // The ordinary DB suite can run before the web build. Enable this seam after building @aihot/web.
