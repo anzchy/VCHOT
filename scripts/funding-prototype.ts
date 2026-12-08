@@ -98,7 +98,7 @@ function trimLead(s: string): string {
 // ---------------------------------------------------------------- round labels
 
 const LATIN_LABEL = String.raw`(?:pre-?\s?)?[A-Ha-h](?:\d+|\+{1,2})?`;
-const CJK_LABEL = String.raw`(?:天使|种子)\+{0,2}`;
+const CJK_LABEL = String.raw`(?:天使|种子)\+*`;
 const ONE_LABEL = `(?:${LATIN_LABEL}|${CJK_LABEL}|pre-?ipo|Pre-?IPO)`;
 const SEP = String.raw`\s*(?:轮)?\s*(?:[、/,，]|和|及|与|以及)\s*`;
 const LABEL_RUN = new RegExp(String.raw`(?<![A-Za-z0-9])(${ONE_LABEL}(?:${SEP}${ONE_LABEL})*)\s*(轮|系列|融资|投资|[两二三四五]轮)?`, "gi");

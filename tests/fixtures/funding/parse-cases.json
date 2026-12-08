@@ -1,6 +1,7 @@
 {
   "note": "Fictional reports (invented companies and investors) for single-report rules. Each case lists only the fields it is about; a field set to null must be empty. Wording-based drops are tested with a case that keeps the same words where they belong to the text (AGENTS.md).",
   "cases": [
+    {"name": "Preserve triple-plus angel round labels", "title": "澄岭完成天使+++轮融资", "summary": "", "expect": {"key": "天使+++"}},
     {"name": "An investor whose name contains 元 is kept", "title": "澄岭完成数千万元A轮融资", "summary": "澄岭完成数千万元A轮融资，由元禾原点领投，国元创新跟投。", "expect": {"investors": ["元禾原点", "国元创新"]}},
     {"name": "A clause about money is not an investor", "title": "澄岭完成数千万元A轮融资", "summary": "澄岭完成数千万元A轮融资，其中5000万元由示例资本领投。", "expect": {"investors": null}},
     {"name": "A name ending in 投资 before 、 stays one name", "title": "澄岭完成超亿元B轮融资", "summary": "澄岭完成超亿元B轮融资，由示例资本领投，建投投资、示例创投等机构跟投。", "expect": {"investors": ["示例资本", "建投投资", "示例创投"]}},
