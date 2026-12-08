@@ -1,0 +1,73 @@
+{
+  "collection": "本站公开 RSS all 与 /api/v1/items 的七天融资快照，留存于 2026-12-08 22:55–22:56（北京时间）。正文使用站点标题和原样摘要；从两出口合并时优先 API。",
+  "protocol": "按公开 ID、原文 URL 和标题去除重复档案，再核对公司、金额、日期、领投/跟投、描述以排除与已见开发数据同一笔（含兄弟报道和传闻/确认）；不确定的关联保守排除。每套交易不跨其他评估套。",
+  "scope": "档案没有合格的公司融资负面进展；收录可核对的确认对照。",
+  "items": [
+    {
+      "id": "va36mr3tq31s143g70f8brmqj",
+      "title": "莫界科技完成A轮、B轮融资共10亿元，造出最轻有显AI眼镜",
+      "summary": "莫界科技完成A轮、B轮融资，总金额10亿元，投资方含芜湖、南京国资平台及联想创投等。该公司首创树脂光波导方案，推出全球最轻有显AI眼镜，已与OPPO、联想等合作，掌握超千项核心专利，手握千万级产能基础。",
+      "source": "投资界快讯（投融资 第1页）",
+      "url": "https://www.pedaily.cn/first/199101.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/va36mr3tq31s143g70f8brmqj",
+      "publishedAt": "2026-12-08T01:06:00.000Z",
+      "gold": "control",
+      "basis": "公司确认已完成两轮；合计金额不改变已完成状态。"
+    },
+    {
+      "id": "o9ue5afywoh3ihrmykcipz9nq",
+      "title": "全和诚科技获近亿元 B 轮融资，构建核酸「合成+递送+验证」全链条平台",
+      "summary": "天津全和诚科技12月8日宣布完成近亿元 B 轮融资，投资方包括林殿海、中丽基管等战略方。资金将用于扩充可电离脂质库、研发多器官靶向递送技术，完善核酸药物领域布局，加速核心技术商业化与产业化落地。",
+      "source": "投资界快讯（投融资 第1页）",
+      "url": "https://www.pedaily.cn/first/199145.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/o9ue5afywoh3ihrmykcipz9nq",
+      "publishedAt": "2026-12-08T03:29:00.000Z",
+      "gold": "control",
+      "basis": "明确宣布完成 B 轮，主体为天津全和诚科技。"
+    },
+    {
+      "id": "cb1txlaohf0l75avjci39gjvw",
+      "title": "云能魔方完成近亿元A轮融资，聚焦分布式储能与智能电网",
+      "summary": "苏州云能魔方能源科技有限公司12月8日完成近亿元A轮融资，由锡创苏环基金领投、许昌赋豫创投基金联合投资。资金将用于移动储能与光储微网核心技术研发及产品认证、无锡与许昌两大生产基地产线建设，以及海内外营销网络拓展。",
+      "source": "投资界快讯（投融资 第1页）",
+      "url": "https://www.pedaily.cn/first/199195.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/cb1txlaohf0l75avjci39gjvw",
+      "publishedAt": "2026-12-08T07:02:00.000Z",
+      "gold": "control",
+      "basis": "明确完成 A 轮，摘要给出领投和联合投资机构。"
+    },
+    {
+      "id": "gywze5pg1hv7dp9c6t5mx68fl",
+      "title": "尘豹完成千万元人民币天使轮融资，专注光伏智能运维",
+      "summary": "尘豹（广东）机器人有限公司12月8日完成千万元人民币天使轮融资，由光伏产业投资方哲明惠战略投资。该公司成立于2024年，专注分布式光伏智能运维，以自研洗检一体机器人为终端构建闭环运维模式。本轮资金将用于AI算法模型开发及机器人量产落地。",
+      "source": "投资界快讯（投融资 第1页）",
+      "url": "https://www.pedaily.cn/first/199225.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/gywze5pg1hv7dp9c6t5mx68fl",
+      "publishedAt": "2026-12-08T08:28:00.000Z",
+      "gold": "control",
+      "basis": "明确完成天使轮，注明投资方。"
+    },
+    {
+      "id": "gkn64s2fz9lj2fq35pesck838",
+      "title": "时识科技完成数亿元C轮融资，推进类脑感算芯片产业化与脑机接口研发",
+      "summary": "时识科技12月8日完成数亿元C轮融资，由山东新型工业化基金等多家战略资本共同投资。本轮资金将用于类脑芯片研发、量产及应用拓展，目前多款类脑芯片已推进送样、测试及合作研发。",
+      "source": "投资界快讯（投融资 第1页）",
+      "url": "https://www.pedaily.cn/first/199248.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/gkn64s2fz9lj2fq35pesck838",
+      "publishedAt": "2026-12-08T09:10:00.000Z",
+      "gold": "control",
+      "basis": "明确完成 C 轮，共同投资方至少一家具名。"
+    },
+    {
+      "id": "mkm12vcnv9clqgha1ujar2xbc",
+      "title": "潞晨科技完成新一轮融资，投后估值71亿元",
+      "summary": "潞晨科技12月8日完成新一轮融资，投后估值达71亿元，OPPO、光环新网、中文在线等11家机构参与。这家AI基础设施企业开发了Colossal-AI、Open-Sora等产品，本轮融资后将专注打造基于国产芯片的AI基础设施，提升大模型训练与推理效率，并提供私有模型及Token供给。",
+      "source": "投资界快讯（投融资 第1页）",
+      "url": "https://www.pedaily.cn/first/199254.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/mkm12vcnv9clqgha1ujar2xbc",
+      "publishedAt": "2026-12-08T09:43:00.000Z",
+      "gold": "control",
+      "basis": "明确已完成新一轮；71亿元为投后估值。"
+    }
+  ]
+}
