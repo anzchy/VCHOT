@@ -196,6 +196,21 @@ function pendingMatches(text: string, completionAt?: number) {
 }
 
 const INLINE_ATTRIBUTION = /据悉(?=[^，,；;]*(?:融资|募资|增资|投资))/;
+const INVESTOR_HEDGE = /^(?:领投|投资|注资|入股|增持|收购|向|对)/;
+
+function investeeAfterVerb(text: string) {
+  const after = text.replace(/^(?:了|的)/, "");
+  return /^(.{2,20}?)(?:的)?(?:新一?轮|[A-Za-z0-9+\-]*轮|融资|战略)/.exec(after)?.[1] ?? null;
+}
+
+function afterAttribution(text: string, attribution: RegExpExecArray) {
+  return text.slice(attribution.index + attribution[0].length).trimStart();
+}
+
+function leadingInvestorVerb(text: string) {
+  const verb = INVESTOR_VERB.exec(text);
+  return verb?.index === 0 ? verb[0] : null;
+}
 
 function headlineSkipReason(title: string): SkipReason | null {
   const t = nfkc(title);
@@ -204,7 +219,8 @@ function headlineSkipReason(title: string): SkipReason | null {
   if (NEGATIVE.test(clause)) return "负面进展";
   if (ROUNDUP.test(t)) return "汇总标题";
   const body = clause.replace(ATTRIBUTION, "");
-  const attributed = body !== clause || INLINE_ATTRIBUTION.test(body);
+  const inline = INLINE_ATTRIBUTION.exec(body);
+  const attributed = body !== clause || inline !== null;
   const done = doneIn(body);
   // A hedge counts only before the completion verb and only when it is not about the amount or valuation.
   for (const m of pendingMatches(body, done?.index)) {
@@ -217,7 +233,11 @@ function headlineSkipReason(title: string): SkipReason | null {
     if (listing && !/^前[^，,]{0,16}(?:融资|募资)/.test(rest.slice(listing[0].length))) continue;
     return "传闻";
   }
-  if (attributed && !done) return "传闻";
+  if (attributed && !done) {
+    const rest = inline ? afterAttribution(body, inline) : "";
+    const verb = leadingInvestorVerb(rest);
+    if (!verb || !investeeAfterVerb(rest.slice(verb.length))) return "传闻";
+  }
   return null;
 }
 
@@ -230,22 +250,26 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
   const quoted = /「([^」]{2,30})」/.exec(t);
   const done = doneIn(t);
   const pending = pendingMatches(t, done?.index)[0];
-  const cut = [done?.index, pending?.index, INLINE_ATTRIBUTION.exec(t)?.index].filter((n): n is number => n !== undefined && n > 0);
+  const inline = INLINE_ATTRIBUTION.exec(t);
+  const cuts = [done?.index, pending?.index, inline?.index].filter((n): n is number => n !== undefined && n > 0);
+  const cut = Math.min(...cuts);
+  const attributedDeal = inline && inline.index === cut ? afterAttribution(t, inline) : "";
+  const attributedInvestorVerb = leadingInvestorVerb(attributedDeal);
   let subject: string | null = null;
-  if (quoted && (cut.length === 0 || quoted.index < Math.min(...cut))) subject = quoted[1]!;
-  // An investor as the subject of a hedge, 「甲拟领投」「乙拟向」, says nothing certain about the company: left empty.
-  else if (cut.length && pending && pending.index === Math.min(...cut) && /^(?:领投|投资|注资|入股|增持|收购|向|对)/.test(t.slice(pending.index + pending[0].length))) subject = null;
+  if (quoted && quoted.index < cut) subject = quoted[1]!;
+  else if (attributedInvestorVerb) subject = investeeAfterVerb(attributedDeal.slice(attributedInvestorVerb.length));
+  // A pending investor action does not establish a company key, even when attributed with 据悉.
+  else if (pending && (pending.index === cut || attributedDeal.startsWith(pending[0]))
+      && INVESTOR_HEDGE.test(t.slice(pending.index + pending[0].length))) subject = null;
   // Before the verb, and before a deal noun the verb follows: 蚂蚁旗下OceanBase首轮融资有望超40亿元.
-  else if (cut.length) subject = t.slice(0, Math.min(...cut)).replace(/(?:(?:首|新一?|[A-Za-z]\+*|\d)轮|融资).*$/, "");
+  else if (cuts.length) subject = t.slice(0, cut).replace(/(?:(?:首|新一?|[A-Za-z]\+*|\d)轮|融资).*$/, "");
   else {
     // No verb. An investor as the subject, "红杉中国领投某公司A轮", names the company after the investor's verb;
     // otherwise the name stands before the deal noun: 天机智能宣布融资10亿, 某公司融资数亿元.
     const inv = INVESTOR_VERB.exec(t);
     const noun = /(?:(?:首|新一?|[A-Za-z]\+*|\d)轮|融资)/.exec(t);
     if (inv && (!noun || inv.index < noun.index)) {
-      const after = t.slice(inv.index + inv[0].length).replace(/^(?:了|的)/, "");
-      const m = /^(.{2,20}?)(?:的)?(?:新一?轮|[A-Za-z0-9+\-]*轮|融资|战略)/.exec(after);
-      subject = m ? m[1]! : null;
+      subject = investeeAfterVerb(t.slice(inv.index + inv[0].length));
     } else if (noun && noun.index > 0) subject = t.slice(0, noun.index);
   }
   if (!subject) return { name: null };
