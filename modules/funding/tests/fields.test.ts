@@ -397,7 +397,7 @@ test("audit amount headlines require a complete disclosure, never an endpoint or
     ...rejected.map((amount) => [amount, null, null] as const),
     ["百万美元", "百万美元", "fuzzy"], ["千万美元", "千万美元", "fuzzy"], ["亿元人民币", "亿元人民币", "fuzzy"],
   ] as const;
-  const ids = [];
+  const ids: string[] = [];
   for (const [index, [phrase]] of cases.entries()) {
     ids.push(await publish({ at: "2026-03-01T02:00:00Z", title: `云湾科技${index}完成${phrase}A轮融资` }));
   }
@@ -449,7 +449,7 @@ test("audit amounts require a deal amount context and compare normalized cumulat
     ["", "云湾科技完成数亿元A轮融资，北京市人工智能产业投资基金、多家知名机构参与。", "数亿元"],
     ["5000万元|获", "云湾科技获5000万元A轮融资，此次融资由红杉中国领投，3亿元B轮正在洽谈。", "5000万元"],
   ];
-  const ids = [];
+  const ids: string[] = [];
   for (const [index, [wording, summary]] of cases.entries()) {
     const company = `云湾实业${index}`;
     const [text, tail] = wording.split("|");
@@ -570,7 +570,7 @@ test("audit investor probes require a named organization in an explicit investme
     ["由上海国投、合肥产投、南京创投基金、元禾原点、金沙江联合资本共同领投。", ["上海国投", "合肥产投", "南京创投基金", "元禾原点", "金沙江联合资本"]],
   ];
   const cases: Array<[string, string[]]> = [...omitted.map((text): [string, string[]] => [text, []]), ...keep];
-  const ids = [];
+  const ids: string[] = [];
   for (const [index, [text]] of cases.entries()) {
     const company = `云湾设备${index}`;
     const title = `${company}完成A轮融资`;
@@ -598,7 +598,7 @@ test("the audit amount sequence uses only a higher tier and keeps competing same
     "云湾科技完成2亿元A轮融资", "云湾科技完成3亿元A轮融资",
     "云湾科技完成5000万美元A轮融资", "云湾科技完成约1亿元A轮融资",
   ];
-  const ids = [];
+  const ids: string[] = [];
   for (const [index, title] of titles.entries()) {
     const day = [4, 5, 5, 6, 7, 8][index]!;
     ids.push(await publish({ at: `2026-03-0${day}T0${index}:00:00Z`, title, source: index % 3 }));
