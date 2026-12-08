@@ -1,6 +1,7 @@
 {
   "note": "Fictional reports (invented companies and investors) for single-report rules. Each case lists only the fields it is about; a field set to null must be empty. Wording-based drops are tested with a case that keeps the same words where they belong to the text (AGENTS.md).",
   "cases": [
+    {"name": "A current date phrase keeps an expressly stated single-round total", "title": "甲乙科技完成B轮融资", "summary": "目前，甲乙科技完成总金额人民币17亿元B轮融资。", "expect": {"key": "B", "amount": "17亿元"}},
     {"name": "Proposed financing before 获得 remains a rumour", "title": "甲乙科技拟获得B轮融资", "summary": "", "expect": {"kind": "rumour", "key": "B"}},
     {"name": "DeepSeek r020 拟获 after a comma is a rumour", "title": "DeepSeek，拟获千亿融资", "summary": "", "expect": {"kind": "rumour"}},
     {"name": "Latest industrial investor from 万象智维 u1dnga93", "title": "万象智维OmniMind完成近亿元天使轮融资，专注端侧AI基础设施", "summary": "万象智维OmniMind近半年完成三轮累计近亿元融资，最新产业投资方为华宝新能，枫承资本担任后续轮财务顾问。该公司由清华实验室团队孵化，深耕端侧AI技术，拟结合AI推进家庭能源智能调度及算电一体落地。", "expect": {"key": "未标注", "investors": ["华宝新能"], "amount": null}},
