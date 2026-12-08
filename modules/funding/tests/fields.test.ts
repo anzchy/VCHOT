@@ -935,3 +935,38 @@ test("currency equivalents cannot replace the disclosed original amount", async 
   const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
   for (const [i, [title, summary, expected]] of examples.entries()) assert.equal(rows.get(ids[i]!)?.amount, expected, summary || title);
 });
+
+test("recognized list tails leave every named investor and generic parties stay blank", async () => {
+  const clauses: [string, string[]][] = [
+    ["由高瓴、IDG资本等产业资本跟投", ["高瓴", "IDG资本"]],
+    ["由高瓴等国资跟投", ["高瓴"]],
+    ["由高瓴等多方参与", ["高瓴"]],
+    ["由高瓴、IDG资本等机构持续加码", ["高瓴", "IDG资本"]],
+    ["由高瓴、IDG资本等知名机构跟投", ["高瓴", "IDG资本"]],
+    ["投资方包括高瓴、IDG资本等一线机构", ["高瓴", "IDG资本"]],
+    ["由高瓴、IDG资本等投资人跟投", ["高瓴", "IDG资本"]],
+    ["由高瓴等知名投资人跟投", ["高瓴"]],
+    ["由高瓴等多家知名机构跟投", ["高瓴"]],
+    ["由上海高等研究院、IDG资本等机构参与", ["上海高等研究院", "IDG资本"]],
+    ["由当地国资平台领投", []],
+    ["由市级引导基金领投", []],
+    ["由省级母基金跟投", []],
+    ["由行业龙头企业领投", []],
+    ["由公司管理层牵头", []],
+    ["由核心团队跟投", []],
+    ["由红杉中国及其关联方领投", ["红杉中国"]],
+    ["由其关联方参与", []],
+    ["由北京市政府引导基金、南京创投基金领投", ["北京市政府引导基金", "南京创投基金"]],
+  ];
+  const ids: string[] = [];
+  for (const [i, [clause]] of clauses.entries()) {
+    const title = `机构名单测试公司${i}完成A轮融资`;
+    ids.push(await publish({ at: "2026-05-05T02:00:00Z", title, summary: `${title}，${clause}。` }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(clauses.flatMap(([clause, expected], i) => {
+    const actual = rows.get(ids[i]!)?.investors;
+    return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [[clause, expected, actual]];
+  }), []);
+});
