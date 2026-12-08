@@ -372,3 +372,99 @@ test("a different cumulative total cannot erase the disclosed amount", async () 
   const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
   for (const [index, [, summary, expected]] of cases.entries()) assert.equal(rows.get(ids[index]!)?.amount, expected, summary);
 });
+
+test("audit amount headlines require a complete disclosure, never an endpoint or a fragment", async () => {
+  const exact = [
+    "一点五亿元", "1.5亿元", "两千万美元", "二千万美元", "一亿五千万元", "一亿五千万人民币",
+    "十亿元", "一百万美元", "三千五百万元", "5千万元", "5 千万元", "5000 万元", "1.5 亿美元",
+    "１亿元", "1亿元人民币", "1个亿", "一个亿", "1亿 5000万元", "三亿元", "五千万元",
+  ];
+  const approximate = ["上千万元", "过亿元", "近十亿元", "超过一亿元", "逾两亿元", "近亿元", "超亿元", "近一亿元", "超1亿元", "超六千万元"];
+  const fuzzy = ["数十亿元", "亿元级", "千万级", "亿级", "数百万美元"];
+  const rejected = [
+    "几千万元", "几亿元", "两亿多元", "1亿多元", "5000万元以上", "不低于1亿元", "不超过1亿元",
+    "1.2亿-1.5亿元", "1亿元～2亿元", "1亿～2亿元", "一亿到两亿元", "一亿至二亿元", "1亿到2亿元",
+    "1亿元至2亿元", "5000万到1亿元", "5000万-1亿元", "五千万至一亿元", "1亿-2亿美元", "数千万-1亿元",
+    "1亿元 至 2亿元", "3亿至5亿人民币", "1~2亿元", "1-2亿元", "一到两亿元", "一至两亿元",
+    "1到2亿元", "1至2亿元", "两三千万元", "三五千万元", "七八亿元", "1、2亿元", "1或2亿元",
+    "一两亿元", "两三亿元", "十几亿元", "几十亿元", "1亿元5000万元", "1亿元～几十亿元", "1亿多至2亿元",
+    "2千万至3千万元", "数千万至1亿元", "1亿元以下", "1亿元左右", "1亿元余",
+  ];
+  const cases = [
+    ...exact.map((amount) => [amount, amount, "exact"] as const),
+    ...approximate.map((amount) => [amount, amount, "approximate"] as const),
+    ...fuzzy.map((amount) => [amount, amount, "fuzzy"] as const),
+    ...rejected.map((amount) => [amount, null, null] as const),
+    ["百万美元", "百万美元", "fuzzy"], ["千万美元", "千万美元", "fuzzy"], ["亿元人民币", "亿元人民币", "fuzzy"],
+  ] as const;
+  const ids = [];
+  for (const [index, [phrase]] of cases.entries()) {
+    ids.push(await publish({ at: "2026-03-01T02:00:00Z", title: `云湾科技${index}完成${phrase}A轮融资` }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  const failures = cases.flatMap(([phrase, amount, tier], i) => {
+    const row = rows.get(ids[i]!);
+    return row?.amount === amount && row?.amountTier === tier ? [] : [[phrase, [amount, tier], [row?.amount, row?.amountTier]]];
+  });
+  assert.deepEqual(failures, []);
+});
+
+test("audit amounts require a deal amount context and compare normalized cumulative values", async () => {
+  const cases: Array<[string, string, string | null]> = [
+    ["，金额1亿至2亿元", "", null],
+    ["", "云湾科技完成A轮融资，融资金额1亿至2亿元。", null],
+    ["", "云湾科技完成A轮融资，金额在一亿到两亿元之间。", null],
+    ["", "云湾科技完成A轮融资，融资金额为一点五亿元。", "一点五亿元"],
+    ["", "云湾科技完成A轮融资，融资金额为1.5亿元，其中1亿元为股权融资。", "1.5亿元"],
+    ["", "云湾科技完成A轮融资，融资金额达2亿元，由红杉中国领投，此前完成1亿元天使轮。", "达2亿元"],
+    ["", "云湾科技完成A轮融资，募资1亿元用于建设年产10亿元的工厂。", "1亿元"],
+    ["", "云湾科技完成A轮融资，公司注册资本1亿元。", null],
+    ["", "云湾科技完成A轮融资，公司获得10亿元授信。", null],
+    ["", "云湾科技完成A轮融资，此轮融资金额1亿元，投后估值10亿元。", "1亿元"],
+    ["，金额约1亿至2亿元", "", null],
+    ["", "云湾科技完成A轮融资，金额超1亿元，红杉中国领投。", "超1亿元"],
+    ["", "云湾科技完成A轮融资，金额约为一亿元。", "约为一亿元"],
+    ["", "云湾科技完成A轮融资，金额为1亿元至1.5亿元之间。", null],
+    ["", "云湾科技完成A轮融资，融资额从1亿元到2亿元不等。", null],
+    ["", "云湾科技完成A轮融资，融资1亿元，较上一轮的2亿元下降。", "1亿元"],
+    ["", "云湾科技完成A轮融资，其中领投方出资1亿元。", null],
+    ["", "云湾科技完成A轮融资，首期到账5000万元。", null],
+    ["", "云湾科技完成A轮融资，红杉中国出资5000万元领投。", null],
+    ["", "云湾科技完成A轮融资，融资金额2亿元，至3亿元。", null],
+    ["1亿元", "云湾科技累计融资一亿元。", null],
+    ["1亿元", "云湾科技累计融资21亿元。", "1亿元"],
+    ["1亿元", "云湾科技累计融资1亿2000万元。", "1亿元"],
+    ["1亿元", "云湾科技累计融资1亿元。", null],
+    ["1亿元", "云湾科技累计融资1亿美元。", "1亿元"],
+    ["1亿元| － 产品研发进展", "", "1亿元"],
+    ["1亿美元", "公司累计融资超3亿美元。", "1亿美元"],
+    ["", "云湾科技近日完成A轮融资，金额为数千万元人民币，由经纬创投独家投资。", "数千万元人民币"],
+    ["", "云湾科技完成A轮融资，募集资金1.5亿元，由某某资本领投，员工持股平台参与。", "1.5亿元"],
+    ["", "云湾科技完成A轮融资，本轮融资后估值达20亿元。", null],
+    ["", "云湾科技完成A轮融资，公司年营收超5000万元，红杉中国领投。", null],
+    ["", "云湾科技获得A轮融资，该轮融资由政府引导基金参与，公司今年计划投资2亿元建设新工厂。", null],
+    ["|multi", "云湾科技完成A轮及A+轮融资，合计2亿元。", null],
+    ["", "云湾科技宣布完成A轮融资，融资金额为1亿元，由红杉中国领投，高瓴跟投。", "1亿元"],
+    ["", "云湾科技完成数亿元A轮融资，北京市人工智能产业投资基金、多家知名机构参与。", "数亿元"],
+    ["5000万元|获", "云湾科技获5000万元A轮融资，此次融资由红杉中国领投，3亿元B轮正在洽谈。", "5000万元"],
+  ];
+  const ids = [];
+  for (const [index, [wording, summary]] of cases.entries()) {
+    const company = `云湾实业${index}`;
+    const [text, tail] = wording.split("|");
+    const verb = tail === "获" ? "获" : "完成";
+    const stage = tail === "multi" ? "A轮及A+轮融资" : "A轮融资";
+    const title = text?.startsWith("，")
+      ? `${company}${verb}${stage}${text}`
+      : `${company}${verb}${text ?? ""}${stage}${tail?.startsWith(" ") ? tail : ""}`;
+    ids.push(await publish({ at: "2026-03-02T02:00:00Z", title, summary: summary ? summary.replaceAll("云湾科技", company) : undefined }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  const failures = cases.flatMap(([wording, summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[wording, summary, expected, actual]];
+  });
+  assert.deepEqual(failures, []);
+});

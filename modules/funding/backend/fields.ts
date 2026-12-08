@@ -14,55 +14,133 @@ export interface FundingFields {
   sectors: string[];
 }
 
-const CURRENCY = "新加坡元|美元|美金|欧元|港元|港币|英镑|日元|元";
+const CURRENCY = "新加坡元|人民币|美元|美金|欧元|港元|港币|英镑|日元|元";
 const DIGITS = "一二两三四五六七八九";
-const NUMERAL = `0-9０-９.．点零〇${DIGITS}十百千万亿数半壹贰叁肆伍陆柒捌玖拾佰仟`;
-const QUALIFIER = "超过|将近|近|约|超|逾|过|上|达|突破";
-const AMOUNT = new RegExp(String.raw`(?<![${NUMERAL}])(${QUALIFIER})?\s*([${NUMERAL}]*\s*(?:[十百千]\s*)?[万亿](?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
-// A colloquial ending such as 一千二 can refer to 1200. Require an explicit unit or zero.
-const CHINESE_QUANTITY = new RegExp(`^(?!.*[千百][${DIGITS}]$)(?:([${DIGITS}])千)?(?:[零〇]?([${DIGITS}])百)?(?:[零〇]?([${DIGITS}]?十))?(?:[零〇]?([${DIGITS}]))?$`);
-const MULTIPLIER: Readonly<Record<string, number>> = { "": 1, 十: 10, 百: 100, 千: 1000 };
-const NOT_THIS_ROUND = /(?:累计|合计|共计|总计|累积|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟)[^，,。；;]{0,6}$/;
-const RANGE_LINK = "至|到|[-－–—−~～]";
-const RANGE_LEFT = new RegExp(String.raw`[${NUMERAL}]\s*(?:(?:${CURRENCY})\s*)?(?:人民币\s*)?(?:${RANGE_LINK})\s*$`);
-const RANGE_RIGHT = new RegExp(String.raw`^\s*(?:${RANGE_LINK})\s*(?:(?:${QUALIFIER})\s*)?[${NUMERAL}]`);
+const NUMERAL = `0-9.点零〇${DIGITS}十百千万亿数几半壹贰叁肆伍陆柒捌玖拾佰仟个多余`;
+const QUALIFIER = "接近|近乎|超过|将近|约为|近|约|超|逾|过|上|达|突破";
+const CANDIDATE = new RegExp(String.raw`(?:${QUALIFIER})?\s*[${NUMERAL}]+(?:\s+[\d.点零〇${DIGITS}十百千万亿数几半个多余]+)*\s*(?:级\s*)?(?:(?:${CURRENCY})(?:\s*人民币)?\s*)?级?`, "g");
+const MONEY_PHRASE = new RegExp(`^(?<qualifier>${QUALIFIER})?(?<number>[${NUMERAL}]+?)(?<currency>${CURRENCY})?(?<rmb>人民币)?(?<level>级)?$`);
+const CHINESE_INTEGER = new RegExp(`^(?!.*[千百][${DIGITS}]$)(?:([${DIGITS}])千)?(?:[零〇]?([${DIGITS}])百)?(?:[零〇]?([${DIGITS}]?十))?(?:[零〇]?([${DIGITS}]))?$`);
+const MULTIPLIER: Readonly<Record<string, bigint>> = { "": 1n, 十: 10n, 百: 100n, 千: 1000n };
+const HAN_DIGIT: Readonly<Record<string, number>> = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+const FORMAL_DIGIT: Readonly<Record<string, string>> = { 壹: "一", 贰: "二", 叁: "三", 肆: "四", 伍: "五", 陆: "六", 柒: "七", 捌: "八", 玖: "九", 拾: "十", 佰: "百", 仟: "千" };
+const CUMULATIVE = /(?:累计|合计|共计|总计|累积)[^,。;]{0,8}$/;
+const OTHER_AMOUNT = /(?:估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟|注册资本|授信)[^,。;]{0,8}$/;
+const RANGE_LINK = "(?:至|到|[-–—−~、]|或者?)";
+const RANGE_LEFT = new RegExp(String.raw`[${NUMERAL}]\s*(?:(?:${CURRENCY})\s*)?(?:人民币\s*)?[,]?\s*${RANGE_LINK}\s*$`);
+const RANGE_RIGHT = new RegExp(String.raw`^\s*[,]?\s*${RANGE_LINK}\s*(?:(?:${QUALIFIER})\s*)?[\d零〇${DIGITS}十百千万亿数几半]`);
+const BOUND_LEFT = /(?:不少于|不高于|不低于|不超过|不超|至多|至少|高于|低于|少于|最多|最少|不足|大于|小于|下限|上限)\s*$/;
+const BOUND_RIGHT = /^(?:\s*)(?:以上|以下|左右|上下|以内|以外|起步|起|不等|之间|[多几余])/;
 const TIER: Record<Tier, number> = { fuzzy: 0, approximate: 1, exact: 2 };
-
 const normalized = (s: string) => s.normalize("NFKC").replace(/\s+/g, "");
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Compare concrete values written in the same unit without changing the displayed amount. */
-function concreteValue(quantity: string, unit: string): string | null {
-  const arabic = /^(\d+(?:\.\d+)?)([十百千]?)$/.exec(quantity);
-  if (arabic) return `${Number(arabic[1]) * MULTIPLIER[arabic[2]!]!}${unit}`;
-  if (!quantity) return null;
-  const chinese = CHINESE_QUANTITY.exec(quantity);
+function decimalAtScale(decimal: string, scale: bigint): bigint | null {
+  const [integer, fraction = ""] = decimal.split(".");
+  const denominator = 10n ** BigInt(fraction.length);
+  const numerator = BigInt(integer! + fraction) * scale;
+  return numerator % denominator === 0n ? numerator / denominator : null;
+}
+
+function readQuantity(raw: string, scale: bigint): bigint | null {
+  const text = raw.replace(/[壹贰叁肆伍陆柒捌玖拾佰仟]/g, (digit) => FORMAL_DIGIT[digit]!);
+  const arabic = /^(\d{1,16}(?:\.\d{1,8})?)([十百千]?)$/.exec(text);
+  if (arabic) return decimalAtScale(arabic[1]!, scale * MULTIPLIER[arabic[2]!]!);
+
+  const [integer, fraction, extra] = text.split("点");
+  if (!integer || extra !== undefined) return null;
+  const chinese = CHINESE_INTEGER.exec(integer);
   if (!chinese) return null;
-  const digit = (s = "") => s ? "一二三四五六七八九".indexOf(s === "两" ? "二" : s) + 1 : 0;
   const [, thousands, hundreds, tens, ones] = chinese;
+  const digit = (s?: string) => s ? HAN_DIGIT[s]! : 0;
   const value = digit(thousands) * 1000 + digit(hundreds) * 100 + (tens ? (digit(tens.slice(0, -1)) || 1) * 10 : 0) + digit(ones);
-  return value ? `${value}${unit}` : null;
+  if (!value) return null;
+  if (fraction === undefined) return BigInt(value) * scale;
+  if (!/^[零〇一二三四五六七八九]{1,8}$/.test(fraction)) return null;
+  return decimalAtScale(`${value}.${[...fraction].map(digit).join("")}`, scale);
 }
 
-function* amountsIn(text: string): Generator<Amount & { index: number; end: number }> {
-  for (const m of text.matchAll(AMOUNT)) {
-    const [whole, prefix, num, currency, rmb] = m;
-    const [, quantity, unit] = /^(.*)([万亿])(?:多|余)?(?:级)?$/.exec(normalized(num!))!;
-    const value = concreteValue(quantity!, unit!);
-    const vague = /^(?:数[十百千]?|[百千]?)$/.test(quantity!);
-    if (!value && (!vague || (!currency && !rmb && !/[数级]/.test(whole)))) continue;
-    const index = m.index + whole.length - whole.trimStart().length;
-    yield {
-      text: whole.trim(),
-      value,
-      tier: /数|级|多/.test(whole) ? "fuzzy" : prefix || /余/.test(whole) ? "approximate" : value === null ? "fuzzy" : "exact",
-      currency: currency === "美金" ? "美元" : currency === "港币" ? "港元" : !currency || currency === "元" ? "人民币" : currency,
-      index, end: m.index + whole.length,
-    };
+function readValue(number: string, currencyWritten: boolean): string | null {
+  const scaled = /^(?:([^亿万个]+)个?亿(?:([^亿万个]+)万)?|([^亿万个]+)万)$/.exec(number);
+  if (scaled) {
+    const [, high, remainder, low] = scaled;
+    if (!high) return readQuantity(low!, 10_000n)?.toString() ?? null;
+    const main = readQuantity(high, 100_000_000n);
+    const rest = remainder ? readQuantity(remainder, 10_000n) : 0n;
+    if (main === null || rest === null || rest >= 100_000_000n || (remainder && /[.点]/.test(high))) return null;
+    return (main + rest).toString();
   }
+  return currencyWritten ? readQuantity(number, 1n)?.toString() ?? null : null;
 }
 
-const CLAUSE = /[，,；;。!！|｜]|\s[-—–]\s/;
+function parseMoney(text: string): Omit<Amount, "text"> | null {
+  // Spaces between digits do not turn two separate numbers into one.
+  if (/[\d零〇一二两三四五六七八九]\s+[\d零〇一二两三四五六七八九]/.test(text)) return null;
+  const match = MONEY_PHRASE.exec(normalized(text));
+  if (!match?.groups) return null;
+  const { qualifier, number = "", currency, rmb, level } = match.groups;
+  if (rmb && currency && currency !== "元") return null;
+  const value = readValue(number, !!(currency || rmb));
+  const fuzzy = /^数[十百千]?[万亿]$/.test(number);
+  const bareUnit = /^(?:亿|[十百千]?万)$/.test(number);
+  if (value === null && !fuzzy && !(bareUnit && (qualifier || level || currency || rmb))) return null;
+  const tier = fuzzy || level ? "fuzzy" : qualifier ? "approximate" : value === null ? "fuzzy" : "exact";
+  const money = currency === "美金" ? "美元" : currency === "港币" ? "港元" : !currency || currency === "元" ? "人民币" : currency;
+  return { tier, currency: money, value };
+}
+
+type LocatedAmount = Amount & { index: number; end: number };
+
+/** Match on NFKC text, keeping an original slice for display even when an unrelated character expands. */
+function amountsIn(raw: string): { text: string; amounts: LocatedAmount[] } {
+  const text = raw.normalize("NFKC");
+  let offsets: number[] | undefined;
+  if (text.length !== raw.length) {
+    offsets = [];
+    let offset = 0;
+    for (const char of raw) {
+      for (let i = 0; i < char.normalize("NFKC").length; i++) offsets.push(offset);
+      offset += char.length;
+    }
+    offsets.push(raw.length);
+  }
+  const amounts: LocatedAmount[] = [];
+  for (const match of text.matchAll(CANDIDATE)) {
+    const whole = match[0].trim();
+    const index = match.index + match[0].length - match[0].trimStart().length;
+    const end = index + whole.length;
+    const amount = parseMoney(whole);
+    if (!amount) continue;
+    const original = raw.slice(offsets?.[index] ?? index, offsets?.[end] ?? end);
+    if (original.normalize("NFKC") === whole) amounts.push({ ...amount, text: original, index, end });
+  }
+  return { text, amounts };
+}
+
+function hasAmountBoundary(text: string, { index, end }: LocatedAmount): boolean {
+  const left = text.slice(0, index);
+  const right = text.slice(end);
+  if (RANGE_LEFT.test(left) || RANGE_RIGHT.test(right) || BOUND_LEFT.test(left) || BOUND_RIGHT.test(right)) return false;
+  // A second currency-marked component makes the expression ambiguous.
+  if (new RegExp(`(?:${CURRENCY})$`).test(left) || /^[\d零〇一二两三四五六七八九]/.test(right)) return false;
+  if (/[不未]$/.test(left)) return false;
+  return true;
+}
+
+const CLAUSE = /[,;。!|]|\s[-—–]\s/g;
+const SUMMARY_CLAUSE = /,/g;
+const AMOUNT_CONTEXT = /融资|募资|增资|募集资金|^(?:其中)?(?:金额|本轮金额)/;
+
+function clauses(text: string, separator: RegExp) {
+  const found: { text: string; start: number; end: number }[] = [];
+  let start = 0;
+  for (const match of text.matchAll(separator)) {
+    found.push({ text: text.slice(start, match.index).trim(), start, end: match.index });
+    start = match.index + match[0].length;
+  }
+  found.push({ text: text.slice(start).trim(), start, end: text.length });
+  return found;
+}
 
 function lastRoundPrefix(clause: string, lastRound: string): string | undefined {
   const text = clause.normalize("NFKC");
@@ -74,47 +152,33 @@ function lastRoundPrefix(clause: string, lastRound: string): string | undefined 
 }
 
 function readAmount(title: string, deal: string, summary: string, lastRound: string | null): Amount | null {
-  const compactSummary = normalized(summary);
-  const pick = (clause: string, before: string, after = "") => {
-    for (const { index, end, ...amount } of amountsIn(clause)) {
-      const left = before + clause.slice(0, index);
-      if (NOT_THIS_ROUND.test(left)) continue;
-      if (RANGE_LEFT.test(left) || RANGE_RIGHT.test(clause.slice(end) + after)) continue;
-      const value = escapeRegex(normalized(amount.text).replace(/(?:人民币|元)$/, ""));
-      if (new RegExp(`(?:累计|合计|共计|总计|累积)[^，,。;]{0,8}(?<![${NUMERAL}])${value}(?![${NUMERAL}])`).test(compactSummary)) return null;
+  const headline = amountsIn(title);
+  const body = amountsIn(summary);
+  const totals = body.amounts.filter((amount) => CUMULATIVE.test(body.text.slice(0, amount.index)) && hasAmountBoundary(body.text, amount));
+  const pick = (source: typeof body, start: number, end: number) => {
+    for (const amount of source.amounts) {
+      if (amount.index < start || amount.end > end || !hasAmountBoundary(source.text, amount)) continue;
+      const left = source.text.slice(0, amount.index);
+      if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left)) continue;
+      if (totals.some((total) => total.currency === amount.currency && (amount.value === null
+        ? normalized(total.text) === normalized(amount.text) : total.value === amount.value))) return null;
       return amount;
     }
     return undefined;
   };
 
-  const titleClauses = title.split(CLAUSE);
-  if (lastRound !== null) {
-    const lead = summary.split(/[。；;]/).slice(0, 2).flatMap((sentence) => sentence.split(/[，,]/));
-    for (const raw of [...titleClauses, ...lead]) {
-      const clause = raw.trim();
-      if (!lastRoundPrefix(clause, lastRound)) continue;
-      const amount = pick(clause, "");
+  const titleClauses = clauses(headline.text, CLAUSE);
+  const summaryEnd = [...body.text.matchAll(/[。;]/g)][lastRound === null ? 0 : 1]?.index ?? body.text.length;
+  const summaryClauses = clauses(body.text.slice(0, summaryEnd), lastRound === null ? SUMMARY_CLAUSE : /[,。;]/g);
+  for (const [source, parts] of [[headline, titleClauses], [body, summaryClauses]] as const) {
+    for (const part of parts) {
+      const relevant = lastRound !== null ? !!lastRoundPrefix(part.text, lastRound)
+        : source === headline ? part.text === deal || /^(?:本轮)?金额/.test(part.text)
+        : AMOUNT_CONTEXT.test(part.text);
+      if (!relevant) continue;
+      const amount = pick(source, part.start, part.end);
       if (amount !== undefined) return amount;
     }
-    return null;
-  }
-
-  // Use the same deal clause as the round parser, keeping the original typography.
-  const titleClause = titleClauses.find((c) => c.normalize("NFKC").trim() === deal);
-  if (titleClause) {
-    const at = title.indexOf(titleClause);
-    const amount = pick(titleClause, title.slice(0, at), title.slice(at + titleClause.length));
-    if (amount !== undefined) return amount;
-  }
-
-  let before = "";
-  const first = summary.split(/[。；;]/)[0] ?? "";
-  for (const clause of first.split(/[，,]/)) {
-    if (/融资|募资|增资|投资/.test(clause)) {
-      const amount = pick(clause, before);
-      if (amount !== undefined) return amount;
-    }
-    before += `${clause}，`;
   }
   return null;
 }
