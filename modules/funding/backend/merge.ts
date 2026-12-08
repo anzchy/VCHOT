@@ -187,7 +187,9 @@ function dealClause(title: string): string {
 /** The completion verb of a clause, skipping 获 with a non-funding object (获政府资金扶持, 再获加码). */
 function doneIn(text: string): RegExpExecArray | null {
   for (const m of text.matchAll(new RegExp(DONE.source, "g"))) {
-    if (/(?:尚未|未|没有)\s*$/.test(text.slice(0, m.index))) continue;
+    const before = text.slice(0, m.index);
+    if (/(?:尚未|未|没有)\s*$/.test(before)
+        || /(?:IPO|上市)\s*(?:并|且|同时|但|不过|而)\s*未能\s*$/.test(before)) continue;
     if (!NOT_A_ROUND.test(text.slice(m.index + m[0].length))) return m as RegExpExecArray;
   }
   return null;
@@ -281,8 +283,8 @@ function leadingInvestorVerb(text: string) {
 function isSeparateListing(rest: string, completionAt: number): boolean {
   const listing = /^[^，,]{0,8}?(?:IPO|上市)/.exec(rest);
   if (!listing) return false;
-  const after = rest.slice(listing[0].length);
-  if (/^前[^，,]{0,16}(?:融资|募资)/.test(after)) return false;
+  const after = rest.slice(listing[0].length).trimStart();
+  if (/^前[^，,]{0,16}(?:融资|募资)/.test(after) || /^(?:并|且|同时)(?!\s*已)/.test(after)) return false;
   if (!DEAL_WORD.test(listing[0])) return true;
   // 募资赴港上市但已完成B轮融资: the IPO fundraising and the completed round are separate.
   const ipoFundraise = /^\s*(?:募资|募集)/;
