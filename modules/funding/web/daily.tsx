@@ -15,6 +15,8 @@ import type { Screen } from "@aihot/web/components/shell/screens";
 import type { FundingWindow } from "../contract.ts";
 import { fundingKey, FUNDING_WINDOWS, type FundingWindowKind } from "../windows.ts";
 
+import { FundingRumours } from "./rumours.tsx";
+
 const BUCKET_EN: Record<string, string> = {
   [zh("种子/天使")]: "Seed / angel", "Pre-A": "Pre-A", [zh("A轮")]: "Series A", [zh("B轮")]: "Series B",
   [zh("C轮及以后")]: "Series C and later", [zh("战略融资")]: "Strategic", "Pre-IPO": "Pre-IPO", [zh("未标注")]: "Unspecified",
@@ -193,6 +195,7 @@ export default function FundingWindowPreview() {
             ))}
           </ol>
         )}
+        <FundingRumours rumours={answer.rumours} requestedDay={requestedDay} />
       </ReadingLayout>
     </>
   );

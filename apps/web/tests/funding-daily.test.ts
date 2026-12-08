@@ -14,8 +14,8 @@ const row = (id: string, title: string, fields: Partial<FundingWindowRow> = {}):
   company: "虚构公司", roundLabel: "A轮", roundKey: "A", filterBucket: "A轮",
   source: { name: "融资测试源" }, publishers: ["融资测试源"], ...fields,
 });
-const windowFields: Pick<FundingWindow, "previousDisclosureDay" | "requestedDay" | "window" | "availableKeys"> = {
-  previousDisclosureDay: null, requestedDay: "2025-03-02", window: { kind: "daily", key: "2025-03-02", start: "2025-03-02", end: "2025-03-02" }, availableKeys: ["2025-03-02"],
+const windowFields: Pick<FundingWindow, "previousDisclosureDay" | "requestedDay" | "window" | "availableKeys" | "rumours"> = {
+  rumours: [], previousDisclosureDay: null, requestedDay: "2025-03-02", window: { kind: "daily", key: "2025-03-02", start: "2025-03-02", end: "2025-03-02" }, availableKeys: ["2025-03-02"],
 };
 let answer: Pick<FundingWindow, "day" | "count" | "rows"> = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
 let reads = 0;
