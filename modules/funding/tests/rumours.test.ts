@@ -546,6 +546,29 @@ test("IPO plans and negated completions stay out of the funding count", async ()
   assert.equal(skipped["上市计划"], before + cases.filter(([, kind]) => kind === "listing").length);
 });
 
+test("an IPO connector requires explicit completed funding", async () => {
+  const cases = [
+    ["2023-07-01", "星河生物拟募资赴港上市并将于明年完成B轮融资", false],
+    ["2023-07-02", "星河生物拟募资赴港上市并未能完成B轮融资", false],
+    ["2023-07-03", "星河生物拟募资赴港上市同时完成B轮融资", false],
+    ["2023-07-04", "星河生物拟募资赴港上市且已完成B轮融资", true],
+    ["2023-08-15", "星河生物拟募资赴港上市同时已完成B轮融资", true],
+  ] as const;
+  const expected = [];
+  for (const [day, title, confirmed] of cases) {
+    const id = await publish(title, day + "T01:00:00Z");
+    expected.push({ day, rows: confirmed ? [id] : [], rumours: confirmed ? [] : [id] });
+  }
+  await rebuildFundingRounds();
+
+  const actual = [];
+  for (const [day] of cases) {
+    const answer = await window(`daily?key=${day}`);
+    actual.push({ day, rows: answer.rows.map(({ id }) => id), rumours: answer.rumours.map(({ id }) => id) });
+  }
+  assert.deepEqual(actual, expected);
+});
+
 test("incomplete and listing-only audit titles do not create financing disclosures", async () => {
   const day = "2024-12-02";
   const at = day + "T01:00:00Z";
