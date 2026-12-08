@@ -237,7 +237,10 @@ function dealClause(title: string): string {
 
 /** The completion verb of a clause, skipping 获 with a non-funding object (获政府资金扶持, 再获加码). */
 function doneIn(text: string): RegExpExecArray | null {
-  for (const m of text.matchAll(new RegExp(DONE.source, "g"))) if (!NOT_A_ROUND.test(text.slice(m.index + m[0].length))) return m as RegExpExecArray;
+  for (const m of text.matchAll(new RegExp(DONE.source, "g"))) {
+    if (m[0].endsWith("完成") && /(?:拟|计划|将)\s*$/.test(text.slice(0, m.index))) continue;
+    if (!NOT_A_ROUND.test(text.slice(m.index + m[0].length))) return m as RegExpExecArray;
+  }
   return null;
 }
 
