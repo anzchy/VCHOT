@@ -4,7 +4,8 @@ import { beijingDate } from "@aihot/contracts/time";
 import { sql, type Tx } from "@aihot/backend/db";
 import { publicSourceName } from "@aihot/backend/publication/rules";
 import { listedCondition } from "@aihot/backend/publication/scope";
-import type { FundingDaily } from "../contract.ts";
+import type { FundingWindow } from "../contract.ts";
+import { fundingKey, fundingRange, type FundingWindowKind } from "../windows.ts";
 
 /** The category the table is built from (industry/taxonomy.ts). */
 export const FUNDING = "funding";
@@ -72,30 +73,80 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
   });
 }
 
-/**
- * The newest day's rows, newest first, in one statement (one snapshot). A row whose article is no longer the
- * revision it was built from, or no longer qualifies, is hidden until the next rebuild; the source's name is
- * read as it is now, since renaming a source does not change an article's revision.
- */
-export async function loadFundingDaily(now = new Date()): Promise<FundingDaily> {
-  const rows = await sql<Array<{ day: string; disclosed_at: Date; title: string; summary: string | null; id: string; source_name: string }>>`
-    WITH shown AS (
-      SELECT r.* FROM funding_rounds r
-      WHERE NOT EXISTS (
-        SELECT 1 FROM funding_round_articles m
-        WHERE m.round_id = r.id AND NOT EXISTS (
-          SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id
-          WHERE p.article_id = m.article_id AND p.revision = m.revision AND ${fundingArticleCondition(now)})))
-    SELECT shown.disclosed_on::text AS day, shown.disclosed_at, shown.title, shown.summary, m.article_id AS id, s.name AS source_name
-    FROM shown
-      JOIN funding_round_articles m ON m.round_id = shown.id
-      JOIN publications p ON p.article_id = m.article_id
-      JOIN sources s ON s.id = p.source_id
-    WHERE shown.disclosed_on = (SELECT max(disclosed_on) FROM shown)
-    ORDER BY shown.disclosed_at DESC, m.article_id`;
+interface WindowRead {
+  first_day: string | null;
+  opened: string;
+  previous_day: string | null;
+  options: string[];
+  selected: Array<{ day: string; disclosed_at: string; title: string; summary: string | null; id: string; source_name: string }>;
+}
+
+/** A row with any stale member stays hidden until rebuild. Every part of the answer uses one guarded snapshot. */
+export async function loadFundingWindow(kind: FundingWindowKind, key?: string, now = new Date()): Promise<FundingWindow | null> {
+  const requestedDay = beijingDate(now);
+  const requested = key === undefined ? null : fundingRange(kind, key);
+  if (key !== undefined && (!requested || requested.start > requestedDay)) return null;
+
+  // These are already Beijing calendar dates. Bucket without converting them through the session's time zone.
+  const unit = { daily: "day", weekly: "week", monthly: "month" }[kind];
+  const [result] = await sql<WindowRead[]>`
+    WITH visible AS MATERIALIZED (
+      SELECT r.id, r.disclosed_on, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
+      FROM funding_rounds r
+      WHERE r.disclosed_on <= ${requestedDay}::date
+        AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id)
+        AND NOT EXISTS (
+          SELECT 1 FROM funding_round_articles m
+          WHERE m.round_id = r.id AND NOT EXISTS (
+            SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id
+            WHERE p.article_id = m.article_id AND p.revision = m.revision AND ${fundingArticleCondition(now)}))
+    ), target AS (
+      SELECT min(disclosed_on) AS first_day,
+             coalesce(${requested?.start ?? null}::date, max(bucket),
+                      date_trunc(${unit}, ${requestedDay}::date::timestamp)::date) AS opened
+      FROM visible
+    ), populated AS (
+      -- Include guarded rumor disclosure dates in the window navigation when #25 introduces them.
+      SELECT bucket, max(disclosed_on) AS last_day FROM visible GROUP BY bucket
+    ), options AS (
+      (SELECT bucket FROM populated, target WHERE bucket < opened ORDER BY bucket DESC LIMIT 15)
+      UNION ALL
+      (SELECT bucket FROM populated, target WHERE bucket > opened ORDER BY bucket LIMIT 15)
+      UNION ALL
+      SELECT bucket FROM populated, target WHERE bucket = opened
+    ), selected AS (
+      SELECT v.disclosed_on::text AS day, r.disclosed_at, r.title, r.summary, lead.id, lead.source_name
+      FROM visible v
+      JOIN target t ON v.bucket = t.opened
+      JOIN funding_rounds r ON r.id = v.id
+      CROSS JOIN LATERAL (
+        SELECT m.article_id AS id, s.name AS source_name
+        FROM funding_round_articles m
+        JOIN publications p ON p.article_id = m.article_id
+        JOIN sources s ON s.id = p.source_id
+        WHERE m.round_id = r.id
+        ORDER BY p.published_at, m.article_id
+        LIMIT 1
+      ) lead
+    )
+    SELECT first_day::text, opened::text,
+           (SELECT last_day::text FROM populated WHERE bucket < opened ORDER BY bucket DESC LIMIT 1) AS previous_day,
+           ARRAY(SELECT bucket::text FROM options ORDER BY bucket DESC) AS options,
+           coalesce((SELECT jsonb_agg(selected ORDER BY day DESC, disclosed_at DESC, id) FROM selected), '[]'::jsonb) AS selected
+    FROM target`;
+
+  const { first_day: firstDay, opened, previous_day: previousDisclosureDay, options, selected } = result!;
+  const earliest = fundingKey(kind, firstDay ?? requestedDay);
+  if (key !== undefined && key < earliest) return null;
+
+  const resolved = key ?? fundingKey(kind, opened);
+  const { start, end } = requested ?? fundingRange(kind, resolved)!;
+  const rows = selected.map((r) => ({
+    id: r.id, title: r.title, summary: r.summary, publishedAt: new Date(r.disclosed_at).toISOString(),
+    source: { name: publicSourceName(r.source_name) },
+  }));
   return {
-    day: rows[0]?.day ?? null,
-    count: rows.length,
-    rows: rows.map((r) => ({ id: r.id, title: r.title, summary: r.summary, publishedAt: r.disclosed_at.toISOString(), source: { name: publicSourceName(r.source_name) } })),
+    requestedDay, day: selected[0]?.day ?? null, previousDisclosureDay, window: { kind, key: resolved, start, end },
+    availableKeys: options.map((date) => fundingKey(kind, date)), count: rows.length, rows,
   };
 }

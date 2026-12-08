@@ -1,0 +1,246 @@
+import { tag } from "../../../tests/setup.ts";
+import assert from "node:assert/strict";
+import { after, test, type TestContext } from "node:test";
+import { addDays } from "@aihot/contracts/time";
+import { closeDb, sql } from "@aihot/backend/db";
+import { setVisibility } from "@aihot/backend/admin/content";
+import { upsertMaterial } from "@aihot/backend/content/materials";
+import { stopBoss } from "@aihot/backend/jobs/queue";
+import { defineServerModule, installModules } from "@aihot/backend/modules";
+import { publishArticle } from "@aihot/backend/publication/publish";
+import { buildApp } from "../../../apps/api/src/app.ts";
+import funding from "../server.ts";
+import { rebuildFundingRounds } from "../backend/rounds.ts";
+
+const PREVIEWER = "funding-previewer=yes";
+installModules([funding, defineServerModule({
+  name: "previewers",
+  preview: async (cookie) => cookie === PREVIEWER ? { name: "Previewer", actor: "test:previewer" } : null,
+})]);
+const app = await buildApp();
+after(async () => {
+  await app.close();
+  await stopBoss();
+  await closeDb();
+});
+
+function get(path: string, headers: Record<string, string> = { cookie: PREVIEWER }) {
+  return app.inject({ method: "GET", url: `/api/funding/${path}`, headers });
+}
+
+test("a keyed funding API checks preview access before validating a calendar key", async () => {
+  for (const path of ["daily?key=2025-02-29", "weekly?key=2025-W53", "monthly?key=2024-13", "daily?key="]) {
+    assert.equal((await get(path, {})).statusCode, 401, path);
+    const response = await get(path);
+    assert.equal(response.statusCode, 404, path);
+    assert.match(String(response.headers["cache-control"]), /no-store/);
+  }
+});
+
+test("current window boundaries roll at Beijing midnight", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2024-12-29T15:59:59Z") });
+  for (const path of ["daily?key=2024-12-30", "weekly?key=2025-W01", "monthly?key=2025-01"]) {
+    assert.equal((await get(path)).statusCode, 404, path);
+  }
+});
+
+test("an empty funding table accepts only the current day, week and month", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2025-01-06T00:00:00Z") });
+  for (const [kind, current, past] of [
+    ["daily", "2025-01-06", "2025-01-05"],
+    ["weekly", "2025-W02", "2025-W01"],
+    ["monthly", "2025-01", "2024-12"],
+  ]) {
+    const empty = await get(`${kind}?key=${current}`);
+    assert.equal(empty.statusCode, 200, empty.body);
+    assert.deepEqual(empty.json().rows, []);
+    assert.equal(empty.json().previousDisclosureDay, null);
+    assert.equal((await get(`${kind}?key=${past}`)).statusCode, 404, `${kind}/${past}`);
+  }
+});
+
+async function fundingArticles(t: TestContext) {
+  const T = tag();
+  const source = `test-funding-windows-${T}`;
+  await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
+            VALUES (${source}, '窗口测试源', 'rss', 'T2', 'editorial', '2100-01-01')`;
+  t.after(async () => { await sql`UPDATE sources SET participation_mode = 'isolated' WHERE id = ${source}`; });
+  async function article(name: string, at: string) {
+    const { articleId } = await upsertMaterial({
+      sourceId: source, url: `https://example.com/funding-windows-${T}-${name}`, title: name,
+      bodyText: "正文", bodyHtml: "<p>正文</p>", bodyStatus: "ok", via: "fetch",
+      publishedAt: new Date(at), discoveredAt: new Date(at),
+    });
+    await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected)
+              VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${name}, '摘要', '理由', 60, false)`;
+    await publishArticle(articleId);
+    return articleId;
+  }
+  return article;
+}
+
+test("windows, navigation and their ETag follow the guarded disclosure days", async (t) => {
+  const article = await fundingArticles(t);
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2025-01-06T00:00:00Z") });
+  for (const [kind, key] of [["daily", "2025-01-06"], ["weekly", "2025-W02"], ["monthly", "2025-01"]]) {
+    const empty = await get(`${kind}?key=${key}`);
+    assert.equal(empty.statusCode, 200, empty.body);
+    assert.deepEqual(empty.json().rows, []);
+    assert.deepEqual(empty.json().availableKeys, []);
+    assert.equal((await get(kind!)).json().window.key, key);
+  }
+
+  const leap = await article("闰日公司", "2024-02-28T16:30:00Z");
+  const sunday = await article("周日公司", "2024-12-29T15:59:59Z");
+  const monday = await article("周一公司", "2024-12-29T16:00:00Z");
+  const newYear = await article("元旦公司", "2024-12-31T16:00:00Z");
+  const latest = await article("次日公司", "2025-01-01T16:00:00Z");
+  await rebuildFundingRounds();
+
+  async function window(path: string, ids: string[]) {
+    const response = await get(path);
+    assert.equal(response.statusCode, 200, response.body);
+    const body = response.json();
+    assert.deepEqual(body.rows.map((row: { id: string }) => row.id), ids, path);
+    assert.equal(body.count, ids.length, path);
+    return body;
+  }
+
+  const daily = await window("daily", [latest]);
+  assert.equal(daily.requestedDay, "2025-01-06");
+  assert.equal(daily.day, "2025-01-02");
+  assert.deepEqual(daily.availableKeys, ["2025-01-02", "2025-01-01", "2024-12-30", "2024-12-29", "2024-02-29"]);
+  assert.equal((await window("weekly", [latest, newYear, monday])).day, "2025-01-02");
+  assert.deepEqual((await window("weekly?key=2025-W01", [latest, newYear, monday])).window,
+    { kind: "weekly", key: "2025-W01", start: "2024-12-30", end: "2025-01-05" });
+  assert.deepEqual((await window("monthly", [latest, newYear])).availableKeys, ["2025-01", "2024-12", "2024-02"]);
+  await window("monthly?key=2024-12", [monday, sunday]);
+  await window("monthly?key=2024-02", [leap]);
+  await window("daily?key=2024-02-29", [leap]);
+  await window("daily?key=2025-01-06", []);
+  await window("weekly?key=2025-W02", []);
+  await window("monthly?key=2024-03", []);
+  for (const path of ["daily?key=2024-02-28", "weekly?key=2024-W08", "monthly?key=2024-01"]) {
+    assert.equal((await get(path)).statusCode, 404, path);
+  }
+
+  const first = await get("weekly?key=2025-W01");
+  const conditional = { cookie: PREVIEWER, "if-none-match": String(first.headers.etag) };
+  assert.equal(first.headers["cache-control"], "private, no-cache");
+  assert.equal((await get("weekly?key=2025-W01", conditional)).statusCode, 304);
+  await setVisibility(newYear, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  const changed = await get("weekly?key=2025-W01", conditional);
+  assert.equal(changed.statusCode, 200);
+  assert.ok(!changed.body.includes("元旦公司"));
+  const cleared = await window("daily?key=2025-01-01", []);
+  assert.equal(cleared.day, null);
+  assert.ok(!cleared.availableKeys.includes("2025-01-01"));
+
+  t.mock.timers.setTime(new Date("2025-02-01T00:00:00Z").getTime());
+  assert.equal((await window("monthly?key=2025-02", [])).previousDisclosureDay, "2025-01-02");
+  await setVisibility(latest, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  assert.equal((await window("monthly?key=2025-02", [])).previousDisclosureDay, "2024-12-30");
+});
+
+test("long histories offer nearby populated dates while older windows remain addressable", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2025-02-11T00:00:00Z") });
+  const article = await fundingArticles(t);
+  for (let index = 0; index < 40; index++) {
+    await article(`窗口公司${index}`, `${addDays("2025-01-01", index)}T01:00:00Z`);
+  }
+  await rebuildFundingRounds();
+
+  const middle = await get("daily?key=2025-01-20");
+  assert.equal(middle.statusCode, 200, middle.body);
+  const keys = middle.json().availableKeys;
+  assert.equal(keys.length, 31);
+  assert.equal(keys[0], "2025-02-04");
+  assert.deepEqual(keys.slice(14, 17), ["2025-01-21", "2025-01-20", "2025-01-19"]);
+  assert.equal(keys.at(-1), "2025-01-05");
+  const earliest = await get("daily?key=2025-01-01");
+  assert.equal(earliest.statusCode, 200, earliest.body);
+  assert.equal(earliest.json().count, 1);
+  assert.equal(earliest.json().availableKeys.at(-1), "2025-01-01");
+});
+
+test("ISO week 53 ends on Sunday before the next ISO year starts at Beijing midnight", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-01-06T00:00:00Z") });
+  const article = await fundingArticles(t);
+  const start = await article("五十三周周一", "2026-12-27T16:00:00Z");
+  const newYear = await article("新年披露", "2026-12-31T16:00:00Z");
+  const sunday = await article("五十三周周日", "2027-01-03T15:59:59Z");
+  const monday = await article("首周周一", "2027-01-03T16:00:00Z");
+  await rebuildFundingRounds();
+
+  t.mock.timers.setTime(Date.parse("2027-01-03T15:59:59Z"));
+  assert.equal((await get("weekly?key=2027-W01")).statusCode, 404);
+  const week53 = await get("weekly?key=2026-W53");
+  assert.equal(week53.statusCode, 200, week53.body);
+  assert.deepEqual(week53.json().window, { kind: "weekly", key: "2026-W53", start: "2026-12-28", end: "2027-01-03" });
+  assert.deepEqual(week53.json().rows.map((row: { id: string }) => row.id), [sunday, newYear, start]);
+
+  t.mock.timers.setTime(Date.parse("2027-01-03T16:00:00Z"));
+  const week1 = await get("weekly?key=2027-W01");
+  assert.equal(week1.statusCode, 200, week1.body);
+  assert.deepEqual(week1.json().window, { kind: "weekly", key: "2027-W01", start: "2027-01-04", end: "2027-01-10" });
+  assert.deepEqual(week1.json().rows.map((row: { id: string }) => row.id), [monday]);
+  assert.deepEqual(week1.json().availableKeys, ["2027-W01", "2026-W53"]);
+});
+
+test("a multi-member round appears once and is hidden if its other member is withdrawn", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-02-09T08:00:00Z") });
+  const article = await fundingArticles(t);
+  const lead = await article("主报道", "2027-02-09T01:00:00Z");
+  const other = await article("补充报道", "2027-02-09T03:00:00Z");
+  await rebuildFundingRounds();
+
+  // Set up what the #21 writer will produce: two articles referring to the same round.
+  await sql.begin(async (tx) => {
+    const [member] = await tx<{ round_id: string; revision: number }[]>`
+      SELECT round_id, revision FROM funding_round_articles WHERE article_id = ${other}`;
+    await tx`
+      INSERT INTO funding_round_articles (round_id, article_id, revision)
+      SELECT round_id, ${other}, ${member!.revision} FROM funding_round_articles WHERE article_id = ${lead}`;
+    await tx`DELETE FROM funding_rounds WHERE id = ${member!.round_id}`;
+  });
+
+  const path = "daily?key=2027-02-09";
+  const before = await get(path);
+  assert.equal(before.statusCode, 200, before.body);
+  assert.equal(before.json().count, 1);
+  assert.deepEqual(before.json().rows.map((row: { id: string }) => row.id), [lead]);
+  await setVisibility(other, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  const after = await get(path);
+  assert.equal(after.statusCode, 200, after.body);
+  assert.deepEqual(after.json().rows, [], "the lead cannot stand in for a stale second member");
+  assert.deepEqual(after.json().availableKeys, []);
+  assert.notEqual(after.headers.etag, before.headers.etag);
+});
+
+test("the first disclosure day moves the lower bound when its only row is withdrawn", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-03-15T08:00:00Z") });
+  const article = await fundingArticles(t);
+  const first = await article("较早披露", "2027-02-23T01:00:00Z");
+  await article("较晚披露", "2027-03-04T01:00:00Z");
+  await rebuildFundingRounds();
+
+  const old = ["daily?key=2027-02-23", "weekly?key=2027-W08", "monthly?key=2027-02"];
+  for (const path of old) assert.equal((await get(path)).statusCode, 200, path);
+  await setVisibility(first, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  for (const path of old) assert.equal((await get(path)).statusCode, 404, path);
+  for (const path of ["daily?key=2027-03-04", "weekly?key=2027-W09", "monthly?key=2027-03"]) {
+    const boundary = await get(path);
+    assert.equal(boundary.statusCode, 200, boundary.body);
+    assert.equal(boundary.json().count, 1);
+  }
+});
+
+test("two key parameters are rejected even if one or both name the current window", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-04-06T08:00:00Z") });
+  for (const path of ["daily?key=2027-04-06", "weekly?key=2027-W14", "monthly?key=2027-04"]) {
+    const key = path.split("=").at(-1)!;
+    assert.equal((await get(path)).statusCode, 200, path);
+    assert.equal((await get(`${path}&key=${key}`)).statusCode, 404, path);
+    assert.equal((await get(`${path}&key=bad`)).statusCode, 404, path);
+  }
+});

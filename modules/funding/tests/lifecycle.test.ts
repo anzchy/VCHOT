@@ -16,7 +16,7 @@ import { collectFindings } from "@aihot/backend/operations/alerts";
 import { publishArticle, publishArticleTx } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import funding from "../server.ts";
-import type { FundingDaily } from "../contract.ts";
+import type { FundingWindow } from "../contract.ts";
 
 const QUEUE = "funding.rebuild";
 const PREVIEWER = "funding-lifecycle-previewer=yes";
@@ -39,10 +39,10 @@ after(async () => {
   await closeDb();
 });
 
-async function readDaily(): Promise<FundingDaily> {
+async function readDaily(): Promise<FundingWindow> {
   const response = await app.inject({ method: "GET", url: "/api/funding/daily", headers: { cookie: PREVIEWER } });
   assert.equal(response.statusCode, 200);
-  return response.json<FundingDaily>();
+  return response.json<FundingWindow>();
 }
 
 async function prepareArticle(key: string, date = "2025-07-01", category = "funding", sourceId = "test-funding-lifecycle", publicationTime?: string) {
