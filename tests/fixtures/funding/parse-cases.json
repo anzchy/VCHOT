@@ -1,6 +1,7 @@
 {
   "note": "Fictional reports (invented companies and investors) for single-report rules. Each case lists only the fields it is about; a field set to null must be empty. Wording-based drops are tested with a case that keeps the same words where they belong to the text (AGENTS.md).",
   "cases": [
+    {"name": "Keep a named investor that ends in 联合资本", "title": "澄岭完成B轮融资", "summary": "澄岭完成B轮融资，由云峰联合资本领投。", "expect": {"investors": ["云峰联合资本"]}},
     {"name": "Keep the current amount beside a historical total", "title": "澄岭完成2亿元C轮融资", "summary": "澄岭完成2亿元C轮融资，累计融资达5亿元。", "expect": {"amount": "2亿元"}},
     {"name": "Reject series totals and preserve a separately identified current amount", "title": "澄岭完成1亿美金B轮融资", "summary": "B轮单轮融资2千万元，B轮系列融资合计1亿美元。", "expect": {"amount": "2千万元"}},
     {"name": "Keep joint totals out of the last round", "title": "澄岭完成A轮及A+轮融资", "summary": "本次两轮共融资3亿元，本次由云峰基金投资。A+轮由星湾资本领投。", "expect": {"amount": null, "investors": ["星湾资本"]}},
