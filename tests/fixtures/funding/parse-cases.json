@@ -1,6 +1,7 @@
 {
   "note": "Fictional reports (invented companies and investors) for single-report rules. Each case lists only the fields it is about; a field set to null must be empty. Wording-based drops are tested with a case that keeps the same words where they belong to the text (AGENTS.md).",
   "cases": [
+    {"name": "Preserve complete investor names containing 联合", "title": "澄岭完成B轮融资", "summary": "澄岭完成B轮融资，由中金联合投资基金、粤科联合产业基金、云峰联合创投基金、江北区三级基金领投。", "expect": {"investors": ["中金联合投资基金", "粤科联合产业基金", "云峰联合创投基金", "江北区三级基金"]}},
     {"name": "A pending latest G round cannot replace the last closed F round", "title": "澄岭连续完成D轮及F轮融资 最新一轮G轮预计下周关闭", "summary": "", "expect": {"key": "F"}},
     {"name": "A future completion retains its stage", "title": "澄岭将完成C轮融资", "summary": "", "expect": {"kind": "rumour", "key": "C"}},
     {"name": "Plans to complete a labelled round retain its stage", "title": "澄岭计划完成D轮融资", "summary": "", "expect": {"kind": "rumour", "key": "D"}},
