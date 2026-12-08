@@ -234,7 +234,7 @@ const INVESTOR_ROLE = "(?:产业|战略)?(?:投资方|投资人|投资者|投资
 const LIST_OPEN = new RegExp(`^(?:(?:新增|引入)?${INVESTOR_ROLE}|(?:新增|新|现有|老)股东)(?:包括|为|含|有(?!待)|涵盖|系|[:：])`);
 const ADDED_INVESTORS = new RegExp(`^(?:新增|引入)(.+?)(?:作为|担任)${INVESTOR_ROLE}$`);
 const INTRODUCED_ROLE = new RegExp(String.raw`^引入(?:(?:产业|战略)(?:投资者|投资人|投资方)\s*|([^\s,、]*?)投资机构\s+(?=[A-Za-z]))`);
-const ROLE_END = /(?:(?:独家|战略|联合|共同|完成|领衔|持续|超额)?(?:领投|跟投|参投|追投|继投|入股|注资|认购|出资|参与)|(?:独家|战略|联合|共同|领衔|追加|继续追加)投资|继续追加|(?:联手|持续)?加注|牵头(?:投资)?|跟进|加码|入局|加持|投资)$/;
+const ROLE_END = /(?:(?:独家|战略|联合|共同|完成|领衔|持续|继续|超额)?(?:领投|跟投|参投|追投|继投|入股|注资|认购|出资|参与)|(?:独家|战略|联合|共同|领衔|追加|继续追加)投资|继续追加|(?:联手|持续)?加注|牵头(?:投资)?|跟进|加码|入局|加持|投资)$/;
 const ORGANIZATION_KIND = "资本|基金|国投|产投|创投|投资|集团|股份|公司|中心|研究院|实验室|机器人|证券|银行|金融|金控|合伙|控股|产权交易所";
 const BARE_ORGANIZATION_KIND = new RegExp(`^(?:${ORGANIZATION_KIND})$`);
 const SHORT_ORGANIZATIONS = new Set<string>(ENTITY_TAGS);
@@ -260,9 +260,11 @@ const DESCRIPTORS = [
 const NAME_CHAR = String.raw`[\p{L}\p{N} .·&'-]`;
 const NAME_NOTE = String.raw`(?:（${NAME_CHAR}{1,32}）|\(${NAME_CHAR}{1,32}\))`;
 const NAME_TOKEN = String.raw`[\p{L}\p{N}](?:${NAME_CHAR}|${NAME_NOTE})*?`;
-const INVESTOR_NAME = new RegExp(String.raw`^(?:(?:${DESCRIPTORS.join("|")})\s*)?(?<quote>["“「]?)(?<name>${NAME_TOKEN})(?<close>["”」]?)\s*(?:等(?:机构|投资方|老股东)?)?(?:${ATTRIBUTED_ROLE.source})?$`, "u");
+// An enumerator is consumed only when its whole grammatical ending is known.
+const LIST_TAIL = String.raw`等(?:(?:(?:多|数|几|[0-9]{1,3}|[一二两三四五六七八九十])家)?(?:机构|投资机构|投资方|现有方|战略方|战略资本|产投方|产业方|(?:新老|既有|现有|老|新|原)?股东))?`;
+const INVESTOR_NAME = new RegExp(String.raw`^(?:(?:${DESCRIPTORS.join("|")})\s*)?(?<quote>["“「]?)(?<name>${NAME_TOKEN})(?<close>["”」]?)\s*(?:${LIST_TAIL})?(?:${ATTRIBUTED_ROLE.source})?$`, "u");
 const QUOTE_END: Readonly<Record<string, string>> = { "": "", '"': '"', "“": "”", "「": "」" };
-const NARRATION = /融资|[ABCD]轮|\d+(?:万|亿)|估值|资金|用于|领投|跟投|参投|加注|出资|入股|注资|表示|称其|创办|成立|孵化|发起|完成|官宣|宣布|对外|专精特新|作为|担任|财务顾问|旗下|管理的|子公司|孙公司|将继续|拟|计划|有望|考虑|准备|预计|正在|将要|携手|牵头|未披露/;
+const NARRATION = /融资|[ABCD]轮|\d+(?:万|亿)|估值|资金|用于|领投|跟投|参投|加注|出资|入股|注资|表示|称其|创办|成立|孵化|发起|完成|官宣|宣布|对外|专精特新|作为|担任|财务顾问|等(?:[0-9]+|[多几数一二两三四五六七八九十])家|管理[）)]|旗下|管理的|子公司|孙公司|将继续|拟|计划|有望|考虑|准备|预计|正在|将要|携手|牵头|未披露/;
 const INVALID_NAME_START = /^(?:得|获|将|完成|对|引入|来自|宣布|官宣|(?:战略|产业|天使|个人)投资人)/;
 const INVALID_NAME_END = /(?:获|获批|独家|战略|领衔|共同|携手|将|继续)$/;
 const JOINT_NAMES = /以及|携手|联合|和|及|与/g;
@@ -366,9 +368,12 @@ function* clauseInvestors(text: string, company: string) {
   const intro = /^(?:已\s*)?(?:由|获得|获)\s*/.exec(body);
   const namesAndRoles = intro ? body.slice(intro[0].length) : body;
   const pending: string[] = [];
-  for (const chunk of investorChunks(namesAndRoles, /、/)) {
+  const chunks = investorChunks(namesAndRoles, /、/);
+  for (const [index, chunk] of chunks.entries()) {
     const role = ROLE_END.exec(chunk.trimEnd());
-    if (role) {
+    // In a name list, the last item supplies the role; 海汇投资 is a complete name.
+    const nameEnding = role && /^(?:联合|战略)?投资$/.test(role[0]) && index < chunks.length - 1;
+    if (role && !nameEnding) {
       pending.push(chunk.slice(0, role.index));
       if (role[0] !== "投资" || intro) yield* investorList(pending.join("、"));
       pending.length = 0;
