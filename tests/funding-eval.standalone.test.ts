@@ -167,3 +167,14 @@ test("A planned B round does not link to an unrelated A confirmation", async () 
   const out = JSON.parse(await runFixture("history.json", data, "--set", "history", "--json"));
   assert.deepEqual(out.checks[1], { rumourDays: 60, absorbedRight: 0, absorbedWrong: 0, notAbsorbed: 1 });
 });
+
+test("Final output identifies the members of correctly merged rounds", async () => {
+  const items = [
+    report("a", "澄岭完成A轮融资", "first", "澄岭", "A"),
+    report("b", "澄岭完成A轮融资", "first", "澄岭", "A"),
+    report("c", "澄岭完成B轮融资", "second", "澄岭", "B"),
+  ];
+  const out = JSON.parse(await runFixture("holdout-r2.json", { items }, "--set", "holdout-r2", "--final", "--json"));
+  assert.equal(out.grouping.wrongMerges.n, 0);
+  assert.deepEqual(out.grouping.mergedRows, [{ company: "澄岭", label: "A", members: ["a", "b"] }]);
+});
