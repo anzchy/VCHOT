@@ -1,6 +1,7 @@
 {
   "note": "Fictional reports (invented companies and investors) for single-report rules. Each case lists only the fields it is about; a field set to null must be empty. Wording-based drops are tested with a case that keeps the same words where they belong to the text (AGENTS.md).",
   "cases": [
+    {"name": "A later will-complete round is not a completed joint disclosure", "title": "澄岭完成F轮融资 将完成G轮融资", "summary": "", "expect": {"key": "F"}},
     {"name": "An investor can name the title investee's stage explicitly", "title": "星辰旗下Cloudmap首轮融资有望超40亿元", "summary": "云峰科技12月1日公告参与星辰集团旗下Cloudmap的A1轮融资，预计金额超过40亿元。", "expect": {"key": "A1"}},
     {"name": "Round-by-round clauses remain attached across an intervening total", "title": "澄岭连续完成两轮融资", "summary": "澄岭近日宣布连续完成两轮融资，累计数千万元，种子轮由云峰基金独家投资，天使轮由星湾资本领投。", "expect": {"key": "天使"}},
     {"name": "An explicit current-round statement survives an identical cumulative figure", "title": "澄岭宣布C轮融资", "summary": "本轮融资1亿元，公司累计融资1亿元。", "expect": {"key": "C", "amount": "1亿元"}},
