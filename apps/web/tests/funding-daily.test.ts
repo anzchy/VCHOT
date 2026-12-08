@@ -144,5 +144,6 @@ test("a rumour-only preview renders closed details and only the supplied confirm
   assert.equal(pending.find("a").length, 1);
   assert.doesNotMatch(pending.text(), /已于.*确认/);
   assert.match($("main").text(), /0 笔融资.*所选时段仅有传闻/s);
+  assert.match($("main").text(), /显示的是 3月2日/);
   assert.doesNotMatch($("main").text(), /今天还没有新的融资轮次/);
 });

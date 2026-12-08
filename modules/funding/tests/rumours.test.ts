@@ -355,6 +355,7 @@ test("the server renders guarded rumours below confirmed rounds", {
 
   const onlyRumours = await render("/preview/daily");
   assert.match(onlyRumours("main").text(), /所选时段仅有传闻/);
+  assert.match(onlyRumours("main").text(), /显示的是 .*8月4日/);
   assert.doesNotMatch(onlyRumours("main").text(), /今天还没有新的融资轮次/);
   assert.match(onlyRumours("main details").text(), /汐汀光学洽谈A轮融资/);
 });
