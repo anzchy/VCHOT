@@ -174,11 +174,13 @@ function subjectLead(summary: string, names: string[]): string {
   };
   const accepted: string[] = [];
   const continuation = new RegExp(String.raw`^(?:其中)?(?:最新一轮|最后一轮|年内|并|(?:${ONE_LABEL})\s*轮)`, "i");
+  const namedInvestee = new RegExp(String.raw`(?:公告|宣布)参与(?:对)?(.{2,40}?)(?:的)?(?=(?:${ONE_LABEL})\s*轮(?:融资|投资))`, "i");
   let belongs = false;
   for (const raw of lead.split(/[，,]|\s+(?=(?:投资方|投资人|领投方|跟投方))/)) {
     const clause = raw.trim();
     if (!continuation.test(clause)) {
-      const subject = readCompany(clause).name;
+      const investee = namedInvestee.exec(clause)?.[1];
+      const subject = investee ? investee.replace(DESCRIPTOR, "") : readCompany(clause).name;
       if (subject && own(subject)) {
         belongs = true;
         accepted.push(clause);
