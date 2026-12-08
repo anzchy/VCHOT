@@ -211,7 +211,7 @@ const NEGATIVE = /(?:融资|投资|交易|增资|募资|上市|IPO)[^，,。；;
 const ROUNDUP = /(?:一周|本周|上周|每周|周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|周刊)[^，,]{0,6}(?:融资|投融|获投|被投)|(?:融资|投融|获投|被投)[^，,]{0,4}(?:周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|榜单)|\d+\s*家(?:公司|企业|机构|初创)?[^，,]{0,6}(?:获投|融资|获得投资)|\d+\s*起(?:投融资|融资)|(?:这些|哪些)(?:企业|公司)|附名单|战报/;
 /** 「有望超40亿元」「估值预计…」: these hedges then modify the amount or valuation, not the deal. 洽谈、拟、将完成 before an amount stay hedges on the deal. */
 // A bare 拟 inside a name is not a transaction hedge.
-const PLANNED_ACTION = /^\s*(?:完成|融资|募资|筹资|筹集|募集|增资|领投|跟投|投资|注资|入股|获投|收购|向|对|进行|启动|参与|引入|关闭|交割|新一?轮|[\d一二三四五六七八九十百千万亿]|(?:Pre-)?[A-H][+\d]*\s*轮)/i;
+const PLANNED_ACTION = /^\s*(?:完成|融资|募资|筹资|筹集|募集|增资|领投|跟投|投资|注资|入股|获|收购|向|对|进行|启动|参与|引入|关闭|交割|新一?轮|[\d一二三四五六七八九十百千万亿]|(?:Pre-)?[A-H][+\d]*\s*轮)/i;
 function plansTransaction(rest: string): boolean {
   // 「华拟投资完成B轮融资」: 投资 belongs to the name when a complete financing predicate follows.
   return PLANNED_ACTION.test(rest) && !/^投资\s*(?:宣布|正式|已)?完成[^，,。；;]*(?:融资|募资)(?!\s*的)/.test(rest);
