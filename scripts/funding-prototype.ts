@@ -164,22 +164,25 @@ const summaryLead = (summary: string) => nfkc(summary).split(/[。；;]/)[0] ?? 
 function subjectLead(summary: string, names: string[]): string {
   const lead = summaryLead(summary);
   if (LOOKING_BACK.test(lead)) return "";
-  const bare = (subject: string) => nameKey(subject.replace(/(?:近半年|同期|\d{1,2}月(?:\d{1,2}日)?|于)+$/, ""));
+  const timeSuffix = /(?:近半年|同期|\d{1,2}月(?:\d{1,2}日)?|于)+$/;
   const placePrefix = new RegExp(`^(?:${REGIONS})(?:市|省)?`);
   const legalTail = /(?:\([^)]*\))?(?:控股)?(?:股份有限公司|有限责任公司|有限公司)$/;
   const own = (subject: string) => {
-    const normalized = bare(subject);
-    if (names.includes(normalized)) return true;
+    const qualified = subject.replace(timeSuffix, "");
     // A place or legal suffix can qualify the already named subject in this report.
-    const qualified = subject.replace(/(?:近半年|同期|\d{1,2}月(?:\d{1,2}日)?|于)+$/, "");
-    return names.includes(nameKey(qualified.replace(placePrefix, "").replace(legalTail, "")));
+    return names.includes(nameKey(qualified)) || names.includes(nameKey(qualified.replace(placePrefix, "").replace(legalTail, "")));
   };
   const accepted: string[] = [];
-  for (const raw of lead.split(/[，,]/)) {
+  const continuation = new RegExp(String.raw`^(?:其中)?(?:最新一轮|最后一轮|年内|并|(?:${ONE_LABEL})\s*轮)`, "i");
+  let belongs = false;
+  for (const raw of lead.split(/[，,]|\s+(?=(?:投资方|投资人|领投方|跟投方))/)) {
     const clause = raw.trim();
-    const subject = readCompany(clause).name;
-    if (subject && own(subject)) accepted.push(clause);
-    else if (accepted.length && new RegExp(String.raw`^(?:其中)?(?:最新一轮|最后一轮|年内|并|(?:${ONE_LABEL})\s*轮)`, "i").test(clause)) accepted.push(clause);
+    if (!continuation.test(clause)) {
+      const subject = readCompany(clause).name;
+      belongs = !!subject && own(subject);
+      if (!belongs) continue;
+    }
+    if (belongs) accepted.push(clause);
   }
   return accepted.join("，");
 }
