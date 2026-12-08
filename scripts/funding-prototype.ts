@@ -466,7 +466,8 @@ function readInvestors(summary: string, label: Parsed["label"]): string[] | null
       if (/^(?:本轮|本次)/.test(clause)) back = false;
       if (/(?:此前|上一轮|前一轮|曾获|曾参与|之前|上轮|前轮)/.test(clause)) back = true;
       if (back) continue;
-      if (label.multi && !ofLastRound(clause, label.key)) continue;
+      const latestInvestor = /^(?:其中)?最新(?:产业)?投资方(?:为|包括)/.test(clause);
+      if (label.multi && !latestInvestor && !ofLastRound(clause, label.key)) continue;
       if (doneIn(clause) && !/^(?:由|获)/.test(clause)) continue;
       const body = label.multi ? clause.replace(new RegExp(String.raw`^(?:其中)?(?:${ONE_LABEL})\s*轮`, "i"), "") : clause;
       const open = LIST_OPEN.exec(body);
