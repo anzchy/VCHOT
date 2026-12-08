@@ -379,7 +379,7 @@ test("audit amount headlines require a complete disclosure, never an endpoint or
     "十亿元", "一百万美元", "三千五百万元", "5千万元", "5 千万元", "5000 万元", "1.5 亿美元",
     "１亿元", "1亿元人民币", "1个亿", "一个亿", "1亿 5000万元", "三亿元", "五千万元",
   ];
-  const approximate = ["上千万元", "过亿元", "近十亿元", "超过一亿元", "逾两亿元", "近亿元", "超亿元", "近一亿元", "超1亿元", "超六千万元"];
+  const approximate = ["上千万元", "过亿元", "近十亿元", "超过一亿元", "逾两亿元", "近亿元", "超亿元", "近一亿元", "超1亿元", "超六千万元", "近乎一亿元"];
   const fuzzy = ["数十亿元", "亿元级", "千万级", "亿级", "数百万美元"];
   const rejected = [
     "几千万元", "几亿元", "两亿多元", "1亿多元", "5000万元以上", "不低于1亿元", "不超过1亿元",
@@ -388,7 +388,7 @@ test("audit amount headlines require a complete disclosure, never an endpoint or
     "1亿元 至 2亿元", "3亿至5亿人民币", "1~2亿元", "1-2亿元", "一到两亿元", "一至两亿元",
     "1到2亿元", "1至2亿元", "两三千万元", "三五千万元", "七八亿元", "1、2亿元", "1或2亿元",
     "一两亿元", "两三亿元", "十几亿元", "几十亿元", "1亿元5000万元", "1亿元～几十亿元", "1亿多至2亿元",
-    "2千万至3千万元", "数千万至1亿元", "1亿元以下", "1亿元左右", "1亿元余",
+    "2千万至3千万元", "数千万至1亿元", "1亿元以下", "1亿元左右", "1亿元余", "不 超过1亿元", "1亿元 5000万元",
   ];
   const cases = [
     ...exact.map((amount) => [amount, amount, "exact"] as const),
@@ -583,4 +583,23 @@ test("audit investor probes require a named organization in an explicit investme
   assert.deepEqual(failures, []);
   assert.equal(rows.get(silicon)?.amount, "超六千万元");
   assert.deepEqual(rows.get(silicon)?.investors, ["元明资本", "鲁信创投"]);
+});
+
+test("the audit amount sequence uses only a higher tier and keeps competing same-currency reports", async () => {
+  const titles = [
+    "云湾科技完成数亿元A轮融资", "云湾科技完成约2亿元A轮融资",
+    "云湾科技完成2亿元A轮融资", "云湾科技完成3亿元A轮融资",
+    "云湾科技完成5000万美元A轮融资", "云湾科技完成约1亿元A轮融资",
+  ];
+  const ids = [];
+  for (const [index, title] of titles.entries()) {
+    const day = [4, 5, 5, 6, 7, 8][index]!;
+    ids.push(await publish({ at: `2026-03-0${day}T0${index}:00:00Z`, title, source: index % 3 }));
+  }
+  await rebuildFundingRounds();
+  const row = (await daily()).rows.find((item) => item.id === ids[0]);
+  assert.equal(row?.amount, "2亿元");
+  assert.equal(row?.amountTier, "exact");
+  assert.equal(row?.supplementedOn, "2026-03-05");
+  assert.deepEqual(row?.amountDisclosures.map(({ articleId }) => articleId), [ids[2], ids[3]]);
 });
