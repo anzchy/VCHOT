@@ -1,6 +1,7 @@
 {
   "note": "Fictional reports (invented companies and investors) for single-report rules. Each case lists only the fields it is about; a field set to null must be empty. Wording-based drops are tested with a case that keeps the same words where they belong to the text (AGENTS.md).",
   "cases": [
+    {"name": "A proposal to invest in an already funded company remains a rumour", "title": "海岳资本拟投资已完成B轮融资的澄岭科技", "summary": "", "expect": {"kind": "rumour", "company": null, "key": "B"}},
     {"name": "An amount explicitly accumulated within this round is still attributable", "title": "甲乙科技完成B轮融资", "summary": "甲乙科技完成B轮融资，本轮累计融资17亿元。", "expect": {"key": "B", "amount": "17亿元"}},
     {"name": "A period-to-date amount without a round is not a new round amount", "title": "翼华科技完成累计超10亿元融资", "summary": "翼华科技截至今年上半年完成累计超10亿元融资。", "expect": {"amount": null}},
     {"name": "A standalone cumulative update is not the amount of the D round", "title": "开源中国完成D轮融资，累计融资突破25亿元", "summary": "开源中国完成D轮融资，由学大教育、广投资本等多家机构联合投资，累计融资规模突破25亿元。", "expect": {"key": "D", "amount": null}},
