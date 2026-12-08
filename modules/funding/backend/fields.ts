@@ -327,9 +327,10 @@ function* organizations(candidate: string): Generator<string> {
     const right = text.slice(join.index + join[0].length).trim();
     if (!left || !right || BARE_ORGANIZATION_KIND.test(right)) continue;
     const first = investorName(left);
-    if (!(first ? strongName(first) : excludedParty(left))) continue;
+    const shortNamesAllowed = join[0] === "和" || join[0] === "及";
+    if (!(first ? shortNamesAllowed || strongName(first) : excludedParty(left))) continue;
     const rest = [...organizations(right)];
-    if (!(rest.length ? rest.every(strongName) : excludedParty(right))) continue;
+    if (!(rest.length ? shortNamesAllowed || rest.every(strongName) : excludedParty(right))) continue;
     if (first) yield first;
     yield* rest;
     return;

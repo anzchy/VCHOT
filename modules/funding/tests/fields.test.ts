@@ -837,3 +837,23 @@ test("audited amount phrases keep only the disclosed currency and exclude combin
   assert.deepEqual(failures, []);
   assert.equal(rows.get(original)?.amount, "约1亿澳元", "a more precise RMB report cannot replace AUD");
 });
+
+test("short investor names separate at explicit 和 and 及 connections", async () => {
+  const examples: [string, string[]][] = [
+    ["由小米和华为联合领投", ["小米", "华为"]],
+    ["由华为和腾讯联合投资", ["华为", "腾讯"]],
+    ["由红杉中国及英诺领投", ["红杉中国", "英诺"]],
+    ["由红杉中国和小米联合领投", ["红杉中国", "小米"]],
+    ["由深创投与和玉资本联合领投", ["深创投", "和玉资本"]],
+    ["由和玉资本领投", ["和玉资本"]],
+    ["由金沙江联合资本领投", ["金沙江联合资本"]],
+  ];
+  const ids: string[] = [];
+  for (const [i, [clause]] of examples.entries()) {
+    const title = `联名测试公司${i}完成A轮融资`;
+    ids.push(await publish({ at: "2026-05-01T02:00:00Z", title, summary: `${title}，${clause}。` }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  for (const [i, [clause, expected]] of examples.entries()) assert.deepEqual(rows.get(ids[i]!)?.investors, expected, clause);
+});
