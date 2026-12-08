@@ -1,25 +1,42 @@
 import { sql, type Tx } from "@aihot/backend/db";
-import { enqueueOn } from "@aihot/backend/jobs/queue";
+import { enqueueOn, recordRun } from "@aihot/backend/jobs/queue";
+import type { Finding } from "@aihot/backend/lib/alerts";
 import { defineQueue, type EngineHooks } from "@aihot/backend/modules";
 import { FUNDING, hasFundingInput, rebuildFundingRounds } from "./rounds.ts";
 
+const REBUILD = "funding.rebuild";
+const ENQUEUE = "funding.rebuild.enqueue";
+
 export const fundingRebuild = defineQueue<Record<string, never>>({
-  name: "funding.rebuild",
+  name: REBUILD,
+  // Deduplicate waiting jobs, while accepting a successor until pg-boss marks the active job complete.
   options: { policy: "short", retryLimit: 2, retryDelay: 60 },
   worker: { localConcurrency: 1, pollingIntervalSeconds: 2 },
-  run: () => rebuildFundingRounds(undefined, { pendingOnly: true }),
+  run: () => recordRun(REBUILD, async () => {
+    for (;;) {
+      const result = await rebuildFundingRounds(undefined, { pendingOnly: true });
+      const pending = await sql`SELECT 1 FROM funding_rebuild_state WHERE requested > applied`;
+      if (!pending.length) return result;
+    }
+  }),
 });
 
-export async function requestFundingRebuild(tx: Tx) {
-  await tx`INSERT INTO funding_rebuild_state (requested) VALUES (1)
-    ON CONFLICT (id) DO UPDATE SET requested = funding_rebuild_state.requested + 1`;
+async function requestFundingRebuild(tx: Tx): Promise<boolean> {
+  const [request] = await tx<{ requested: number }[]>`INSERT INTO funding_rebuild_state (requested) VALUES (1)
+    ON CONFLICT (id) DO UPDATE SET requested = funding_rebuild_state.requested + 1 RETURNING requested`;
   try {
-    await tx.savepoint((sp) => enqueueOn(fundingRebuild, {}, { singletonKey: fundingRebuild.name }, sp));
+    await tx.savepoint((sp) => enqueueOn(fundingRebuild, {}, { singletonKey: REBUILD }, sp));
+    // A null pg-boss result under the short policy means a job is already waiting.
+    return true;
   } catch {
-    // The dirty generation survives a queue outage with the publishing transaction.
-    console.error("[funding.rebuild] could not enqueue");
+    // A SQL failure must roll back its savepoint before we can keep the publication and record the failure.
+    await tx`INSERT INTO job_runs (job, status, finished_at, detail, error)
+      VALUES (${ENQUEUE}, 'failed', now(), ${tx.json({ generation: request!.requested })}, 'Could not enqueue funding rebuild')`;
+    return false;
   }
 }
+
+export const enqueueFundingRebuild = () => sql.begin(requestFundingRebuild);
 
 export const fundingArticlePublished: EngineHooks["articlePublished"] = async ({ before, after }, tx) => {
   if ([before, after].some((state) => state?.listed && state.category === FUNDING)) await requestFundingRebuild(tx);
@@ -29,3 +46,27 @@ export const fundingSourceRepublished: EngineHooks["sourceRepublished"] = ({ sou
   sql.begin(async (tx) => {
     if (previousCategories.includes(FUNDING) || await hasFundingInput(tx, sourceId)) await requestFundingRebuild(tx);
   });
+
+export async function fundingRebuildAlerts(now: number): Promise<Finding[]> {
+  const cutoff = new Date(now);
+  const rows = await sql<{ job: string; finished_at: Date }[]>`
+    SELECT job, finished_at FROM (
+      SELECT job, finished_at, status FROM job_runs
+      WHERE job = ${REBUILD} AND status IN ('ok', 'failed') AND finished_at <= ${cutoff}
+      ORDER BY finished_at DESC, id DESC LIMIT 1
+    ) last_rebuild WHERE status = 'failed'
+    UNION ALL
+    SELECT job, min(finished_at) AS finished_at FROM job_runs
+    WHERE job = ${ENQUEUE} AND status = 'failed' AND finished_at <= ${cutoff}
+      AND (detail->>'generation')::bigint > coalesce((SELECT applied FROM funding_rebuild_state), 0)
+    GROUP BY job`;
+  return rows.map(({ job, finished_at }) => ({
+    key: job,
+    level: "today",
+    title: job === ENQUEUE ? "融资更新未能排队" : "融资表重建失败",
+    impact: "融资预览可能缺少最新变化",
+    heals: "下一次成功重建会补齐",
+    action: "查看后台运行记录，确认融资表恢复更新",
+    since: finished_at,
+  }));
+}

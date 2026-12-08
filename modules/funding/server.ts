@@ -1,11 +1,15 @@
 // The funding preview API and the worker that keeps its derived table current (ADR-0003).
 import { defineServerModule } from "@aihot/backend/modules";
 import { registerFundingApi } from "./api/daily.ts";
-import { fundingArticlePublished, fundingRebuild, fundingSourceRepublished } from "./backend/rebuild-job.ts";
+import {
+  enqueueFundingRebuild, fundingArticlePublished, fundingRebuild, fundingRebuildAlerts, fundingSourceRepublished,
+} from "./backend/rebuild-job.ts";
 
 export default defineServerModule({
   name: "funding",
   http: registerFundingApi,
   queues: [fundingRebuild],
+  schedules: [{ name: "funding.rebuild-daily", cron: "0 0 * * *", missed: "once", run: enqueueFundingRebuild }],
+  alerts: fundingRebuildAlerts,
   on: { articlePublished: fundingArticlePublished, sourceRepublished: fundingSourceRepublished },
 });

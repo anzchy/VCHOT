@@ -1,5 +1,7 @@
-import "../../../tests/setup.ts";
+import { gate } from "../../../tests/setup.ts";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { correctPublicationDate, overrideFields, previewPublicationDateCorrection, setVisibility } from "@aihot/backend/admin/content";
@@ -7,10 +9,10 @@ import { updateSource } from "@aihot/backend/admin/sources";
 import { closeDb, sql } from "@aihot/backend/db";
 import { defineServerModule, installModules } from "@aihot/backend/modules";
 import { upsertMaterial } from "@aihot/backend/content/materials";
-import { getBoss, stopBoss, workModuleQueues } from "@aihot/backend/jobs/queue";
-import { QUEUES } from "@aihot/backend/jobs/queue";
+import { getBoss, QUEUES, stopBoss, workModuleQueues } from "@aihot/backend/jobs/queue";
 import { registerPublicationJobs, republishKey } from "@aihot/backend/jobs/publication";
-import { publishArticle } from "@aihot/backend/publication/publish";
+import { collectFindings } from "@aihot/backend/operations/alerts";
+import { publishArticle, publishArticleTx } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import funding from "../server.ts";
 import type { FundingDaily } from "../contract.ts";
@@ -42,7 +44,7 @@ async function readDaily(): Promise<FundingDaily> {
   return response.json<FundingDaily>();
 }
 
-async function fixture(key: string, date = "2025-07-01", category = "funding", sourceId = "test-funding-lifecycle", publicationTime?: string) {
+async function prepareArticle(key: string, date = "2025-07-01", category = "funding", sourceId = "test-funding-lifecycle", publicationTime?: string) {
   const title = `虚构样本完成天使轮融资（${key}）`;
   const at = new Date(`${date}T01:00:00Z`);
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
@@ -55,15 +57,31 @@ async function fixture(key: string, date = "2025-07-01", category = "funding", s
   await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected)
             VALUES (${articleId}, 1, 'rule', 'pass', ${category}, ${title}, '虚构摘要', 60, false)`;
 
-  await publishArticle(articleId);
   return { articleId, title, sourceId, url, at };
+}
+
+async function fixture(...options: Parameters<typeof prepareArticle>) {
+  const article = await prepareArticle(...options);
+  await publishArticle(article.articleId);
+  return article;
+}
+
+const runRebuild = () => funding.queues!.find((queue) => queue.name === QUEUE)!.run([]);
+
+async function waitFor(condition: () => Promise<boolean>, message: string) {
+  const deadline = Date.now() + 10_000;
+  do {
+    if (await condition()) return;
+    await setTimeout(25);
+  } while (Date.now() < deadline);
+  assert.fail(message);
 }
 
 async function runNextRebuild(message: string) {
   const boss = await getBoss();
   const [job] = await boss.fetch(QUEUE);
   assert.ok(job, message);
-  await funding.queues!.find((queue) => queue.name === QUEUE)!.run([]);
+  await runRebuild();
   await boss.complete(QUEUE, job.id);
 }
 
@@ -219,4 +237,189 @@ test("isolating and restoring a funding source each requests one rebuild after t
     assert.deepEqual((await readDaily()).rows.map((row) => row.id).filter((id) => ids.includes(id)).sort(),
       mode === "isolated" ? [] : ids);
   }
+});
+
+async function holdAdvisoryLock(key: string) {
+  const locked = gate();
+  const release = gate();
+  const transaction = sql.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+    locked.open();
+    await release.promise;
+  });
+  await Promise.race([transaction, locked.promise]);
+  return async () => {
+    release.open();
+    await transaction;
+  };
+}
+
+async function lockWaiters(key: string) {
+  const [row] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM pg_locks
+    WHERE locktype = 'advisory' AND objsubid = 1 AND NOT granted
+      AND objid::bigint = (hashtext(${key})::bigint & 4294967295)
+      AND classid::bigint = CASE WHEN hashtext(${key}) < 0 THEN 4294967295 ELSE 0 END
+      AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+  return row!.count;
+}
+
+test("a rebuild catches a committed change after its snapshot even if the waiting job disappears", async (t) => {
+  const previous = await fixture("snapshot-before", "2025-08-06");
+  await runNextRebuild("publish the initial view");
+  const oldDaily = await readDaily();
+  assert.deepEqual(oldDaily.rows.map(({ id }) => id), [previous.articleId]);
+  const first = await fixture("snapshot-active", "2025-08-06");
+  const boss = await getBoss();
+  const [active] = await boss.fetch(QUEUE);
+  assert.ok(active);
+  await sql.unsafe(`CREATE FUNCTION pause_funding_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_advisory_xact_lock(hashtext('funding20.pause-insert')); RETURN NEW; END $$`);
+  await sql.unsafe(`CREATE TRIGGER pause_funding_insert BEFORE INSERT ON funding_rounds
+    FOR EACH STATEMENT EXECUTE FUNCTION pause_funding_insert()`);
+  t.after(async () => {
+    await sql`DROP TRIGGER pause_funding_insert ON funding_rounds`;
+    await sql`DROP FUNCTION pause_funding_insert()`;
+  });
+  const unlock = await holdAdvisoryLock("funding20.pause-insert");
+  const running = runRebuild();
+  // Attach a handler while waiting for the database gate. The original promise is checked below.
+  void running.catch(() => {});
+  let second: Awaited<ReturnType<typeof fixture>>;
+  try {
+    await waitFor(async () => (await lockWaiters("funding20.pause-insert")) === 1, "rebuild is paused after reading its input");
+    assert.deepEqual(await readDaily(), oldDaily, "no intermediate result is visible");
+    second = await fixture("snapshot-successor", "2025-08-06");
+    assert.deepEqual(await readDaily(), oldDaily);
+    const [waiting] = await boss.fetch(QUEUE);
+    assert.ok(waiting, "a second job can be waiting while the first is active");
+    await boss.complete(QUEUE, waiting.id);
+  } finally {
+    await unlock();
+    await running;
+    await boss.complete(QUEUE, active.id);
+  }
+  assert.deepEqual((await readDaily()).rows.map(({ id }) => id).sort(),
+    [previous.articleId, first.articleId, second.articleId].sort(), "the worker reapplies when the newer generation is pending");
+});
+
+test("two concurrent jobs apply the newest generation in one committed replacement", async (t) => {
+  const first = await fixture("concurrent-first", "2025-08-07");
+  const boss = await getBoss();
+  const [left] = await boss.fetch(QUEUE);
+  const second = await fixture("concurrent-second", "2025-08-07");
+  const [right] = await boss.fetch(QUEUE);
+  assert.ok(left && right);
+
+  await sql`CREATE TABLE funding_test_replacements (id int)`;
+  await sql.unsafe(`CREATE FUNCTION count_funding_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN INSERT INTO funding_test_replacements VALUES (1); RETURN NULL; END $$`);
+  await sql.unsafe(`CREATE TRIGGER count_funding_delete AFTER DELETE ON funding_rounds
+    FOR EACH STATEMENT EXECUTE FUNCTION count_funding_delete()`);
+  t.after(async () => {
+    await sql`DROP TRIGGER count_funding_delete ON funding_rounds`;
+    await sql`DROP FUNCTION count_funding_delete()`;
+    await sql`DROP TABLE funding_test_replacements`;
+  });
+  const unlock = await holdAdvisoryLock(QUEUE);
+  const running = Promise.all([runRebuild(), runRebuild()]);
+  void running.catch(() => {});
+  let third: Awaited<ReturnType<typeof fixture>>;
+  try {
+    await waitFor(async () => (await lockWaiters(QUEUE)) === 2, "both rebuilds wait before reading input");
+    third = await fixture("concurrent-third", "2025-08-07");
+  } finally {
+    await unlock();
+    await running;
+    await boss.complete(QUEUE, [left.id, right.id]);
+  }
+  const ids = [first.articleId, second.articleId, third.articleId].sort();
+  assert.deepEqual((await readDaily()).rows.map(({ id }) => id).sort(), ids);
+  await runNextRebuild("a redundant waiting job drains without rewriting the table");
+  const [row] = await sql<{ count: number }[]>`SELECT count(*)::int AS count FROM funding_test_replacements`;
+  assert.equal(row?.count, 1, "only one table replacement committed");
+});
+
+test("a publication after the worker returns and before the job completes has a successor", async () => {
+  const first = await fixture("finishing", "2025-08-08");
+  const boss = await getBoss();
+  const [active] = await boss.fetch(QUEUE);
+  assert.ok(active);
+  await runRebuild();
+  const afterCheck = await fixture("after-final-check", "2025-08-08");
+  await boss.complete(QUEUE, active.id);
+  await runNextRebuild("a publication at the end of an active job leaves a successor");
+  assert.deepEqual((await readDaily()).rows.map(({ id }) => id).sort(), [first.articleId, afterCheck.articleId].sort());
+});
+
+test("a failed rebuild keeps the prior API result and raises an operational alert until recovery", async () => {
+  const previous = await fixture("before-failure", "2025-08-09");
+  await runNextRebuild("publish the initial view");
+  const newArticle = await fixture("after-failure", "2025-08-09");
+  const boss = await getBoss();
+  const [job] = await boss.fetch(QUEUE);
+  assert.ok(job);
+  const before = await generations();
+  await sql.unsafe(`CREATE FUNCTION reject_funding_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'fixture cannot replace the rounds'; END $$`);
+  await sql.unsafe(`CREATE TRIGGER reject_funding_insert BEFORE INSERT ON funding_round_articles
+    FOR EACH ROW EXECUTE FUNCTION reject_funding_insert()`);
+  try {
+    await assert.rejects(runRebuild(), /fixture cannot replace the rounds/);
+    assert.deepEqual(await generations(), before, "the applied generation rolls back with the table");
+    assert.deepEqual((await readDaily()).rows.map(({ id }) => id), [previous.articleId]);
+    assert.ok((await collectFindings()).some(({ key }) => key === QUEUE), "the existing incident collector sees the failed rebuild");
+  } finally {
+    await sql`DROP TRIGGER reject_funding_insert ON funding_round_articles`;
+    await sql`DROP FUNCTION reject_funding_insert()`;
+    await runRebuild();
+    await boss.complete(QUEUE, job.id);
+  }
+  assert.deepEqual((await readDaily()).rows.map(({ id }) => id).sort(), [previous.articleId, newArticle.articleId].sort());
+  assert.ok(!(await collectFindings()).some(({ key }) => key === QUEUE), "a successful rebuild resolves the alert");
+});
+
+test("failed enqueue retains the withdrawal, dirty generation and an alert", async () => {
+  const { articleId } = await fixture("enqueue-failure", "2025-08-10");
+  await runNextRebuild("initial publication queues a rebuild");
+  assert.ok((await readDaily()).rows.some((row) => row.id === articleId));
+  const before = await generations();
+  await sql.unsafe(`CREATE FUNCTION reject_funding_enqueue() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.name = 'funding.rebuild' THEN RAISE EXCEPTION 'fixture queue unavailable'; END IF; RETURN NEW; END $$`);
+  await sql.unsafe(`CREATE TRIGGER reject_funding_enqueue BEFORE INSERT ON pgboss.job
+    FOR EACH ROW EXECUTE FUNCTION reject_funding_enqueue()`);
+  try {
+    await setVisibility(articleId, { visibility: "withdrawn", reason: "测试撤回", version: 0 }, "test");
+    assert.ok(!(await readDaily()).rows.some((row) => row.id === articleId));
+    assert.deepEqual(await generations(), { requested: before.requested + 1, applied: before.applied });
+    assert.ok((await collectFindings()).some(({ key }) => key === `${QUEUE}.enqueue`), "the queue failure reaches operations");
+  } finally {
+    await sql`DROP TRIGGER reject_funding_enqueue ON pgboss.job`;
+    await sql`DROP FUNCTION reject_funding_enqueue()`;
+  }
+});
+
+test("the daily schedule uses the same queue and backfills an article with a missed notification", async () => {
+  const { articleId } = await prepareArticle("missed-notification", "2025-08-11");
+  await sql.begin((tx) => publishArticleTx(tx, articleId));
+  const boss = await getBoss();
+  assert.ok(!(await readDaily()).rows.some((row) => row.id === articleId));
+  assert.equal(await boss.getQueue(QUEUE) ? (await boss.fetch(QUEUE)).length : 0, 0, "no article notification was emitted");
+  const schedule = funding.schedules?.find(({ name }) => name === "funding.rebuild-daily");
+  assert.equal(schedule?.cron, "0 0 * * *", "the worker runs the fallback at Beijing midnight");
+  await schedule!.run();
+  await runNextRebuild("the daily trigger submits a normal funding job");
+  assert.ok((await readDaily()).rows.some((row) => row.id === articleId));
+  const state = await generations();
+  assert.equal(state.applied, state.requested);
+  assert.ok(!(await collectFindings()).some(({ key }) => key === `${QUEUE}.enqueue`), "applying the failed generation resolves its alert");
+});
+
+test("the deployment command can request the initial rebuild through the queue", async () => {
+  const { articleId } = await prepareArticle("initial-backfill", "2025-08-12");
+  await sql.begin((tx) => publishArticleTx(tx, articleId));
+  const script = fileURLToPath(new URL("../scripts/rebuild.ts", import.meta.url));
+  execFileSync(process.execPath, [script, "--enqueue"], { timeout: 10_000 });
+  assert.ok(!(await readDaily()).rows.some((row) => row.id === articleId), "the deployment command only submits the job");
+  await runNextRebuild("explicit enqueue reaches the funding worker");
+  assert.ok((await readDaily()).rows.some((row) => row.id === articleId));
 });
