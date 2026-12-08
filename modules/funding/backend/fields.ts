@@ -214,17 +214,17 @@ const GENERIC_NAMES = new Set([
 ]);
 const GENERIC_PREFIX = /^(?:(?:某|多家|数家|一家|几家|若干|多位|几位|其他|部分|一线|知名|头部|国际|境内|境外|国内|海外|地方|市属|区属|省属|中东)\s*)+/;
 const ROLE_DESCRIPTION = /(?:机构|投资方|投资人|投资者|股东|相关方|持股平台|项目(?:直接)?股权投资)$/;
-const UNSPECIFIED_PARTY = /^(?:[多若数几][家名位]|(?:逾|约|超)?\d+[家名位]|头部|知名|顶级|全球顶级)/;
-const ATTRIBUTED_ROLE = /(?:作为|担任)(?:(?:老|新|现有|既有|原有)?股东|(?:产业|战略){0,2}(?:投资人|投资者|投资方|出资方))$/;
+const UNSPECIFIED_PARTY = /^(?:以及|及)?(?:[一多数几][家名位]|若干|(?:逾|约|超)?\d+[家名位]|头部|知名|顶级|全球顶级)/;
+const ATTRIBUTED_ROLE = /(?:作为|担任)(?:(?:老|新|现有|既有|原有)?股东|(?:产业|战略){0,2}(?:投资人|投资者|投资方|出资方))/;
 const REGIONAL_SUFFIX = /(?:[两二三四五多]地|等地|市属|区属|省属)$/;
 const FULL_FUND_NAME = /(?:市政府引导基金|市产业投资引导基金|省政府投资基金)$/;
 const UNKNOWN_INVESTOR = /某|未(?:披露|透露|公开)|暂不|尚待|有待确认|未具名|候选|意向/;
 const INVESTOR_CONTEXT = /^(?:其中[:：]?\s*)?(?:(?:本轮|此轮|该轮|本次|此次|最后一轮|最新一轮)(?:融资)?\s*)?/;
 const INVESTOR_ROLE = "(?:产业|战略)?(?:投资方|投资人|投资者|投资机构|出资方)";
-const LIST_OPEN = new RegExp(`^(?:(?:新增|引入)?${INVESTOR_ROLE}|(?:新增|新|现有|老)股东)(?:包括|为|含|有(?!待)|涵盖|系|:)`);
+const LIST_OPEN = new RegExp(`^(?:(?:新增|引入)?${INVESTOR_ROLE}|(?:新增|新|现有|老)股东)(?:包括|为|含|有(?!待)|涵盖|系|[:：])`);
 const ADDED_INVESTORS = new RegExp(`^(?:新增|引入)(.+?)(?:作为|担任)${INVESTOR_ROLE}$`);
 const INTRODUCED_ROLE = new RegExp(String.raw`^引入(?:(?:产业|战略)(?:投资者|投资人|投资方)\s*|([^\s,、]*?)投资机构\s+(?=[A-Za-z]))`);
-const ROLE_END = /(?:完成领投|联合领投|共同领投|领投|独家投资|联合投资|共同投资|共同出资|联合出资|共同参与|战略投资|联手加注|持续加注|继续追加投资|追加投资|继续追加|超额跟投|联合跟投|跟投|参投|追投|继投|跟进|加码|加注|入局|入股|注资|参与|出资)(?=$|、)|投资$/g;
+const ROLE_END = /(?:(?:独家|战略|联合|共同|完成|领衔|持续|超额)?(?:领投|跟投|参投|追投|继投|入股|注资|认购|出资|参与)|(?:独家|战略|联合|共同|领衔|追加|继续追加)投资|继续追加|(?:联手|持续)?加注|牵头(?:投资)?|跟进|加码|入局|加持)(?=$|、)|投资$/g;
 const ORGANIZATION_KIND = "资本|基金|国投|产投|创投|投资|集团|股份|公司|中心|研究院|实验室|机器人|证券|银行|金融|金控|合伙|控股|产权交易所";
 const BARE_ORGANIZATION_KIND = new RegExp(`^(?:${ORGANIZATION_KIND})$`);
 const SHORT_ORGANIZATIONS = new Set<string>(ENTITY_TAGS);
@@ -233,6 +233,8 @@ const investorKey = (name: string) => normalized(name).toLowerCase().replace(/^[
 function genericInvestor(name: string): boolean {
   const bare = name.replace(GENERIC_PREFIX, "");
   if (GENERIC_NAMES.has(bare) || ROLE_DESCRIPTION.test(name) || UNSPECIFIED_PARTY.test(name) || /^省市区(?:[一二三四五六七八九0-9]级)?基金$/.test(bare)) return true;
+  const regionalGroup = /^(.+?)等(?:地|地方)?国(?:资|企)(?:平台|基金)?$/.exec(name);
+  if (regionalGroup && REGION_NOTE.test(regionalGroup[1]!)) return true;
   if (REGION_NOTE.test(name) || REGION_NOTE.test(name.replace(REGIONAL_SUFFIX, ""))) return true;
   if (FULL_FUND_NAME.test(name)) return false;
   for (const role of GENERIC_NAMES) {
@@ -241,52 +243,62 @@ function genericInvestor(name: string): boolean {
   return false;
 }
 
+const DESCRIPTORS = [
+  "光伏产业投资方", "生命科学领域美元基金", "国家级基金", "产业方", "上市公司", "创始人",
+  "老股东", "新股东", "现有股东", "既有股东", "原股东",
+];
+const NAME_CHAR = String.raw`[\p{L}\p{N} .·&'-]`;
+const NAME_NOTE = String.raw`(?:（${NAME_CHAR}{1,32}）|\(${NAME_CHAR}{1,32}\))`;
+const NAME_TOKEN = String.raw`[\p{L}\p{N}](?:${NAME_CHAR}|${NAME_NOTE})*?`;
+const INVESTOR_NAME = new RegExp(String.raw`^(?:(?:${DESCRIPTORS.join("|")})\s*)?(?<quote>["“「]?)(?<name>${NAME_TOKEN})(?<close>["”」]?)\s*(?:等(?:机构|投资方|老股东)?)?(?:${ATTRIBUTED_ROLE.source})?$`, "u");
+const QUOTE_END: Readonly<Record<string, string>> = { "": "", '"': '"', "“": "”", "「": "」" };
+const NARRATION = /融资|[ABCD]轮|\d+(?:万|亿)|估值|资金|用于|领投|跟投|参投|加注|出资|入股|注资|表示|称其|创办|成立|孵化|发起|完成|官宣|宣布|对外|专精特新|作为|担任|财务顾问|旗下|管理的|子公司|孙公司|将继续|拟|计划|有望|考虑|准备|预计|正在|将要|携手|牵头|未披露/;
+const INVALID_NAME_START = /^(?:得|获|将|完成|对|引入|来自|宣布|官宣|(?:战略|产业|天使|个人)投资人)/;
+const INVALID_NAME_END = /(?:获|获批|独家|战略|领衔|共同|携手|将|继续)$/;
+const JOINT_NAMES = /以及|携手|联合|和|及|与/g;
+
 function investorName(raw: string): string | null {
-  if (UNKNOWN_INVESTOR.test(raw)) return null;
-  const name = raw.trim()
-    .replace(/[（(][^）)]*[）)]/g, "")
-    .replace(/^(?:(?:以及|及|与|和|并|还有|老股东|新股东|现有股东|原股东|股东)\s*)+/, "")
-    .replace(/^.*(?:旗下|管理的|子公司|孙公司)/, "")
-    .replace(/^[一-鿿]{0,12}?(?:投资机构|美元基金|机构)\s*(?=[A-Za-z])/, "")
-    .replace(/(?:等.*|(?:联合|共同|持续|超额|继续|联手))$/, "")
-    .replace(ATTRIBUTED_ROLE, "")
-    .replace(/^[“”「」"'《》]+|[“”「」"'《》]+$/g, "")
-    .replace(/\s+/g, " ").trim();
-  if (!/^[\p{Script=Han}A-Za-z0-9][\p{Script=Han}A-Za-z0-9 .·&-]{1,39}$/u.test(name)) return null;
-  if (/^(?:得|获|将|完成|对|引入|来自|宣布|官宣|(?:战略|产业|天使|个人)投资人)|(?:获|获批)$/.test(name)) return null;
-  if (/(?:计划|拟|有望|考虑|准备|预计|正在|将要)$|融资|轮|\d+(?:万|亿)|估值|资金|用于|领投|跟投|参投|加注|出资|入股|表示|称其|创办|成立|孵化|发起|将完成|完成|官宣|宣布|对外|专精特新/.test(name)) return null;
-  return genericInvestor(name) ? null : name;
+  if (raw.length > 96 || UNKNOWN_INVESTOR.test(raw)) return null;
+  const parts = INVESTOR_NAME.exec(raw.trim())?.groups;
+  if (!parts || QUOTE_END[parts.quote!] !== parts.close) return null;
+  const name = parts.name!;
+  if (name.length < 2 || name.length > 64 || /\s$/.test(name)) return null;
+  if (NARRATION.test(name) || INVALID_NAME_START.test(name) || INVALID_NAME_END.test(name) || genericInvestor(name)) return null;
+  return name;
+}
+
+function strongName(name: string) {
+  return name.length >= 3 || SHORT_ORGANIZATIONS.has(name);
+}
+
+function excludedParty(party: string) {
+  return UNKNOWN_INVESTOR.test(party) || NARRATION.test(party) || genericInvestor(party.replace(/^旗下/, ""));
 }
 
 function* organizations(candidate: string): Generator<string> {
-  for (const match of candidate.matchAll(/联合/g)) {
-    const left = candidate.slice(0, match.index);
-    const right = candidate.slice(match.index + match[0].length).trim();
-    // Jointly is a separator only between standalone candidates. 联合资本 and 联合证券 can be part of a name.
-    if (!left.trim() || !right || BARE_ORGANIZATION_KIND.test(right)) continue;
+  const text = candidate.trim();
+  if (text.length > 192) return;
+  for (const join of text.matchAll(JOINT_NAMES)) {
+    const left = text.slice(0, join.index).trim();
+    const right = text.slice(join.index + join[0].length).trim();
+    if (!left || !right || BARE_ORGANIZATION_KIND.test(right)) continue;
     const first = investorName(left);
-    if (first && (first.length >= 3 || SHORT_ORGANIZATIONS.has(first))) {
-      const rest = [...organizations(right)];
-      if ((rest.length > 0 && rest.every((name) => name.length >= 3 || SHORT_ORGANIZATIONS.has(name))) || genericInvestor(right)) {
-        yield first;
-        yield* rest;
-        return;
-      }
-    }
+    if (!(first ? strongName(first) : excludedParty(left))) continue;
+    const rest = [...organizations(right)];
+    if (!(rest.length ? rest.every(strongName) : excludedParty(right))) continue;
+    if (first) yield first;
+    yield* rest;
+    return;
   }
-  const joint = /(.+)联合(.+)/.exec(candidate);
-  if (joint && !BARE_ORGANIZATION_KIND.test(joint[2]!.trim())) return;
-  const name = investorName(candidate);
+  // 联合资本 and 联合证券 can be part of a name. An unresolved strong join has no standalone name.
+  const unresolved = /.+(?:以及|携手|联合)(.+)/.exec(text);
+  if (unresolved && !BARE_ORGANIZATION_KIND.test(unresolved[1]!)) return;
+  const name = investorName(text);
   if (name) yield name;
 }
 
 function* investorList(list: string) {
-  for (const token of list.split(/[、]|以及/)) {
-    const parts = token.split(/和|及|与/);
-    for (const part of parts.every((fragment) => fragment.trim().length >= 2) ? parts : [token]) {
-      yield* organizations(part);
-    }
-  }
+  for (const token of list.split("、")) yield* organizations(token);
 }
 
 function* clauseInvestors(text: string, company: string) {
@@ -294,7 +306,7 @@ function* clauseInvestors(text: string, company: string) {
   if (/^(?:拟|计划|预计|考虑|有望|将)/.test(clause)) return;
   const opener = LIST_OPEN.exec(clause);
   if (opener) {
-    yield* investorList(clause.slice(opener[0].length).replace(/(?:作为|担任).*$/, ""));
+    yield* investorList(clause.slice(opener[0].length));
     return;
   }
   const added = ADDED_INVESTORS.exec(clause);
@@ -307,7 +319,7 @@ function* clauseInvestors(text: string, company: string) {
     yield* investorList(clause.slice(introduced[0].length));
     return;
   }
-  const companies = [company.normalize("NFKC"), "公司", "该公司"];
+  const companies = [company, "公司", "该公司"];
   const subject = companies.find((name) => clause.startsWith(name) && /^获(?:得)?/.test(clause.slice(name.length)));
   const body = subject ? clause.slice(subject.length) : clause;
   const intro = /^(?:已\s*)?(?:由|获得|获)\s*/.exec(body);
@@ -320,15 +332,15 @@ function* clauseInvestors(text: string, company: string) {
 }
 
 function* readInvestors(summary: string, company: string, lastRound: string | null) {
-  for (const sentence of summary.normalize("NFKC").split(/[。;]/).slice(0, 2)) {
+  for (const sentence of summary.split(/[。；;]/).slice(0, 2)) {
     let lookingBack = false;
-    for (const raw of sentence.split(",")) {
+    for (const raw of sentence.split(/[，,]/)) {
       const clause = raw.trim();
       if (/^(?:本轮|本次)/.test(clause)) lookingBack = false;
       if (/此前|上一轮|前一轮|曾获|曾参与|之前|上轮|前轮/.test(clause)) lookingBack = true;
       if (lookingBack) continue;
       const prefix = lastRound === null ? "" : lastRoundPrefix(clause, lastRound);
-      if (prefix !== undefined) yield* clauseInvestors(clause.slice(prefix.length).trim().replace(/^:\s*/, ""), company);
+      if (prefix !== undefined) yield* clauseInvestors(clause.slice(prefix.length).trim().replace(/^[:：]\s*/, ""), company);
     }
   }
 }
