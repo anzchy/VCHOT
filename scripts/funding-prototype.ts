@@ -162,7 +162,7 @@ const summaryLead = (summary: string) => nfkc(summary).split(/[。；;]/)[0] ?? 
 
 /** The headline supplies the default subject. Only an explicit change of financing subject breaks that context. */
 function subjectLead(summary: string, names: string[]): string {
-  const timeSuffix = /(?:已于|于|也|近日|近期|近半年|同期|今年|年内|目前|最近|(?:\d{4}年)?\d{1,2}月(?:\d{1,2}日|初|中旬|下旬|底)?)+$/;
+  const timeSuffix = /(?:已于|于|也|近日|近期|近半年|上半年|下半年|同期|今年|年内|目前|最近|(?:\d{4}年)?\d{1,2}月(?:\d{1,2}日|初|中旬|下旬|底)?)+$/;
   const placePrefix = new RegExp(`^(?:${REGIONS})(?:市|省)?`);
   const legalTail = /(?:\([^)]*\))?(?:控股)?(?:股份有限公司|有限责任公司|有限公司)$/;
   const implicit = /^(?:(?:该|本|这家)?(?:公司|企业|集团|团队|机构)|其)?$/;
@@ -174,9 +174,10 @@ function subjectLead(summary: string, names: string[]): string {
     const clause = raw.trim();
     if (!continuation.test(clause)) {
       const investee = namedInvestee.exec(clause)?.[1];
-      const subject = investee ? investee.replace(DESCRIPTOR, "") : readCompany(clause).name;
+      const done = doneIn(clause);
+      const subject = investee ? investee.replace(DESCRIPTOR, "") : done?.index === 0 ? null : readCompany(clause).name;
       const qualified = subject?.replace(timeSuffix, "").replace(/^(?:投资方|投资人|领投方|跟投方)/, "").trim() ?? "";
-      if (!implicit.test(qualified) && (doneIn(clause) || labelRuns(clause).length > 0)) {
+      if (!implicit.test(qualified) && (done || labelRuns(clause).length > 0)) {
         const plain = qualified.replace(/\([^)]*\)$/, "");
         const short = nameKey(plain.replace(placePrefix, "").replace(legalTail, ""));
         const cjk = short.replace(/^[a-z][a-z0-9&.\-]*(?=[一-鿿])/, "");
