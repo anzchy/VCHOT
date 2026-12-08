@@ -147,10 +147,11 @@ export default function FundingWindowPreview() {
           <p className="mt-1.5 text-ui-label text-ink-3">
             {label} · {t(`${count} 笔融资`, `${count} funding ${count === 1 ? "round" : "rounds"}`)}
           </p>
-          {!onlyRumours && !explicit && window.kind === "daily" && day && day !== requestedDay && (
+          {!explicit && window.kind === "daily" && day && day !== requestedDay && (
             <p className="mt-2 text-ui-label text-ink-3">
-              {t(`今天还没有新的融资轮次，显示的是 ${monthDay(day, requestedDay)}`,
-                `No new funding rounds today. Showing ${monthDayEn(day, requestedDay)}.`)}
+              {onlyRumours
+                ? t(`显示的是 ${label}`, `Showing ${label}.`)
+                : t(`今天还没有新的融资轮次，显示的是 ${label}`, `No new funding rounds today. Showing ${label}.`)}
             </p>
           )}
           <p className="mt-2 text-ui-label text-ink-4">
