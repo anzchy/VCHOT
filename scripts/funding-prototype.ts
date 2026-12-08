@@ -301,7 +301,7 @@ function amountsIn(text: string): (Amount & { index: number })[] {
 
 /** A clause of the summary's lead that the text ties to the chosen last round: 「天使+轮由…」「最新一轮…」「本轮…」. */
 function ofLastRound(clause: string, key: string): boolean {
-  if (/^(?:其中)?(?:最新|最后一轮|本轮|本次)/.test(clause)) return true;
+  if (/^(?:其中)?(?:最新一轮|最后一轮|最新(?=引入|由|获))/.test(clause)) return true;
   const m = new RegExp(String.raw`^(?:其中)?(${ONE_LABEL})\s*轮`, "i").exec(clause);
   return !!m && key !== "未标注" && keyOf(m[1]!) === key;
 }
