@@ -285,3 +285,19 @@ test("a joint announcement in the summary lead chooses the last or explicitly na
     { id: joint, roundKey: "天使++", publishers: ["虚构创投报", "虚构商业报"] },
   ]);
 });
+
+test("an explicit full name links reports and a place note on a short name is ignored", async () => {
+  const legal = await publish({ at: "2025-12-07T01:00:00Z", title: "苏州灰岭智能有限公司完成B轮融资" });
+  await publish({
+    at: "2025-12-07T02:00:00Z", title: "灰岭完成B轮融资", source: 2,
+    summary: "公司全称为苏州灰岭智能有限公司。",
+  });
+  const regional = await publish({ at: "2025-12-07T03:00:00Z", title: "澧湾生物（上海）完成B轮融资" });
+  await publish({ at: "2025-12-07T04:00:00Z", title: "澧湾生物完成B轮融资", source: 2 });
+  await rebuildFundingRounds();
+
+  assert.deepEqual((await daily()).rows.map(({ id, publishers }) => ({ id, publishers })), [
+    { id: regional, publishers: ["虚构创投报", "虚构商业报"] },
+    { id: legal, publishers: ["虚构创投报", "虚构商业报"] },
+  ]);
+});
