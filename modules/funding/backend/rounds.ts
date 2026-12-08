@@ -11,11 +11,13 @@ const FUNDING = "funding";
 
 /**
  * An article the table takes, over `publications p JOIN sources s`: listed now (scope.ts), of the funding
- * category, from an editorial source. The rebuild reads its input with it and the read guard checks each
- * row's articles against it, so a row shows only while every article it was built from still qualifies.
+ * category, from an editorial source, with a source date. The rebuild reads its input with it and the read
+ * guard checks each row's articles against it, so a row shows only while every article it was built from
+ * still qualifies. A row is dated by its source (ADR-0003); a historical import listed without one
+ * (publishArticle's releasedAt) has no disclosure day, and its discovery time would put it on the wrong one.
  */
 function fundingArticleCondition(now: Date) {
-  return sql`${listedCondition(now)} AND p.category = ${FUNDING} AND s.participation_mode = 'editorial'`;
+  return sql`${listedCondition(now)} AND p.category = ${FUNDING} AND s.participation_mode = 'editorial' AND p.published_at IS NOT NULL`;
 }
 
 /**
@@ -34,7 +36,7 @@ export async function rebuildFundingRounds(now = new Date()): Promise<{ rows: nu
       ORDER BY p.published_at, p.article_id`;
     await tx`DELETE FROM funding_rounds`;
     for (const a of input) {
-      const [round] = await tx<{ id: string }[]>`
+      const [round] = await tx<{ id: number }[]>`
         INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary)
         VALUES (${beijingDate(a.published_at)}, ${a.published_at}, ${a.title}, ${a.summary}) RETURNING id`;
       await tx`INSERT INTO funding_round_articles (round_id, article_id, revision) VALUES (${round!.id}, ${a.article_id}, ${a.revision})`;

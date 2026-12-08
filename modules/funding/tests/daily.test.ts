@@ -141,3 +141,28 @@ test("no preview address reaches the sitemap or IndexNow", async () => {
   // IndexNow notifies exactly the discovery entries (operations/indexnow.ts).
   assert.deepEqual((await loadDiscoveryEntries()).filter((e) => /^\/preview\/|^\/api\/funding/.test(e.loc)), []);
 });
+
+test("an imported article without a source date is not a row and does not stop the rebuild; a dated import keeps its source day", async () => {
+  /** A historical import (publishArticle's releasedAt), found on `found`; `published` is its source date, if it has one. */
+  async function imported(title: string, found: string, published: string | null): Promise<string> {
+    n += 1;
+    const { articleId } = await upsertMaterial({
+      sourceId: SOURCE, url: `https://example.com/funding-${T}-${n}`, title, bodyText: "正文", bodyHtml: "<p>正文</p>", bodyStatus: "ok", via: "fetch",
+      publishedAt: published ? new Date(published) : null, discoveredAt: new Date(found),
+    });
+    await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected)
+              VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, ${`${title}的摘要`}, '理由', 60, false)`;
+    await publishArticle(articleId, { releasedAt: new Date(found) });
+    return articleId;
+  }
+  const dated = await imported(`寅公司完成B轮融资-${T}`, "2025-07-03T02:00:00Z", "2025-07-01T02:00:00Z");
+  const undated = await imported(`卯公司完成A轮融资-${T}`, "2025-07-05T02:00:00Z", null);
+  const [publication] = await sql<{ visibility: string; eligible: boolean; published_at: Date | null }[]>`
+    SELECT visibility, eligible, published_at FROM publications WHERE article_id = ${undated}`;
+  assert.deepEqual(publication, { visibility: "public", eligible: true, published_at: null }, "the undated import is public and listed, so it reaches the rebuild's input query");
+
+  await rebuildFundingRounds();
+  const { body } = await daily();
+  assert.equal(body!.day, "2025-07-01", "dated by its source, not by when it was found");
+  assert.deepEqual(body!.rows.map((r) => r.id), [dated]);
+});
