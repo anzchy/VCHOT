@@ -511,7 +511,7 @@ test("v1, the Agent addresses and the MCP tools in English: English pages, the n
   const guideEn = await text("/api/v1/agent?lang=en");
   assert.ok(guideEn.includes(`(${origin}/en)`) && guideEn.includes(`give ${origin}/en.`), "the English guide sends readers to the English home");
   const ability = serverModules().flatMap((m) => m.agent?.abilities ?? [])[0];
-  for (const url of ["/api/v1/items?lang=fr", "/api/v1/selected/snapshot?lang=en", ...(ability ? [`/api/v1/agent${ability.path}?lang=en`] : [])]) {
+  for (const url of ["/api/v1/items?lang=fr", ...(ability ? [`/api/v1/agent${ability.path}?lang=en`] : [])]) {
     assert.equal((await app.inject({ method: "GET", url })).statusCode, 400, url);
   }
   const mcp = await tool(MCP_TOOL_NAMES.hot, { lang: "en" });

@@ -200,21 +200,6 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
                 </div>
               )}
             </Step>
-            <Step title="精选同步流水" meta={`${c.ledger.length} 条`} tone={c.ledger.length ? "accent" : "muted"}>
-              {c.ledger.length ? (
-                <ul className="space-y-1">
-                  {c.ledger.map((l) => (
-                    <li key={l.seq} className="flex gap-2">
-                      <span className="num text-ink-4">#{l.seq}</span>
-                      <Badge tone={l.op === "remove" ? "warn" : "ok"}>{l.op}</Badge>
-                      <span className="num text-ink-4">写入 {bj(l.changed_at)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <span className="text-ink-4">没有进入过精选同步流</span>
-              )}
-            </Step>
             <Step title="事件归组" tone={story ? "accent" : "muted"} meta={a.grouped_at ? `归组于 ${bj(a.grouped_at, true)}` : "未归组"}>
               {c.membership.map((m) => (
                 <div key={m.fact_id} className="mb-2">

@@ -186,7 +186,6 @@ export function RssPanel(props: AgentPanelProps) {
 
 const RECIPES = [
   { key: "latest", label: L("盯最新资讯", "Watch the latest news") },
-  { key: "sync", label: L("同步全部精选", "Sync all top picks") },
 ];
 
 export function ApiPanel(props: AgentPanelProps) {
@@ -195,9 +194,9 @@ export function ApiPanel(props: AgentPanelProps) {
   const { base, tag } = props;
   const userAgent = [ACCESS.userAgent, TAG && tag ? TAG.userAgent(tag) : null].filter(Boolean).join(" ");
   const curl = `curl --compressed${userAgent ? ` -A '${userAgent}'` : ""}`;
-  let pace = t(`内容多久变一次：新资讯全天陆续进来，精选每天变几次到几十次，日报${EDITION_WHEN.daily}、周报${EDITION_WHEN.weekly}、月报${EDITION_WHEN.monthly}（北京时间）各一期。`, `How often things change: new stories come in all day, top picks change from a few to dozens of times a day, and the Daily comes out ${WHEN_EN.daily}, the Weekly ${WHEN_EN.weekly} and the Monthly ${WHEN_EN.monthly}.`);
+  let pace = t(`内容多久变一次：新资讯全天陆续进来，日报${EDITION_WHEN.daily}、周报${EDITION_WHEN.weekly}、月报${EDITION_WHEN.monthly}（北京时间）各一期。`, `How often things change: new stories come in all day, and the Daily comes out ${WHEN_EN.daily}, the Weekly ${WHEN_EN.weekly} and the Monthly ${WHEN_EN.monthly}.`);
   if (ACCESS.ratePerMinute) pace += t(`同一个 IP 每分钟超过约 ${ACCESS.ratePerMinute} 次会收到 429，请按 Retry-After 等待，不要并发重试。`, ` More than about ${ACCESS.ratePerMinute} requests a minute from one IP get a 429: wait as Retry-After says, and don't retry in parallel.`);
-  pace += t(" 同步精选时保存快照游标，下次从 changes 取变化。普通新闻从第一页检查更新，列表游标只用来向后翻页。同一份结果按响应缓存时间复用。用 MCP 连续查多条时，只在建立连接时初始化一次。", " For top picks, save the snapshot cursor and read changes on the next sync. For news, check the first page for updates and use the list cursor only to page back. Reuse responses for their cache lifetime. Initialize MCP once per connection when making multiple queries.");
+  pace += t(" 新闻从第一页检查更新，列表游标只用来向后翻页。同一份结果按响应缓存时间复用。用 MCP 连续查多条时，只在建立连接时初始化一次。", " For news, check the first page for updates and use the list cursor only to page back. Reuse responses for their cache lifetime. Initialize MCP once per connection when making multiple queries.");
   const [recipe, setRecipe] = useState<string>("latest");
   const picked = useSwapped(recipe);
   const recipeBox = useRef<HTMLDivElement>(null);
@@ -253,9 +252,6 @@ export function ApiPanel(props: AgentPanelProps) {
               .flatMap((api) => [{ group: t(api.group) }, ...api.rows.map(([path, does, often]) => [<Mono>{path}</Mono>, t(does), t(often)])]),
             { group: t("给 AI 助手", "For AI assistants") },
             [<Mono>/api/v1/agent</Mono>, t(`给 Agent 的使用说明，列出的地址返回整理好的中文 Markdown${GUIDE_CLIENTS ? `；${GUIDE_CLIENTS.zh} 用的就是它们` : ""}`, `Instructions for agents; the URLs it lists return clean Markdown, in English with lang=en${GUIDE_CLIENTS ? `, and they power ${GUIDE_CLIENTS.en}` : ""}`), t("需要时", "When needed")],
-            { group: t("完整精选同步", "Full top picks sync") },
-            [<Mono>/api/v1/selected/snapshot</Mono>, t("当前全部精选，分页一次拿全", "All current top picks, paginated so you can fetch the full set"), t("只在第一次", "Only the first time")],
-            [<Mono>/api/v1/selected/changes</Mono>, t("之后的新增、修改和撤选", "What's been added, changed or dropped from top picks since"), t("几分钟一次", "Every few minutes")],
           ]}
         />
       </Block>
@@ -270,12 +266,6 @@ export function ApiPanel(props: AgentPanelProps) {
             <p>{t(<>需要往回翻页时，把 <Mono>page.nextCursor</Mono> 作为 cursor 传回去，翻到已经有的那条就停，不要每次把 7 天重翻一遍。</>, <>To page back, pass <Mono>page.nextCursor</Mono> back as cursor and stop at the first item you already have. Don't page through all 7 days every time.</>)}</p>
           </>
         )}
-        {recipe === "sync" && (
-          <>
-            <CodeBlock className="mb-3 mt-3" lang="bash" code={t(`# 第一次：分页拿全。保存第一页响应里的 cursor（每页都一样）\n${curl} '${base}/api/v1/selected/snapshot?fields=minimal&limit=500'\n# hasMore 为 true 就带上 nextPage 继续翻，直到翻完\n${curl} '${base}/api/v1/selected/snapshot?fields=minimal&limit=500&page=<上一页的 nextPage>'\n# 之后：原样传回 cursor，只拿新增、修改和撤选\n${curl} '${base}/api/v1/selected/changes?cursor=<第一页的 cursor>&limit=100'`, `# First time: page through everything. Save the cursor from the first page's response (it's the same on every page)\n${curl} '${base}/api/v1/selected/snapshot?fields=minimal&limit=500'\n# While hasMore is true, keep paging with nextPage until you reach the end\n${curl} '${base}/api/v1/selected/snapshot?fields=minimal&limit=500&page=<nextPage from the previous page>'\n# After that: send the cursor back as it is to get only what's been added, changed or dropped\n${curl} '${base}/api/v1/selected/changes?cursor=<cursor from the first page>&limit=100'`)} />
-            <p>{t(<>每页成功写进本地后再保存新的 cursor。cursor 是同步位置，不会自动过期；若返回 409 <Mono>snapshot_required</Mono>，说明增量无法续接，请重新拉取一次完整快照。</>, <>Save the new cursor only after each page is safely stored on your side. The cursor marks where your sync is and never expires on its own. If you get a 409 <Mono>snapshot_required</Mono>, incremental sync can't resume from there: fetch a full snapshot again.</>)}</p>
-          </>
-        )}
         {recipes.map((r) => recipe === r.key && <r.Body key={r.key} base={base} curl={curl} />)}
         </div>
         </div>
@@ -285,8 +275,6 @@ export function ApiPanel(props: AgentPanelProps) {
         <dl className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-2.5">
           <dt className="mono text-ui-label text-ink">400</dt>
           <dd>{t("参数不对：按 OpenAPI 和返回的 code 修正，不要自动换成更宽的查询。cursor 无效或滑出时间窗返回 invalid_cursor，从第一页重来。", "Bad parameters: fix them using the OpenAPI definition and the returned code, and don't automatically switch to a broader query. An invalid or expired cursor (outside the time window) returns invalid_cursor—start again from the first page.")}</dd>
-          <dt className="mono text-ui-label text-ink">409</dt>
-          <dd>{t("snapshot_required：增量没法安全续上，重新取一次完整快照。", "snapshot_required: incremental sync can't safely continue from here. Fetch a full snapshot again.")}</dd>
           <dt className="mono text-ui-label text-ink">429</dt>
           <dd>{t("请求太密：按 Retry-After 等待，不要并发重试。", "Too many requests: wait as Retry-After says, and don't retry in parallel.")}</dd>
           <dt className="mono text-ui-label text-ink">5xx</dt>

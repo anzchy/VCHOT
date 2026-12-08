@@ -121,10 +121,10 @@
 | API-04 | 当前热点 Top 10 | Shipped | 线上 | `apps/api/src/routes/v1.ts` | 请求 `/api/v1/hot-topics`，返回 1 条事件，含 `storyPublicId` 与来源名。 |
 | API-05 | 事件详情 | Shipped | 线上 | `apps/api/src/routes/v1.ts` | 用 API-04 的 `storyPublicId` 请求 `/api/v1/stories/<id>`，返回 200。 |
 | API-06 | 日报、周报、月报：索引、最新、按期 | Stub | 线上 | `apps/api/src/routes/v1.ts` | 请求 `/api/v1/dailies/latest`，返回 404。`REPORTS.enabled=false`。 |
-| API-07 | 精选快照与增量：`/api/v1/selected/snapshot`、`/changes` | Stub | 线上 | `apps/api/src/routes/v1.ts` | `snapshot` 返回 `count: 0`；不带 `cursor` 请求 `changes` 返回 409。 |
+| API-07 | 精选快照与增量：`/api/v1/selected/snapshot`、`/changes` | Absent | 代码 | `apps/api/src/routes/v1.ts` | #34 去掉精选后删除；请求两个地址都返回 404。 |
 | API-08 | 给 Agent 的 Markdown 接口：`/api/v1/agent`、`/latest`、`/search`、`/hot`、`/stories/:id`、日报周报月报 | Partial | 代码 | `apps/api/src/routes/agent.ts`、`packages/backend/src/publication/agent.ts` | `/api/v1/agent/latest?window=7d` 返回 10 条“全部公开动态”；`/api/v1/agent/search?q=融资` 直接搜全部公开动态。限制：#34 之后线上未验；日报相关返回 404。 |
 | API-09 | 接口约束：写方法 405，未知参数 400，未知路径 404 | Shipped | 线上 | `apps/api/src/routes/v1.ts` | `POST /api/v1/items` 返回 405；`/api/v1/items?foo=1` 返回 400；`/api/v1/nope` 返回 404。 |
-| API-10 | OpenAPI 描述 `/openapi-v1.json` | Partial | 线上 | `site/public/openapi-v1.json` | 请求返回 200，含 25 个路径。限制：仍列出已暂停的报告端点和精选同步端点。 |
+| API-10 | OpenAPI 描述 `/openapi-v1.json` | Partial | 线上 | `site/public/openapi-v1.json` | 请求返回 200，含 25 个路径。限制：仍列出已暂停的报告端点；#34 删除了精选同步的两个路径。 |
 | API-11 | 站内 API（网页自用，不承诺稳定）：元信息、全部池、统计、联想、条目、事件 | Shipped | 线上 | `apps/api/src/routes/site.ts` | `/api/site/pool?page=1` 返回 40 条、`total` 183；`/api/site/stats` 返回 17 个信源（6 个 RSS、11 个网页列表）、`selected: 0`。 |
 | API-12 | 站内 API：精选时间轴 `/api/site/timeline` | Stub | 线上 | `apps/api/src/routes/site.ts` | 请求返回 `cards: []`。 |
 | API-13 | 提交反馈 `POST /api/site/feedback` | Partial | 线上 | `apps/api/src/routes/feedback.ts` | 空请求体返回 400。限制：成功路径（201）与限流未验，会写库。 |

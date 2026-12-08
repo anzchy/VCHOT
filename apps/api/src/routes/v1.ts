@@ -7,7 +7,7 @@ import type { Locale } from "@aihot/contracts/i18n";
 import { config } from "@aihot/backend/config";
 import { InvalidCursorError } from "@aihot/backend/lib/cursor";
 import { SearchBusyError } from "@aihot/backend/publication/pool";
-import { selectedChanges, selectedSnapshot, SnapshotRequiredError, v1Items } from "@aihot/backend/publication/v1";
+import { v1Items } from "@aihot/backend/publication/v1";
 import { resolveStory, v1HotTopics, v1Story } from "@aihot/backend/publication/stories";
 import { isReportKey } from "@aihot/contracts/reports";
 import { v1Dailies, v1Daily, v1Period, v1Periods } from "@aihot/backend/publication/reports";
@@ -21,7 +21,7 @@ const op = (queryKeys: readonly string[], cacheControl: string) => ({ queryKeys,
 
 /**
  * What readers read takes lang on a site with an English edition: lang=en answers in English (publication/english.ts
- * v1InEnglish). The selected-items sync does not: its fingerprints would change as translations land.
+ * v1InEnglish).
  */
 export const LANG: readonly string[] = ENGLISH ? ["lang"] : [];
 
@@ -47,8 +47,6 @@ export const V1_OPERATIONS = {
   monthlies: op(["limit", ...LANG], "public, max-age=300, s-maxage=300, must-revalidate"),
   latestMonthly: op([...LANG], "public, max-age=300, s-maxage=300, must-revalidate"),
   monthlyByMonth: op([...LANG], "public, max-age=300, s-maxage=300, must-revalidate"),
-  selectedSnapshot: op(["fields", "limit", "page"], "public, max-age=300, s-maxage=300, must-revalidate"),
-  selectedChanges: op(["cursor", "limit"], "public, max-age=60, s-maxage=60, must-revalidate"),
 };
 
 export function intParam(value: string | undefined, name: string, min: number, max: number, fallback: number): number {
@@ -89,12 +87,6 @@ export function publicHandler(fn: Handler): Handler {
       if (error instanceof QueryError) return sendProblem(req, reply, { status: 400, code: "invalid_request", title: "Invalid request", detail: error.message });
       if (error instanceof InvalidCursorError) {
         return sendProblem(req, reply, { status: 400, code: "invalid_cursor", title: "Invalid cursor", detail: "The cursor is malformed." });
-      }
-      if (error instanceof SnapshotRequiredError) {
-        return sendProblem(req, reply, {
-          status: 409, code: "snapshot_required", title: "Snapshot required",
-          detail: "Missing or invalid v1 cursor; fetch /api/v1/selected/snapshot first.",
-        });
       }
       if (error instanceof SearchBusyError) {
         req.log = req.log.child({ reason: "search_capacity_exhausted" });
@@ -191,24 +183,6 @@ export function registerV1(app: FastifyInstance) {
       return sendV1(req, reply, await inLanguage(body, english.v1PeriodAnswer(p.kind, "json"), lang), { etagPrefix: `v1-${p.name}`, cacheControl: p.byKey.cacheControl });
     }));
   }
-
-  app.get("/api/v1/selected/snapshot", publicHandler(async (req, reply) => {
-    const q = strictQuery(req, V1_OPERATIONS.selectedSnapshot.queryKeys);
-    const fields = q.fields === undefined ? undefined : enumParam(q.fields, "fields", ["default", "minimal"] as const, "default");
-    const limit = intParam(q.limit, "limit", 1, 1000, 500);
-    const body = await selectedSnapshot({ fields, limit, page: q.page ?? null });
-    // asOf (and the next-page token that carries it) differ per request; the page content does not.
-    const etagOf = { fields: body.fields, cursor: body.cursor, count: body.count, hasMore: body.hasMore, items: body.items };
-    return sendV1(req, reply, body, { etagPrefix: "v1-snapshot", cacheControl: V1_OPERATIONS.selectedSnapshot.cacheControl, etagOf });
-  }));
-
-  app.get("/api/v1/selected/changes", publicHandler(async (req, reply) => {
-    const q = strictQuery(req, V1_OPERATIONS.selectedChanges.queryKeys);
-    const limit = intParam(q.limit, "limit", 1, 100, 100);
-    if (!q.cursor) throw new SnapshotRequiredError("missing cursor");
-    const body = await selectedChanges({ cursor: q.cursor, limit });
-    return sendV1(req, reply, body, { etagPrefix: "v1-changes", cacheControl: V1_OPERATIONS.selectedChanges.cacheControl });
-  }));
 }
 
 const notAllowed: Handler = async (req, reply) => {

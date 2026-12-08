@@ -69,8 +69,6 @@ test('verified old dates correct publication and its existing date-based sort wi
   for(const date of Object.values(a!))assert.equal(date.toISOString(),corrected);
   const [p]=await sql`SELECT published_at,timeline_at,sort_at FROM publications WHERE article_id=${id}`;
   for(const date of Object.values(p!))assert.equal(date.toISOString(),corrected);
-  const [ledger]=await sql`SELECT payload FROM selected_ledger WHERE article_id=${id} ORDER BY seq DESC LIMIT 1`;
-  assert.equal(ledger!.payload.publishedAt,corrected);
   assert.equal((await sql`SELECT 1 FROM settings WHERE key=${`date-hook:${id}`}`).length,1);
 });
 
@@ -108,7 +106,7 @@ test('malformed, recent or future dates and stale material metadata are refused'
 
 test('a changed publication decision refuses the whole correction',async()=>{
   const id=await fixture();const plan=(await previewPublicationDateCorrection(id,corrected))!;
-  const snapshot=async()=>({a:await sql`SELECT * FROM articles WHERE id=${id}`,p:await sql`SELECT * FROM publications WHERE article_id=${id}`,ledger:await sql`SELECT * FROM selected_ledger WHERE article_id=${id}`});
+  const snapshot=async()=>({a:await sql`SELECT * FROM articles WHERE id=${id}`,p:await sql`SELECT * FROM publications WHERE article_id=${id}`});
   const before=await snapshot();
   await sql`UPDATE editorial_overrides SET fields='{"selected":false}'::jsonb WHERE article_id=${id}`;
   await assert.rejects(correctPublicationDate(id,{version:plan.version,hash:plan.hash,publishedAt:corrected,requestId:`decision-${id}`,reason:'Verified byline'},'test'),/公开|选稿|decision/);

@@ -436,7 +436,7 @@ export function agentGuide(lang: Locale = "zh"): string {
       `- 要写程序做定时同步、推送或维护本地副本，不用这些地址，改用 JSON 接口：${siteUrl("/openapi-v1.json")} `
       + (ACCESS.userAgent ? `（User-Agent 用 ${ACCESS.userAgent}）` : "")
       + "。",
-      `- To write a program for scheduled syncs, pushes or a local copy, don't use these addresses: use the JSON API (${siteUrl("/openapi-v1.json")}; its news endpoints take lang=en for English, the selected-items sync does not)`
+      `- To write a program for scheduled syncs, pushes or a local copy, don't use these addresses: use the JSON API (${siteUrl("/openapi-v1.json")}; its news endpoints take lang=en for English)`
       + (ACCESS.userAgent ? ` and send the User-Agent ${ACCESS.userAgent}` : "")
       + ".",
     ),

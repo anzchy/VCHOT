@@ -38,13 +38,12 @@ test('an unresolved selection never leaks after the old deadline and completion 
   await sql`UPDATE articles SET grouping_status='failed',grouped_at=now()-interval '1 hour',grouping_error='provider timeout' WHERE id=${id}`;
   await publishArticle(id, { now: new Date(Date.now() - 3600_000) });
   await publishArticle(id);
-  const selectedOutlets = ['/api/site/timeline?limit=40','/api/v1/selected/snapshot?limit=1000'];
+  const selectedOutlets = ['/api/site/timeline?limit=40'];
   for (const path of selectedOutlets) assert.ok(!(await read(path)).includes(id), `${path} exposed unresolved news`);
   for (const path of ['/api/site/pool', '/api/v1/items', '/feed.xml', `/api/site/items/${id}`]) {
     assert.ok((await read(path)).includes(id), `${path} hid otherwise readable content`);
   }
   assert.equal((await selectedContent(id)).status, 'skipped');
-  assert.equal((await sql`SELECT 1 FROM selected_ledger WHERE article_id=${id}`).length, 0, 'no premature sync upsert');
   assert.equal((await sql`SELECT 1 FROM pgboss.job WHERE name='notify.selected' AND data->>'articleId'=${id}`).length, 0);
 
   await sql`UPDATE articles SET grouping_status='complete',grouped_at=now(),grouping_error=NULL,selection_adds_value=true WHERE id=${id}`;
@@ -53,7 +52,6 @@ test('an unresolved selection never leaks after the old deadline and completion 
   for (const path of selectedOutlets) assert.ok((await read(path)).includes(id), `${path} missed completed news`);
   assert.equal((await selectedContent(id)).status, 'ready');
   await publishArticle(id);
-  assert.equal((await sql`SELECT 1 FROM selected_ledger WHERE article_id=${id} AND op='upsert'`).length, 1);
   assert.equal((await sql`SELECT 1 FROM pgboss.job WHERE name='notify.selected' AND data->>'articleId'=${id}`).length, 1);
 });
 

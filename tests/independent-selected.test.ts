@@ -2,7 +2,7 @@
 // the ordinary reading group; enabling the policy rejudges history or changes event membership;
 // another channel/name match inherits it; an unselected/pending/low-value item bypasses admission;
 // ordinary duplicates point to the independent item instead of their representative; outlets or
-// cursors lose one of the cards; withdrawal leaves a stale selected/sync entry.
+// cursors lose one of the cards; withdrawal leaves a stale selected entry.
 import { tag } from './setup.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -51,7 +51,6 @@ test('independent selected sources retain identity and their own cards across pu
   const lowValue = await add(own, 30_000, {adds:false});
   const before = await sql`SELECT article_id,fact_id,role,manual FROM fact_articles WHERE fact_id=${fact!.id} ORDER BY article_id`;
   const analysisCount = (await sql`SELECT count(*) AS n FROM analyses`)[0]!.n;
-  const snapshot = (await get('/api/v1/selected/snapshot?limit=1000')).json();
 
   installModules([{name:'test-presentation', independentSelectedSources:[own]}]);
   await republishSource(own);
@@ -75,12 +74,10 @@ test('independent selected sources retain identity and their own cards across pu
   }
   assert.equal((await get(`/api/site/items/${other}`)).json().sameEvent.id,official);
   for (const id of [rejected,pending,lowValue]) assert.equal((await get(`/api/site/items/${id}`)).json().selected,false);
-  for (const url of ['/api/v1/selected/snapshot?limit=1000','/api/site/topics/openai']) {
+  for (const url of ['/api/site/topics/openai']) {
     const body=(await get(url)).body;
     for (const id of [firstOwn,laterOwn,official]) assert.ok(body.includes(id),`${url}: ${id}`);
   }
-  const changes=(await get(`/api/v1/selected/changes?cursor=${encodeURIComponent(snapshot.cursor)}`)).json().changes;
-  for (const id of [firstOwn,laterOwn]) assert.ok(changes.some((c: {op:string;item?:{id:string}})=>c.op==='upsert'&&c.item?.id===id));
   await setVisibility(laterOwn,{visibility:'withdrawn',reason:'test withdrawal',version:0},'test');
   const remaining=(await loadTimeline(filters)).cards.map(c=>c.item.id);
   assert.deepEqual(new Set(remaining),new Set([firstOwn,official]));

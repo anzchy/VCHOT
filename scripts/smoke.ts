@@ -11,7 +11,6 @@ const MACHINE: Array<[path: string, type: RegExp]> = [
   ["/api/health", /json/],
   ["/api/v1/items", /json/],
   ["/api/v1/hot-topics", /json/],
-  ["/api/v1/selected/snapshot", /json/],
   ["/feed.xml", /xml/],
   ["/feed/all.xml", /xml/],
   ["/llms.txt", /text\/plain/],
