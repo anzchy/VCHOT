@@ -162,7 +162,7 @@ export function readLabel(title: string, summary: string): RoundLabel {
 const DONE = /(?:已经|已|正式|成功|顺利|宣布)?(?:(?<!将)完成|获得|获|斩获|拿下|收获|再获|又获|喜获|落地|交割|官宣)/;
 /** 「获…扶持」「再获加码」: 获 with a non-funding object is not a completed round. */
 const NOT_A_ROUND = /^[^，,\s]{0,10}?(?:扶持|补贴|奖励|大奖|认证|批复|资质)|^加码(?:\s|$)/;
-const PENDING = /(?:正在|正|或(?=拟))?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟(?:议)?|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近)/;
+const PENDING = /(?:正在|正|或(?=拟))?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟(?:议)?|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近|(?:尚未|未|没有)(?=\s*(?:正式|宣布|成功|顺利)?(?:完成|获)))/;
 /** A source word opening the deal clause. A bare 传 only before a latin name within a few characters (传OpenAI, 传国防科技新贵Anduril; 传音 stays a name). */
 const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透露)?|据报道|报道称|据传|传闻|传(?=[^，,\s完获融轮]{0,8}[A-Za-z]{2}))[，,：:\s]*/;
 const NEGATIVE = /(?:融资|投资|交易|增资|募资|上市|IPO)[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|告吹|终止|叫停|破裂|生变|失败|流产|暂停|拦路虎|难以到位|砍掉|暴雷)|(?:遇阻|受阻|搁浅|告吹|叫停|破裂|生变|推迟)[^，,。；;]{0,4}(?:融资|投资|交易|增资|上市|IPO)|下调[^，,。；;]{0,6}融资(?:目标|规模|额)/;
@@ -173,16 +173,23 @@ const AMOUNT_AFTER = /^\s*(?:超过?|逾|达到?|突破|至|近|约|上|过|翻�
 const DEAL_WORD = /融资|募资|投资|轮|增资|领投|入股|注资|筹集|融到|获投/;
 const INVESTOR_VERB = /(?:联合领投|共同领投|领投|独家投资|战略投资|联合投资|投资|注资|入股|参投|加注)/;
 
+function titleClauses(title: string) {
+  return title.split(/[，,；;。!！|｜]|\s[-—–]\s/).map((clause) => clause.trim()).filter(Boolean);
+}
+
 /** The clause of a title that carries the deal (the rest are add-ons: 专注…, 估值…, 用于…). */
 function dealClause(title: string): string {
-  const clauses = title.split(/[，,；;。!！|｜]|\s[-—–]\s/).map((c) => c.trim()).filter(Boolean);
+  const clauses = titleClauses(title);
   // A valuation-only clause (估值或超7800亿元！…被曝寻求千亿融资) is a deal clause only when no clause names the deal.
   return clauses.find((c) => DEAL_WORD.test(c)) ?? clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "";
 }
 
 /** The completion verb of a clause, skipping 获 with a non-funding object (获政府资金扶持, 再获加码). */
 function doneIn(text: string): RegExpExecArray | null {
-  for (const m of text.matchAll(new RegExp(DONE.source, "g"))) if (!NOT_A_ROUND.test(text.slice(m.index + m[0].length))) return m as RegExpExecArray;
+  for (const m of text.matchAll(new RegExp(DONE.source, "g"))) {
+    if (/(?:尚未|未|没有)\s*$/.test(text.slice(0, m.index))) continue;
+    if (!NOT_A_ROUND.test(text.slice(m.index + m[0].length))) return m as RegExpExecArray;
+  }
   return null;
 }
 
@@ -262,7 +269,21 @@ function isSeparateListing(rest: string, completionAt: number): boolean {
   // 募资赴港上市但已完成B轮融资: the IPO fundraising and the completed round are separate.
   const ipoFundraise = /^\s*(?:募资|募集)/;
   return ipoFundraise.test(listing[0]) && !DEAL_WORD.test(listing[0].replace(ipoFundraise, ""))
-    && completionAt >= listing[0].length && /^(?:但|不过|而)/.test(after);
+    && completionAt >= listing[0].length && /^(?:但|不过|而|并|且|同时)/.test(after);
+}
+
+function isListingPlan(title: string, body: string): boolean {
+  const listing = /IPO|上市/.exec(body);
+  if (!listing) return false;
+  const before = body.slice(0, listing.index);
+  const after = body.slice(listing.index + listing[0].length);
+  if (!/(?:拟|计划|洽谈)/.test(before) || /连融/.test(before)) return false;
+  // 募资 or 募集 can belong to the IPO. Any other funding predicate is evaluated on its own.
+  if (DEAL_WORD.test((before + after).replace(/募资|募集/g, ""))) return false;
+  return !titleClauses(title).some((clause) => {
+    const done = doneIn(clause);
+    return done && DEAL_WORD.test(clause.slice(done.index + done[0].length));
+  });
 }
 
 function headlineSkipReason(title: string, body: string, attributed: boolean, evidence: DealEvidence): SkipReason | null {
@@ -272,11 +293,9 @@ function headlineSkipReason(title: string, body: string, attributed: boolean, ev
   const plannedPeriod = roundup && /^(?:一周|本周|上周|每周)/.test(roundup[0])
     && /拟(?:于|在)?\s*$/.test(title.slice(0, roundup.index));
   if (roundup && !plannedPeriod) return "汇总标题";
-  if (!DEAL_WORD.test(body)) {
-    if (/拟(?:赴[\p{Script=Han}]{1,4})?(?:IPO|上市)$/u.test(body)) return "上市计划";
-    if (/拟$/.test(body)) return "读不出公司";
-  }
   const { inline, done, pending } = evidence;
+  if (!done && isListingPlan(title, body)) return "上市计划";
+  if (!DEAL_WORD.test(body) && /拟$/.test(body)) return "读不出公司";
   // A hedge counts only before the completion verb and only when it is not about the amount or valuation.
   for (const m of pending) {
     if (done && m.index! > done.index) break;
