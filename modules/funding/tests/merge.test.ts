@@ -44,7 +44,7 @@ interface Fixture {
 }
 
 let nextId = 0;
-async function publish({ title, at, summary = "本篇为虚构融资披露。", source = 0, tags = [], composite, publicationTime, discoveredAt }: Fixture) {
+async function prepare({ title, at, summary = "本篇为虚构融资披露。", source = 0, tags = [], composite, publicationTime, discoveredAt }: Fixture) {
   const { articleId } = await upsertMaterial({
     sourceId: `funding-merge-${source}`, url: `https://example.com/funding-merge/${nextId++}`,
     title, bodyText: "虚构正文", bodyHtml: "<p>虚构正文</p>", bodyStatus: "ok", via: "fetch",
@@ -53,6 +53,11 @@ async function publish({ title, at, summary = "本篇为虚构融资披露。", 
   await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected, tags, output)
             VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, ${summary}, '虚构理由', 60, false, ${tags},
                     ${sql.json(composite ? { scope: "composite" } : {})})`;
+  return articleId;
+}
+
+async function publish(input: Fixture) {
+  const articleId = await prepare(input);
   await publishArticle(articleId);
   return articleId;
 }
@@ -300,4 +305,24 @@ test("an explicit full name links reports and a place note on a short name is ig
     { id: regional, publishers: ["虚构创投报", "虚构商业报"] },
     { id: legal, publishers: ["虚构创投报", "虚构商业报"] },
   ]);
+});
+
+test("publishing identical articles in opposite orders produces the identical guarded window", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-01T00:00:00Z") });
+  const dateOnly = await prepare({ at: "2025-12-07T16:00:00Z", title: "樾湖微电完成D轮融资", publicationTime: "2025-12-08", source: 2 });
+  const primary = await prepare({ at: "2025-12-07T18:00:00Z", title: "樾湖微电获D轮融资" });
+  const ids = [dateOnly, primary];
+  for (const id of ids) await publishArticle(id);
+  await rebuildFundingRounds();
+  const forward = await daily();
+  assert.deepEqual(forward.rows.map(({ id, publishers }) => ({ id, publishers })), [
+    { id: primary, publishers: ["虚构创投报", "虚构商业报"] },
+  ]);
+
+  // Keep the same article IDs and source dates while changing the insert order of public projections.
+  await sql`DELETE FROM publications WHERE article_id IN ${sql(ids)}`;
+  for (const id of ids.toReversed()) await publishArticle(id);
+  await rebuildFundingRounds();
+
+  assert.deepEqual(await daily(), forward);
 });
