@@ -250,3 +250,20 @@ test("two unlabelled reports merge even when their model tags disagree", async (
     { id: earliest, roundKey: "未标注", publishers: ["虚构创投报", "虚构商业报"] },
   ]);
 });
+
+test("a first report anchors both aliases and an ambiguous report adds no anchor", async () => {
+  const at = (hour: string) => "2025-12-05T" + hour + ":00:00Z";
+  const first = await publish({ at: at("01"), title: "雾坡微电（Mistrix）完成A轮融资" });
+  await publish({ at: at("02"), title: "雾坡微电获A轮融资", source: 2 });
+  await publish({ at: at("03"), title: "Mistrix获A轮融资", source: 2 });
+  const chinese = await publish({ at: at("01"), title: "琢泉光子完成B轮融资" });
+  const english = await publish({ at: at("02"), title: "Quartzic完成B轮融资" });
+  const ambiguous = await publish({ at: at("03"), title: "琢泉光子（Quartzic）（Yukilab）完成B轮融资" });
+  const third = await publish({ at: at("04"), title: "Yukilab完成B轮融资", source: 2 });
+  await rebuildFundingRounds();
+
+  const rows = (await daily()).rows;
+  assert.deepEqual(new Set(rows.map((row) => row.id)), new Set([first, chinese, english, ambiguous, third]));
+  assert.deepEqual(rows.find((row) => row.id === first)?.publishers, ["虚构创投报", "虚构商业报"]);
+  assert.deepEqual(rows.find((row) => row.id === ambiguous)?.publishers, ["虚构创投报"]);
+});
