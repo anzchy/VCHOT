@@ -84,3 +84,27 @@ test("a later amount can replace a less precise amount but cannot downgrade it o
   assert.equal(rows.get("青溪")?.amountTier, "approximate");
   assert.equal(rows.get("石涧")?.amount, null);
 });
+
+test("same-tier amount disputes keep the earliest amount and attribute each version to its publisher", async () => {
+  const at = (hour: number) => `2025-09-01T0${hour}:00:00Z`;
+  const first = await publish({ at: at(1), title: "霁川完成2亿元B轮融资" });
+  const same = await publish({ at: at(2), title: "霁川获2亿B轮融资", source: 1 });
+  const other = await publish({ at: at(3), title: "霁川完成3亿元B轮融资", source: 2 });
+  await publish({ at: at(4), title: "霁川完成4亿美元B轮融资", source: 2 });
+  await publish({ at: at(1), title: "海屿完成约1亿元B轮融资" });
+  await publish({ at: at(2), title: "海屿完成近2亿元B轮融资", source: 2 });
+  await publish({ at: at(3), title: "海屿完成2亿元B轮融资", source: 2 });
+  await publish({ at: at(1), title: "江汀完成数亿元B轮融资" });
+  await publish({ at: at(2), title: "江汀完成亿元级B轮融资", source: 2 });
+  await rebuildFundingRounds();
+
+  const rows = new Map((await daily()).rows.map((row) => [row.company, row]));
+  assert.equal(rows.get("霁川")?.amount, "2亿元");
+  assert.deepEqual(rows.get("霁川")?.amountDisclosures, [
+    { articleId: first, publisher: "虚构创投报", amount: "2亿元" },
+    { articleId: same, publisher: "虚构创投报", amount: "2亿" },
+    { articleId: other, publisher: "虚构商业报", amount: "3亿元" },
+  ]);
+  assert.deepEqual(rows.get("海屿")?.amountDisclosures, [], "upgrading to exact clears lower-tier disagreements");
+  assert.deepEqual(rows.get("江汀")?.amountDisclosures, [], "vague wording does not establish different concrete amounts");
+});

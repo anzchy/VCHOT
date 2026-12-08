@@ -2,9 +2,11 @@
 import type { FundingWindowRow } from "../contract.ts";
 
 type Tier = NonNullable<FundingWindowRow["amountTier"]>;
-type Amount = { text: string; tier: Tier; currency: string };
+type Amount = { text: string; tier: Tier; currency: string; value: string };
 export interface FundingFields {
   amount: Amount | null;
+  amountReports: Array<{ articleId: string; amount: string }>;
+  amountConflict: boolean;
 }
 
 const CURRENCY = "新加坡元|美元|美金|欧元|港元|港币|英镑|日元|元";
@@ -21,6 +23,7 @@ function* amountsIn(text: string): Generator<Amount & { index: number }> {
     if (!currency && !rmb && !/级/.test(whole) && !/[0-9０-９数]/.test(num!)) continue;
     yield {
       text: whole.trim(),
+      value: normalized(num!).replace(/余$/, ""),
       tier: /数|级|多/.test(whole) ? "fuzzy" : prefix || /余/.test(whole) ? "approximate" : "exact",
       currency: currency === "美金" ? "美元" : currency === "港币" ? "港元" : !currency || currency === "元" ? "人民币" : currency,
       index: m.index + whole.length - whole.trimStart().length,
@@ -59,9 +62,18 @@ function readAmount(title: string, deal: string, summary: string): Amount | null
   return null;
 }
 
-export function addFundingFields(fields: FundingFields, title: string, deal: string, summary: string) {
+export function addFundingFields(fields: FundingFields, articleId: string, title: string, deal: string, summary: string) {
   const amount = readAmount(title, deal, summary);
-  if (amount && (!fields.amount || (amount.currency === fields.amount.currency && TIER[amount.tier] > TIER[fields.amount.tier]))) {
+  const current = fields.amount;
+  if (!amount || (current && amount.currency !== current.currency)) return;
+
+  const report = { articleId, amount: amount.text };
+  if (!current || TIER[amount.tier] > TIER[current.tier]) {
     fields.amount = amount;
+    fields.amountReports = [report];
+    fields.amountConflict = false;
+  } else if (amount.tier === current.tier && amount.tier !== "fuzzy") {
+    fields.amountReports.push(report);
+    if (amount.value !== current.value) fields.amountConflict = true;
   }
 }

@@ -303,8 +303,8 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     if (matches.length === 0) anchors.set(companyKey, names);
     const { key: mergeKey, display: roundLabel } = readLabel(report.title, report.summary ?? "");
     const round = rounds.find((r) => r.companyKey === companyKey && r.mergeKey === mergeKey && day <= addDays(r.day, MERGE_DAYS));
-    const fields = round?.fields ?? { amount: null };
-    addFundingFields(fields, report.title, deal, report.summary ?? "");
+    const fields: FundingFields = round?.fields ?? { amount: null, amountReports: [], amountConflict: false };
+    addFundingFields(fields, report.article_id, report.title, deal, report.summary ?? "");
     if (round) round.members.push(report);
     else rounds.push({
       companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),

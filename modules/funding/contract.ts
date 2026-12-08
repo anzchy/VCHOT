@@ -21,6 +21,8 @@ export interface FundingWindowRow {
   publishers: string[];
   amount: string | null;
   amountTier: "fuzzy" | "approximate" | "exact" | null;
+  /** Competing disclosures at the selected tier and currency. Empty when there is no dispute. */
+  amountDisclosures: Array<{ articleId: string; publisher: string; amount: string }>;
 }
 
 export interface FundingWindow {
