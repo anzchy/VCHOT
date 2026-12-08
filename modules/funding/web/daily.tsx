@@ -1,57 +1,139 @@
-// The gray funding daily (/preview/daily): the newest Beijing day's funding articles, one row each, for
-// previewers only. Nothing keeps it (GRAY_HEADERS) and the browser never reuses its data (shouldRevalidate),
-// so every visit and navigation reads the api, whose read guard hides withdrawn rows at once.
-import { data, useLoaderData } from "react-router";
-import { monthDay, monthDayTime } from "@aihot/web/lib/format";
+// Gray funding windows. Revalidate on every navigation so withdrawn rows disappear on the next request.
+import { data, redirect, useLoaderData } from "react-router";
+import { monthDay, monthDayEn } from "@aihot/contracts/time";
+import { monthDayTime } from "@aihot/web/lib/format";
+import { pagePathname } from "@aihot/web/lib/api.server";
 import { grayGet, GRAY_HEADERS } from "@aihot/web/lib/admin.server";
 import { L, localeOf, translator, useLocale, useT } from "@aihot/web/lib/i18n";
-import { Link } from "@aihot/web/lib/link";
+import { Link, useNavigate } from "@aihot/web/lib/link";
 import { pageMeta } from "@aihot/web/lib/seo";
+import { buttonClass, Select } from "@aihot/web/components/ui/Controls";
 import { EmptyState, ReadingLayout } from "@aihot/web/components/ui/Page";
+import { PillTabs } from "@aihot/web/components/ui/Tabs";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import type { Screen } from "@aihot/web/components/shell/screens";
-import type { FundingDaily } from "../contract.ts";
+import type { FundingWindow } from "../contract.ts";
+import { fundingKey, FUNDING_WINDOWS, type FundingWindowKind } from "../windows.ts";
 
-export const handle: Screen = { name: L("融资日报", "Funding daily") };
+const TITLES = {
+  daily: L("融资日报", "Funding daily"),
+  weekly: L("融资周报", "Funding weekly"),
+  monthly: L("融资月报", "Funding monthly"),
+} as const;
+const TABS = {
+  daily: L("日", "Day"),
+  weekly: L("周", "Week"),
+  monthly: L("月", "Month"),
+} as const;
+const previewPath = (kind: FundingWindowKind, key?: string) => `/preview/${kind}${key ? `/${key}` : ""}`;
 
-// Plain types, not the generated ones: a gray page's route exists only on a site that lists the module.
-export async function loader({ request }: { request: Request }) {
-  return data(await grayGet<FundingDaily>(request, "/api/funding/daily"), { headers: GRAY_HEADERS });
+function kindOf(path: string) {
+  const name = path.split("/")[2]?.toLowerCase();
+  return FUNDING_WINDOWS.find((kind) => kind === name);
+}
+
+export const handle: Screen = { name: (path) => TITLES[kindOf(path) ?? "daily"] };
+
+export async function loader({ request, params }: { request: Request; params: { key?: string } }) {
+  const pathname = pagePathname(request);
+  const kind = kindOf(pathname);
+  if (!kind) throw data({ message: "not_found" }, { status: 404 });
+
+  const key = kind === "daily" && params.key === "archive" ? undefined : params.key;
+  const query = key === undefined ? "" : `?${new URLSearchParams({ key })}`;
+  const answer = await grayGet<FundingWindow>(request, `/api/funding/${kind}${query}`);
+  // Keep aliases behind preview access too, so an anonymous request never learns their destinations.
+  const path = previewPath(kind, key === undefined ? undefined : answer.window.key);
+  if (pathname !== path) {
+    return redirect(path + new URL(request.url).search, { status: 301, headers: headers() });
+  }
+  return data({ ...answer, explicit: key !== undefined, path }, { headers: GRAY_HEADERS });
 }
 
 export const headers = () => ({ ...GRAY_HEADERS, "X-Robots-Tag": "noindex, nofollow" });
 
-/** Every navigation reads the api again: a withdrawal shows on the next one. */
 export const shouldRevalidate = () => true;
 
-export function meta({ location }: { location: { pathname: string } }) {
-  const t = translator(localeOf(location.pathname));
-  return pageMeta({ locale: localeOf(location.pathname), title: t("融资日报（预览）", "Funding daily (preview)"), path: "/preview/daily", noindex: true, nofollow: true });
+export function meta({ location, loaderData }: { location: { pathname: string }; loaderData?: FundingWindow & { path: string } }) {
+  if (!loaderData) return [];
+  const locale = localeOf(location.pathname);
+  const t = translator(locale);
+  const { zh, en } = TITLES[loaderData.window.kind];
+  return pageMeta({ locale, title: t(`${zh}（预览）`, `${en} (preview)`), path: loaderData.path, noindex: true, nofollow: true });
 }
 
-export default function FundingDailyPreview() {
-  const { day, count, rows } = useLoaderData<typeof loader>();
+function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boolean } }) {
+  const { window: { kind, key, end }, day, requestedDay, availableKeys, explicit } = answer;
+  const t = useT();
+  const navigate = useNavigate();
+  const anchor = day ?? (end < requestedDay ? end : requestedDay);
+  const older = availableKeys.find((k) => k < key);
+  const newer = availableKeys.findLast((k) => k > key);
+  const button = buttonClass("secondary", "sm");
+  const available = availableKeys.includes(key);
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2">
+      <PillTabs items={FUNDING_WINDOWS.map((candidate) => ({
+        key: candidate,
+        label: t(TABS[candidate]),
+        to: previewPath(candidate, candidate === kind && !explicit ? undefined : fundingKey(candidate, anchor)),
+      }))} active={kind} layoutId="funding-window-tabs" size="sm" label={t("融资时间范围", "Funding period")} />
+      {(availableKeys.length > 0 || explicit) && (
+        <nav className="flex flex-wrap items-center gap-2" aria-label={t("融资窗口翻页", "Browse funding windows")}>
+          {older && <Link className={button} to={previewPath(kind, older)}>{t("上一个", "Previous")}</Link>}
+          {availableKeys.length > 0 && (
+            <Select
+              key={key}
+              aria-label={t("选择有融资的日期", "Choose a date with funding")}
+              defaultValue={available ? key : ""}
+              onChange={(event) => void navigate(previewPath(kind, event.currentTarget.value))}
+            >
+              {!available && <option value="" disabled>{t("选择日期", "Choose a date")}</option>}
+              {availableKeys.map((option) => <option value={option} key={option}>{option}</option>)}
+            </Select>
+          )}
+          {newer && <Link className={button} to={previewPath(kind, newer)}>{t("下一个", "Next")}</Link>}
+          {explicit && <Link className={button} to={previewPath(kind)}>{t("回到最新", "Back to latest")}</Link>}
+        </nav>
+      )}
+    </div>
+  );
+}
+
+export default function FundingWindowPreview() {
+  const answer = useLoaderData<typeof loader>();
+  const { requestedDay, day, window, count, rows, explicit } = answer;
   const t = useT();
   const locale = useLocale();
+  const { zh, en } = TITLES[window.kind];
+  const label = window.kind === "daily"
+    ? t(monthDay(window.key, requestedDay), monthDayEn(window.key, requestedDay))
+    : window.key;
   return (
     <>
-      <PhoneBar title={t("融资日报", "Funding daily")} />
+      <PhoneBar title={t(zh, en)} />
       <ReadingLayout>
         <header className="pb-5">
-          <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{t("融资日报（预览）", "Funding daily (preview)")}</h1>
-          {day && (
-            <p className="mt-1.5 text-ui-label text-ink-3">
-              {t(`${monthDay(day)} · ${count} 篇融资报道`, `${monthDay(day, undefined, "en")} · ${count} funding ${count === 1 ? "report" : "reports"}`)}
+          <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{t(`${zh}（预览）`, `${en} (preview)`)}</h1>
+          <p className="mt-1.5 text-ui-label text-ink-3">
+            {label} · {t(`${count} 篇融资报道`, `${count} funding ${count === 1 ? "report" : "reports"}`)}
+          </p>
+          {!explicit && window.kind === "daily" && day && day !== requestedDay && (
+            <p className="mt-2 text-ui-label text-ink-3">
+              {t(`今天还没有新的融资轮次，显示的是 ${monthDay(day, requestedDay)}`,
+                `No new funding rounds today. Showing ${monthDayEn(day, requestedDay)}.`)}
             </p>
           )}
           <p className="mt-2 text-ui-label text-ink-4">
             {t("灰度预览：每行是一篇融资报道，同一笔融资的多篇报道还没有归并；解析可能有误，请以原文为准。",
               "Preview: each row is one funding report; reports of the same round are not merged yet, and parsing may be wrong, so check the original.")}
           </p>
+          <FundingNavigation answer={answer} />
         </header>
         {rows.length === 0 ? (
           <div className="card">
-            <EmptyState title={t("还没有融资轮次", "No funding rounds yet")}>{t("融资表重建以后，这里显示最近一天的融资报道。", "Once the funding table is rebuilt, the latest day's funding reports show here.")}</EmptyState>
+            <EmptyState title={t("还没有融资轮次", "No funding rounds yet")}>{t("所选时段没有融资报道。", "There are no funding reports in this period.")}</EmptyState>
           </div>
         ) : (
           <ol className="divide-y divide-line-soft">

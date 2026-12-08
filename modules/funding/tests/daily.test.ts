@@ -52,6 +52,12 @@ async function daily(headers: Record<string, string> = { cookie: PREVIEWER }) {
   return { status: res.statusCode, etag: res.headers.etag as string | undefined, cacheControl: res.headers["cache-control"], body: res.statusCode === 200 ? res.json() as Daily : null };
 }
 
+function assertEmpty(body: Daily | null, message: string) {
+  assert.ok(body, message);
+  const { day, count, rows } = body;
+  assert.deepEqual({ day, count, rows }, { day: null, count: 0, rows: [] }, message);
+}
+
 test("a manual rebuild shows each public funding article of the newest Beijing day as one row, to previewers only", async () => {
   // 2025-03-01 23:30 Beijing is still 15:30 UTC on 03-01; 2025-03-02 00:30 Beijing is 16:30 UTC on 03-01.
   const late = await article("2025-03-01T15:30:00Z", `甲公司完成A轮融资-${T}`);
@@ -59,7 +65,7 @@ test("a manual rebuild shows each public funding article of the newest Beijing d
   const later = await article("2025-03-02T02:00:00Z", `丙公司完成B轮融资-${T}`);
   await article("2025-03-02T03:00:00Z", `丁部门发布政策-${T}`, "policy");
 
-  assert.deepEqual((await daily()).body, { day: null, count: 0, rows: [] }, "nothing shows before the first rebuild");
+  assertEmpty((await daily()).body, "nothing shows before the first rebuild");
   await rebuildFundingRounds();
   const { body } = await daily();
   assert.equal(body!.day, "2025-03-02");
@@ -100,7 +106,7 @@ test("a withdrawn, summary-only, recategorised or corrected article, or one whos
 
   await sql`UPDATE sources SET participation_mode = 'isolated' WHERE id = ${SOURCE}`;
   try {
-    assert.deepEqual((await daily()).body, { day: null, count: 0, rows: [] }, "a source isolated since the rebuild hides its rows");
+    assertEmpty((await daily()).body, "a source isolated since the rebuild hides its rows");
   } finally {
     await sql`UPDATE sources SET participation_mode = 'editorial' WHERE id = ${SOURCE}`;
   }

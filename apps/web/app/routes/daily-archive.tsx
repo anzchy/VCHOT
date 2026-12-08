@@ -1,10 +1,11 @@
-import { useLoaderData } from "react-router";
+import { redirect, useLoaderData } from "react-router";
 import { IntentLink } from "../components/ui/IntentLink";
 import { REPORT_NAMES_EN, type ReportIndexEntry, type ReportIndexResponse } from "@aihot/contracts/reports";
 import { SITE, withSubject } from "@aihot/site";
 import { cachedPage, loadOr404, pagePathname } from "../lib/api.server";
 import { pageReuse } from "../lib/page-reuse";
 import { archiveLd, breadcrumbLd, pageMeta } from "../lib/seo";
+import { resolveRedirect } from "@aihot/contracts/http-policy";
 import { beijingDate } from "@aihot/contracts/time";
 import { weekdayShort } from "../lib/format";
 import { ReportLayout } from "../features/report/ReportLayout";
@@ -20,6 +21,10 @@ export { pageHeaders as headers } from "../lib/api.server";
 export const { clientLoader, shouldRevalidate } = pageReuse<typeof loader>();
 
 export async function loader({ request }: { request: Request }) {
+  // Client navigation goes through this loader; document requests match the same rule at the server.
+  const alias = resolveRedirect(pagePathname(request), new URL(request.url).search);
+  if (alias?.location) return redirect(alias.location, { status: alias.status, headers: alias.headers });
+
   const { items: index } = await loadOr404<ReportIndexResponse>(apiIn("/reports/daily", localeOf(pagePathname(request))), { signal: request.signal });
   return cachedPage(600, { index, today: beijingDate(Date.now()) });
 }

@@ -4,7 +4,8 @@ import { beijingDate } from "@aihot/contracts/time";
 import { sql } from "@aihot/backend/db";
 import { publicSourceName } from "@aihot/backend/publication/rules";
 import { listedCondition } from "@aihot/backend/publication/scope";
-import type { FundingDaily } from "../contract.ts";
+import type { FundingWindow } from "../contract.ts";
+import { fundingKey, fundingRange, type FundingWindowKind } from "../windows.ts";
 
 /** The category the table is built from (industry/taxonomy.ts). */
 const FUNDING = "funding";
@@ -46,29 +47,53 @@ export async function rebuildFundingRounds(now = new Date()): Promise<{ rows: nu
 }
 
 /**
- * The newest day's rows, newest first, in one statement (one snapshot). A row whose article is no longer the
- * revision it was built from, or no longer qualifies, is hidden until the next rebuild; the source's name is
- * read as it is now, since renaming a source does not change an article's revision.
+ * A row with any stale member stays hidden until rebuild. Source names are read live. Navigation and
+ * the selected window read the same snapshot, including when a rebuild replaces the table between reads.
  */
-export async function loadFundingDaily(now = new Date()): Promise<FundingDaily> {
-  const rows = await sql<Array<{ day: string; disclosed_at: Date; title: string; summary: string | null; id: string; source_name: string }>>`
-    WITH shown AS (
-      SELECT r.* FROM funding_rounds r
-      WHERE NOT EXISTS (
+export async function loadFundingWindow(kind: FundingWindowKind, key?: string, now = new Date()): Promise<FundingWindow | null> {
+  const requestedDay = beijingDate(now);
+  const requested = key === undefined ? null : fundingRange(kind, key);
+  if (key !== undefined && (!requested || requested.start > requestedDay)) return null;
+
+  const shown = sql`
+    SELECT r.* FROM funding_rounds r
+    WHERE r.disclosed_on <= ${requestedDay}::date
+      AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id)
+      AND NOT EXISTS (
         SELECT 1 FROM funding_round_articles m
         WHERE m.round_id = r.id AND NOT EXISTS (
           SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id
-          WHERE p.article_id = m.article_id AND p.revision = m.revision AND ${fundingArticleCondition(now)})))
-    SELECT shown.disclosed_on::text AS day, shown.disclosed_at, shown.title, shown.summary, m.article_id AS id, s.name AS source_name
-    FROM shown
-      JOIN funding_round_articles m ON m.round_id = shown.id
-      JOIN publications p ON p.article_id = m.article_id
-      JOIN sources s ON s.id = p.source_id
-    WHERE shown.disclosed_on = (SELECT max(disclosed_on) FROM shown)
-    ORDER BY shown.disclosed_at DESC, m.article_id`;
-  return {
-    day: rows[0]?.day ?? null,
-    count: rows.length,
-    rows: rows.map((r) => ({ id: r.id, title: r.title, summary: r.summary, publishedAt: r.disclosed_at.toISOString(), source: { name: publicSourceName(r.source_name) } })),
-  };
+          WHERE p.article_id = m.article_id AND p.revision = m.revision AND ${fundingArticleCondition(now)}))`;
+
+  return sql.begin("isolation level repeatable read read only", async (tx) => {
+    // Include guarded rumor disclosure days here when their storage is introduced (#25).
+    const days = await tx<{ day: string }[]>`
+      SELECT DISTINCT disclosed_on::text AS day FROM (${shown}) visible ORDER BY day DESC`;
+    const availableKeys = [...new Set(days.map(({ day }) => fundingKey(kind, day)))];
+    const earliest = availableKeys.at(-1);
+    if (key !== undefined && earliest !== undefined && key < earliest) return null;
+
+    const resolved = key ?? availableKeys[0] ?? fundingKey(kind, requestedDay);
+    const { start, end } = requested ?? fundingRange(kind, resolved)!;
+    const day = days.find((d) => d.day >= start && d.day <= end)?.day ?? null;
+    const selected = day === null ? [] : await tx<Array<{ disclosed_at: Date; title: string; summary: string | null; id: string; source_name: string }>>`
+      SELECT r.disclosed_at, r.title, r.summary, lead.id, lead.source_name
+      FROM (${shown}) r
+      CROSS JOIN LATERAL (
+        SELECT m.article_id AS id, s.name AS source_name
+        FROM funding_round_articles m
+        JOIN publications p ON p.article_id = m.article_id
+        JOIN sources s ON s.id = p.source_id
+        WHERE m.round_id = r.id
+        ORDER BY p.published_at, m.article_id
+        LIMIT 1
+      ) lead
+      WHERE r.disclosed_on BETWEEN ${start}::date AND ${end}::date
+      ORDER BY r.disclosed_on DESC, r.disclosed_at DESC, lead.id`;
+    const rows = selected.map((r) => ({
+      id: r.id, title: r.title, summary: r.summary, publishedAt: r.disclosed_at.toISOString(),
+      source: { name: publicSourceName(r.source_name) },
+    }));
+    return { requestedDay, day, window: { kind, key: resolved, start, end }, availableKeys, count: rows.length, rows };
+  });
 }
