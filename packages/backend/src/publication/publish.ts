@@ -1,20 +1,17 @@
 // Publishing: derive the public projection of one article from its material, the latest judgement,
-// manual overrides and grouping, then record selected-set changes in the sync ledger.
+// manual overrides and grouping.
 // Rebuilding only re-reads stored results; it never calls a model.
 import { one, sql, type Tx } from "../db.ts";
-import { sha256, stableJson } from "../lib/ids.ts";
+import { stableJson } from "../lib/ids.ts";
 import { collapseWhitespace, isChineseText } from "../lib/text.ts";
 import type { XPostData } from "../content/materials.ts";
 import { originalPostCopy } from "../content/posts.ts";
-import { API_ITEM_COLUMNS, API_ITEM_FROM, rowToV1, type ApiItemRow, type V1ItemPayload } from "./items.ts";
-import { pickRepresentative, REPRESENTATIVE_COLUMNS, type RepresentativeIdentity } from "./representative.ts";
-import { enqueue, QUEUES } from "../jobs/queue.ts";
 import { shutdownSignal } from "../lib/shutdown.ts";
 import { emit } from "../modules.ts";
 import {
   bodyModeOf, channelOf, displayTags, isAwaitingReview, isIndexable, isOriginalSuppressed, isPoolEligible, isSelectable, isIndependentSelectedSource, mayRedistribute, publicSourceName, type SourceFacts,
 } from "./rules.ts";
-import { foldableSelectionCondition, latestCompositeCondition, ownFactEvidenceCondition } from "./scope.ts";
+import { foldableSelectionCondition, latestCompositeCondition } from "./scope.ts";
 
 interface ArticleRow {
   id: string;
@@ -104,7 +101,6 @@ export interface PublishResult {
   changeKind: "detail" | "content";
   selected: boolean;
   visibility: string;
-  ledger: "upsert" | "remove" | null;
   /** Something that was public is now shown less (withdrawn, out of the pool or selection, full text revoked). */
   reduced: boolean;
 }
@@ -115,71 +111,6 @@ function pickString(override: unknown, fallback: string | null): string | null {
 
 function round1(n: number | null): number | null {
   return n === null || n === undefined ? null : Math.round(Number(n) * 10) / 10;
-}
-
-/** Allocates the next ledger sequence under a transaction lock so sequence order equals commit order. */
-async function appendLedger(tx: Tx, articleId: string, op: "upsert" | "remove", payload: V1ItemPayload | null, now: Date): Promise<number> {
-  await tx`SELECT pg_advisory_xact_lock(hashtext('selected_ledger'))`;
-  const { next } = one(await tx<{ next: number }[]>`SELECT coalesce(max(seq), 0) + 1 AS next FROM selected_ledger`);
-  await tx`INSERT INTO selected_ledger (seq, article_id, op, changed_at, payload)
-           VALUES (${next}, ${articleId}, ${op}, ${now}, ${payload ? tx.json(payload as never) : null})`;
-  return next;
-}
-
-/**
- * Seats are per fact, never per story: a launch, a later evaluation and a fix are separate news, each with
- * its own card in its own place; the story page tells how they connect.
- * Ordinary reports share one selected seat per fact: among the fact's selected public reports,
- * the representative (first-party, full text, higher score, earliest) takes it, and a
- * change of representative removes the old one and adds the new one.
- * The website folds the same reports into reading groups instead. An article outside any fact keeps
- * its own seat, as does each selected article from an independent source. Returns the ledger change
- * of `self` when this settling made one. Fact membership is unaffected.
- */
-async function settleSeats(tx: Tx, factId: number | null, self: string | null, now: Date): Promise<"upsert" | "remove" | null> {
-  if (factId === null) {
-    if (self) await tx`UPDATE publications SET seat = true, updated_at = now() WHERE article_id = ${self} AND NOT seat`;
-    return null;
-  }
-  const members = await tx<Array<Pick<PublicationRow, "article_id" | "score" | "source_id"> & RepresentativeIdentity & { body_mode: "full" | "summary"; timeline_at: Date; seat: boolean; holds: boolean }>>`
-    SELECT p.article_id, p.source_id, p.body_mode, p.score, p.timeline_at, p.seat, ${REPRESENTATIVE_COLUMNS},
-      (p.selected AND p.visibility = 'public' AND ${ownFactEvidenceCondition()}) AS holds
-    FROM publications p JOIN sources s ON s.id = p.source_id JOIN facts f ON f.id = p.fact_id WHERE p.fact_id = ${factId}`;
-  const candidates = members.filter((m) => m.holds && !isIndependentSelectedSource(m.source_id)).map((m) => ({ ...m, score: m.score === null ? null : Number(m.score) }));
-  const rep = candidates.length ? pickRepresentative(candidates) : null;
-  let own: "upsert" | "remove" | null = null;
-  for (const m of members) {
-    const seat = !m.holds || isIndependentSelectedSource(m.source_id) || m.article_id === rep?.article_id;
-    if (seat === m.seat) continue;
-    await tx`UPDATE publications SET seat = ${seat}, updated_at = now() WHERE article_id = ${m.article_id}`;
-    const change = await syncLedger(tx, m.article_id, now);
-    if (m.article_id === self) own = change;
-  }
-  return own;
-}
-
-/** Brings one article's place in the selected sync ledger in line with its publication. */
-async function syncLedger(tx: Tx, articleId: string, now: Date): Promise<"upsert" | "remove" | null> {
-  const [p] = await tx<(ApiItemRow & { visibility: string; suppress_original: boolean })[]>`
-    SELECT ${API_ITEM_COLUMNS}, p.visibility, p.suppress_original ${API_ITEM_FROM} WHERE p.article_id = ${articleId}`;
-  if (!p) return null;
-  const [state] = await tx<{ in_set: boolean; payload_hash: string | null }[]>`SELECT in_set, payload_hash FROM selected_state WHERE article_id = ${articleId}`;
-  if (p.selected && p.visibility === "public") {
-    const payload = rowToV1(p);
-    const payloadHash = sha256(stableJson(payload));
-    if (state?.in_set && state.payload_hash === payloadHash) return null;
-    const seq = await appendLedger(tx, articleId, "upsert", payload, now);
-    if (p.suppress_original) {
-      await tx`UPDATE selected_ledger SET payload = ${tx.json(payload as never)} WHERE article_id = ${articleId} AND op = 'upsert' AND seq < ${seq}`;
-    }
-    await tx`INSERT INTO selected_state (article_id, in_set, payload_hash, last_seq) VALUES (${articleId}, true, ${payloadHash}, ${seq})
-             ON CONFLICT (article_id) DO UPDATE SET in_set = true, payload_hash = EXCLUDED.payload_hash, last_seq = EXCLUDED.last_seq`;
-    return "upsert";
-  }
-  if (!state?.in_set) return null;
-  const seq = await appendLedger(tx, articleId, "remove", null, now);
-  await tx`UPDATE selected_state SET in_set = false, payload_hash = NULL, last_seq = ${seq} WHERE article_id = ${articleId}`;
-  return "remove";
 }
 
 export async function publishArticle(articleId: string, options: PublishOptions = {}): Promise<PublishResult | null> {
@@ -222,10 +153,6 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
     WHERE fa.article_id = ${articleId} AND NOT ${latestCompositeCondition(sql`${articleId}`)} AND fa.role IN ('primary', 'report') AND (s.id IS NULL OR s.merged_into IS NULL)
     ORDER BY (fa.role = 'primary') DESC, fa.created_at LIMIT 1`;
   const [previous] = await tx<PublicationRow[]>`SELECT * FROM publications WHERE article_id = ${articleId}`;
-  // The seats of this article's facts (before and after) are settled in this transaction: take the
-  // facts' locks first, in a fixed order, so two reports of one fact never settle it at once.
-  const seatFacts = [...new Set([previous?.fact_id, membership?.fact_id].filter((x): x is number => typeof x === "number"))].sort((a, b) => a - b);
-  for (const fact of seatFacts) await tx`SELECT pg_advisory_xact_lock(hashtext(${`seat:${fact}`}))`;
   // Reports wait for in-flight publication transactions before taking their candidate snapshot.
   // Stamp releases after all lock waits, which can cross an edition's cutoff.
   await tx`SELECT pg_advisory_xact_lock_shared(hashtext('report_candidates'))`;
@@ -276,7 +203,7 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
   const syndicate = suppressOriginal ? false : mayRedistribute(source, bodyMode);
   const originalTitle = suppressOriginal || (isChineseTitle && title === collapseWhitespace(article.title)) ? null : collapseWhitespace(article.title);
 
-  // Waiting candidates are readable in the pool, with no selected seat, sync entry or push.
+  // Waiting candidates are readable in the pool, not yet selected.
   // Completion stamps the actual release after lock waits, including across report cutoffs.
   const selectedReadyAt = previous?.selected_ready_at ?? (selectionCandidate ? options.releasedAt ?? now : null);
   const visibleAfter = selected ? (previous?.selected && previous.visible_after ? previous.visible_after : options.releasedAt ?? now) : null;
@@ -325,7 +252,7 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
   const firstIdentity = previous && !previous.selected && previous.fact_id === null && previous.story_id === null
     && previous.visibility === "public" && visibility === "public" && eligible && next.story_id !== null
     && changedFields.every((key) => admissionFields.has(key));
-  const initial = (admission || firstAnalysis || firstIdentity) && !(await tx`SELECT 1 FROM selected_state WHERE article_id = ${articleId}`).length;
+  const initial = admission || firstAnalysis || firstIdentity;
   const changeKind = initial ? "detail" : "content";
   const revision = previous ? previous.revision + (changed ? 1 : 0) : 1;
 
@@ -380,19 +307,6 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
     }
   }
 
-  // Content-group push: once, for an item that arrives live and becomes selected (never for imports,
-  // backfill or stale-on-discovery material).
-  if (selected && !previous?.selected && !options.releasedAt && !article.backfill && visibility === "public") {
-    await enqueue(QUEUES.notifySelected, { articleId }, { singletonKey: `selected:${articleId}`, startAfter: new Date(now.getTime() + 5_000) }, tx);
-    // Prepare its images alongside the newly confirmed selection.
-    if (!suppressOriginal) await enqueue(QUEUES.prepareMedia, { articleId }, { singletonKey: `media:${articleId}` }, tx);
-  }
-
-  // Seats of the fact this article reports (and of the one it left), then its place in the sync ledger.
-  let ledger = await settleSeats(tx, membership?.fact_id ?? null, articleId, now);
-  if (previous?.fact_id && previous.fact_id !== membership?.fact_id) await settleSeats(tx, previous.fact_id, null, now);
-  ledger = (await syncLedger(tx, articleId, now)) ?? ledger;
-
   const wasPublic = !!previous && previous.visibility !== "withdrawn" && previous.eligible;
   const reduced =
     wasPublic &&
@@ -401,7 +315,7 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
       (previous!.selected && !selected) ||
       (previous!.body_mode === "full" && bodyMode !== "full") ||
       (!previous!.suppress_original && suppressOriginal));
-  return { articleId, changed, changeKind, selected, visibility, ledger, reduced };
+  return { articleId, changed, changeKind, selected, visibility, reduced };
 }
 
 /**

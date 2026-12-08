@@ -78,7 +78,7 @@ export function filterParams(f: TimelineFilters) {
   return { channel: f.channel === "all" ? null : f.channel, category: f.category, tag: f.tag };
 }
 
-/** What a search started from a feed keeps of it: its 一手 / category filter (精选, 全部动态 and the phone search alike). */
+/** What a search started from a feed keeps of it: its 一手 / category filter (全部动态 and the phone search alike). */
 export function filterKeep(f: Pick<TimelineFilters, "channel" | "category">): Record<string, string | null> {
   return { channel: f.channel === "all" ? null : f.channel, category: f.category };
 }
@@ -261,8 +261,8 @@ export function siteLd(locale: Locale) {
       "@id": `${address("/", locale)}#dataset`,
       name: t(`${SITE.name} — ${withSubject("行业动态数据集")}`, `${SITE.name} — ${SITE.subject} news dataset`),
       description: t(
-        `${subjectAfter("持续更新的中文", "行业动态")}：每条附中文摘要、评分与原文出处，${subjectAfter("另有每日精选与", "日报")}，可通过 RSS 与公开 API 获取。`,
-        `${SITE.subject} news, updated around the clock: every item has a summary, an AI score and a link to the original, plus daily top picks and the ${SITE.subject} Daily, all available via RSS and a public API.`,
+        `${subjectAfter("持续更新的中文", "行业动态")}：收录的都公开，每条附中文摘要与原文出处，另有${withSubject("日报")}，可通过 RSS 与公开 API 获取。`,
+        `${SITE.subject} news, updated around the clock: everything collected is public, each item with a summary and a link to the original, plus the ${SITE.subject} Daily, all available via RSS and a public API.`,
       ),
       url: home,
       inLanguage: inLanguage(locale),
@@ -272,8 +272,7 @@ export function siteLd(locale: Locale) {
       creator: orgRef(),
       publisher: orgRef(),
       distribution: [
-        { "@type": "DataDownload", name: t("精选 RSS", "Top Picks RSS"), encodingFormat: "application/rss+xml", contentUrl: `${base}${feedPath("/feed.xml", locale)}` },
-        { "@type": "DataDownload", name: t("全部动态 RSS", `All ${SITE.subject} News RSS`), encodingFormat: "application/rss+xml", contentUrl: `${base}${feedPath("/feed/all.xml", locale)}` },
+        { "@type": "DataDownload", name: t("全部动态 RSS", `All ${SITE.subject} News RSS`), encodingFormat: "application/rss+xml", contentUrl: `${base}${feedPath("/feed.xml", locale)}` },
         { "@type": "DataDownload", name: t(`${withSubject("日报")} RSS`, `${SITE.subject} Daily RSS`), encodingFormat: "application/rss+xml", contentUrl: `${base}${feedPath("/feed/daily.xml", locale)}` },
         { "@type": "DataDownload", name: t(`${withSubject("周报")} RSS`, `${SITE.subject} Weekly RSS`), encodingFormat: "application/rss+xml", contentUrl: `${base}${feedPath("/feed/weekly.xml", locale)}` },
         { "@type": "DataDownload", name: t(`${withSubject("月报")} RSS`, `${SITE.subject} Monthly RSS`), encodingFormat: "application/rss+xml", contentUrl: `${base}${feedPath("/feed/monthly.xml", locale)}` },

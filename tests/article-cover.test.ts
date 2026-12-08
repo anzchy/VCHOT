@@ -208,7 +208,7 @@ test("the page, Markdown and full RSS show the cover above a body without pictur
   assert.equal(source.searchParams.get("u"), cover.url);
   assert.equal(source.searchParams.get("mode"), "reading");
   assert.match((await exportMarkdown(plain))!.body, /!\[A lab bench\]\(https:\/\/cdn\.publisher\.example\/cover\.jpg\)/);
-  const feed = await itemFeed("selected-full", null, { now });
+  const feed = await itemFeed("all-full", null, { now });
   const item = (id: string) => feed.split("<item>").find((x) => x.includes(`<guid isPermaLink="false">${id}</guid>`)) ?? "";
   assert.ok(item(plain).includes(proxied), "full RSS carries it");
 

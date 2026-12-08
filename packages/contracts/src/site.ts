@@ -101,43 +101,12 @@ export interface GroupInfo {
   additionalSourceCount: number;
   /** Distinct public reports of this fact. */
   reportCount: number;
-  /**
-   * The selected reports of this fact under the current filters. The timeline's reader-side unread
-   * filter keeps a group while any of them is unread; the timeline fills it, other callers omit it.
-   */
-  memberIds?: string[];
-}
-
-export interface TimelineCard {
-  key: string;
-  anchorAt: string;
-  item: FeedItemSummary;
-  group: GroupInfo | null;
-}
-
-export interface HotStripEntry {
-  rank: number;
-  title: string;
-  heat: number;
-  trend: "up" | "down" | "flat" | "new" | "unknown";
-  storyPublicId: string | null;
-  itemId: string | null;
-  participants: HotParticipant[];
-  participantCount: number;
 }
 
 export interface TimelineFilters {
   channel: ChannelKey;
   category: CategoryKey | null;
   tag: string | null;
-}
-
-export interface TimelineResponse {
-  filters: TimelineFilters;
-  cards: TimelineCard[];
-  nextCursor: string | null;
-  hot: HotStripEntry[] | null;
-  dayCounts: Record<string, number>;
 }
 
 export interface PoolResponse {
@@ -416,7 +385,7 @@ export interface TopicSummary extends TopicLink {
   definition: string;
   /** Companies: their logo mark where the site has one, else their initial. */
   brand: Brand | null;
-  /** Selected reports, one per fact (as v1 and RSS count the selected set). */
+  /** Selected reports, one per news card: a fact's representative stands for its other reports. */
   total: number;
   /** Of those, in the last 30 days. */
   recent: number;

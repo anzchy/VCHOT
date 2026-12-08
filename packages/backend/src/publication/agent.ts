@@ -98,16 +98,16 @@ const briefHints = (lang: Locale) => (lang === "en" ? BRIEF_HINTS_EN : BRIEF_HIN
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const AGENT_ITEM_LIMIT = { max: 30, default: 10 } as const;
-export interface LatestQuery { window: AgentWindow; mode: "selected" | "all"; category: PublicApiCategoryKey | null; limit: number }
+export interface LatestQuery { window: AgentWindow; mode: "all"; category: PublicApiCategoryKey | null; limit: number }
 
 export function latestAnswer(res: V1ItemsResult, q: LatestQuery, lang: Locale = "zh"): string {
   const t = translator(lang);
   const window = WINDOW[q.window][lang];
-  const scope = q.mode === "selected" ? t("精选", "Top Picks") : t("全部公开动态", "All public news");
+  const scope = t("全部公开动态", "All public news");
   const title = [`${SITE.name} ${scope}`, category(q.category, lang), window].filter(Boolean).join(" · ");
   if (!res.items.length) {
     return answer([`# ${title}`, "", t(`${window}没有符合条件的${scope}。`, `Nothing in ${scope} for ${window}.`)], null, [
-      t("如实告诉用户这段时间没有；可以换成 window=7d 或 mode=all 再查一次。", "Tell the user plainly there was nothing in this period; you can try again with window=7d or mode=all."),
+      t("如实告诉用户这段时间没有；可以换成 window=7d 再查一次。", "Tell the user plainly there was nothing in this period; you can try again with window=7d."),
       t("不要用训练记忆补成“最新消息”。", "Don't fill in “the latest news” from training memory."),
     ], lang);
   }
@@ -118,21 +118,18 @@ export function latestAnswer(res: V1ItemsResult, q: LatestQuery, lang: Locale = 
   return answer([`# ${title}`, "", head], itemLines(res.items, lang), briefHints(lang), lang);
 }
 
-/** Editorial picks first; only when they have nothing is the whole public pool searched (as MCP always did). */
+/** Searches every public item (the HTTP and MCP answers share this read). */
 export async function searchItems(q: string, window: AgentWindow, cat: PublicApiCategoryKey | null, limit: number, load = v1Items) {
-  const query = (mode: "selected" | "all") => ({ mode, window, by: "timeline" as const, category: cat, q, limit, cursor: null });
-  const picks = await load(query("selected"));
-  if (picks.items.length) return { res: picks, expanded: false };
-  return { res: await load(query("all")), expanded: true };
+  return { res: await load({ mode: "all", window, by: "timeline", category: cat, q, limit, cursor: null }) };
 }
 
-export function searchAnswer(found: { res: V1ItemsResult; expanded: boolean }, q: { q: string; window: AgentWindow; category: PublicApiCategoryKey | null }, lang: Locale = "zh"): string {
+export function searchAnswer(found: { res: V1ItemsResult }, q: { q: string; window: AgentWindow; category: PublicApiCategoryKey | null }, lang: Locale = "zh"): string {
   const t = translator(lang);
   const window = WINDOW[q.window][lang];
   const title = [t(`${SITE.name} 搜索「${q.q}」`, `${SITE.name} search: “${q.q}”`), category(q.category, lang), window].filter(Boolean).join(" · ");
-  const { res, expanded } = found;
+  const { res } = found;
   if (!res.items.length) {
-    return answer([`# ${title}`, "", t(`${window}的精选和全部公开动态里都没有相关报道。`, `No coverage in Top Picks or all public news for ${window}.`)], null, [
+    return answer([`# ${title}`, "", t(`${window}的全部公开动态里没有相关报道。`, `No coverage in all public news for ${window}.`)], null, [
       t(
         `如实告诉用户 ${SITE.name} ${window}没有这方面的报道${q.window === "24h" ? "（可以用 window=7d 看最近一周）" : "；更早的内容这里查不到"}。`,
         `Tell the user plainly that ${SITE.name} has no coverage of this for ${window}${q.window === "24h" ? " (window=7d covers the last week)" : "; older items can't be searched here"}.`,
@@ -141,13 +138,10 @@ export function searchAnswer(found: { res: V1ItemsResult; expanded: boolean }, q
       t("不要用训练记忆冒充最新消息。", "Don't pass off training memory as the latest news."),
     ], lang);
   }
-  const scope = expanded
-    ? t("精选里没有，以下来自全部公开动态（没有进入精选）。", "Nothing in Top Picks; these come from all public news (not picked).")
-    : t(`以下是 ${SITE.name} 精选里的相关报道。`, `These are the related stories in ${SITE.name}'s Top Picks.`);
+  const scope = t(`以下是 ${SITE.name} 全部公开动态里的相关报道。`, `These are the related stories in all of ${SITE.name}'s public news.`);
   const head = t(`${scope}${res.items.length} 条，从新到旧，时间为北京时间。`, `${scope} ${count(res.items.length, "item", "items")}, newest first; times are ${BEIJING_EN}.`);
   return answer([`# ${title}`, "", head], itemLines(res.items, lang), [
     t(`只根据这些结果回答：这是 ${SITE.name} 收录的相关报道，不是全网搜索，别说成“全网只有这些”。`, `Answer only from these results: they are what ${SITE.name} has collected, not a web search, so don't say “this is all there is”.`),
-    ...(expanded ? [t(`告诉用户这些没有进入 ${SITE.name} 精选。`, `Tell the user these weren't picked by ${SITE.name}.`)] : []),
     ...briefHints(lang).slice(1),
   ], lang);
 }
@@ -159,7 +153,7 @@ export function hotAnswer(res: HotTopics, limit: number, via: Via, lang: Locale 
   const items = res.items.slice(0, limit);
   if (!items.length) {
     return answer([t(`# ${SITE.name} 当前热点`, `# ${SITE.name} trending now`), "", t("热点榜暂时是空的。", "The trending list is empty for now.")], null,
-      [t("如实告诉用户暂时没有热点，可以改看最新精选。", "Tell the user plainly nothing is trending right now; you can show the latest top picks instead.")], lang);
+      [t("如实告诉用户暂时没有热点，可以改看最新动态。", "Tell the user plainly nothing is trending right now; you can show the latest news instead.")], lang);
   }
   const data = items.flatMap((x) => {
     const publicId = x.storyPublicId ?? x.links.story.split("/").pop()!.split("?")[0]!;
@@ -370,10 +364,10 @@ export function agentGuide(lang: Locale = "zh"): string {
     t(`# ${SITE.name} 使用说明（给 Agent）`, `# ${SITE.name} guide for agents`),
     "",
     t(
-      `${SITE.name}（${siteUrl("")}）是${subjectAfter("中文", "资讯站")}：编辑精选、全部公开动态、热点事件、日报、周报、月报`
+      `${SITE.name}（${siteUrl("")}）是${subjectAfter("中文", "资讯站")}：全部公开动态、热点事件、日报、周报、月报`
       + (abilities.length ? `，以及 ${abilities.map((a) => a.title).join("、")}` : "")
       + `。下面的地址都是匿名只读的 GET，不需要 API Key；返回整理好的中文 Markdown，末尾的「回答提示」说明怎么讲给用户。这份说明由 ${SITE.name} 维护，新能力会先加在这里，以它为准。`,
-      `${SITE.name} (${siteUrl("/en")}) is a ${SITE.subject} news site: editors' Top Picks, all public news, trending stories and the Daily, Weekly and Monthly.`
+      `${SITE.name} (${siteUrl("/en")}) is a ${SITE.subject} news site: all public news, trending stories and the Daily, Weekly and Monthly.`
       + ` Every address below is an anonymous, read-only GET with no API key, answering in Markdown; the “How to answer” section at its end says how to present it.`
       + ` With lang=en, titles, summaries and digests come in English once translated (the few not yet translated stay in Chinese), links open the English pages, and every address an answer offers asks in English too.`
       + ` ${SITE.name} maintains this guide and adds new abilities here first.`,
@@ -386,7 +380,6 @@ export function agentGuide(lang: Locale = "zh"): string {
     row(t(`${subjectAfter("今天、过去 24 小时", "圈")}的重点`, `Today's ${SITE.subject} highlights (the past 24 hours)`), u("/latest")),
     row(t("最近一周", "The last week"), u("/latest?window=7d")),
     row(t("只看某一类", "One category only"), t(`加 category=${categories.slice(0, -1).join("、")}或 ${categories.at(-1)}`, `add category=${categories.slice(0, -1).join(", ")} or ${categories.at(-1)}`)),
-    row(t("全部公开动态，不只精选", "All public news, not only Top Picks"), t("加 mode=all", "add mode=all")),
     row(t("多看几条", "More items"), t(`加 ${limitExample}（${limitRange}，默认 ${AGENT_ITEM_LIMIT.default}）`, `add ${limitExample} (${limitRange}, default ${AGENT_ITEM_LIMIT.default})`)),
     row(t("某家公司、产品、模型、人物或话题", "A company, product, model, person or topic"), t(`${search}（最近 7 天；只看今天加 window=24h）`, `${search} (the last 7 days; window=24h for today only; English titles and summaries are searchable when available)`)),
     row(t("现在最热、大家在讨论什么", "What's hot, what people are discussing"), u("/hot")),
@@ -443,7 +436,7 @@ export function agentGuide(lang: Locale = "zh"): string {
       `- 要写程序做定时同步、推送或维护本地副本，不用这些地址，改用 JSON 接口：${siteUrl("/openapi-v1.json")} `
       + (ACCESS.userAgent ? `（User-Agent 用 ${ACCESS.userAgent}）` : "")
       + "。",
-      `- To write a program for scheduled syncs, pushes or a local copy, don't use these addresses: use the JSON API (${siteUrl("/openapi-v1.json")}; its news endpoints take lang=en for English, the selected-items sync does not)`
+      `- To write a program for scheduled syncs, pushes or a local copy, don't use these addresses: use the JSON API (${siteUrl("/openapi-v1.json")}; its news endpoints take lang=en for English)`
       + (ACCESS.userAgent ? ` and send the User-Agent ${ACCESS.userAgent}` : "")
       + ".",
     ),

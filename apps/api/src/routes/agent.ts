@@ -57,7 +57,7 @@ export function registerAgent(app: FastifyInstance) {
 
   app.get("/api/v1/agent/latest", publicHandler(async (req, reply) => {
     const { q, lang } = readerQuery(req, AGENT_OPERATIONS.latest.queryKeys);
-    const p = { ...listParams(q), mode: enumParam(q.mode, "mode", ["selected", "all"] as const, "selected") };
+    const p = { ...listParams(q), mode: enumParam(q.mode, "mode", ["all"] as const, "all") };
     const res = await inLanguage(await v1Items({ ...p, by: "timeline", q: null, cursor: null }), english.v1Items("text"), lang);
     return markdown(req, reply, latestAnswer(res, p, lang), "agent-latest", AGENT_OPERATIONS.latest.cacheControl);
   }));

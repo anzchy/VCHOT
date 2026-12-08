@@ -11,7 +11,8 @@
 //   or its original-language page says otherwise;
 // - an article names its author and publisher by an id defined only on the home page, so its own page names
 //   neither, or has no publication date when its source gave none; indexable pages keep search results and
-//   Discover from showing their picture large (2026-11-08);
+//   Discover from showing their picture large (2026-11-08); the front page went to 全部动态 and the site's own
+//   description (organization, founder, search) went with the home page that no longer renders (#34);
 // - the latest daily's search snippet repeats its lead article's, so two pages read alike; its heading never
 //   says what readers search it by; or /daily/ stands as a page of its own (2026-11-08);
 // - 全部动态's later pages and an event page of a single report compete in search with the pages that stand
@@ -75,7 +76,6 @@ const api = createServer((req, res) => {
   const send = (value: unknown) => res.end(JSON.stringify(value));
   if (path === "/api/health") return send({ ok: true });
   if (path === "/api/site/hot") return send({ computedAt: at, windowHours: 48, entries: [] });
-  if (path === "/api/site/timeline") return send({ filters: readFilters(url.searchParams), cards: [{ key: item.id, anchorAt: at, item, group: null }], nextCursor: null, hot: null, dayCounts: { "2026-10-04": 1 } });
   if (path === "/api/site/pool") return send({ filters: { ...readFilters(url.searchParams), q: url.searchParams.get("q"), tab: url.searchParams.get("tab") ?? "time" }, items: [item], page: Number(url.searchParams.get("page") ?? 1), pageCount: 3, total: 100, todayCount: 1, freshness: at });
   if (path === "/api/site/topics/openai") return send(topicPage(Number(url.searchParams.get("page") ?? 1)));
   const article = /^\/api\/site\/items\/([^/]+?)(?:\/original)?$/.exec(path)?.[1];
@@ -111,22 +111,22 @@ function structured($: cheerio.CheerioAPI): Array<Record<string, unknown>> {
 
 test("feed navigation in both languages shares the same functional links across referral addresses", async () => {
   for (const locale of ENGLISH ? ["", "/en"] : [""]) {
-    for (const [route, query] of [["/", "tag=Agent"], ["/all", "q=model&tab=relevance&tag=Agent&page=2"]] as const) {
-      const path = (route === "/" ? locale || "/" : locale + route) + "?" + query;
+    for (const [route, query] of [["/all", "tag=Agent"], ["/all", "q=model&tab=relevance&tag=Agent&page=2"]] as const) {
+      const path = locale + route + "?" + query;
       const links = async (address: string) => {
         const $ = await page(address);
         return $("main a[href]").toArray().map(el => $(el).attr("href"));
       };
       const expected = await links(path);
       assert(expected.some(href => href?.includes("category=")), path);
-      if (route === "/all") assert(expected.some(href => href?.includes("page=3") && href.includes("q=model")), path);
+      if (query.includes("q=model")) assert(expected.some(href => href?.includes("page=3") && href.includes("q=model")), path);
       assert.deepEqual(await links(path + "&utm_source=newsletter&from=reader"), expected, path);
     }
   }
 });
 
 test("filtered feeds keep their exact content address but leave indexing to the public landing pages", async () => {
-  for (const base of ["/", "/all"]) for (const query of ["channel=news", "category=funding", "tag=OpenAI", "channel=x&category=fund&tag=OpenAI"]) {
+  for (const base of ["/all"]) for (const query of ["channel=news", "category=funding", "tag=OpenAI", "channel=x&category=fund&tag=OpenAI"]) {
     const $ = await page(`${base}?${query}&utm_source=fixture&anchorAt=old&deep=1`);
     assert.equal($("meta[name=robots]").attr("content"), "noindex, follow", `${base}?${query}`);
     assert.equal($("link[rel=canonical]").attr("href"), `${web.origin}${base}?${query}`);
@@ -138,7 +138,7 @@ test("filtered feeds keep their exact content address but leave indexing to the 
 });
 
 test("ordinary feed pages remain indexable and normalize ignored parameters", async () => {
-  for (const [requested, canonical] of [["/?channel=invalid&category=invalid&tag=%20&utm_source=fixture", "/"], ["/all?channel=all&tab=relevance&anchorAt=old&utm_source=fixture", "/all"]]) {
+  for (const [requested, canonical] of [["/all?channel=invalid&category=invalid&tag=%20&utm_source=fixture", "/all"], ["/all?channel=all&tab=relevance&anchorAt=old&utm_source=fixture", "/all"]]) {
     const $ = await page(requested!);
     assert.equal($("meta[name=robots]").attr("content"), "max-image-preview:large");
     assert.equal($("link[rel=canonical]").attr("href"), `${web.origin}${canonical}`);
@@ -227,9 +227,12 @@ test("a report without an edited lead uses only a still-public visible highlight
   assert.doesNotMatch(reportLd(r, "/weekly/2026-W40", "导读", "zh").headline, /已撤下/);
 });
 
-test("the homepage ties the founder to every public profile the site lists", async () => {
+test("the front page, 全部动态, describes the site and ties the founder to every public profile the site lists", async () => {
   const founder = SITE.organization.founder;
-  const organization = structured(await page("/")).find((entry) => entry["@type"] === "Organization")!;
+  const front = structured(await page("/"));
+  assert.ok(front.some((entry) => entry["@type"] === "WebSite"), "the site names itself where readers land");
+  assert.equal(structured(await page("/all?category=funding")).find((entry) => entry["@type"] === "WebSite"), undefined, "a filtered list does not");
+  const organization = front.find((entry) => entry["@type"] === "Organization")!;
   if (!founder) return assert.equal("founder" in organization, false);
   assert.deepEqual((organization.founder as Record<string, unknown>).sameAs, founder.sameAs);
 });
@@ -338,7 +341,7 @@ test("story metadata describes the visible collection, current summary and repor
 });
 
 test("entry pages keep one accessible heading each and distinct metadata across agent tabs", async () => {
-  for (const path of ["/", "/all", "/hot", `/items/${item.id}`, "/items/metadata-xpost"]) {
+  for (const path of ["/all", "/hot", `/items/${item.id}`, "/items/metadata-xpost"]) {
     const $ = await page(path);
     assert.equal($("h1").length, 1, `${path}: exactly one h1`);
     assert.ok($("h1").text().trim().length > 0, `${path}: non-empty h1`);

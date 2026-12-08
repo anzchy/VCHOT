@@ -43,14 +43,6 @@ export function selectedCondition(now: Date) {
   return sql`p.visibility = 'public' AND p.selected AND p.visible_after <= ${now}`;
 }
 
-/**
- * The selected set as machines receive it (v1, RSS, the sync ledger): the representative of ordinary
- * reports of each fact, plus any independently displayed selected articles (publish.ts settleSeats).
- */
-export function seatedCondition(now: Date) {
-  return sql`${selectedCondition(now)} AND p.seat`;
-}
-
 /** The report was published from a composite (multi-topic) analysis: it only mentions facts. */
 export function compositeCondition() {
   return sql`EXISTS (SELECT 1 FROM analyses evidence_an WHERE evidence_an.id = p.analysis_id AND evidence_an.output->>'scope' = 'composite')`;

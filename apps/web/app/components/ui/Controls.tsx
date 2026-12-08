@@ -1,5 +1,5 @@
-import type { ReactNode, SelectHTMLAttributes } from "react";
-import { IconCheck, IconChevronDown } from "../icons";
+import type { SelectHTMLAttributes } from "react";
+import { IconChevronDown } from "../icons";
 
 type Variant = "primary" | "secondary";
 const VARIANTS: Record<Variant, string> = {
@@ -31,25 +31,5 @@ export function Select({ className = "", children, ...rest }: SelectHTMLAttribut
       </select>
       <IconChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-4" />
     </span>
-  );
-}
-
-/**
- * A filter that combines with others: a pill with its own small check mark, so a row of them reads
- * as "pick any" rather than the one-of-many `PillTabs` switch.
- */
-export function ToggleChip({ on, onToggle, children }: { on: boolean; onToggle: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onToggle}
-      className={`inline-flex h-11 shrink-0 lg:h-8 touch:h-11 select-none items-center gap-1.5 whitespace-nowrap rounded-full border pl-2 pr-3.5 text-ui-label font-medium press ${on ? "border-accent/35 bg-accent-soft text-accent" : "border-line-strong bg-surface text-ink-2 hover:border-ink-4 hover:text-ink"}`}
-    >
-      <span aria-hidden="true" className={`inline-flex size-4 items-center justify-center rounded-full border transition-colors ${on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong"}`}>
-        {on && <IconCheck size={11} strokeWidth={3} className="anim-swap-in" />}
-      </span>
-      {children}
-    </button>
   );
 }

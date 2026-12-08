@@ -80,7 +80,7 @@ export function McpPanel(props: AgentPanelProps) {
           head={[t("工具", "Tool"), t("能做什么", "What it does"), t("可以这样问", "Try asking")]}
           minWidth={600}
           rows={[
-            [<Mono>{T.latest}</Mono>, t("过去 24 小时或最近 7 天的精选、全部资讯", "Top picks or all news from the past 24 hours or the last 7 days"), t(`${subjectAfter("今天有什么", "新闻")}？`, `What's new in ${SITE.subject} today?`)],
+            [<Mono>{T.latest}</Mono>, t("过去 24 小时或最近 7 天的全部资讯", "All news from the past 24 hours or the last 7 days"), t(`${subjectAfter("今天有什么", "新闻")}？`, `What's new in ${SITE.subject} today?`)],
             [<Mono>{T.search}</Mono>, t(AGENT.search.scope, ENGLISH?.agent.search.scope ?? AGENT.search.scope), t(AGENT.search.ask, ENGLISH?.agent.search.ask ?? AGENT.search.ask)],
             [<Mono>{T.hot}</Mono>, t("当前热点榜 Top 10", "The top 10 trending stories right now"), t("现在最热的是什么？", "What's trending right now?")],
             [<Mono>{T.story}</Mono>, t("一个热点事件的时间线和持续更新的综述", "A trending story's timeline and continuously updated AI summary"), t("这件事的来龙去脉？", "How did this story unfold?")],
@@ -126,9 +126,8 @@ export function McpPanel(props: AgentPanelProps) {
 const ENTRIES_EN = ENGLISH?.reports.entry.many ?? REPORTS.entry.noun;
 
 const FEEDS = [
-  { name: L("精选摘要", "Top Picks · Summaries"), badge: L("推荐", "Recommended"), path: "/feed.xml", desc: L("最新 50 条精选，带标题、摘要、站内阅读和原文链接。", "The latest top picks (up to 50), each with its headline, summary, and links to the reading page and the original. A pick appears once it is in English.") },
-  { name: L("精选全文", "Top Picks · Full Text"), path: "/feed/full.xml", desc: L("同样的 50 条；允许转载的来源直接附全文，其余仍是摘要。", "The same picks, with the original full text where the source allows republishing (not for sources written in Chinese) and the summary otherwise.") },
-  { name: L("全部动态", `All ${SITE.subject} News`), path: "/feed/all.xml", desc: L("最近 7 天的公开动态，按原文发布时间倒序。", "Everything public from the last 7 days, newest first by original publish time, once it is in English.") },
+  { name: L("全部动态", `All ${SITE.subject} News`), badge: L("推荐", "Recommended"), path: "/feed.xml", desc: L("最近 7 天的公开动态（最多 50 条），按原文发布时间倒序，带标题、摘要、站内阅读和原文链接。", "Everything public from the last 7 days (up to 50), newest first by original publish time, each with its headline, summary, and links to the reading page and the original, once it is in English.") },
+  { name: L("全部动态全文", `All ${SITE.subject} News · Full Text`), path: "/feed/full.xml", desc: L("同样的条目；允许转载的来源直接附全文，其余仍是摘要。", "The same items, with the original full text where the source allows republishing (not for sources written in Chinese) and the summary otherwise.") },
   { name: L(withSubject("日报"), `${SITE.subject} Daily`), path: "/feed/daily.xml", desc: L(`${EDITION_WHEN.daily}（北京时间）一期：头条导语加整期目录，保留最近 30 期。`, `New issue ${WHEN_EN.daily}: the lead story's intro plus the full table of contents. Keeps the last 30 issues.`) },
   { name: L(withSubject("周报"), `${SITE.subject} Weekly`), path: "/feed/weekly.xml", desc: L(`${EDITION_WHEN.weekly}（北京时间）一期：总述加按栏目分好的${REPORTS.entry.noun}，保留最近 12 期。`, `New issue ${WHEN_EN.weekly}: an overview plus the ${ENTRIES_EN} grouped by section. Keeps the last 12 issues.`) },
   { name: L(withSubject("月报"), `${SITE.subject} Monthly`), path: "/feed/monthly.xml", desc: L(`${EDITION_WHEN.monthly}（北京时间）一期：总述加按栏目分好的${REPORTS.entry.noun}，保留最近 12 期。`, `New issue ${WHEN_EN.monthly}: an overview plus the ${ENTRIES_EN} grouped by section. Keeps the last 12 issues.`) },
@@ -187,7 +186,6 @@ export function RssPanel(props: AgentPanelProps) {
 
 const RECIPES = [
   { key: "latest", label: L("盯最新资讯", "Watch the latest news") },
-  { key: "sync", label: L("同步全部精选", "Sync all top picks") },
 ];
 
 export function ApiPanel(props: AgentPanelProps) {
@@ -196,16 +194,16 @@ export function ApiPanel(props: AgentPanelProps) {
   const { base, tag } = props;
   const userAgent = [ACCESS.userAgent, TAG && tag ? TAG.userAgent(tag) : null].filter(Boolean).join(" ");
   const curl = `curl --compressed${userAgent ? ` -A '${userAgent}'` : ""}`;
-  let pace = t(`内容多久变一次：新资讯全天陆续进来，精选每天变几次到几十次，日报${EDITION_WHEN.daily}、周报${EDITION_WHEN.weekly}、月报${EDITION_WHEN.monthly}（北京时间）各一期。`, `How often things change: new stories come in all day, top picks change from a few to dozens of times a day, and the Daily comes out ${WHEN_EN.daily}, the Weekly ${WHEN_EN.weekly} and the Monthly ${WHEN_EN.monthly}.`);
+  let pace = t(`内容多久变一次：新资讯全天陆续进来，日报${EDITION_WHEN.daily}、周报${EDITION_WHEN.weekly}、月报${EDITION_WHEN.monthly}（北京时间）各一期。`, `How often things change: new stories come in all day, and the Daily comes out ${WHEN_EN.daily}, the Weekly ${WHEN_EN.weekly} and the Monthly ${WHEN_EN.monthly}.`);
   if (ACCESS.ratePerMinute) pace += t(`同一个 IP 每分钟超过约 ${ACCESS.ratePerMinute} 次会收到 429，请按 Retry-After 等待，不要并发重试。`, ` More than about ${ACCESS.ratePerMinute} requests a minute from one IP get a 429: wait as Retry-After says, and don't retry in parallel.`);
-  pace += t(" 同步精选时保存快照游标，下次从 changes 取变化。普通新闻从第一页检查更新，列表游标只用来向后翻页。同一份结果按响应缓存时间复用。用 MCP 连续查多条时，只在建立连接时初始化一次。", " For top picks, save the snapshot cursor and read changes on the next sync. For news, check the first page for updates and use the list cursor only to page back. Reuse responses for their cache lifetime. Initialize MCP once per connection when making multiple queries.");
+  pace += t(" 新闻从第一页检查更新，列表游标只用来向后翻页。同一份结果按响应缓存时间复用。用 MCP 连续查多条时，只在建立连接时初始化一次。", " For news, check the first page for updates and use the list cursor only to page back. Reuse responses for their cache lifetime. Initialize MCP once per connection when making multiple queries.");
   const [recipe, setRecipe] = useState<string>("latest");
   const picked = useSwapped(recipe);
   const recipeBox = useRef<HTMLDivElement>(null);
   useHeightTween(recipeBox, recipe);
   const recipes = shownIn(locale, AGENT_PARTS.flatMap((a) => a.recipes ?? []), (r) => r.label);
   // English pages show the English answer: lang=en on any reader's address.
-  const items = `${base}/api/v1/items?mode=selected&window=24h&limit=20${locale === "en" && ENGLISH ? "&lang=en" : ""}`;
+  const items = `${base}/api/v1/items?window=24h&limit=20${locale === "en" && ENGLISH ? "&lang=en" : ""}`;
   return (
     <>
       <PanelHead label={`REST API · ${V}`} title={t("匿名 GET，拿来就能用", "Anonymous GET, ready to use")}>
@@ -235,7 +233,7 @@ export function ApiPanel(props: AgentPanelProps) {
           minWidth={640}
           rows={[
             { group: t("资讯", "News") },
-            [<Mono>/api/v1/items</Mono>, t("精选或最近 7 天全部动态，可按分类、时间窗、关键词筛", "Top picks, or all news from the last 7 days; filter by category, time window or keyword"), t("最快 1 分钟一次", "At most once a minute")],
+            [<Mono>/api/v1/items</Mono>, t("最近 7 天全部动态，可按分类、时间窗、关键词筛", "All news from the last 7 days; filter by category, time window or keyword"), t("最快 1 分钟一次", "At most once a minute")],
             { group: t("热点与事件", "Trending and stories") },
             [<Mono>/api/v1/hot-topics</Mono>, t("当前热点榜 Top 10", "The top 10 trending stories right now"), t("最快 1 分钟一次", "At most once a minute")],
             [<Mono>{"/api/v1/stories/{publicId}"}</Mono>, t("一个事件的报道时间线、AI 综述和相关事件", "A story's coverage timeline, AI summary and related stories"), t("需要时", "When needed")],
@@ -254,9 +252,6 @@ export function ApiPanel(props: AgentPanelProps) {
               .flatMap((api) => [{ group: t(api.group) }, ...api.rows.map(([path, does, often]) => [<Mono>{path}</Mono>, t(does), t(often)])]),
             { group: t("给 AI 助手", "For AI assistants") },
             [<Mono>/api/v1/agent</Mono>, t(`给 Agent 的使用说明，列出的地址返回整理好的中文 Markdown${GUIDE_CLIENTS ? `；${GUIDE_CLIENTS.zh} 用的就是它们` : ""}`, `Instructions for agents; the URLs it lists return clean Markdown, in English with lang=en${GUIDE_CLIENTS ? `, and they power ${GUIDE_CLIENTS.en}` : ""}`), t("需要时", "When needed")],
-            { group: t("完整精选同步", "Full top picks sync") },
-            [<Mono>/api/v1/selected/snapshot</Mono>, t("当前全部精选，分页一次拿全", "All current top picks, paginated so you can fetch the full set"), t("只在第一次", "Only the first time")],
-            [<Mono>/api/v1/selected/changes</Mono>, t("之后的新增、修改和撤选", "What's been added, changed or dropped from top picks since"), t("几分钟一次", "Every few minutes")],
           ]}
         />
       </Block>
@@ -271,12 +266,6 @@ export function ApiPanel(props: AgentPanelProps) {
             <p>{t(<>需要往回翻页时，把 <Mono>page.nextCursor</Mono> 作为 cursor 传回去，翻到已经有的那条就停，不要每次把 7 天重翻一遍。</>, <>To page back, pass <Mono>page.nextCursor</Mono> back as cursor and stop at the first item you already have. Don't page through all 7 days every time.</>)}</p>
           </>
         )}
-        {recipe === "sync" && (
-          <>
-            <CodeBlock className="mb-3 mt-3" lang="bash" code={t(`# 第一次：分页拿全。保存第一页响应里的 cursor（每页都一样）\n${curl} '${base}/api/v1/selected/snapshot?fields=minimal&limit=500'\n# hasMore 为 true 就带上 nextPage 继续翻，直到翻完\n${curl} '${base}/api/v1/selected/snapshot?fields=minimal&limit=500&page=<上一页的 nextPage>'\n# 之后：原样传回 cursor，只拿新增、修改和撤选\n${curl} '${base}/api/v1/selected/changes?cursor=<第一页的 cursor>&limit=100'`, `# First time: page through everything. Save the cursor from the first page's response (it's the same on every page)\n${curl} '${base}/api/v1/selected/snapshot?fields=minimal&limit=500'\n# While hasMore is true, keep paging with nextPage until you reach the end\n${curl} '${base}/api/v1/selected/snapshot?fields=minimal&limit=500&page=<nextPage from the previous page>'\n# After that: send the cursor back as it is to get only what's been added, changed or dropped\n${curl} '${base}/api/v1/selected/changes?cursor=<cursor from the first page>&limit=100'`)} />
-            <p>{t(<>每页成功写进本地后再保存新的 cursor。cursor 是同步位置，不会自动过期；若返回 409 <Mono>snapshot_required</Mono>，说明增量无法续接，请重新拉取一次完整快照。</>, <>Save the new cursor only after each page is safely stored on your side. The cursor marks where your sync is and never expires on its own. If you get a 409 <Mono>snapshot_required</Mono>, incremental sync can't resume from there: fetch a full snapshot again.</>)}</p>
-          </>
-        )}
         {recipes.map((r) => recipe === r.key && <r.Body key={r.key} base={base} curl={curl} />)}
         </div>
         </div>
@@ -286,8 +275,6 @@ export function ApiPanel(props: AgentPanelProps) {
         <dl className="grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 gap-y-2.5">
           <dt className="mono text-ui-label text-ink">400</dt>
           <dd>{t("参数不对：按 OpenAPI 和返回的 code 修正，不要自动换成更宽的查询。cursor 无效或滑出时间窗返回 invalid_cursor，从第一页重来。", "Bad parameters: fix them using the OpenAPI definition and the returned code, and don't automatically switch to a broader query. An invalid or expired cursor (outside the time window) returns invalid_cursor—start again from the first page.")}</dd>
-          <dt className="mono text-ui-label text-ink">409</dt>
-          <dd>{t("snapshot_required：增量没法安全续上，重新取一次完整快照。", "snapshot_required: incremental sync can't safely continue from here. Fetch a full snapshot again.")}</dd>
           <dt className="mono text-ui-label text-ink">429</dt>
           <dd>{t("请求太密：按 Retry-After 等待，不要并发重试。", "Too many requests: wait as Retry-After says, and don't retry in parallel.")}</dd>
           <dt className="mono text-ui-label text-ink">5xx</dt>

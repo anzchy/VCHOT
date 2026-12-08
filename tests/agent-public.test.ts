@@ -36,7 +36,7 @@ test('Agent discovery uses the configured identity, address and categories', asy
   assert.equal((await app.inject('/api/v1/agent/daily/2099-01-01')).statusCode, 404, 'a daily nobody was given is a 404, never a guess');
 });
 test('empty answers are explicit and fixed reports include their flash section', () => {
-  const query = {mode:'selected',window:'24h',category:null,limit:10} as const;
+  const query = {mode:'all',window:'24h',category:null,limit:10} as const;
   const res = {schemaVersion:1,query:{...query,by:'timeline',q:null,ordering:'timelineDesc'},items:[],page:{count:0,hasMore:false,nextCursor:null}} as const;
   assert.match(latestAnswer({...res,items:[]},query),/没有符合条件/);
   const text = dailyAnswer({date:'2026-09-30',windowStart:'2026-09-29T00:00:00Z',windowEnd:'2026-09-30T00:00:00Z',links:{aihot:'https://example.org/daily/2026-09-30'},lead:null,sections:[],flashes:[{title:'FLASH-MARKER',publishedAt:'2026-09-29T01:00:00Z',source:{name:'Source'},links:{aihot:'https://example.org/items/1',original:'https://source.example/1'}}]},'http');

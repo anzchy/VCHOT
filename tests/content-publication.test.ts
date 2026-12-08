@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
 import { pickRepresentative, representativePriority } from "@aihot/backend/publication/representative";
-import { loadTimeline } from "@aihot/backend/publication/timeline";
+import { loadPool } from "@aihot/backend/publication/pool";
 import { loadStoryFollowups } from "@aihot/backend/publication/followups";
 import { loadGroupReports } from "@aihot/backend/publication/groups";
 import { exportMarkdown, loadItemDetail } from "@aihot/backend/publication/detail";
@@ -101,7 +101,7 @@ test("source tier and event ownership are separate; mentions of an entity do not
   assert.equal(representativePriority({ ...row, first_party: true } as typeof row), 3, "the first_party flag never elevates a source");
 });
 
-test("mentions cannot choose a timeline origin, anchor, representative, or a latest-progress link", async () => {
+test("mentions cannot choose a representative or a latest-progress link", async () => {
   const organization = await source("organization", "T1_5", "openai", "organization");
   const media = await source("media", "T2");
   const t1 = await source("t1", "T1");
@@ -109,14 +109,9 @@ test("mentions cannot choose a timeline origin, anchor, representative, or a lat
   const official = await report(organization, g, { title: "Dots 正式发布", hours: 3, score: 65 });
   const latest = await report(media, g, { title: "Dots 后续更新", hours: 2, score: 90 });
   const earlyMention = await report(t1, g, { title: "EARLY ROUNDUP", hours: 90, role: "mention" });
-  const lateMention = await report(t1, g, { title: "LATEST ROUNDUP", hours: 1, role: "mention" });
+  await report(t1, g, { title: "LATEST ROUNDUP", hours: 1, role: "mention" });
   await report(t1, g, { title: "未入选官网稿", hours: 4, selected: false, score: 30 });
   const q = { channel: "all" as const, category: null, tag: key, now };
-  const timeline = await loadTimeline(q);
-  const card = timeline.cards.find(c => c.key === `f:${g.factPublicId}`)!;
-  assert.equal(card.item.id, official);
-  assert.equal(card.anchorAt, at(3).toISOString());
-  assert.ok(timeline.cards.some(c => c.key === `a${earlyMention}`) && timeline.cards.some(c => c.key === `a${lateMention}`), "a stale mention projection stays an independent selected article");
   assert.equal((await loadStoryFollowups(g.storyPublicId, now))!.items[0]!.representative.id, official);
   const group = await loadGroupReports({ factPublicId: g.factPublicId, channel: "all", category: null, tag: key }, now);
   assert.equal(group?.reports.length, 3, "only primary/report members are same-fact reports");
@@ -136,8 +131,8 @@ test("mentions cannot choose a timeline origin, anchor, representative, or a lat
   assert.equal(after.latestReport!.id, official);
   assert.equal(after.latest, "Dots 正式发布");
   assert.equal((await v1Story(g.storyId))!.story.latest, after.latest);
-  const firstParty = await loadTimeline({ ...q, channel: "firstParty" });
-  assert.ok(!firstParty.cards.some(c => c.item.id === official), "a stale true projection flag cannot put T1_5 into first-party channel");
+  const firstParty = await loadPool({ ...q, channel: "firstParty" });
+  assert.ok(!firstParty.items.some(c => c.id === official), "a stale true projection flag cannot put T1_5 into first-party channel");
 });
 
 // The detail's group badge and its expanded report list must count the same evidence, even while
@@ -409,14 +404,11 @@ test("an editor moves a report into the fact it repeats: no false development re
   const [dup] = await sql`INSERT INTO facts (public_id,story_id,title,subject) VALUES (${`f-${randomUUID()}`},${g.storyId},'OpenAI发布GPT-6.1 Sol模型','OpenAI') RETURNING id`;
   const repost = await report(s, { ...g, factId: Number(dup!.id) }, { title: "官方线程里的重复发布", hours: 1 });
   await sql`INSERT INTO story_signals (story_id,article_id,source_id,participant_key,kind,observed_at) VALUES (${g.storyId},${repost},${s},${`source:${s}`},'editorial',${at(1)})`;
-  // Moving re-derives the publication from its analysis, which carries no test tag: read the unfiltered timeline.
-  const cards = async () => (await loadTimeline({ channel: "all", category: null, tag: null, limit: 40, now: new Date() })).cards.filter(c => [launch, repost].includes(c.item.id));
-  assert.equal((await cards()).length, 2);
+  // Moving re-derives the publication from its analysis, which carries no test tag: read the fact unfiltered.
+  const reports = async () => (await loadGroupReports({ factPublicId: g.factPublicId, channel: "all", category: null, tag: null }, new Date()))?.reports.map(r => r.id).sort() ?? [];
+  assert.deepEqual(await reports(), [launch]);
   assert.deepEqual(await moveToFact(repost, g.factPublicId, "同一次发布的官方重复帖", "test"), { fact: g.factId, story: g.storyId, left: 1 });
-  const after = await cards();
-  assert.equal(after.length, 1);
-  assert.equal(after[0]!.item.id, launch);
-  assert.equal(after[0]!.group!.reportCount, 2);
+  assert.deepEqual(await reports(), [launch, repost].sort());
   assert.deepEqual([...await sql`SELECT fact_id, role, manual, evidence FROM fact_articles WHERE article_id=${repost}`].map(r => ({ ...r, fact_id: Number(r.fact_id) })),
     [{ fact_id: g.factId, role: "report", manual: true, evidence: "Tasks consume usage." }]);
   assert.equal((await sql`SELECT 1 FROM story_signals WHERE article_id=${repost} AND story_id=${g.storyId}`).length, 1, "its heat evidence stays with the story");

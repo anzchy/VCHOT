@@ -10,7 +10,8 @@ import { isEmptyOrLinkOnly, quotedTweetIdSql, withXArticle } from "../content/po
 import { proxiedImage, proxiedImageSet } from "../media/imgproxy.ts";
 import { sourceOwnsPost } from "../sources/account.ts";
 import { displayTags, publicSourceName } from "./rules.ts";
-import { foldableSelectionCondition, seatedCondition, storyReportCondition } from "./scope.ts";
+import { foldableSelectionCondition, ownFactEvidenceCondition, selectedCondition, storyReportCondition } from "./scope.ts";
+import { pickRepresentative, REPRESENTATIVE_COLUMNS, type RepresentativeRow } from "./representative.ts";
 
 export interface ItemRow {
   id: string;
@@ -27,8 +28,6 @@ export interface ItemRow {
   published_at: Date | null;
   discovered_at: Date;
   timeline_at: Date;
-  /** Holds its fact's selected seat (publish.ts settleSeats). */
-  seat: boolean;
   visibility: string;
   body_mode: "full" | "summary";
   suppress_original?: boolean;
@@ -58,7 +57,7 @@ export const PUBLIC_ITEM_COLUMNS = sql`p.article_id AS id, p.title, p.summary, p
 /** Columns every item listing selects. Internal judgement details never leave this layer. */
 export const ITEM_COLUMNS = sql`
   ${PUBLIC_ITEM_COLUMNS}, p.original_title, p.reason, p.tags, p.score,
-  p.selected, p.seat, p.channel, p.discovered_at, p.timeline_at, p.visibility,
+  p.selected, p.channel, p.discovered_at, p.timeline_at, p.visibility,
   p.body_mode, p.suppress_original, p.indexable, p.fact_id, s.id AS source_id, s.participation_mode AS source_mode,
   CASE WHEN NOT p.suppress_original THEN a.x_post END AS x_post,
   CASE WHEN p.body_mode = 'full' THEN a.x_article - 'html' END AS x_article,
@@ -69,10 +68,9 @@ export const ITEM_COLUMNS = sql`
   CASE WHEN NOT p.suppress_original THEN qt.text_zh END AS quoted_zh`;
 
 /** Public API listings never render article bodies, X media or story metadata. */
-export type ApiItemRow = Pick<ItemRow, "id" | "title" | "original_title" | "summary" | "source_name" | "url" | "published_at" | "discovered_at" | "category" | "score" | "selected" | "reason">;
-/** `selected` is the machine meaning: the report holds its fact's selected seat (scope.ts seatedCondition). */
+export type ApiItemRow = Pick<ItemRow, "id" | "title" | "original_title" | "summary" | "source_name" | "url" | "published_at" | "discovered_at" | "category" | "score" | "selected" | "reason" | "fact_id">;
 export const API_ITEM_COLUMNS = sql`
-  ${PUBLIC_ITEM_COLUMNS}, p.original_title, p.discovered_at, p.score, (p.selected AND p.seat) AS selected, p.reason`;
+  ${PUBLIC_ITEM_COLUMNS}, p.original_title, p.discovered_at, p.score, p.selected, p.reason, p.fact_id`;
 export interface V1ItemPayload {
   id: string;
   title: string;
@@ -290,15 +288,34 @@ export function exportTranslation(a: { language?: string | null; body_text?: str
 }
 
 /**
- * For listed rows that are selected but yield their fact's seat: the report holding it, by row id.
- * (The home timeline folds these into reading groups; flat lists say which report stands for them.)
+ * For listed rows that are selected but not their fact's representative: the representative, by row id.
+ * Among a fact's selected reports that are still its evidence, independent sources keep their own card and
+ * the rest are represented by one (representative.ts), picked when read. Flat lists say which report
+ * stands for the others; the reason goes with the representative.
  */
-export async function seatHolders(rows: ItemRow[], now: Date, db: Db = sql): Promise<Map<string, { id: string; title: string }>> {
-  const yielding = rows.filter((r) => r.selected && !r.seat && r.fact_id !== null);
-  if (!yielding.length) return new Map();
-  const holders = await db<{ fact_id: number; id: string; title: string }[]>`
-    SELECT p.fact_id, p.article_id AS id, p.title FROM publications p
-    WHERE p.fact_id IN ${db([...new Set(yielding.map((r) => r.fact_id!))])} AND ${seatedCondition(now)} AND ${foldableSelectionCondition()}`;
-  const byFact = new Map(holders.map((h) => [Number(h.fact_id), { id: h.id, title: h.title }]));
-  return new Map(yielding.flatMap((r) => (byFact.has(Number(r.fact_id)) ? [[r.id, byFact.get(Number(r.fact_id))!] as const] : [])));
+export async function seatHolders(rows: Pick<ItemRow, "id" | "selected" | "fact_id">[], now: Date, db: Db = sql): Promise<Map<string, { id: string; title: string }>> {
+  const facts = [...new Set(rows.filter((r) => r.selected && r.fact_id !== null).map((r) => Number(r.fact_id)))];
+  if (!facts.length) return new Map();
+  type Member = RepresentativeRow & { fact_id: number; id: string; title: string };
+  const members = await db<Member[]>`
+    SELECT p.fact_id, p.article_id AS id, p.title, p.body_mode, p.score, p.timeline_at, ${REPRESENTATIVE_COLUMNS}
+    FROM publications p JOIN sources s ON s.id = p.source_id JOIN facts f ON f.id = p.fact_id
+    WHERE p.fact_id IN ${db(facts)} AND ${selectedCondition(now)} AND ${ownFactEvidenceCondition()} AND ${foldableSelectionCondition()}`;
+  const byFact = new Map<number, Member[]>();
+  for (const m of members) byFact.set(Number(m.fact_id), [...(byFact.get(Number(m.fact_id)) ?? []), { ...m, score: m.score === null ? null : Number(m.score) }]);
+  const reps = new Map([...byFact].map(([fact, list]) => [fact, pickRepresentative(list)]));
+  const represented = new Set(members.map((m) => m.id));
+  return new Map(rows.flatMap((r) => {
+    const rep = r.fact_id === null ? undefined : reps.get(Number(r.fact_id));
+    return rep && represented.has(r.id) && rep.id !== r.id ? [[r.id, { id: rep.id, title: rep.title }] as const] : [];
+  }));
+}
+
+/**
+ * Selected reports one per news card: a fact's representative stands for its other foldable reports;
+ * independent sources and reports without a fact stay. For lists and pools that read the selected set.
+ */
+export async function representativesOnly<T extends { id: string; fact_id: number | string | null }>(rows: T[], now: Date): Promise<T[]> {
+  const represented = await seatHolders(rows.map((r) => ({ id: r.id, selected: true, fact_id: r.fact_id === null ? null : Number(r.fact_id) })), now);
+  return rows.filter((r) => !represented.has(r.id));
 }

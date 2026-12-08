@@ -1,4 +1,4 @@
-// Content-group deliveries (Feishu and DingTalk custom-bot webhooks), such as the cards of selected items.
+// Content-group deliveries (Feishu and DingTalk custom-bot webhooks) of the cards modules push.
 // One row per target and dedupe key, so nothing is pushed twice; an outcome we cannot know
 // ("unknown") is never retried automatically; content older than a target's enabled_at is never
 // back-filled. Each channel has its own safety valve (FEISHU_/DINGTALK_CONTENT_PUSH_ENABLED): off,
@@ -9,10 +9,9 @@ import { config, credential } from "../config.ts";
 import { sql } from "../db.ts";
 import { postWebhook } from "./feishu.ts";
 import { postDingtalk } from "./dingtalk.ts";
-import { selectedContent } from "./selected-content.ts";
 
 export interface DeliveryRequest {
-  /** "selected" for the engine's cards; a module's deliveries carry its own kind. */
+  /** The kind of content: each module's deliveries carry their own. */
   subjectKind: string;
   subjectId: string;
   dedupeKey: string;
@@ -68,20 +67,12 @@ async function sendDelivery(id: number, kind: string, url: string, message: unkn
 }
 
 export async function deliverContent(req: DeliveryRequest): Promise<Array<{ target: string; status: string }>> {
-  // A selected article may acquire a different fact after correction. Its own previous delivery
-  // still counts, even when the dedupe key changes. Other kinds of push keep their own keys.
-  const sentSubjects = req.subjectKind === "selected" ? [req.subjectId, ...(req.siblings ?? [])] : (req.siblings ?? []);
+  const sentSubjects = req.siblings ?? [];
   const targets = await sql<{ key: string; kind: string }[]>`SELECT key, kind FROM notify_targets WHERE purpose = 'content' AND enabled
     AND (${req.targetKey ?? null}::text IS NULL OR key = ${req.targetKey ?? null}) ORDER BY key`;
   const results: Array<{ target: string; status: string }> = [];
   for (const target of targets) {
-    // The preceding target can take seconds to answer. Re-read before each send so a withdrawal,
-    // silence or correction reaches mirrors as well as the first group.
-    const current = req.subjectKind === "selected" ? await selectedContent(req.subjectId) : null;
-    if (current && current.status !== "ready") break;
-    const card = current?.card ?? req.card;
-    const dingtalk = current?.dingtalk ?? req.dingtalk;
-    const message = target.kind === "dingtalk_webhook" ? dingtalk : card;
+    const message = target.kind === "dingtalk_webhook" ? req.dingtalk : req.card;
     const claim = await sql.begin(async (tx) => {
       // Reserve a target in a short transaction: concurrent siblings must see each other's pending
       // delivery, even before either network request starts. No lock is held while sending.
@@ -133,13 +124,11 @@ export async function resendDelivery(id: number, version?: string): Promise<{ st
     FROM deliveries d JOIN notify_targets t ON t.key = d.target_key WHERE d.id = ${id}`;
   if (!d) throw new Error(`delivery ${id} not found`);
   if (d.status !== "unknown" && d.status !== "failed") throw new Conflict("这条投递不需要处理");
+  // The selected push is gone (#34): its stored card was never checked against the item again.
+  if (d.subject_kind === "selected") throw new Conflict("精选推送已停用，这条投递不再重发");
   if (!pushEnabled(d.kind)) throw new Error("content push is disabled in this environment");
   if (!d.enabled) throw new Conflict("这个推送群已停用");
-  const current = d.subject_kind === "selected" ? await selectedContent(d.subject_id) : null;
-  if (current && (current.status !== "ready" || (d.enabled_at && current.article.discovered_at < d.enabled_at))) {
-    throw new Conflict("这条内容已不再符合推送条件");
-  }
-  const payload = current ? (d.kind === "dingtalk_webhook" ? current.dingtalk : current.card) : d.payload;
+  const payload = d.payload;
   const url = d.config_ref ? credential("integrations", d.config_ref) : undefined;
   if (!url) throw new Error("webhook not configured");
   // Keep PostgreSQL's timestamp precision: a retry may already have failed again by the time this

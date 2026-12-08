@@ -145,7 +145,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
             columns={[
               { key: "t", label: "目标", render: (d) => d.target_key },
               { key: "s", label: "状态", render: (d) => <Badge tone={d.status === "unknown" ? "bad" : "warn"}>{d.status}</Badge> },
-              { key: "sub", label: "内容", render: (d) => (d.subject_kind === "selected" ? <Link className="text-accent" to={`/admin/content/${d.subject_id}`}>{d.subject_id}</Link> : `${d.subject_kind} ${d.subject_id}`) },
+              { key: "sub", label: "内容", render: (d) => `${d.subject_kind} ${d.subject_id}` },
               { key: "at", label: "时间", render: (d) => <Time at={d.updated_at} /> },
               { key: "a", label: "", render: (d) => <Button size="sm" onClick={() => setDelivery(d)}>处理</Button> },
             ]}

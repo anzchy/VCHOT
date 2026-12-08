@@ -5,12 +5,15 @@ import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
+import { stopBoss } from "@aihot/backend/jobs/queue";
 import { closeDb, sql } from "@aihot/backend/db";
-import { recallFacts } from "@aihot/backend/events/recall";
+import { factCards, recallCards, recallFacts } from "@aihot/backend/events/recall";
+import { upsertMaterial } from "@aihot/backend/content/materials";
+import { publishArticle } from "@aihot/backend/publication/publish";
 
 const T = `recall-${tag()}`;
 const title = `${T}融资全新版本详细说明`;
-after(closeDb);
+after(async () => { await stopBoss(); await closeDb(); });
 
 test("recall preserves window, live-story, membership and latest-analysis evidence", async () => {
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode)
@@ -55,4 +58,36 @@ test("recall preserves window, live-story, membership and latest-analysis eviden
   const recalled = await recallFacts(`${T}-query`, title, 0, 1000);
   assert.deepEqual(recalled.map(r => r.factId).sort((a, b) => a - b), expected.sort((a, b) => a - b));
   assert.ok(recalled.every(r => r.score === 1 && r.storyId === live!.id && r.factTitle === title));
+});
+
+// The cards a report is compared with are what readers see: one per fact, under its representative.
+// Two reports of one fact must not take two of the few card slots or cost two paid comparisons.
+test("recalled cards hold one report per fact, its representative", async () => {
+  const [official, media] = [`${T}-card-official`, `${T}-card-media`];
+  await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at) VALUES
+    (${official}, 'Official', 'rss', 'T1', 'editorial', '2100-01-01'), (${media}, 'Media', 'rss', 'T2', 'editorial', '2100-01-01')`;
+  const [story] = await sql<{ id: number }[]>`INSERT INTO stories (public_id, title, first_report_at, latest_at)
+    VALUES (${randomUUID()}, ${`${T} cards`}, now(), now()) RETURNING id`;
+  const fact = async (name: string) => (await sql<{ id: number }[]>`INSERT INTO facts (public_id, story_id, title)
+    VALUES (${`${T}-${name}`}, ${story!.id}, ${name}) RETURNING id`)[0]!.id;
+  const cardTitle = `${T}卡片融资新闻标题`;
+  let n = 0;
+  const card = async (source: string, factId: number) => {
+    const at = new Date(Date.now() - 3_600_000 + ++n * 1000);
+    const { articleId } = await upsertMaterial({ sourceId: source, url: `https://example.org/${T}/card-${n}`, title: cardTitle,
+      bodyText: "body", bodyStatus: "ok", via: "fetch", publishedAt: at, discoveredAt: at });
+    await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected)
+      VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${cardTitle}, ${cardTitle}, 'reason', 80, true)`;
+    await sql`INSERT INTO fact_articles (fact_id, article_id, role) VALUES (${factId}, ${articleId}, 'report')`;
+    await sql`UPDATE articles SET grouping_status = 'complete', grouped_at = now() WHERE id = ${articleId}`;
+    await publishArticle(articleId, { releasedAt: at });
+    return articleId;
+  };
+  const launch = await fact("launch");
+  const first = await card(official, launch);
+  await card(media, launch);
+  const other = await card(media, await fact("other"));
+  const cards = await recallCards(`${T}-card-query`, cardTitle, new Date(), null, {}, 0, 5);
+  assert.deepEqual(cards.map((c) => c.article_id).sort(), [first, other].sort());
+  assert.deepEqual((await factCards(`${T}-card-query`, launch, [official, media])).map((c) => c.article_id), [first]);
 });

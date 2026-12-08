@@ -1,7 +1,7 @@
-// Public scope and sync through the real api routes: a licence revocation or a withdrawal reaches
+// Public scope through the real api routes: a licence revocation or a withdrawal reaches
 // every exit, reports stop quoting withdrawn items, the hot board drops a withdrawn item at once, item
-// pages follow one rule, a withdrawal next to an unresolved selection leaves new snapshots at once,
-// snapshots answer conditional requests, and browsing 全部动态 leaves out low scores that a search still finds.
+// pages follow one rule, browsing 全部动态 leaves out low scores that a search still finds, and every
+// exit lists 全部动态 by default (#34).
 import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -65,6 +65,10 @@ async function storyFor(id: string, role: "report" | "mention" = "report"): Prom
   return publicId;
 }
 
+let address: Promise<string> | null = null;
+/** The api on a real port, for clients that speak HTTP themselves (MCP); started once per file. */
+const listening = () => (address ??= app.listen({ host: "127.0.0.1", port: 0 }));
+
 const released = () => ({ releasedAt: new Date(Date.now() - 60_000) });
 async function get(url: string, headers: Record<string, string> = {}) {
   const res = await app.inject({ method: "GET", url, headers });
@@ -90,7 +94,6 @@ test("manual score corrections, including no score, survive every public project
   const items = JSON.parse((await get(`/api/v1/items?mode=all&q=${encodeURIComponent(detail.title)}&limit=10`)).body).items;
   assert.equal(items.find((i: { id: string }) => i.id === id)?.score, null);
   assert.equal((await loadItemShare(id))?.score, null);
-  assert.ok(!(await get("/feed.xml")).body.includes(id), "revoked selection leaves RSS");
   assert.equal(Number((await sql`SELECT score FROM analyses WHERE article_id = ${id}`)[0]!.score), 90, "the paid result stays intact");
   await assert.rejects(overrideFields(id, { fields: { score: 99 }, reason: "stale correction", version: 0 }, "test"));
   await overrideFields(id, { fields: { score: 0 }, reason: "verified zero score", version: 1 }, "test");
@@ -182,7 +185,7 @@ test("revoking a source's licence takes its articles off every exit", async () =
   assert.equal((await get(`/api/site/items/${id}`)).status, 200);
   assert.equal((await get(`/api/site/stories/${story}`)).status, 200);
   assert.ok((await get("/feed/full.xml")).body.includes(`FULLTEXT-${T}`), "full feed carries the body before");
-  assert.ok((await get("/api/v1/items?mode=selected")).body.includes(id), "v1 lists the item before");
+  assert.ok((await get("/api/v1/items")).body.includes(id), "v1 lists the item before");
 
   const [source] = await sql<{ updated_at: Date }[]>`SELECT updated_at FROM sources WHERE id = ${SOURCE}`;
   const patch = { participation_mode: "isolated", site_fulltext: false, syndicate_fulltext: false };
@@ -197,7 +200,7 @@ test("revoking a source's licence takes its articles off every exit", async () =
   assert.equal((await get(`/api/site/stories/${story}`)).status, 404, "the story drops an isolated source's last report");
   assert.equal((await get(`/api/v1/stories/${story}`)).status, 404);
   assert.ok(!(await get("/feed/full.xml")).body.includes(`FULLTEXT-${T}`), "full feed drops the body");
-  assert.ok(!(await get("/api/v1/items?mode=selected")).body.includes(id), "v1 drops the item");
+  assert.ok(!(await get("/api/v1/items")).body.includes(id), "v1 drops the item");
 
   await sql`UPDATE sources SET participation_mode = 'editorial', site_fulltext = true, syndicate_fulltext = true WHERE id = ${SOURCE}`;
 });
@@ -350,56 +353,6 @@ test("item pages follow one rule: unsummarised editorial items keep one, hot_sig
   assert.ok(!storyPage.body.includes(signal) && !storyPage.body.includes(`SIGNAL-SUMMARY-${T}`), "and not the hot_signal one");
 });
 
-test("unresolved selection does not delay a withdrawal or its sync watermark", async () => {
-  const x = await article();
-  await publishArticle(x, released());
-  const y = await article();
-  await publishArticle(y); // unresolved: no selected ledger entry yet
-  await setVisibility(x, { visibility: "withdrawn", reason: "test", version: 0 }, "test");
-
-  const listed = (await get("/api/v1/selected/snapshot?fields=minimal&limit=1000")).body;
-  assert.ok(!listed.includes(x), "the snapshot still lists the withdrawn item");
-  assert.ok(!listed.includes(y), "the snapshot lists an item before its release");
-  // This snapshot already includes the withdrawal; completing y adds only y afterwards.
-  const snapshot = JSON.parse((await get("/api/v1/selected/snapshot?fields=minimal&limit=1000")).body) as { cursor: string };
-  await sql`UPDATE articles SET grouping_status = 'complete', grouped_at = now() WHERE id = ${y}`;
-  // Completed a minute ago: the changes read at the reader's clock include it even when the VM's clock steps back.
-  await publishArticle(y, { now: new Date(Date.now() - 60_000) });
-  const changes = JSON.parse((await get(`/api/v1/selected/changes?cursor=${encodeURIComponent(snapshot.cursor)}&limit=100`)).body) as {
-    changes: Array<{ op: string; id?: string; item?: { id: string } }>;
-  };
-  const ours = changes.changes.map((c) => `${c.op}:${c.id ?? c.item?.id}`).filter((c) => c.endsWith(x) || c.endsWith(y));
-  assert.deepEqual(ours, [`upsert:${y}`]);
-});
-
-test("snapshots answer 304 to their own ETag", async () => {
-  const url = "/api/v1/selected/snapshot?fields=minimal&limit=1000";
-  const first = await get(url);
-  assert.ok(first.etag, `${url} has an ETag`);
-  assert.equal((await get(url, { "if-none-match": first.etag! })).status, 304, url);
-});
-
-// Failure cases: an offline client resumes before a withdrawal; a one-entry page must not send the
-// old content and wait for a later remove; both field projections must advance.
-test('historical sync never redistributes withdrawn content, even on a one-entry page', async () => {
-  for (const visibility of ['withdrawn', 'summary-only'] as const) {
-    for (const fields of ['minimal', 'default']) {
-      const start = JSON.parse((await get(`/api/v1/selected/snapshot?fields=${fields}`)).body).cursor;
-      const id = await article();
-      await publishArticle(id, released());
-      await setVisibility(id, { visibility, reason: 'test offline sync', version: 0 }, 'test');
-      const response = await get(`/api/v1/selected/changes?limit=1&cursor=${encodeURIComponent(start)}`);
-      assert.equal(response.status, 200);
-      const page = JSON.parse(response.body);
-      assert.equal(page.changes[0].op, 'remove', `${fields} ${visibility}`);
-      assert.equal(page.changes[0].id, id);
-      assert.equal(page.changes[0].item, undefined);
-      assert.notEqual(page.cursor, start, 'redacting a historical upsert must still advance');
-      assert.equal(page.hasMore, true, 'the later removal is still resumable');
-    }
-  }
-});
-
 test("v1 story matches the website's content and fallback ordering", async () => {
   const first = await article();
   const second = await article();
@@ -466,17 +419,14 @@ test('event neighbors disappear when their last readable evidence is withdrawn',
   for (const url of exits) assert.ok(!(await get(url)).body.includes(neighbor), `${url} must not advertise an unreadable neighbor`);
 });
 
-test("unchanged republishing preserves freshness, while URL-only changes still reach the projection and ledger", async () => {
+test("unchanged republishing preserves freshness, while URL-only changes still reach the projection", async () => {
   const id = await article();
   await publishArticle(id, released());
   const state = async () => (await sql`SELECT updated_at, revision, url FROM publications WHERE article_id = ${id}`)[0]!;
   const before = await state();
-  const [ledger] = await sql`SELECT max(seq) AS seq FROM selected_ledger WHERE article_id = ${id}`;
   const unchanged = await publishArticle(id);
   assert.equal(unchanged!.changed, false);
-  assert.equal(unchanged!.ledger, null);
   assert.deepEqual({ ...await state() }, { ...before }, "no new freshness timestamp or revision for identical content");
-  assert.equal((await sql`SELECT max(seq) AS seq FROM selected_ledger WHERE article_id = ${id}`)[0]!.seq, ledger!.seq);
 
   // Last refreshed a minute ago: the refresh shows even when the VM's clock steps back between the two publications.
   await sql`UPDATE publications SET updated_at = updated_at - interval '1 minute' WHERE article_id = ${id}`;
@@ -485,7 +435,6 @@ test("unchanged republishing preserves freshness, while URL-only changes still r
   await sql`UPDATE articles SET url = ${url} WHERE id = ${id}`;
   const result = await publishArticle(id);
   assert.equal(result!.changed, true, "URL changes are public changes and refresh dependent exits");
-  assert.equal(result!.ledger, "upsert", "the public URL change is still recorded for sync clients");
   const changed = await state();
   assert.equal(changed.url, url);
   assert.ok(changed.updated_at > aged.updated_at);
@@ -531,93 +480,6 @@ test("summary-only detail and sharing keep neutral metadata without a selected v
   assert.equal(share.summary, before.summary);
 });
 
-test("minimal sync projection preserves snapshot fields, pagination bindings and ordered changes", async () => {
-  const id = await article();
-  await publishArticle(id, released());
-  await publishArticle(await article(), released());
-  const full = JSON.parse((await get('/api/v1/selected/snapshot?fields=default&limit=1000')).body);
-  const minimal = JSON.parse((await get('/api/v1/selected/snapshot?fields=minimal&limit=1000')).body);
-  const project = (i: any) => ({ id: i.id, title: i.title, source: i.source, publishedAt: i.publishedAt,
-    discoveredAt: i.discoveredAt, category: i.category, score: i.score, selected: i.selected, links: { aihot: i.links.aihot } });
-  assert.deepEqual(minimal.items, full.items.map(project));
-  assert.ok(minimal.items.some((i: any) => i.id === id));
-  for (const fields of ['default', 'minimal']) {
-    const first = JSON.parse((await get(`/api/v1/selected/snapshot?limit=1${fields === 'minimal' ? '&fields=minimal' : ''}`)).body);
-    assert.ok(first.nextPage);
-    const response = await get(`/api/v1/selected/snapshot?limit=1000&page=${encodeURIComponent(first.nextPage)}`);
-    assert.equal(response.status, 200, 'continuations inherit the projection from the page token');
-    const next = JSON.parse(response.body);
-    assert.equal(next.fields, fields);
-    assert.equal(next.cursor, first.cursor);
-    assert.equal(next.asOf, first.asOf);
-    assert.equal(next.hasMore, false);
-    assert.deepEqual([...first.items, ...next.items], fields === 'minimal' ? minimal.items : full.items);
-  }
-  const firstPage = JSON.parse((await get('/api/v1/selected/snapshot?fields=minimal&limit=1')).body);
-  assert.ok(firstPage.nextPage);
-  assert.equal((await get(`/api/v1/selected/snapshot?fields=default&page=${encodeURIComponent(firstPage.nextPage)}`)).status, 400, 'page tokens stay bound to the requested projection');
-  await sql`UPDATE analyses SET title_zh = 'Updated sync title', summary_zh = ${'large summary '.repeat(200)} WHERE article_id = ${id}`;
-  await publishArticle(id, released());
-  const getChanges = async (cursor: string) => {
-    const response = await get(`/api/v1/selected/changes?cursor=${encodeURIComponent(cursor)}&limit=100`);
-    assert.equal(response.status, 200, response.body);
-    return JSON.parse(response.body);
-  };
-  const fullChanges = await getChanges(full.cursor);
-  const minimalChanges = await getChanges(minimal.cursor);
-  assert.deepEqual(minimalChanges.changes, fullChanges.changes.map((c: any) => c.op === 'upsert' ? { ...c, item: project(c.item) } : c));
-  assert.equal(minimalChanges.changes.find((c: any) => c.item?.id === id)?.item.title, 'Updated sync title');
-  await setVisibility(id, { visibility: 'withdrawn', reason: 'sync test', version: 0 }, 'test');
-  const removed = await getChanges(minimalChanges.cursor);
-  assert.ok(removed.changes.some((c: any) => c.op === 'remove' && c.id === id));
-});
-
-// Failure cases: a new client receives an obsolete revision that its watermark already skips;
-// a correction between snapshot pages changes the snapshot's watermark or leaks into its old view.
-test("a new selected snapshot includes corrections already covered by its watermark", async () => {
-  const id = await article();
-  await publishArticle(id, released());
-  const title = '已经核实的更正标题';
-  await overrideFields(id, { fields: { title }, reason: 'correct before snapshot', version: 0 }, 'test');
-  for (const fields of ['default', 'minimal']) {
-    const response = await get(`/api/v1/selected/snapshot?fields=${fields}&limit=1000`);
-    assert.equal(response.status, 200);
-    const snapshot = JSON.parse(response.body);
-    assert.equal(snapshot.items.find((item: { id: string }) => item.id === id)?.title, title,
-      'the snapshot must contain the corrected revision, not its first publication');
-    const changes = await get(`/api/v1/selected/changes?cursor=${encodeURIComponent(snapshot.cursor)}`);
-    assert.equal(changes.status, 200);
-    assert.deepEqual(JSON.parse(changes.body).changes, [], 'changes cannot repair a stale revision already behind the snapshot watermark');
-  }
-});
-
-test("a correction between snapshot pages arrives through changes after the fixed snapshot", async () => {
-  const ids = [await article(), await article()];
-  for (const id of ids) await publishArticle(id, released());
-  const first = JSON.parse((await get('/api/v1/selected/snapshot?fields=minimal&limit=1')).body);
-  assert.ok(first.nextPage);
-  const id = ids.find((id) => !first.items.some((item: { id: string }) => item.id === id))!;
-  const oldTitle = JSON.parse((await get(`/api/site/items/${id}`)).body).title;
-  const title = '翻页期间刚刚核实的更正标题';
-  await overrideFields(id, { fields: { title }, reason: 'correct during snapshot', version: 0 }, 'test');
-
-  const continuation = await get(`/api/v1/selected/snapshot?limit=1000&page=${encodeURIComponent(first.nextPage)}`);
-  assert.equal(continuation.status, 200);
-  const next = JSON.parse(continuation.body);
-  assert.equal(next.hasMore, false);
-  assert.equal(next.cursor, first.cursor, 'every page retains the original watermark despite later publication');
-  assert.equal(next.items.find((item: { id: string }) => item.id === id)?.title, oldTitle,
-    'the continued snapshot retains the revision from its original watermark');
-
-  const changes = await get(`/api/v1/selected/changes?cursor=${encodeURIComponent(next.cursor)}`);
-  assert.equal(changes.status, 200);
-  assert.deepEqual(JSON.parse(changes.body).changes.map((change: { op: string; item: { id: string; title: string } }) =>
-    ({ op: change.op, id: change.item.id, title: change.item.title })), [{ op: 'upsert', id, title }],
-  'the client applies the correction once after finishing the original snapshot');
-});
-
-// Failure modes: a low-score item still shows on the web list or its page count, v1 (which MCP reads), the
-// Agent list or the all RSS; an unscored item disappears; a search no longer reaches a low-score item.
 test("browsing 全部动态 on every exit leaves out items below the floor, which a search still finds", async () => {
   const source = `${SOURCE}-floor`;
   const at = new Date(Date.now() - 3600_000);
@@ -643,10 +505,9 @@ test("browsing 全部动态 on every exit leaves out items below the floor, whic
   assert.equal(pool.total, shown.length, "web page count");
   const v1 = JSON.parse((await get("/api/v1/items?mode=all&limit=50")).body);
   assert.deepEqual(ours(v1.items.map((i: { id: string }) => i.id)), shown, "公开接口请通过 v1Items 使用 browsedCondition");
-  const address = await app.listen({ host: "127.0.0.1", port: 0 });
   const client = new Client({ name: "publication-test", version: "1.0.0" });
   try {
-    await client.connect(new StreamableHTTPClientTransport(new URL("/api/mcp", address)));
+    await client.connect(new StreamableHTTPClientTransport(new URL("/api/mcp", await listening())));
     const result = await client.callTool({ name: MCP_TOOL_NAMES.latest, arguments: { mode: "all", limit: 30 } });
     assert.equal(result.isError, undefined);
     assert.deepEqual(ours((result.structuredContent as { items: { id: string }[] }).items.map(i => i.id)), shown, "MCP 最新动态请读取 v1Items");
@@ -663,7 +524,7 @@ test("browsing 全部动态 on every exit leaves out items below the floor, whic
   assert.deepEqual(ours(searched.items.map((i) => i.id)), [id("low")], "v1 search");
 });
 
-test("suppressOriginal keeps compliant Chinese copy selected while withholding raw titles, bodies, X posts, search text, old sync ledger payloads, and raw story evidence", async () => {
+test("suppressOriginal keeps compliant Chinese copy selected while withholding raw titles, bodies, X posts, search text and raw story evidence", async () => {
   const minuteAgo = new Date(Date.now() - 60_000);
   const rawToken = `RAWSECRET-${T}`;
   const rawBody = `RAWBODY-${T} `.repeat(30);
@@ -686,16 +547,8 @@ test("suppressOriginal keeps compliant Chinese copy selected while withholding r
                     ${sql.json({ scope: "single", fact: { subject: "Lab", action: "released", object: "Model", conditions: rawToken, occurredAt: null, title: cleanTitle, evidence: rawToken } })})`;
   await sql`INSERT INTO translations (article_id, lang, revision, title, body_html, body_text, complete, origin)
             VALUES (${webId}, 'zh', 1, ${cleanTitle}, ${`<p>译文 ${rawBody}</p>`}, ${`译文 ${rawBody}`}, true, 'model')`;
-  // Capture a watermark before initial publication so changes replay both the initial and suppressed ledger entries.
-  const initCursor = JSON.parse((await get("/api/v1/selected/snapshot?fields=default&limit=1000")).body).cursor as string;
   await sql`UPDATE articles SET grouping_status = 'complete' WHERE id = ${webId}`;
   await publishArticle(webId, released());
-
-  // Capture a snapshot cursor before suppressing original material, plus a mid-snapshot page cursor.
-  const [ secondId ] = [await article()];
-  await publishArticle(secondId, released());
-  const beforeCursor = JSON.parse((await get("/api/v1/selected/snapshot?fields=default&limit=1000")).body).cursor as string;
-  const pagedFirst = JSON.parse((await get("/api/v1/selected/snapshot?fields=default&limit=1")).body);
 
   const storyPublicId = await storyFor(webId, "report");
   const [storyRow] = await sql<{ id: number }[]>`SELECT id FROM stories WHERE public_id = ${storyPublicId}`;
@@ -728,31 +581,12 @@ test("suppressOriginal keeps compliant Chinese copy selected while withholding r
   assert.ok(fullRss.includes(cleanTitle), "remains in full RSS item list with compliant summary");
   assert.ok(!fullRss.includes(`RAWBODY-${T}`), "withholds body content:encoded from full RSS");
 
-  const v1 = JSON.parse((await get(`/api/v1/items?mode=selected&q=${encodeURIComponent(cleanTitle)}&limit=10`)).body);
+  const v1 = JSON.parse((await get(`/api/v1/items?q=${encodeURIComponent(cleanTitle)}&limit=10`)).body);
   const v1Item = v1.items.find((i: { id: string }) => i.id === webId);
   assert.ok(v1Item, "searchable by compliant Chinese title");
   assert.equal(v1Item.originalTitle, null);
   assert.equal((await loadPool({ channel: "all", category: null, tag: null, q: rawToken })).items.length, 0, "raw original title is removed from search");
   assert.equal((await loadPool({ channel: "all", category: null, tag: null, q: `RAWBODY-${T}` })).items.length, 0, "raw body is removed from search");
-
-  // Old cursors and mid-snapshot pages must never replay the pre-suppression raw originalTitle.
-  const changesFromInit = JSON.parse((await get(`/api/v1/selected/changes?cursor=${encodeURIComponent(initCursor)}&limit=100`)).body);
-  const webChanges = changesFromInit.changes.filter((c: { item?: { id: string }; id?: string }) => (c.item?.id ?? c.id) === webId);
-  assert.ok(webChanges.length >= 2, "both ledger entries are walked");
-  for (const c of webChanges) {
-    assert.equal(c.item?.originalTitle ?? null, null, "historical ledger replay never exposes pre-suppression originalTitle");
-    assert.equal(c.item?.title, cleanTitle);
-  }
-  const changesAfterBefore = JSON.parse((await get(`/api/v1/selected/changes?cursor=${encodeURIComponent(beforeCursor)}`)).body);
-  const latestChange = changesAfterBefore.changes.find((c: { item?: { id: string } }) => c.item?.id === webId);
-  assert.equal(latestChange?.item?.originalTitle, null);
-  assert.equal(latestChange?.item?.title, cleanTitle);
-
-  if (pagedFirst.nextPage) {
-    const pagedRest = JSON.parse((await get(`/api/v1/selected/snapshot?fields=default&limit=1000&page=${encodeURIComponent(pagedFirst.nextPage)}`)).body);
-    const inRest = pagedRest.items.find((i: { id: string }) => i.id === webId);
-    if (inRest) assert.equal(inRest.originalTitle, null, "mid-snapshot continuation redacts suppressed items at once");
-  }
 
   const evidence = await digestReports(sql, [storyRow!.id]);
   const ev = evidence.find((r) => r.title === cleanTitle);
@@ -821,86 +655,51 @@ test("an analysis marked withdrawn publishes directly as withdrawn unless an adm
   assert.equal(pub!.visibility, "withdrawn");
 });
 
-test("restoring normal display after a clean update never re-exposes pre-suppression ledger payloads", async () => {
+test("with only EXCLUDE_MP sources every public exit lists items by default", async () => {
+  const source = `${SOURCE}-exclude-mp`;
+  await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, site_fulltext, syndicate_fulltext, next_fetch_at)
+            VALUES (${source}, 'Exclude MP fixture', 'rss', 'EXCLUDE_MP', 'editorial', true, true, '2100-01-01')`;
   const minuteAgo = new Date(Date.now() - 60_000);
-  const leakedRawTitle = `LEAKED-V1-RAW-${T}`;
-  const cleanRawTitle = `Clean Updated Raw Title ${T}`;
-  const cleanZhV2 = `压制期合规中文标题-${T}`;
-  const cleanZhV3 = `更新后合规中文标题-${T}`;
-
-  const anchorId = await article();
-  await publishArticle(anchorId, released());
-  const cursorBeforeV1 = JSON.parse((await get("/api/v1/selected/snapshot?fields=default&limit=1000")).body).cursor as string;
-
-  // v1: initially published with an offending raw originalTitle before suppression.
-  const { articleId } = await upsertMaterial({
-    sourceId: SOURCE,
-    url: `https://example.com/${T}-restore-after-suppress`,
-    title: leakedRawTitle,
-    bodyText: "initial raw body",
-    bodyHtml: "<p>initial raw body</p>",
-    bodyStatus: "ok",
-    via: "fetch",
-    publishedAt: minuteAgo,
-    discoveredAt: minuteAgo,
+  const { articleId: id } = await upsertMaterial({
+    sourceId: source, url: `https://example.com/${T}-exclude-mp`, title: `Exclude MP ${T}`, bodyText: BODY, bodyHtml: `<p>${BODY}</p>`, bodyStatus: "ok", via: "fetch", publishedAt: minuteAgo, discoveredAt: minuteAgo,
   });
-  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected)
-            VALUES (${articleId}, 1, 'model', 'pass', 'funding', ${`初版未压制标题-${T}`}, ${`初版摘要-${T}`}, '理由', 92, true)`;
-  await sql`UPDATE articles SET grouping_status = 'complete' WHERE id = ${articleId}`;
-  await publishArticle(articleId, released());
+  // No score and no selection verdict: the tier has no threshold, so the scoring model is never asked.
+  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh)
+            VALUES (${id}, 1, 'rule', 'pass', 'funding', ${`全部-${T}`}, ${`EXCLUDE-MP-SUMMARY-${T}`})`;
+  await sql`UPDATE articles SET grouping_status = 'complete' WHERE id = ${id}`;
+  await publishArticle(id, released());
 
-  // Ensure another item sorts before articleId if needed, and capture a snapshot page token at the v1 watermark.
-  const lowId = `0000-${T}-first`;
-  await sql`INSERT INTO articles (id, source_id, identity_key, url, title, grouping_status, discovered_at, timeline_at, published_at)
-            VALUES (${lowId}, ${SOURCE}, ${lowId}, ${`https://example.com/${lowId}`}, 'Anchor first', 'complete', ${minuteAgo}, ${minuteAgo}, ${minuteAgo})`;
-  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected)
-            VALUES (${lowId}, 1, 'model', 'pass', 'funding', 'Anchor first zh', '摘要', '理由', 90, true)`;
-  await publishArticle(lowId, released());
-  const v1Page1 = JSON.parse((await get("/api/v1/selected/snapshot?fields=default&limit=1")).body);
-  assert.ok(v1Page1.nextPage);
-
-  // v2: downgraded to suppressOriginal = true.
-  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected, output)
-            VALUES (${articleId}, 1, 'model', 'pass', 'funding', ${cleanZhV2}, ${`压制期摘要-${T}`}, '理由', 92, true, ${sql.json({ suppressOriginal: true })})`;
-  await publishArticle(articleId, released());
-
-  // v3: source updates its raw title/body to clean text, passes review, and restores suppressOriginal = false.
-  await sql`UPDATE articles SET revision = 2, title = ${cleanRawTitle}, body_text = 'clean updated body', body_html = '<p>clean updated body</p>' WHERE id = ${articleId}`;
-  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected, output)
-            VALUES (${articleId}, 2, 'model', 'pass', 'funding', ${cleanZhV3}, ${`更新后摘要-${T}`}, '理由', 92, true, ${sql.json({ suppressOriginal: false })})`;
-  await publishArticle(articleId, released());
-
-  const [pubAfter] = await sql<{ suppress_original: boolean; original_title: string | null }[]>`
-    SELECT suppress_original, original_title FROM publications WHERE article_id = ${articleId}`;
-  assert.equal(pubAfter!.suppress_original, false);
-  assert.equal(pubAfter!.original_title, cleanRawTitle);
-
-  // Walking selected/changes one sequence at a time from before v1 must NEVER replay leakedRawTitle or v1 copy.
-  let cur = cursorBeforeV1;
-  const seenForArticle: Array<{ title: string; originalTitle: string | null }> = [];
-  for (let step = 0; step < 20; step++) {
-    const page = JSON.parse((await get(`/api/v1/selected/changes?cursor=${encodeURIComponent(cur)}&limit=1`)).body);
-    assert.ok(!JSON.stringify(page).includes(leakedRawTitle), "changes page must never leak pre-suppression raw title");
-    assert.ok(!JSON.stringify(page).includes(`初版未压制标题-${T}`), "changes page must never leak pre-suppression Chinese title");
-    for (const ch of page.changes) {
-      if (ch.op === "upsert" && ch.item.id === articleId) {
-        seenForArticle.push({ title: ch.item.title, originalTitle: ch.item.originalTitle });
-      }
-    }
-    cur = page.cursor;
-    if (!page.hasMore) break;
+  for (const url of ["/feed.xml", "/feed/full.xml", "/feed/all.xml", "/feed/category/funding.xml", "/feed/full/category/funding.xml"]) {
+    const res = await get(url);
+    assert.equal(res.status, 200, url);
+    assert.ok(res.body.includes(id), `${url} lists the item`);
   }
-  assert.ok(seenForArticle.length >= 3, "all three historical upsert sequences are walked");
-  for (const item of seenForArticle) {
-    assert.equal(item.title, cleanZhV3);
-    assert.equal(item.originalTitle, cleanRawTitle);
-  }
+  const v1 = JSON.parse((await get("/api/v1/items?limit=50")).body);
+  assert.ok(v1.items.some((i: { id: string }) => i.id === id), "/api/v1/items lists the item by default");
+  const agent = await get("/api/v1/agent/latest?limit=30");
+  assert.equal(agent.status, 200);
+  assert.ok(agent.body.includes(id), "Agent latest lists the item by default");
+  const client = new Client({ name: "publication-test", version: "1.0.0" });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL("/api/mcp", await listening())));
+    // MCP keeps answers for 30 s: a limit no other test asks for reads afresh.
+    const result = await client.callTool({ name: MCP_TOOL_NAMES.latest, arguments: { limit: 29 } });
+    assert.equal(result.isError, undefined);
+    assert.ok((result.structuredContent as { items: { id: string }[] }).items.some((i) => i.id === id), "MCP latest lists the item by default");
+  } finally { await client.close(); }
+});
 
-  // Continuing the snapshot page token captured back at v1 watermark must also never leak leakedRawTitle.
-  const v1Rest = JSON.parse((await get(`/api/v1/selected/snapshot?fields=default&limit=1000&page=${encodeURIComponent(v1Page1.nextPage)}`)).body);
-  assert.ok(!JSON.stringify(v1Rest).includes(leakedRawTitle), "snapshot continuation must never leak pre-suppression raw title");
-  const snapItem = v1Rest.items.find((i: { id: string }) => i.id === articleId);
-  assert.ok(snapItem);
-  assert.equal(snapItem.title, cleanZhV3);
-  assert.equal(snapItem.originalTitle, cleanRawTitle);
+test("mode=selected is refused with a 400 that names mode=all, on the API and the Agent address", async () => {
+  for (const url of ["/api/v1/items?mode=selected", "/api/v1/agent/latest?mode=selected"]) {
+    const res = await get(url);
+    assert.equal(res.status, 400, url);
+    assert.match(res.body, /mode/, url);
+    assert.match(res.body, /\ball\b/, `${url} points to mode=all`);
+  }
+});
+
+test("the selected sync is gone: its addresses answer 404 like any unknown v1 path", async () => {
+  for (const url of ["/api/v1/selected/snapshot", "/api/v1/selected/snapshot?fields=minimal&limit=10", "/api/v1/selected/changes?cursor=x"]) {
+    assert.equal((await get(url)).status, 404, url);
+  }
 });

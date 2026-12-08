@@ -1,6 +1,5 @@
 // Content diagnostics and corrections. Find any item by id, URL or title and see its whole
-// chain: source → discoveries → revisions → model receipts → decisions → publication and sync
-// ledger → grouping → deliveries. Visibility changes and manual corrections go through editorial
+// chain: source → discoveries → revisions → model receipts → decisions → publication → grouping. Visibility changes and manual corrections go through editorial
 // overrides with a version check, are re-projected to every public exit, and are audited.
 import { z } from "zod";
 import { correctReportClassification } from "../reports/correct.ts";
@@ -203,7 +202,7 @@ export async function contentChain(id: string): Promise<Chain | null> {
            s.name AS source_name, s.kind AS source_kind, s.tier, s.participation_mode, s.site_fulltext, s.syndicate_fulltext
     FROM articles a JOIN sources s ON s.id = a.source_id WHERE a.id = ${id}`;
   if (!article) return null;
-  const [discoveries, revisions, analyses, publication, override, ledger, membership, decisions, deliveries, history] = await Promise.all([
+  const [discoveries, revisions, analyses, publication, override, membership, decisions, history] = await Promise.all([
     sql<Chain["discoveries"]>`SELECT source_id, via, discovered_at FROM article_discoveries WHERE article_id = ${id} ORDER BY discovered_at`,
     sql<Chain["revisions"]>`SELECT revision, title, content_hash, created_at FROM article_revisions WHERE article_id = ${id} ORDER BY revision DESC LIMIT 10`,
     sql<Chain["analyses"]>`
@@ -214,15 +213,13 @@ export async function contentChain(id: string): Promise<Chain | null> {
       FROM analyses an WHERE an.article_id = ${id} ORDER BY an.created_at DESC LIMIT 10`,
     sql<BeforeJson<AdminPublication>[]>`SELECT * FROM publications WHERE article_id = ${id}`,
     sql<NonNullable<Chain["override"]>[]>`SELECT fields, visibility, reason, version, updated_by, updated_at FROM editorial_overrides WHERE article_id = ${id}`,
-    sql<Chain["ledger"]>`SELECT seq, op, changed_at FROM selected_ledger WHERE article_id = ${id} ORDER BY seq DESC LIMIT 10`,
     sql<Chain["membership"]>`
       SELECT fa.fact_id, fa.role, fa.manual, f.public_id AS fact_public_id, f.title AS fact_title, st.id AS story_id, st.public_id AS story_public_id, st.title AS story_title
       FROM fact_articles fa JOIN facts f ON f.id = fa.fact_id LEFT JOIN stories st ON st.id = f.story_id WHERE fa.article_id = ${id}`,
     sql<Chain["decisions"]>`SELECT verdict, fact_id, story_id, receipt_id, candidates, created_at FROM grouping_decisions WHERE article_id = ${id} ORDER BY created_at DESC LIMIT 5`,
-    sql<Chain["deliveries"]>`SELECT target_key, dedupe_key, status, attempts, response, created_at, sent_at FROM deliveries WHERE subject_kind = 'selected' AND subject_id = ${id} ORDER BY created_at DESC`,
     auditHistory(`content:${id}`),
   ]);
-  return { article, discoveries, revisions, analyses, publication: publication[0] ?? null, override: override[0] ?? null, ledger, membership, decisions, deliveries, history };
+  return { article, discoveries, revisions, analyses, publication: publication[0] ?? null, override: override[0] ?? null, membership, decisions, history };
 }
 
 /** Whether the current hot ranking shows the article: as an event's representative or among its reports. */
@@ -245,7 +242,7 @@ async function overrideRow(id: string, tx: Tx) {
 }
 
 /**
- * Public / summary-only / withdrawn. Applies to the site, API, RSS, MCP, the sync ledger and the
+ * Public / summary-only / withdrawn. Applies to the site, API, RSS, MCP and the
  * search index through the one publication projection; ETags change with the content.
  */
 export async function setVisibility(id: string, input: { visibility: "public" | "summary-only" | "withdrawn"; reason: string; version: number }, actor: string) {
@@ -296,7 +293,6 @@ const FieldsSchema = z
     tags: z.array(z.string().max(60)).max(20),
     score: z.number().min(0).max(100).nullable(),
     selected: z.boolean(),
-    silent: z.boolean(),
     suppressOriginal: z.boolean(),
   })
   .partial()

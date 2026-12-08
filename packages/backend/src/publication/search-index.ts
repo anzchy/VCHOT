@@ -196,13 +196,11 @@ interface PubMeta {
   visibility: string;
   eligible: boolean;
   selected: boolean;
-  seat: boolean;
   channel: "news" | "x";
   category: string | null;
   tags: string[];
   score: number | null;
   timelineAtMs: number;
-  sortAtMs: number;
   publishedOrDiscoveredMs: number;
   visibleAfterMs: number;
   titleZh: string;
@@ -269,13 +267,11 @@ interface PubRow {
   visibility: string;
   eligible: boolean;
   selected: boolean;
-  seat: boolean;
   channel: "news" | "x";
   category: string | null;
   tags: string[];
   score: number | null;
   timeline_at: Date;
-  sort_at: Date;
   pub_or_disc: Date;
   visible_after: Date | null;
   title: string;
@@ -357,13 +353,11 @@ function toPubMeta(slot: number, r: PubRow, existingPool?: PoolEntry): PubMeta {
     visibility: r.visibility,
     eligible: r.eligible,
     selected: r.selected,
-    seat: r.seat,
     channel: r.channel,
     category: r.category,
     tags: r.tags ?? [],
     score: r.score === null ? null : Number(r.score),
     timelineAtMs: r.timeline_at.getTime(),
-    sortAtMs: r.sort_at.getTime(),
     publishedOrDiscoveredMs: r.pub_or_disc.getTime(),
     visibleAfterMs: r.visible_after ? r.visible_after.getTime() : -Infinity,
     titleZh: r.title,
@@ -415,8 +409,8 @@ async function refreshAllowedOriginals(db: Db, c: Corpus) {
 async function loadAllPubsAndPool(db: Db, c: Corpus) {
   const [pubRows, poolRows] = await Promise.all([
     db<PubRow[]>`
-      SELECT article_id, source_id, visibility, eligible, selected, seat, channel, category, tags, score,
-             timeline_at, sort_at, coalesce(published_at, discovered_at) AS pub_or_disc, visible_after,
+      SELECT article_id, source_id, visibility, eligible, selected, channel, category, tags, score,
+             timeline_at, coalesce(published_at, discovered_at) AS pub_or_disc, visible_after,
              title, summary, search_text, updated_at,
              hashtextextended(article_id || ':' || xmin::text || ':' || ctid::text, 0)::text AS row_sig
       FROM publications WHERE eligible OR selected`,
@@ -557,8 +551,8 @@ async function applyPubAndPoolIds(tx: Db, c: Corpus, ids: string[]) {
   if (ids.length === 0) return;
   const [deltaPubs, deltaPools] = await Promise.all([
     tx<PubRow[]>`
-      SELECT article_id, source_id, visibility, eligible, selected, seat, channel, category, tags, score,
-             timeline_at, sort_at, coalesce(published_at, discovered_at) AS pub_or_disc, visible_after,
+      SELECT article_id, source_id, visibility, eligible, selected, channel, category, tags, score,
+             timeline_at, coalesce(published_at, discovered_at) AS pub_or_disc, visible_after,
              title, summary, search_text, updated_at,
              hashtextextended(article_id || ':' || xmin::text || ':' || ctid::text, 0)::text AS row_sig
       FROM publications WHERE article_id = ANY(${ids}::text[])`,
@@ -1001,10 +995,6 @@ function isListedAt(pub: PubMeta, nowMs: number): boolean {
   return pub.visibility === "public" && pub.eligible && (!pub.selected || pub.visibleAfterMs <= nowMs);
 }
 
-function isSeatedAt(pub: PubMeta, nowMs: number): boolean {
-  return pub.visibility === "public" && pub.selected && pub.seat && pub.visibleAfterMs <= nowMs;
-}
-
 /** Reverse SQL LIKE escaping applied by `searchTerms` so in-memory byte matching checks literal `%`, `_`, `\`. */
 export function unescapeLikeTerms(terms: readonly string[]): string[] {
   return terms.map((t) => t.replace(/\\([\\%_])/g, "$1"));
@@ -1124,7 +1114,7 @@ export async function searchPoolIds(
       if (inTitle) titleScore += 6;
     }
     const rel = partScore + titleScore + (hasSubject ? 10 : 0);
-    const tie = (pub.selected && pub.seat ? 1000 : 0) + (pub.score ?? 0);
+    const tie = (pub.selected ? 1000 : 0) + (pub.score ?? 0);
     scored.push({ id: pub.id, rel, tie, timelineAtMs: pub.timelineAtMs });
   }
 
@@ -1151,7 +1141,6 @@ const PUBLIC_CATEGORY_MAP = new Map<PublicApiCategoryKey, ReadonlySet<string>>(
 export async function searchV1Ids(
   db: Db,
   opts: {
-    mode: "selected" | "all";
     by: "timeline" | "published";
     category: PublicApiCategoryKey | null;
     terms: readonly string[];
@@ -1174,13 +1163,10 @@ export async function searchV1Ids(
 
   for (let i = 0; i < rawCandidates.length; i++) {
     const pub = rawCandidates[i]!;
-    const inScope = opts.mode === "selected" ? isSeatedAt(pub, opts.nowMs) : isListedAt(pub, opts.nowMs);
-    if (!inScope) continue;
+    if (!isListedAt(pub, opts.nowMs)) continue;
     if (allowedCategories && (!pub.category || !allowedCategories.has(pub.category))) continue;
 
-    const sortMs = opts.by === "published"
-      ? pub.publishedOrDiscoveredMs
-      : opts.mode === "selected" ? pub.sortAtMs : pub.timelineAtMs;
+    const sortMs = opts.by === "published" ? pub.publishedOrDiscoveredMs : pub.timelineAtMs;
     if (sortMs < opts.windowStartMs || sortMs > opts.nowMs) continue;
     if (opts.after) {
       if (sortMs > opts.after.a) continue;

@@ -1,15 +1,14 @@
-// A page of reports grouped by Beijing day with the same rail and rows as the home timeline
-// (全部动态, topics, search results).
+// A page of reports grouped by Beijing day: a time rail with rows on desktop, rows under grey day bars on
+// phones (全部动态, topics, search results).
 import { IntentLink } from "../../components/ui/IntentLink";
 import { useMemo } from "react";
 import type { FeedItemSummary } from "@aihot/contracts/site";
 import { IconChevronRight } from "../../components/icons";
-import { beijingDate } from "@aihot/contracts/time";
-import { byBeijingDay } from "../../lib/format";
+import { beijingDate, beijingTime, monthDay, monthDayEn } from "@aihot/contracts/time";
+import { byBeijingDay, formatCount, weekdayLong, weekdayShort } from "../../lib/format";
 import { markRead, useReadSet } from "../../lib/local-state";
-import { DayHeader, TimelineSlot } from "./Timeline";
 import { FeedItem } from "./FeedItem";
-import { useT } from "../../lib/i18n";
+import { useLocale, useT } from "../../lib/i18n";
 
 export function DayList({ items, todayCount = null, headerAside, tagTopics, currentTopicSlug }: {
   items: FeedItemSummary[];
@@ -76,5 +75,62 @@ export function Pagination({ page, pageCount, href }: { page: number; pageCount:
         </IntentLink>
       )}
     </nav>
+  );
+}
+
+/** Sticky day header under the phone bar: a quiet row on desktop, a grey full-width bar on phones; `aside` ends the row. */
+function DayHeader({ day, today, count, aside }: { day: string; today: string; count: number | null; aside?: React.ReactNode }) {
+  const t = useT();
+  const locale = useLocale();
+  const date = t(monthDay(day, today), monthDayEn(day, today));
+  const items = (n: number) => t(<><span className="num">{n}</span> 条</>, <><span className="num">{formatCount(n, "en")}</span> {n === 1 ? "item" : "items"}</>);
+  return (
+    <div className="bleed sticky top-[var(--bar-h)] z-20 bg-daybar lg:mx-0 lg:bg-bg lg:px-0">
+      <div className="flex h-9 items-center gap-2 lg:hidden">
+        <span className="text-ui-body-sm font-bold text-ink">{day === today ? t("今天", "Today") : date}</span>
+        {day === today && <span className="text-ui-caption-lg text-ink-4">{date}</span>}
+        <span className="text-ui-caption-lg text-ink-4">{weekdayShort(day, locale)}</span>
+        <span className="ml-auto flex items-center gap-1 text-ui-caption-lg text-ink-4">
+          {aside}
+          {count !== null && <span>{items(count)}</span>}
+        </span>
+      </div>
+      {/* Desktop: date text shares the page's left edge, regardless of how many digits it has. */}
+      <div className="hidden h-11 items-center gap-3 lg:flex">
+        <time dateTime={day} className="whitespace-nowrap text-ui-heading-sm font-semibold leading-6 text-ink">{date}</time>
+        <span className="text-ui-label text-ink-4">
+          {weekdayLong(day, locale)}
+          {count !== null && (
+            <>
+              {" · "}
+              {items(count)}
+            </>
+          )}
+        </span>
+        {aside && <span className="ml-auto text-ui-caption text-ink-4">{aside}</span>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One dated slot: the time, the rail (desktop) and the item. The rail is a 1px line from this node's
+ * centre to the next one's, so the day reads as one continuous thread.
+ */
+function TimelineSlot({ at, children }: { at: string; children: React.ReactNode }) {
+  return (
+    <li className="group/slot bleed touch:has-[a:active]:bg-bg-sunk/70 lg:mx-0 lg:px-0 lg:touch:has-[a:active]:bg-transparent">
+      {/* Phones: the row without the rail (the item shows its time); a hairline between rows. */}
+      <div className="grid grid-cols-[minmax(0,1fr)] border-b border-line-soft py-3.5 group-last/slot:border-b-0 lg:grid-cols-[64px_22px_minmax(0,1fr)] lg:border-b-0 lg:py-0 lg:pb-3 lg:group-last/slot:pb-0">
+        <time dateTime={at} className="mono hidden text-ink-3 lg:block lg:pt-[17px] lg:text-ui-caption-lg lg:font-semibold lg:leading-6">
+          {beijingTime(at)}
+        </time>
+        <span aria-hidden="true" className="relative hidden lg:block">
+          <span className="absolute -bottom-[41px] left-[10.5px] top-[29px] w-px bg-line-strong group-last/slot:hidden" />
+          <span className="absolute left-[7.5px] top-[25.5px] size-[7px] rounded-full bg-accent shadow-[0_0_0_4px_var(--bg)] transition-transform group-hover/slot:scale-[1.15]" />
+        </span>
+        {children}
+      </div>
+    </li>
   );
 }

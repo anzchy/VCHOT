@@ -22,7 +22,7 @@ import { shared } from "../lib/cache.ts";
 import { escapeXml } from "../lib/text.ts";
 import { siteUrl } from "./links.ts";
 import { publicSourceNameSql } from "./rules.ts";
-import { evidenceCondition, listedCondition, selectedCondition, storyReportCondition } from "./scope.ts";
+import { evidenceCondition, listedCondition, storyReportCondition } from "./scope.ts";
 import { usableCopy } from "./english.ts";
 import { issueLead, unavailableHeadlineIds } from "./reports.ts";
 import { storyTexts } from "./story-text.ts";
@@ -84,10 +84,8 @@ function inEnglish(entries: Entry[], revisions: boolean): Entry[] {
 export async function loadDiscoveryEntries(at = new Date(), limits?: { urls: number }): Promise<Entry[]> {
   const entries: Entry[] = [];
   const revisionColumn = (value: ReturnType<typeof sql>) => limits ? sql`` : sql`, ${value} AS revision`;
-  const [activity] = limits ? [] : await sql<{ selected: string | null; listed: string | null }[]>`
+  const [activity] = limits ? [] : await sql<{ listed: string | null }[]>`
     SELECT md5(string_agg(p.article_id || ':' || p.revision::text, ',' ORDER BY p.timeline_at DESC, p.article_id)
-             FILTER (WHERE ${selectedCondition(at)})) AS selected,
-           md5(string_agg(p.article_id || ':' || p.revision::text, ',' ORDER BY p.timeline_at DESC, p.article_id)
              FILTER (WHERE ${listedCondition(at)})) AS listed
     FROM publications p WHERE ${listedCondition(at)}`;
   const reports = await sql<{ kind: ReportKind; key: string; t: Date | null; changed: Date; revision?: string }[]>`
@@ -106,8 +104,8 @@ export async function loadDiscoveryEntries(at = new Date(), limits?: { urls: num
   const topics = await topicPageCounts(at, !limits);
   // The terms and the privacy notice are in Chinese only.
   entries.push(
-    { loc: "/", revision: activity?.selected ?? "", changefreq: "hourly", priority: 1 },
-    { loc: "/all", revision: activity?.listed ?? "", changefreq: "hourly", priority: 0.9 },
+    // The front page only redirects here (#34).
+    { loc: "/all", revision: activity?.listed ?? "", changefreq: "hourly", priority: 1 },
     { loc: "/daily", revision: reportRevision("daily"), changefreq: "daily", priority: 0.9 },
     { loc: "/hot", revision: limits ? undefined : sha256(stableJson((await latestHotRanking())?.entries ?? [])), changefreq: "hourly", priority: 0.9 },
     { loc: "/daily/archive", revision: reportRevision("daily"), changefreq: "daily", priority: 0.7 },

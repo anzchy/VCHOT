@@ -8,7 +8,7 @@ import { ENGLISH } from "@aihot/contracts/english";
 import { beijingTime } from "@aihot/contracts/time";
 import { cachedPage, loadOr404, pagePathname } from "../lib/api.server";
 import { pageReuse } from "../lib/page-reuse";
-import { feedListPath, filterParams, hasFeedFilters, itemListLd, listPath, pageMeta, readFilters } from "../lib/seo";
+import { feedListPath, filterParams, hasFeedFilters, itemListLd, listPath, pageMeta, readFilters, siteLd } from "../lib/seo";
 import { ActiveFilters, CategoryTabs, FeedBar, FilterButton, SearchField, TagClear } from "../features/feed/Filters";
 import { PillTabs } from "../components/ui/Tabs";
 import { DayList, Pagination } from "../features/feed/DayList";
@@ -35,14 +35,16 @@ export async function loader({ request }: Route.LoaderArgs) {
   const tab = url.searchParams.get("tab") === "relevance" ? "relevance" : null;
   // Older deep-paging parameters (deep, anchorAt) still open a normal page.
   const page = Math.min(Math.max(Number.parseInt(url.searchParams.get("page") ?? "1", 10) || 1, 1), 50);
+  const upstream = new Headers();
   const data = await loadOr404<PoolResponse>(
     listPath(apiIn("/pool", locale), { ...filterParams(readFilters(url.searchParams)), q, tab, page: page > 1 ? page : null }),
     // The busy page keeps the search, so it can be tried again as it was.
-    { signal: request.signal, busyRedirect: localizePath(`/all/search-busy${url.search}`, locale) },
+    { responseHeaders: upstream, signal: request.signal, busyRedirect: localizePath(`/all/search-busy${url.search}`, locale) },
   );
   // Past the last page of what there is: the last page, with the same search and filters.
   if (data.total > 0 && data.page > data.pageCount) throw redirect(localizePath(pageHref(url.searchParams, data.pageCount), locale));
-  return cachedPage(60, { data });
+  // A minute at most, counted from when the api read it: new reports must not wait longer at the edge or in a browser.
+  return cachedPage(60, { data }, upstream);
 }
 
 export function meta({ loaderData, location }: Route.MetaArgs) {
@@ -57,7 +59,7 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
   // The first page stands in search for the whole list; later pages only shift its reports along, and
   // their links stay followed so every report is still reached.
   const noindex = filtered || page > 1;
-  return pageMeta({
+  const tags = pageMeta({
     locale,
     title,
     description: t(
@@ -66,8 +68,12 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
     ),
     path,
     noindex,
-    jsonLd: noindex ? undefined : itemListLd(path, title, loaderData?.data.items.map((i) => i.title) ?? [], locale),
+    // The front page sends readers here (#34), so this list's first page also says what the site is.
+    jsonLd: noindex ? undefined : [...siteLd(locale), itemListLd(path, title, loaderData?.data.items.map((i) => i.title) ?? [], locale)],
   });
+  // Webmaster platforms look for their verification tag on the (Chinese) front page, which is here.
+  if (path !== "/all" || locale === "en") return tags;
+  return [...tags, ...Object.entries(SITE.siteVerification).map(([name, content]) => ({ name, content }))];
 }
 
 const ALL_BACK = L("全部", "All");

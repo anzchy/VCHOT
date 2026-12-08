@@ -100,18 +100,15 @@ async function waitForBlocked(blocker: number, operation: Promise<unknown>) {
   ]);
 }
 
-for (const lock of ["article", "fact seat", "report snapshot"] as const) {
+for (const lock of ["article", "report snapshot"] as const) {
   test(`a release waiting for the ${lock} lock uses the time after the cutoff`, async (t) => {
     const id = await analyzed(`waiting-${lock}`, editionAt("daily", "2020-01-02", -120));
     await publishArticle(id, { now: editionAt("daily", "2020-01-02", -120) });
     await sql`UPDATE articles SET grouping_status = 'complete', grouped_at = ${editionAt("daily", "2020-01-02", -60)} WHERE id = ${id}`;
-    const [fact] = lock === "fact seat" ? await sql<{ id: number }[]>`INSERT INTO facts (public_id, title) VALUES (${`report-seat-${T}`}, 'fact') RETURNING id` : [];
-    if (fact) await sql`INSERT INTO fact_articles (fact_id, article_id, role) VALUES (${fact.id}, ${id}, 'report')`;
     const acquired = gate<number>();
     const release = gate();
     const holding = sql.begin(async (tx) => {
       if (lock === "article") await tx`SELECT 1 FROM articles WHERE id = ${id} FOR UPDATE`;
-      else if (fact) await tx`SELECT pg_advisory_xact_lock(hashtext(${`seat:${fact.id}`}))`;
       else await tx`SELECT pg_advisory_xact_lock(hashtext('report_candidates'))`;
       const [row] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
       acquired.open(row!.pid);
@@ -128,11 +125,8 @@ for (const lock of ["article", "fact seat", "report snapshot"] as const) {
       await holding;
       await publication;
 
-      const [published] = await sql<{ visible_after: Date; changed_at: Date }[]>`
-        SELECT p.visible_after, l.changed_at FROM publications p JOIN selected_ledger l ON l.article_id = p.article_id
-        WHERE p.article_id = ${id} ORDER BY l.seq DESC LIMIT 1`;
+      const [published] = await sql<{ visible_after: Date }[]>`SELECT p.visible_after FROM publications p WHERE p.article_id = ${id}`;
       assert.equal(published!.visible_after.toISOString(), editionAt("daily", "2020-01-02", 10).toISOString());
-      assert.equal(published!.changed_at.toISOString(), published!.visible_after.toISOString());
       const boundary = editionAt("daily", "2020-01-02");
       assert.equal((await candidates(editionAt("daily", "2020-01-01"), boundary)).some((c) => c.itemId === id), false);
       assert.equal((await candidates(boundary, editionAt("daily", "2020-01-03"))).some((c) => c.itemId === id), true);

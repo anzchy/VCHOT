@@ -13,8 +13,9 @@ import { sha256 } from "../lib/ids.ts";
 import { quotedTweetId } from "../content/posts.ts";
 import { embeddingsAvailable, ensureEmbeddings } from "../providers/embeddings.ts";
 import { GROUP_BODY_CHARS, lexicalSimilarity, reportText, signalText, type CandidateView, type ReportView, type ReadingContext } from "./relate.ts";
-import { groupingEvidenceCondition, ownFactEvidenceCondition, seatedCondition, selectedCondition } from "../publication/scope.ts";
+import { groupingEvidenceCondition, ownFactEvidenceCondition, selectedCondition } from "../publication/scope.ts";
 import { pickRepresentative, REPRESENTATIVE_COLUMNS, type RepresentativeIdentity, type RepresentativeRow } from "../publication/representative.ts";
+import { representativesOnly } from "../publication/items.ts";
 
 /** Reports discovered this recently are candidates (keyed on discovery, so an old page found today still meets its peers). */
 export const RECALL_DAYS = 14;
@@ -320,24 +321,30 @@ const CARD_COLUMNS = sql`p.article_id, p.revision, p.source_id, p.fact_id, f.sto
       p.published_at AS at, a.publication_time AS "publicationTime"
     FROM publications p JOIN articles a ON a.id = p.article_id JOIN sources s ON s.id = p.source_id LEFT JOIN facts f ON f.id = p.fact_id`;
 
+/** One card per fact: its representative, as readers see it (items.ts); independent sources keep their own. */
+async function shownCards<T extends { article_id: string; fact_id: number | null }>(rows: T[]): Promise<T[]> {
+  const kept = new Set((await representativesOnly(rows.map((r) => ({ id: r.article_id, fact_id: r.fact_id })), new Date())).map((r) => r.id));
+  return rows.filter((r) => kept.has(r.article_id));
+}
+
 const cardOf = (c: Omit<CardRow, "score">, score: number): CardRow =>
   ({ ...c, fact_id: c.fact_id === null ? null : Number(c.fact_id), story_id: c.story_id === null ? null : Number(c.story_id), score });
 
 /** The cards of the given sources inside one fact: grouping already found them the same news. */
 export async function factCards(queryId: string, factId: number, only: string[]): Promise<CardRow[]> {
   const rows = await sql<Omit<CardRow, "score">[]>`
-    SELECT ${CARD_COLUMNS} WHERE ${seatedCondition(new Date())} AND p.article_id <> ${queryId} AND p.fact_id = ${factId} AND p.source_id = ANY(${only})`;
-  return rows.map((c) => cardOf(c, 1));
+    SELECT ${CARD_COLUMNS} WHERE ${selectedCondition(new Date())} AND p.article_id <> ${queryId} AND p.fact_id = ${factId} AND p.source_id = ANY(${only})`;
+  return (await shownCards(rows)).map((c) => cardOf(c, 1));
 }
 
 export async function recallCards(queryId: string, queryText: string, at: Date, ownFact: number | null, sources: { skip?: string[]; only?: string[] }, minScore: number, top: number): Promise<CardRow[]> {
-  const pool = await sql<Omit<CardRow, "score">[]>`
+  const pool = await shownCards(await sql<Omit<CardRow, "score">[]>`
     SELECT ${CARD_COLUMNS}
-    WHERE ${seatedCondition(new Date())} AND p.article_id <> ${queryId}
+    WHERE ${selectedCondition(new Date())} AND p.article_id <> ${queryId}
       AND p.timeline_at BETWEEN ${new Date(at.getTime() - CARD_DAYS * 86_400_000)} AND ${new Date(at.getTime() + CARD_DAYS * 86_400_000)}
       AND (${ownFact}::bigint IS NULL OR p.fact_id IS DISTINCT FROM ${ownFact}::bigint)
       ${sources.skip?.length ? sql`AND NOT p.source_id = ANY(${sources.skip})` : sql``}
-      ${sources.only ? sql`AND p.source_id = ANY(${sources.only})` : sql``}`;
+      ${sources.only ? sql`AND p.source_id = ANY(${sources.only})` : sql``}`);
   const scores = await similarReports(queryId, queryText, pool, minScore);
   return pool.filter((c) => scores.has(c.article_id)).map((c) => cardOf(c, scores.get(c.article_id)!))
     .sort((x, y) => y.score - x.score).slice(0, top);

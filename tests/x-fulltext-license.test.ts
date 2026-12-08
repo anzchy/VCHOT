@@ -119,7 +119,7 @@ async function summaryMarkdown(f: Fixture) {
 
 async function summaryLists(f: Fixture) {
   // The group's report list carries titles and sources only, no summaries.
-  for (const [path, summary] of [[`/api/site/timeline?tag=${f.key}`, true], [`/api/site/pool?tag=${f.key}`, true], [`/api/site/groups/${f.fact}/reports`, false]] as const) {
+  for (const [path, summary] of [[`/api/site/pool?tag=${f.key}`, true], [`/api/site/groups/${f.fact}/reports`, false]] as const) {
     const response = await get(path);
     assert.ok(response.body.includes(f.id), `${path} 确实包含目标条目`);
     if (summary) assert.ok(response.body.includes(f.summary!), `${path} 保留摘要`);
@@ -224,7 +224,7 @@ for (const kind of ["x_search", "rss"] as const) {
       if (full && syndicate) assert.ok(fullFeed.includes(f.zh));
       else noContent(fullFeed, f);
       for (const path of ["/feed.xml", "/feed/all.xml"]) noContent(await feedItem(path, f), f);
-      const v1 = await get(`/api/v1/items?mode=selected&q=${f.key}`);
+      const v1 = await get(`/api/v1/items?q=${f.key}`);
       assert.ok(v1.body.includes(f.id));
       noContent(v1.body, f);
     });

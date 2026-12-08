@@ -118,6 +118,18 @@ test("withdrawn articles stay out of lists and counts", async () => {
   assert.equal(summary.latest?.title, `Kimi 发布新模型 ${T}`, "the index shows the newest public article");
 });
 
+test("a fact's selected reports list once on its topic, under its representative, and count once", async () => {
+  const launch = await story(`MiniMax 发布新模型 ${T}`);
+  const f = await fact(launch.id, "MiniMax 发布新模型");
+  const official = await report({ source: OFFICIAL, at: hoursAgo(8), title: `MiniMax 官方发布新模型 ${T}`, subjects: ["minimax"], fact: f });
+  await report({ source: MEDIA, at: hoursAgo(7), title: `MiniMax 新模型发布 ${T}`, subjects: ["minimax"], fact: f });
+  const other = await report({ at: hoursAgo(6), title: `MiniMax 另一件事 ${T}`, subjects: ["minimax"] });
+
+  const data = await page("minimax");
+  assert.deepEqual(ids(data.items), [other, official]);
+  assert.equal(data.topic.total, 2);
+});
+
 test("every topic has a page; unknown topics and pages past the end have none", async () => {
   const empty = await page("hydrogen-storage");
   assert.equal(empty.topic.indexable, false, "a topic without content is not indexed");

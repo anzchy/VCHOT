@@ -12,10 +12,9 @@ import { InvalidCursorError } from "@aihot/backend/lib/cursor";
 import { exportMarkdown, loadItemDetail } from "@aihot/backend/publication/detail";
 import { itemUrl } from "@aihot/backend/publication/links";
 import { loadPool, SearchBusyError } from "@aihot/backend/publication/pool";
-import { loadTimeline } from "@aihot/backend/publication/timeline";
 import { loadStoryFollowups } from "@aihot/backend/publication/followups";
 import { loadGroupReports } from "@aihot/backend/publication/groups";
-import { hotSearchLinks, loadHotStrip } from "@aihot/backend/publication/hot";
+import { hotSearchLinks } from "@aihot/backend/publication/hot";
 import { loadChangelog, siteMeta } from "@aihot/backend/site/meta";
 import { loadContact, loadMakerAvatar } from "@aihot/backend/site/contact";
 import { loadSiteStats } from "@aihot/backend/site/stats";
@@ -99,26 +98,14 @@ function registerReading(app: FastifyInstance, lang: Locale, base: string) {
   app.get(`${base}/changelog`, siteHandler(async (req, reply) =>
     send(req, reply, loadChangelog(), english.changelog, { etagPrefix: "changelog", cacheControl: "public, max-age=300, s-maxage=300" })));
 
-  app.get(`${base}/timeline`, siteHandler(async (req, reply) => {
-    const q = looseQuery(req);
-    const filters = parseFilters(q);
-    const limit = clampedInt(q.limit, 1, 40, 20);
-    const unfiltered = filters.channel === "all" && !filters.category && !filters.tag && !q.cursor;
-    const [data, hot] = await Promise.all([
-      loadTimeline({ ...filters, cursor: q.cursor || null, limit }),
-      unfiltered ? loadHotStrip() : null,
-    ]);
-    // Any cache in front and the home page built from this answer share one absolute deadline.
-    reply.header("X-Accel-Expires", `@${Math.floor(Date.now() / 1000) + 60}`);
-    return send(req, reply, { ...data, hot }, english.timeline, { etagPrefix: "tl", cacheControl: "public, max-age=60, s-maxage=60" });
-  }));
-
   app.get(`${base}/pool`, siteHandler(async (req, reply) => {
     const q = looseQuery(req);
     const filters = parseFilters(q);
     const page = clampedInt(q.page, 1, 50, 1);
     const search = q.q?.trim() ? q.q.trim().slice(0, 200) : null;
     const tab = q.tab === "relevance" ? "relevance" : "time";
+    // Any cache in front and the page built from this answer share one absolute deadline.
+    reply.header("X-Accel-Expires", `@${Math.floor(Date.now() / 1000) + 60}`);
     return send(req, reply, await loadPool({ ...filters, q: search, tab, page }), english.pool, { etagPrefix: "pool", cacheControl: "public, max-age=60, s-maxage=60" });
   }));
 

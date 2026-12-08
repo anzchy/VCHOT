@@ -28,3 +28,10 @@ test("llms and sitemap build from current topic scope rather than a cached direc
   assert.equal(sitemap.statusCode, 200);
   assert.ok(!sitemap.body.includes("/topics/minimax</loc>"));
 });
+
+test("the pages sitemap lists 全部动态, not the front page that only redirects to it", async () => {
+  const pages = await app.inject("/sitemaps/pages.xml");
+  assert.equal(pages.statusCode, 200);
+  assert.match(pages.body, /<loc>[^<]*\/all<\/loc>/);
+  assert.doesNotMatch(pages.body, /<loc>https?:\/\/[^/<]+\/?<\/loc>/, "/ answers with a redirect");
+});

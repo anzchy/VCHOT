@@ -205,7 +205,7 @@ const agentEnglish = () => [
 ];
 
 const englishAnswers = () => [
-  "/api/site/en/timeline", "/api/site/en/pool", "/api/site/en/pool?q=%E7%94%B2%E5%85%AC%E5%8F%B8",
+  "/api/site/en/pool", "/api/site/en/pool?q=%E7%94%B2%E5%85%AC%E5%8F%B8",
   `/api/site/en/items/${site.a}`, `/api/site/en/items/${site.b}`, `/api/site/en/items/${site.zhBody}`, `/api/site/en/items/availability?ids=${site.a},${site.b}`,
   `/api/site/en/stories/${site.story}`, `/api/site/en/stories/${site.single}`, `/api/site/en/stories/${site.story}/followups`,
   `/api/site/en/groups/${site.fact}/reports`, "/api/site/en/stats",
@@ -217,13 +217,13 @@ const englishAnswers = () => [
 ];
 
 test("without an English edition there are no English answers and nothing to translate", { skip: ENGLISH !== null }, async () => {
-  for (const url of ["/api/site/en/timeline", "/en/feed.xml", "/en/feed/daily.xml", "/og/en/site.png"]) assert.equal((await app.inject({ method: "GET", url })).statusCode, 404, url);
+  for (const url of ["/api/site/en/pool", "/en/feed.xml", "/en/feed/daily.xml", "/og/en/site.png"]) assert.equal((await app.inject({ method: "GET", url })).statusCode, 404, url);
   for (const url of ["/api/v1/items?lang=en", "/api/v1/agent/hot?lang=en"]) assert.equal((await app.inject({ method: "GET", url })).statusCode, 400, `${url}: no lang to take`);
   assert.deepEqual(await translateEnglish(), { stored: 0, failed: 0, calls: 0 });
 });
 
 test("once the worker has run, English answers carry no Chinese the site wrote, and Chinese answers are unchanged", { skip: ENGLISH === null }, async () => {
-  const chineseBefore = await get("/api/site/timeline");
+  const chineseBefore = await get("/api/site/pool");
   const reportBefore = await get("/api/site/reports/weekly/2099-W01");
   const totals = await translateEnglish(RUN);
   assert.ok(totals.stored > 0 && totals.failed === 0, JSON.stringify(totals));
@@ -248,7 +248,7 @@ test("once the worker has run, English answers carry no Chinese the site wrote, 
   assert.equal(weekly.title, `${(await get("/api/site/reports/weekly/2099-W01")).title.split(" ")[0]} Weekly · 2099-W01`);
   const daily = await get("/api/site/en/reports/daily/2099-01-02");
   assert.equal(daily.sections[0].items[1].title, english("编辑前的旧标题"), "an issue's own frozen words are translated as they stand");
-  assert.deepEqual(await get("/api/site/timeline"), chineseBefore, "Chinese answers never read the English");
+  assert.deepEqual(await get("/api/site/pool"), chineseBefore, "Chinese answers never read the English");
   assert.deepEqual(await get("/api/site/reports/weekly/2099-W01"), reportBefore);
 
   const releases = (await get("/api/site/changelog")).releases;
@@ -267,7 +267,7 @@ test("once the worker has run, English answers carry no Chinese the site wrote, 
 
 test("an edited text shows its Chinese, its card with it, until it is translated again", { skip: ENGLISH === null }, async () => {
   await sql`UPDATE publications SET title = ${`甲公司发布新模型（更正）${T}`} WHERE article_id = ${site.b}`;
-  const card = async () => (await get("/api/site/en/timeline")).cards.map((c: any) => c.item).find((i: any) => i.id === site.b);
+  const card = async () => (await get("/api/site/en/pool")).items.find((i: any) => i.id === site.b);
   const stale = await card();
   assert.equal(stale.title, `甲公司发布新模型（更正）${T}`);
   assert.equal(stale.summary, "乙实验室的评测显示新模型在编码上领先。", "never half in each language");
@@ -511,7 +511,7 @@ test("v1, the Agent addresses and the MCP tools in English: English pages, the n
   const guideEn = await text("/api/v1/agent?lang=en");
   assert.ok(guideEn.includes(`(${origin}/en)`) && guideEn.includes(`give ${origin}/en.`), "the English guide sends readers to the English home");
   const ability = serverModules().flatMap((m) => m.agent?.abilities ?? [])[0];
-  for (const url of ["/api/v1/items?lang=fr", "/api/v1/selected/snapshot?lang=en", ...(ability ? [`/api/v1/agent${ability.path}?lang=en`] : [])]) {
+  for (const url of ["/api/v1/items?lang=fr", ...(ability ? [`/api/v1/agent${ability.path}?lang=en`] : [])]) {
     assert.equal((await app.inject({ method: "GET", url })).statusCode, 400, url);
   }
   const mcp = await tool(MCP_TOOL_NAMES.hot, { lang: "en" });

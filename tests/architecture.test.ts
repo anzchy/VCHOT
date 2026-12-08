@@ -128,10 +128,10 @@ test("public routes read content only through the public read layer", () => {
   assert.deepEqual(found, [], "a public route imports backend internals; add or reuse a function in publication/");
 });
 
-// Engine tables whose rules must not be rewritten elsewhere: the public projection and its sync ledger,
+// Engine tables whose rules must not be rewritten elsewhere: the public projection,
 // paid receipts, content pushes, grouping, and the audit trail. Other code reads them freely.
 const OWNERS: Record<string, string> = {
-  publications: "publication/", selected_ledger: "publication/", selected_state: "publication/", pool_search: "publication/",
+  publications: "publication/", pool_search: "publication/",
   receipts: "providers/receipts.ts", receipt_attempts: "providers/receipts.ts", embeddings: "providers/embeddings.ts",
   deliveries: "notify/",
   facts: "events/", fact_articles: "events/", stories: "events/", story_signals: "events/", story_aliases: "events/", story_links: "events/",

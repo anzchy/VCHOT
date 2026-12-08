@@ -36,8 +36,9 @@ function registerIn(app: FastifyInstance, lang: FeedLanguage) {
       return feedError(reply);
     }
   };
-  app.get(at("/feed.xml"), item("selected"));
-  app.get(at("/feed/full.xml"), item("selected-full"));
+  // /feed/all.xml predates the removal of 精选 and serves the same feed as /feed.xml.
+  app.get(at("/feed.xml"), item("all"));
+  app.get(at("/feed/full.xml"), item("all-full"));
   app.get(at("/feed/all.xml"), item("all"));
   for (const kind of REPORT_KINDS) {
     app.get(at(`/feed/${kind}.xml`), async (req, reply) => {
@@ -54,7 +55,7 @@ function registerIn(app: FastifyInstance, lang: FeedLanguage) {
       const file = (req.params as { file: string }).file;
       const slug = file.replace(/\.xml$/, "");
       if (!file.endsWith(".xml") || !isFeedCategory(slug)) return reply.code(404).type("text/plain; charset=utf-8").send("Not found");
-      const kind = full ? "selected-full" : "selected";
+      const kind = full ? "all-full" : "all";
       try {
         return await sendFeed(req, reply, await itemFeed(kind, slug, { lang }), lang);
       } catch (error) {

@@ -12,7 +12,7 @@ import { chatJson } from "../providers/llm.ts";
 import { completeReceipt } from "../providers/receipts.ts";
 import { republishTx } from "../publication/publish.ts";
 import { echoesOfIndependent, independentOfEcho, independentSelectedSources, isIndependentSelectedSource } from "../publication/rules.ts";
-import { foldableSelectionCondition, seatedCondition } from "../publication/scope.ts";
+import { foldableSelectionCondition, selectedCondition } from "../publication/scope.ts";
 import { factCards, recallCards, type CardRow } from "./recall.ts";
 import { PAIR_SYSTEM, PairSchema, RELATE_PROMPT_VERSION, STORY_REVIEW_MIN_CONFIDENCE, TIE_MIN_CONFIDENCE, pairUser, reportText, type ReportView } from "./relate.ts";
 
@@ -83,7 +83,7 @@ async function firstSame(reader: Reader, cards: CardRow[]): Promise<CardRow | nu
 
 /** Whether a fact already has a card its other reports fold under. */
 export async function factHasCard(factId: number): Promise<boolean> {
-  const [row] = await sql`SELECT 1 FROM publications p WHERE p.fact_id = ${factId} AND ${seatedCondition(new Date())} AND ${foldableSelectionCondition()} LIMIT 1`;
+  const [row] = await sql`SELECT 1 FROM publications p WHERE p.fact_id = ${factId} AND ${selectedCondition(new Date())} AND ${foldableSelectionCondition()} LIMIT 1`;
   return !!row;
 }
 

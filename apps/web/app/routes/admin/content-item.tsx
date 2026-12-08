@@ -42,7 +42,7 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [presentation, setPresentation] = useState<AdminPresentationRefresh | null>(null);
   const [visibility, setVisibility] = useState<string>(p?.visibility ?? "public");
-  const [fields, setFields] = useState({ title: "", summary: "", reason: "", category: "", tags: "", scoreMode: "", score: "", selected: "", silent: "" });
+  const [fields, setFields] = useState({ title: "", summary: "", reason: "", category: "", tags: "", scoreMode: "", score: "", selected: "" });
   const [mergeInto, setMergeInto] = useState("");
   const version = c.override?.version ?? 0;
   const base = `/api/admin/content/${encodeURIComponent(a.id)}`;
@@ -60,7 +60,6 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
       scoreMode: f.score === null ? "none" : typeof f.score === "number" ? "value" : "",
       score: typeof f.score === "number" ? String(f.score) : "",
       selected: f.selected === undefined ? "" : String(f.selected),
-      silent: f.silent === undefined ? "" : String(f.silent),
     });
     setDialog("override");
   };
@@ -200,22 +199,7 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
                 </div>
               )}
             </Step>
-            <Step title="精选同步流水" meta={`${c.ledger.length} 条`} tone={c.ledger.length ? "accent" : "muted"}>
-              {c.ledger.length ? (
-                <ul className="space-y-1">
-                  {c.ledger.map((l) => (
-                    <li key={l.seq} className="flex gap-2">
-                      <span className="num text-ink-4">#{l.seq}</span>
-                      <Badge tone={l.op === "remove" ? "warn" : "ok"}>{l.op}</Badge>
-                      <span className="num text-ink-4">写入 {bj(l.changed_at)}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <span className="text-ink-4">没有进入过精选同步流</span>
-              )}
-            </Step>
-            <Step title="事件归组" tone={story ? "accent" : "muted"} meta={a.grouped_at ? `归组于 ${bj(a.grouped_at, true)}` : "未归组"}>
+            <Step title="事件归组" last tone={story ? "accent" : "muted"} meta={a.grouped_at ? `归组于 ${bj(a.grouped_at, true)}` : "未归组"}>
               {c.membership.map((m) => (
                 <div key={m.fact_id} className="mb-2">
                   <div>
@@ -245,21 +229,6 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
                 {c.membership.length > 0 && <Button size="sm" onClick={() => setDialog("detach")}>移出事件</Button>}
                 {story?.story_id && <Button size="sm" onClick={() => setDialog("merge")}>把这个事件并入…</Button>}
               </div>
-            </Step>
-            <Step title="投递" last meta={`${c.deliveries.length} 条`} tone={c.deliveries.some((d) => d.status === "unknown") ? "bad" : c.deliveries.length ? "accent" : "muted"}>
-              {c.deliveries.length ? (
-                <ul className="space-y-1">
-                  {c.deliveries.map((d, i) => (
-                    <li key={i} className="flex flex-wrap gap-2">
-                      <span>{d.target_key}</span>
-                      <Badge tone={d.status === "sent" ? "ok" : d.status === "unknown" ? "bad" : "muted"}>{d.status}</Badge>
-                      <span className="num text-ink-4">{bj(d.created_at)}{d.sent_at ? ` → ${bj(d.sent_at)}` : ""}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <span className="text-ink-4">没有推送记录</span>
-              )}
             </Step>
           </ol>
         </Card>
@@ -309,7 +278,7 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
       <ReasonDialog
         open={dialog === "visibility"}
         title="公开范围"
-        description="改动会同时作用于网页、API、RSS、MCP、同步流和搜索索引，并刷新缓存。来源方要求下架时，先核实身份与范围。"
+        description="改动会同时作用于网页、API、RSS、MCP 和搜索索引，并刷新缓存。来源方要求下架时，先核实身份与范围。"
         danger={visibility === "withdrawn"}
         confirmLabel="应用"
         busy={pending === "visibility"}
@@ -352,7 +321,7 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
           if (fields.scoreMode === "none") next.score = null;
           else if (fields.scoreMode === "value") next.score = Number(fields.score);
           else if (c.override?.fields.score !== undefined) clear.push("score");
-          for (const k of ["selected", "silent"] as const) {
+          for (const k of ["selected"] as const) {
             if (fields[k] === "true" || fields[k] === "false") next[k] = fields[k] === "true";
             else if (c.override?.fields[k] !== undefined) clear.push(k);
           }
@@ -383,13 +352,6 @@ export default function ContentItem({ loaderData }: Route.ComponentProps) {
               <option value="">按模型</option>
               <option value="true">强制入选</option>
               <option value="false">强制不选</option>
-            </Select>
-          </Field>
-          <Field label="推送">
-            <Select value={fields.silent} onChange={(e) => setFields({ ...fields, silent: e.target.value })}>
-              <option value="">正常</option>
-              <option value="true">静默（入选也不推送）</option>
-              <option value="false">取消静默</option>
             </Select>
           </Field>
         </div>

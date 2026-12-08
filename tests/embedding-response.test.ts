@@ -183,8 +183,8 @@ test("expired recall vectors are pruned while active candidates and reading-wind
       await sql`INSERT INTO articles (id, source_id, identity_key, url, title, discovered_at, timeline_at) VALUES (${aid}, ${sourceId}, ${aid}, ${`https://example.com/${aid}`}, ${aid}, ${disc}, ${disc})`;
     }
     for (const [aid, disc] of [[oldSelected, thirtyDaysAgo], [ancientSelected, eightyDaysAgo]] as const) {
-      await sql`INSERT INTO publications (article_id, source_id, channel, url, title, discovered_at, timeline_at, sort_at, visible_after, selected, seat, eligible, visibility)
-                VALUES (${aid}, ${sourceId}, 'news', ${`https://example.com/${aid}`}, ${aid}, ${disc}, ${disc}, ${disc}, ${disc}, true, true, true, 'public')`;
+      await sql`INSERT INTO publications (article_id, source_id, channel, url, title, discovered_at, timeline_at, sort_at, visible_after, selected, eligible, visibility)
+                VALUES (${aid}, ${sourceId}, 'news', ${`https://example.com/${aid}`}, ${aid}, ${disc}, ${disc}, ${disc}, ${disc}, true, true, 'public')`;
     }
     answer = { data: [0, 1, 2, 3].map((index) => ({ index, embedding: vector(index + 1) })) };
     await ensureEmbeddings([

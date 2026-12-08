@@ -1,4 +1,4 @@
-// Daily housekeeping: expired leases, old run history, events the hub took, feedback screenshots left behind,
+// Daily housekeeping: old run history, events the hub took, feedback screenshots left behind,
 // derived caches, aged-out recall vectors, and raw provider payloads on settled receipts past their review
 // window (keeping every receipt row, logical key, request summary, usage and attempt ledger intact), plus the
 // site's modules' own periods (their server.ts retention).
@@ -45,7 +45,6 @@ export async function dailyRetention(now = new Date()) {
   // The modules' periods first (their aggregates before their deletions, as the engine's).
   const modules: Record<string, unknown> = {};
   for (const m of serverModules()) if (m.retention) Object.assign(modules, await m.retention(now));
-  const leases = await sql`DELETE FROM delivery_leases WHERE expires_at < ${now}`;
   const expiredFeedbackBans = await sql.begin(tx => expireFeedbackBans(tx, now));
   const expiredFeedbackState = await pruneFeedbackSubmissionState(now);
   // Scheduled-task history: 30 days (failures 90) is enough for the runs view.
@@ -69,7 +68,6 @@ export async function dailyRetention(now = new Date()) {
   });
   return {
     ...modules,
-    deletedLeases: leases.count,
     expiredFeedbackBans,
     expiredFeedbackState,
     deletedJobRuns: runs.count,
