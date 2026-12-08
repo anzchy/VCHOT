@@ -431,6 +431,20 @@ test("a headline editorial prefix leaves attributed completed funding unchanged"
   ]);
 });
 
+test("quoted descriptions do not replace the company or make an undetermined deal count", async () => {
+  const day = "2024-12-18";
+  const origin = await publish("“中国版星舰”太空起源完成数千万元两轮融资，分享投资、天使基石联合投资", day + "T01:00:00Z");
+  const databricks = await publish("“Snowflake劲敌”Databricks完成30亿美元战略融资：估值跃升至1880亿美元，AI数据平台价值持续重估", day + "T02:00:00Z");
+  await publish("143亿美元投资换一员“大将”！Meta与Scale AI之间完成交易", day + "T03:00:00Z");
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), new Map([
+    [origin, "太空起源"], [databricks, "Databricks"],
+  ]));
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
