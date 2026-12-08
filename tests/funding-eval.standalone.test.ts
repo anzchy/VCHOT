@@ -80,8 +80,8 @@ test("a rumour is paired only with its own deal's confirmation", async () => {
 });
 
 test("the frozen sets refuse to run without --final", async () => {
-  for (const set of ["holdout-r2", "rumours-r2", "negatives-r2", "roundups-r2"]) {
-    await assert.rejects(exec(process.execPath, [script, "--set", set]), (error: { code?: number }) => error.code === 2);
+  for (const set of ["holdout-r3", "rumours-r3", "negatives-r3", "roundups-r3"]) {
+    await assert.rejects(exec(process.execPath, [script, "--set", set]), (error: { code?: number; stderr?: string }) => error.code === 2 && /frozen evaluation/.test(error.stderr ?? ""));
   }
 });
 

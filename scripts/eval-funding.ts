@@ -10,9 +10,10 @@
 //   node scripts/eval-funding.ts --set order          A / AB / ABC / BC cases and input-order independence
 //   node scripts/eval-funding.ts --set cases          fictional parse cases (fields a rule must keep or drop)
 //   node scripts/eval-funding.ts --set history        hand-paired gaps for the 30-day merge and 60-day rumour windows
+// Archived development material: holdout-r2 | rumours-r2 | negatives-r2 | roundups-r2
 // Frozen (once each, after the parser and the gates are committed, with --final):
-//   --set holdout-r2 | rumours-r2 | negatives-r2 | roundups-r2
-// Add --json for machine output, --show for per-report detail.
+//   --set holdout-r3 | rumours-r3 | negatives-r3 | roundups-r3
+// --final includes all per-report details. Outside final runs, --show displays discrepancies.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -404,7 +405,7 @@ function cases() {
 
 // ---------------------------------------------------------------- main
 
-const FROZEN = ["holdout-r2", "rumours-r2", "negatives-r2", "roundups-r2"];
+const FROZEN = ["holdout-r3", "rumours-r3", "negatives-r3", "roundups-r3"];
 const set = values.set!;
 if (FROZEN.includes(set) && !values.final) {
   console.error(`--set ${set} is a frozen evaluation: run it once, after the parser and gates are committed, with --final.`);
@@ -419,10 +420,10 @@ const result =
   : set === "history" ? history()
   : set === "order" ? order()
   : set === "cases" ? cases()
-  : set === "holdout-r2" ? (({ reports, labels }) => evaluate(set, reports, labels))(labelledFile("holdout-r2.json"))
-  : set === "rumours-r2" ? rumours(set, "rumours-r2.json")
-  : set === "negatives-r2" ? negatives(set, "negatives-r2.json")
-  : set === "roundups-r2" ? roundups(set, "roundups-r2.json")
+  : (set === "holdout-r2" || set === "holdout-r3") ? (({ reports, labels }) => evaluate(set, reports, labels))(labelledFile(`${set}.json`))
+  : (set === "rumours-r2" || set === "rumours-r3") ? rumours(set, `${set}.json`)
+  : (set === "negatives-r2" || set === "negatives-r3") ? negatives(set, `${set}.json`)
+  : (set === "roundups-r2" || set === "roundups-r3") ? roundups(set, `${set}.json`)
   : (() => { console.error(`unknown --set ${set}`); process.exit(2); })();
 
 if (!values.show && !values.final && "detail" in result) delete (result as { detail?: unknown }).detail;
