@@ -1,0 +1,84 @@
+// The funding table (ADR-0003): a derived table of the public funding articles, rebuilt whole and read
+// through a version guard. For now one article is one row (issue #19); merging rounds comes later (#21).
+import { beijingDate } from "@aihot/contracts/time";
+import { sql } from "@aihot/backend/db";
+import { publicSourceName } from "@aihot/backend/publication/rules";
+import { listedCondition } from "@aihot/backend/publication/scope";
+
+/** The category the table is built from (industry/taxonomy.ts). */
+const FUNDING = "funding";
+
+/**
+ * An article the table takes, over `publications p JOIN sources s`: listed now (scope.ts), of the funding
+ * category, from an editorial source. The rebuild reads its input with it and the read guard checks each
+ * row's articles against it, so a row shows only while every article it was built from still qualifies.
+ */
+function fundingArticleCondition(now: Date) {
+  return sql`${listedCondition(now)} AND p.category = ${FUNDING} AND s.participation_mode = 'editorial'`;
+}
+
+/**
+ * Replaces the whole table in one transaction (DELETE then insert, never TRUNCATE, which would block readers):
+ * readers see the previous table until it commits, and all of it if it fails. Its input is one statement.
+ */
+export async function rebuildFundingRounds(now = new Date()): Promise<{ rows: number }> {
+  return sql.begin(async (tx) => {
+    const input = await tx<Array<{ article_id: string; revision: number; title: string; summary: string | null; published_at: Date }>>`
+      SELECT p.article_id, p.revision, p.title, p.summary, p.published_at
+      FROM publications p JOIN sources s ON s.id = p.source_id
+      WHERE ${fundingArticleCondition(now)}
+      ORDER BY p.published_at, p.article_id`;
+    await tx`DELETE FROM funding_rounds`;
+    for (const a of input) {
+      const [round] = await tx<{ id: string }[]>`
+        INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary)
+        VALUES (${beijingDate(a.published_at)}, ${a.published_at}, ${a.title}, ${a.summary}) RETURNING id`;
+      await tx`INSERT INTO funding_round_articles (round_id, article_id, revision) VALUES (${round!.id}, ${a.article_id}, ${a.revision})`;
+    }
+    return { rows: input.length };
+  });
+}
+
+export interface FundingDailyRow {
+  /** The article's id: its page is /items/<id>. */
+  id: string;
+  title: string;
+  summary: string | null;
+  publishedAt: string;
+  source: { name: string };
+}
+
+export interface FundingDaily {
+  /** The newest Beijing day with a row shown, or null while there is none. */
+  day: string | null;
+  count: number;
+  rows: FundingDailyRow[];
+}
+
+/**
+ * The newest day's rows, newest first, in one statement (one snapshot). A row whose article is no longer the
+ * revision it was built from, or no longer qualifies, is hidden until the next rebuild; the source's name is
+ * read as it is now, since renaming a source does not change an article's revision.
+ */
+export async function loadFundingDaily(now = new Date()): Promise<FundingDaily> {
+  const rows = await sql<Array<{ day: string; disclosed_at: Date; title: string; summary: string | null; id: string; source_name: string }>>`
+    WITH shown AS (
+      SELECT r.* FROM funding_rounds r
+      WHERE NOT EXISTS (
+        SELECT 1 FROM funding_round_articles m
+        WHERE m.round_id = r.id AND NOT EXISTS (
+          SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id
+          WHERE p.article_id = m.article_id AND p.revision = m.revision AND ${fundingArticleCondition(now)})))
+    SELECT shown.disclosed_on::text AS day, shown.disclosed_at, shown.title, shown.summary, m.article_id AS id, s.name AS source_name
+    FROM shown
+      JOIN funding_round_articles m ON m.round_id = shown.id
+      JOIN publications p ON p.article_id = m.article_id
+      JOIN sources s ON s.id = p.source_id
+    WHERE shown.disclosed_on = (SELECT max(disclosed_on) FROM shown)
+    ORDER BY shown.disclosed_at DESC, m.article_id`;
+  return {
+    day: rows[0]?.day ?? null,
+    count: rows.length,
+    rows: rows.map((r) => ({ id: r.id, title: r.title, summary: r.summary, publishedAt: r.disclosed_at.toISOString(), source: { name: publicSourceName(r.source_name) } })),
+  };
+}
