@@ -210,7 +210,7 @@ const ROUNDUP = /(?:一周|本周|上周|每周|周报|日报|早报|晚报|快�
 const PLANNED_ACTION = /^\s*(?:完成|融资|募资|筹资|筹集|募集|增资|领投|跟投|投资|注资|入股|获投|收购|向|对|进行|启动|参与|引入|关闭|交割|新一?轮|[\d一二三四五六七八九十百千万亿]|(?:Pre-)?[A-H][+\d]*\s*轮)/i;
 function plansTransaction(rest: string): boolean {
   // 「华拟投资完成B轮融资」: 投资 belongs to the name when a complete financing predicate follows.
-  return PLANNED_ACTION.test(rest) && !/^投资\s*(?:宣布|正式|已)?完成[^，,。；;]*(?:融资|募资)/.test(rest);
+  return PLANNED_ACTION.test(rest) && !/^投资\s*(?:宣布|正式|已)?完成[^，,。；;]*(?:融资|募资)(?!\s*的)/.test(rest);
 }
 const AMOUNT_HEDGE = /^(?:有望|预计|或将)$/;
 const AMOUNT_AFTER = /^\s*(?:超过?|逾|达到?|突破|至|近|约|上|过|翻倍|数)?\s*(?:\d|[一二三四五六七八九十百千万亿]+(?:元|美元)|估值)/;
