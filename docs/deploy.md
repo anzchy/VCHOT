@@ -101,12 +101,14 @@ docker compose run --rm setup && docker compose up -d
 
 #### 所有出口改读全部动态，删掉精选同步、精选推送和存下的代表条目（2026 年 12 月 7 日）
 
-**这次会删数据，先按下面“备份”一节备份数据库。** `setup` 会执行四条迁移：
+**这次会删数据，先按下面“备份”一节备份数据库。** `setup` 会执行六条迁移，前四条删东西：
 
 - `0201_drop_selected_ledger.sql` 删掉 `selected_ledger` 表（精选同步的变更账本）；
 - `0202_drop_selected_state.sql` 删掉 `selected_state` 表（精选同步记下的当前集合）；
 - `0203_drop_publications_seat.sql` 删掉 `publications.seat` 列（每件事存下的代表条目，现在读取时现选）；
-- `0204_drop_delivery_leases.sql` 删掉 `delivery_leases` 表（精选推送防止同一件事推两次的租约）。
+- `0204_drop_delivery_leases.sql` 删掉 `delivery_leases` 表（精选推送防止同一件事推两次的租约）；
+- `0205_publication_release_selection_stats.sql` 重建统计对象 `publications_release_selection_stats`：它原本也建在 `seat` 列上，删列时被一起删掉；现在只建在 `visibility`、`selected`、`visible_after` 上，让查询计划仍知道这几个条件相关；
+- `0206_analyze_publication_release.sql` 对这三列执行一次 `ANALYZE`，统计立即可用，不用等自动清理。表大时要几秒到几十秒，期间读写照常。
 
 旧代码还会读写这些表和列，所以一次发布完：按上面的顺序先停掉旧的 API、worker 和 web，再迁移，再启动新版本，不要让新旧版本同时运行。
 

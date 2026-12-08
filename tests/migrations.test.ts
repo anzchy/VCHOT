@@ -137,3 +137,15 @@ test("IF NOT EXISTS must not turn an invalid or wrong-table index into a success
   })), /different table/);
   assert.equal((await db`SELECT 1 FROM schema_migrations WHERE name IN ('9006_invalid.sql', '9007_wrong_table.sql')`).length, 0);
 });
+
+// 0056 taught the planner that selection and the release gate are correlated; dropping a column the
+// statistics object names (0203, publications.seat) drops the whole object. Every exit still filters
+// on visibility, selected and visible_after, so the migrated schema must still carry it.
+test("the release gate's joint statistics survive the seat column's removal", async () => {
+  const rows = await db<{ kinds: string[]; columns: string[] }[]>`
+    SELECT x.stxkind::text[] AS kinds, array_agg(a.attname::text ORDER BY a.attname) AS columns
+    FROM pg_statistic_ext x JOIN pg_attribute a ON a.attrelid = x.stxrelid AND a.attnum = ANY(x.stxkeys)
+    WHERE x.stxname = 'publications_release_selection_stats' AND x.stxrelid = 'publications'::regclass
+    GROUP BY x.stxkind`;
+  assert.deepEqual([...rows], [{ kinds: ["m"], columns: ["selected", "visibility", "visible_after"] }]);
+});
