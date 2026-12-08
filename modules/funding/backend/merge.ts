@@ -28,7 +28,7 @@ interface Round {
   fields: FundingFields;
 }
 
-type RoundLabel = { display: string; key: string };
+type RoundLabel = { display: string; key: string; multi?: true };
 const nfkc = (s: string) => s.normalize("NFKC");
 const REGIONS = "北京|上海|天津|重庆|深圳|广州|杭州|苏州|南京|无锡|常州|宁波|合肥|武汉|成都|西安|长沙|郑州|济南|青岛|厦门|福州|珠海|东莞|佛山|昆山|嘉兴|绍兴|扬州|连云港|大连|沈阳|哈尔滨|长春|石家庄|太原|南昌|贵阳|昆明|南宁|海口|兰州|西宁|银川|乌鲁木齐|呼和浩特|拉萨|香港|澳门|台湾|江苏|浙江|广东|山东|河南|河北|湖北|湖南|四川|福建|安徽|江西|陕西|山西|辽宁|吉林|黑龙江|云南|贵州|广西|海南|甘肃|青海|宁夏|新疆|内蒙古|西藏|中国|美国|英国|日本|韩国|德国|法国|新加坡|开曼";
 /** A parenthesis that only names a place (（上海）, （中国）) is a note, not an alias. */
@@ -148,11 +148,11 @@ function readLabel(title: string, summary: string): RoundLabel {
   if (joint) {
     for (const text of [deal, leadAnnounces ? lead : ""]) {
       const latest = LATEST.exec(text);
-      if (latest) return { display: `${latest[1]!.replace(/\s+/g, "")}轮`, key: keyOf(latest[1]!) };
+      if (latest) return { display: `${latest[1]!.replace(/\s+/g, "")}轮`, key: keyOf(latest[1]!), multi: true };
     }
-    if (titleKeys.length > 1) return { display: titleRuns.map((r) => r.display).join("、"), key: titleKeys[titleKeys.length - 1]! };
-    if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]! };
-    return { display: titleRuns[0]?.display ?? "多轮", key: "未标注" };
+    if (titleKeys.length > 1) return { display: titleRuns.map((r) => r.display).join("、"), key: titleKeys[titleKeys.length - 1]!, multi: true };
+    if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
+    return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
   }
   if (titleRuns.length) return { display: titleRuns[0]!.display, key: titleKeys[0]! };
   // 新一轮 in the title says the source does not know the stage; the summary is not asked.
@@ -301,10 +301,10 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     // Only the first report's names can attract another report. An ambiguous report stands alone.
     const companyKey = matches.length === 1 ? matches[0]![0] : report.article_id;
     if (matches.length === 0) anchors.set(companyKey, names);
-    const { key: mergeKey, display: roundLabel } = readLabel(report.title, report.summary ?? "");
+    const { key: mergeKey, display: roundLabel, multi } = readLabel(report.title, report.summary ?? "");
     const round = rounds.find((r) => r.companyKey === companyKey && r.mergeKey === mergeKey && day <= addDays(r.day, MERGE_DAYS));
     const fields: FundingFields = round?.fields ?? { amount: null, amountReports: [], amountConflict: false };
-    addFundingFields(fields, report.article_id, report.title, deal, report.summary ?? "");
+    addFundingFields(fields, report.article_id, report.title, deal, report.summary ?? "", multi ? mergeKey : null);
     if (round) round.members.push(report);
     else rounds.push({
       companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),

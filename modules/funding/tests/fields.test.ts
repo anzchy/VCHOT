@@ -108,3 +108,14 @@ test("same-tier amount disputes keep the earliest amount and attribute each vers
   assert.deepEqual(rows.get("海屿")?.amountDisclosures, [], "upgrading to exact clears lower-tier disagreements");
   assert.deepEqual(rows.get("江汀")?.amountDisclosures, [], "vague wording does not establish different concrete amounts");
 });
+
+test("joint announcements disclose only an amount explicitly assigned to the last round", async () => {
+  const at = "2025-10-01T02:00:00Z";
+  await publish({ at, title: "云岬完成A+/A++轮融资合计5亿元", summary: "A+轮融资2亿元。两轮合计5亿元。" });
+  await publish({ at, title: "云浦完成A+/A++轮融资合计5亿元", summary: "A+轮融资2亿元。A++轮融资 3 亿元。" });
+  await publish({ at, title: "云台完成2亿元A轮融资", summary: "此前完成天使轮融资。" });
+  await publish({ at, title: "云栖完成3亿元A轮融资", summary: "云栖连续完成两轮融资，累计3亿元。" });
+  await rebuildFundingRounds();
+  const amounts = Object.fromEntries((await daily()).rows.map(({ company, amount }) => [company, amount]));
+  assert.deepEqual(amounts, { 云岬: null, 云浦: "3 亿元", 云台: "2亿元", 云栖: null });
+});

@@ -31,7 +31,16 @@ function* amountsIn(text: string): Generator<Amount & { index: number }> {
   }
 }
 
-function readAmount(title: string, deal: string, summary: string): Amount | null {
+const CLAUSE = /[，,；;。!！|｜]|\s[-—–]\s/;
+
+function lastRoundPrefix(clause: string, lastRound: string): string | undefined {
+  const text = clause.normalize("NFKC");
+  const stage = lastRound === "战略" ? "战略(?:轮|融资|投资)" : escapeRegex(lastRound).replace(/^Pre-/, "Pre[- ]?") + "\\s*轮";
+  const explicit = lastRound === "未标注" ? "" : `|${stage}`;
+  return new RegExp(`^(?:其中[：:]?)?(?:最新一轮|最后一轮|本轮|本次${explicit})`, "i").exec(text)?.[0];
+}
+
+function readAmount(title: string, deal: string, summary: string, lastRound: string | null): Amount | null {
   const compactSummary = normalized(summary);
   const pick = (clause: string, before: string) => {
     for (const { index, ...amount } of amountsIn(clause)) {
@@ -43,8 +52,20 @@ function readAmount(title: string, deal: string, summary: string): Amount | null
     return undefined;
   };
 
+  const titleClauses = title.split(CLAUSE);
+  if (lastRound !== null) {
+    const lead = summary.split(/[。；;]/).slice(0, 2).flatMap((sentence) => sentence.split(/[，,]/));
+    for (const raw of [...titleClauses, ...lead]) {
+      const clause = raw.trim();
+      if (!lastRoundPrefix(clause, lastRound)) continue;
+      const amount = pick(clause, "");
+      if (amount !== undefined) return amount;
+    }
+    return null;
+  }
+
   // Use the same deal clause as the round parser, keeping the original typography.
-  const titleClause = title.split(/[，,；;。!！|｜]|\s[-—–]\s/).find((c) => c.normalize("NFKC").trim() === deal);
+  const titleClause = titleClauses.find((c) => c.normalize("NFKC").trim() === deal);
   if (titleClause) {
     const amount = pick(titleClause, title.slice(0, title.indexOf(titleClause)));
     if (amount !== undefined) return amount;
@@ -62,8 +83,8 @@ function readAmount(title: string, deal: string, summary: string): Amount | null
   return null;
 }
 
-export function addFundingFields(fields: FundingFields, articleId: string, title: string, deal: string, summary: string) {
-  const amount = readAmount(title, deal, summary);
+export function addFundingFields(fields: FundingFields, articleId: string, title: string, deal: string, summary: string, lastRound: string | null) {
+  const amount = readAmount(title, deal, summary, lastRound);
   const current = fields.amount;
   if (!amount || (current && amount.currency !== current.currency)) return;
 
