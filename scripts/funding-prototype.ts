@@ -126,7 +126,9 @@ function labelRuns(raw: string): { display: string; keys: string[] }[] {
   for (const m of text.matchAll(LABEL_RUN)) {
     const run = m[1]!;
     const tail = m[2] ?? "";
+    const before = text.slice(0, m.index);
     const after = text.slice(m.index! + m[0].length);
+    if (/(?:计划|拟|将于|筹备|启动|寻求|洽谈)(?:推进|开展|启动|完成|展开)?\s*$/.test(before) && doneIn(before)) continue;
     if (/^\s*(?:或(?:于|将|在|下周|本周|月底|月内|最快|仍|未)|尚未|仍在|预计|有望|即将|将于|待定)/.test(after)) {
       // An amount hedge describes the disclosed round without making its stage pending.
       const hedge = /^\s*(有望|预计|或将)/.exec(after);
