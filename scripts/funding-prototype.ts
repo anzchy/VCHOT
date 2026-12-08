@@ -472,7 +472,7 @@ const dateOnly = (r: Report) => beijingTime(r.publishedAt) === "00:00" && new Da
 export const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 const TIER: Record<Tier, number> = { fuzzy: 0, approximate: 1, exact: 2 };
 /** 「2亿元」 and 「2亿」 are one amount. */
-export const amountText = (s: string) => normalizeName(s).replace(/人民币|元$/g, "");
+export const amountText = (s: string) => normalizeName(s).replace(/美金/g, "美元").replace(/人民币|(?<=[万亿多余级])元$/g, "");
 /** The publisher key of 「N 家报道」: publicSourceName's fold (editor notes in full-width brackets dropped). */
 export const publisherOf = (name: string) => name.replace(/（[^（）]*）/g, " ").replace(/\s+/g, " ").trim();
 

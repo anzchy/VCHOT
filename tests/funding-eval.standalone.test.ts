@@ -120,3 +120,11 @@ test("A mixed confirmation row cannot score as the rumour's own deal", async () 
   assert.equal(out.checks[1].absorbedRight, 0);
   assert.equal(out.checks[1].absorbedWrong, 1);
 });
+
+test("Evaluate 美金 and 美元 as the same disclosed amount", async () => {
+  const items = [report("usd", "澄岭完成5亿美金A轮融资", "usd", "澄岭", "A", "5亿美金"),
+    report("eur", "澄岭完成5亿美元B轮融资", "eur", "澄岭", "B", "5亿欧元")];
+  const out = JSON.parse(await runFixture("holdout-r2.json", { items }, "--set", "holdout-r2", "--final", "--json"));
+  assert.equal(out.precision.amount.n, 1);
+  assert.equal(out.precision.amount.d, 2);
+});
