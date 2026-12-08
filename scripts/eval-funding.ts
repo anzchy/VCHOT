@@ -251,9 +251,10 @@ function rumours(set: string, file: string) {
     const gap = days(beijingDate(asReport(x).publishedAt), first);
     const entry = table.rumours.find((r) => r.members.includes(x.id));
     const absorbedRight = entry?.confirmedBy != null && own.some((c) => table.rounds[entry.confirmedBy!]!.members.includes(c.id));
-    const side = gap <= RUMOUR_DAYS ? pairs.inside : pairs.outside;
+    const inside = gap >= 0 && gap <= RUMOUR_DAYS;
+    const side = inside ? pairs.inside : pairs.outside;
     side[1]++;
-    if (gap <= RUMOUR_DAYS ? absorbedRight : entry?.confirmedBy == null) side[0]++;
+    if (inside ? absorbedRight : entry?.confirmedBy == null) side[0]++;
   }
   return {
     set,
@@ -329,7 +330,7 @@ function history() {
     const firsts = [...confirmedOn.values()].sort();
     for (let i = 1; i < firsts.length; i++) nextRound.push({ company: c.company, days: days(firsts[i - 1]!, firsts[i]!) });
   }
-  const within = (xs: { days: number }[], n: number) => report(xs.filter((x) => x.days <= n).length, xs.length);
+  const within = (xs: { days: number }[], n: number) => report(xs.filter((x) => x.days >= 0 && x.days <= n).length, xs.length);
   const windows = [30, 45, 60, 90, 120].map((n) => ({ days: n, rumourConfirmedWithin: within(rumourToConfirm, n), nextRoundWithin: within(nextRound, n) }));
   // Through the prototype itself: every rumour (not unsure) absorbed by a round of its own deal, by another deal's round, or not at all.
   const checks = [30, 60, 90].map((n) => {

@@ -95,3 +95,17 @@ test("A gold cluster needs two members with built rows to judge splits", async (
   assert.equal(out.grouping.misSplit.d, 0);
   assert.equal(out.grouping.splits.length, 10);
 });
+
+test("A confirmation before a rumour is outside the calibration window", async () => {
+  const event = (date: string, kind: string, deal: string) =>
+    ({ date, kind, deal, round: "A", title: kind === "rumour" ? "澄岭洽谈A轮融资" : "澄岭完成A轮融资", source: "示例快讯" });
+  const data = { companies: [{ company: "澄岭", events: [
+    event("2026-01-01", "confirmed", "first"),
+    event("2026-01-02", "rumour", "first"),
+    event("2026-01-05", "rumour", "next"),
+    event("2026-01-05", "confirmed", "next"),
+  ] }] };
+  const out = JSON.parse(await runFixture("history.json", data, "--set", "history", "--json"));
+  assert.equal(out.windows[2].rumourConfirmedWithin.n, 1);
+  assert.equal(out.windows[2].rumourConfirmedWithin.d, 2);
+});
