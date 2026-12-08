@@ -378,6 +378,18 @@ test("a listing after a planned financing does not confirm the financing", async
   ]));
 });
 
+test("incomplete and listing-only audit titles do not create financing disclosures", async () => {
+  const day = "2024-12-02";
+  const at = day + "T01:00:00Z";
+  const confirmed = await publish("云汀光学完成A轮融资", at);
+  for (const title of ["星河智造拟", "B", "轮融资", "星河智造拟赴港上市"]) await publish(title, at);
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(answer.rows.map(({ id }) => id), [confirmed]);
+});
+
 test("same-day confirmations need a later known time and an identified company", async () => {
   const day = "2025-07-22";
   await publish("栖浪智造完成A轮融资", day + "T01:00:00Z");
