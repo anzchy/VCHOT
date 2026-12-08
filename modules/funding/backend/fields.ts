@@ -207,11 +207,14 @@ const GENERIC_NAMES = new Set([
   "机构", "投资机构", "投资方", "出资方", "投资人", "投资者", "战略投资人", "产业投资人", "天使投资人",
   "合作伙伴", "参与方", "相关方", "资本", "投资", "资本方", "产业方", "资方", "多方", "个人", "高净值个人",
   "基金", "引导基金", "政府引导基金", "政府投资基金", "政府产业基金", "产业基金", "产业资本",
-  "美元基金", "人民币基金", "主权基金", "国资背景基金", "国有产业基金", "社会资本", "国家队",
+  "美元基金", "人民币基金", "双币基金", "主权基金", "国资背景基金", "国有产业基金", "社会资本", "国有资本", "国家队",
   "国资", "国企", "国资平台", "国资机构", "国有企业", "券商", "上市公司", "政府",
   "老股东", "原股东", "新股东", "现有股东", "原有股东", "股东", "管理层", "创始团队", "员工持股平台",
 ]);
 const GENERIC_PREFIX = /^(?:(?:某|多家|数家|一家|几家|若干|多位|几位|其他|部分|一线|知名|头部|国际|境内|境外|国内|海外|地方|市属|区属|省属|中东)\s*)+/;
+const ROLE_DESCRIPTION = /(?:机构|投资方|投资人|投资者|股东|相关方|持股平台|项目(?:直接)?股权投资)$/;
+const UNSPECIFIED_PARTY = /^(?:[多若数几][家名位]|(?:逾|约|超)?\d+[家名位]|头部|知名|顶级|全球顶级)/;
+const ATTRIBUTED_ROLE = /(?:作为|担任)(?:(?:老|新|现有|既有|原有)?股东|(?:产业|战略){0,2}(?:投资人|投资者|投资方|出资方))$/;
 const REGIONAL_SUFFIX = /(?:[两二三四五多]地|等地|市属|区属|省属)$/;
 const FULL_FUND_NAME = /(?:市政府引导基金|市产业投资引导基金|省政府投资基金)$/;
 const UNKNOWN_INVESTOR = /某|未(?:披露|透露|公开)|暂不|尚待|有待确认|未具名|候选|意向/;
@@ -228,7 +231,7 @@ const investorKey = (name: string) => normalized(name).toLowerCase().replace(/^[
 
 function genericInvestor(name: string): boolean {
   const bare = name.replace(GENERIC_PREFIX, "");
-  if (GENERIC_NAMES.has(bare) || /^省市区(?:[一二三四五六七八九0-9]级)?基金$/.test(bare)) return true;
+  if (GENERIC_NAMES.has(bare) || ROLE_DESCRIPTION.test(name) || UNSPECIFIED_PARTY.test(name) || /^省市区(?:[一二三四五六七八九0-9]级)?基金$/.test(bare)) return true;
   if (REGION_NOTE.test(name) || REGION_NOTE.test(name.replace(REGIONAL_SUFFIX, ""))) return true;
   if (FULL_FUND_NAME.test(name)) return false;
   for (const role of GENERIC_NAMES) {
@@ -245,11 +248,12 @@ function investorName(raw: string): string | null {
     .replace(/^.*(?:旗下|管理的|子公司|孙公司)/, "")
     .replace(/^[一-鿿]{0,12}?(?:投资机构|美元基金|机构)\s*(?=[A-Za-z])/, "")
     .replace(/(?:等.*|(?:联合|共同|持续|超额|继续|联手))$/, "")
+    .replace(ATTRIBUTED_ROLE, "")
     .replace(/^[“”「」"'《》]+|[“”「」"'《》]+$/g, "")
     .replace(/\s+/g, " ").trim();
   if (!/^[\p{Script=Han}A-Za-z0-9][\p{Script=Han}A-Za-z0-9 .·&-]{1,39}$/u.test(name)) return null;
   if (/^(?:得|获|将|完成|对|引入|来自|宣布|官宣|(?:战略|产业|天使|个人)投资人)|(?:获|获批)$/.test(name)) return null;
-  if (/(?:计划|拟|有望|考虑|准备|预计|正在|将要)$|融资|轮|\d+(?:万|亿)|估值|资金|用于|表示|称其|创办|成立|孵化|发起|将完成|完成|官宣|宣布|对外|专精特新/.test(name)) return null;
+  if (/(?:计划|拟|有望|考虑|准备|预计|正在|将要)$|融资|轮|\d+(?:万|亿)|估值|资金|用于|领投|跟投|参投|加注|出资|入股|表示|称其|创办|成立|孵化|发起|将完成|完成|官宣|宣布|对外|专精特新/.test(name)) return null;
   return genericInvestor(name) ? null : name;
 }
 
