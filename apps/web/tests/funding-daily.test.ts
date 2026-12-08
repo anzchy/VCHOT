@@ -3,6 +3,8 @@
 // answering (a withdrawal under the read guard) is gone from the next page and the next navigation data.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import * as cheerio from "cheerio";
+import { titled } from "../app/lib/seo.ts";
 import { fakeApi, startWebServer, type WebServer } from "./web-server.ts";
 
 const PREVIEWER = "funding-previewer=yes";
@@ -25,11 +27,17 @@ after(() => web.stop());
 
 const get = (path: string, cookie?: string) => fetch(`${web.origin}${path}`, { headers: cookie ? { cookie } : {} });
 
-test("anonymous visitors get the site's 404 for the preview page and its data", async () => {
+test("anonymous visitors get the site's 404 for the preview page and its data, whose head does not name the preview", async () => {
   for (const path of ["/preview/daily", "/preview/daily.data"]) {
     const res = await get(path);
     assert.equal(res.status, 404, `${path}: ${web.logs()}`);
-    assert.ok(!(await res.text()).includes("甲公司"));
+    const text = await res.text();
+    assert.ok(!text.includes("甲公司"));
+    if (path.endsWith(".data")) continue;
+    const head = cheerio.load(text)("head");
+    assert.equal(head.find("title").text(), titled("页面不存在"));
+    assert.match(head.find('meta[name="robots"]').attr("content") ?? "", /noindex/);
+    assert.ok(!head.html()!.includes("/preview/daily") && !head.html()!.includes("融资日报"), head.html()!);
   }
 });
 
@@ -61,5 +69,7 @@ test("before the first rebuild the page says there is no row yet", async () => {
   answer = { day: null, count: 0, rows: [] } as unknown as typeof answer;
   const res = await get("/preview/daily", PREVIEWER);
   assert.equal(res.status, 200, web.logs());
-  assert.ok((await res.text()).includes("还没有融资轮次"));
+  const $ = cheerio.load(await res.text());
+  assert.ok($("main").text().includes("还没有融资轮次"));
+  assert.equal($("title").text(), titled("融资日报（预览）"), "an empty preview keeps its own title");
 });

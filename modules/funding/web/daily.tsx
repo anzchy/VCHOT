@@ -39,9 +39,11 @@ export default function FundingDailyPreview() {
       <ReadingLayout>
         <header className="pb-5">
           <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{t("融资日报（预览）", "Funding daily (preview)")}</h1>
-          <p className="mt-1.5 text-ui-label text-ink-3">
-            {day ? t(`${monthDay(day)} · ${count} 篇融资报道`, `${monthDay(day, undefined, "en")} · ${count} funding reports`) : null}
-          </p>
+          {day && (
+            <p className="mt-1.5 text-ui-label text-ink-3">
+              {t(`${monthDay(day)} · ${count} 篇融资报道`, `${monthDay(day, undefined, "en")} · ${count} funding ${count === 1 ? "report" : "reports"}`)}
+            </p>
+          )}
           <p className="mt-2 text-ui-label text-ink-4">
             {t("灰度预览：每行是一篇融资报道，同一笔融资的多篇报道还没有归并；解析可能有误，请以原文为准。",
               "Preview: each row is one funding report; reports of the same round are not merged yet, and parsing may be wrong, so check the original.")}
