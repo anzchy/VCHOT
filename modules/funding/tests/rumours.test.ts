@@ -253,7 +253,7 @@ test("拟 defaults to a hedge and keeps the proposing company across audit wordi
   for (let offset = 0; offset < cases.length; offset += 35) {
     const batch = cases.slice(offset, offset + 35);
     const firstDay = addDays("2021-02-01", offset + Math.floor(offset / 35));
-    const confirmationDay = addDays(firstDay, batch.length);
+    const confirmationDay = addDays(firstDay, 35);
     const confirmationIds = new Map<string, string>();
     for (const name of new Set(batch.map(([, company]) => company))) {
       confirmationIds.set(name, await publish(`${name}完成新一轮融资`, confirmationDay + "T02:00:00Z", 0, `${name}成立于2019年。`));
@@ -328,7 +328,7 @@ test("拟 in company names survives time modifiers and unfamiliar name endings",
 test("a middle 拟 needs independent full-name evidence in the summary", async () => {
   const day = "2022-11-04";
   const reports = [
-    ["华拟智能完成A轮融资", ""],
+    ["华拟智能完成A轮融资", "报道未提供独立名称证据。"],
     ["华拟科技完成A轮融资", "华拟科技完成A轮融资。"],
     ["华拟医疗完成A轮融资", "中华拟医疗成立于2019年。"],
     ["华拟光学完成A轮融资", "华拟光学科技成立于2019年。"],
