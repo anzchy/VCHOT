@@ -1,6 +1,9 @@
 {
   "note": "Fictional reports (invented companies and investors) for single-report rules. Each case lists only the fields it is about; a field set to null must be empty. Wording-based drops are tested with a case that keeps the same words where they belong to the text (AGENTS.md).",
   "cases": [
+    {"name": "Joint lead with an unrelated investor looking back at its own financing", "title": "甲乙科技完成新一轮融资", "summary": "该公司近日完成A轮和A+轮融资，A+轮由红杉中国领投，领投方云峰科技此前完成G轮、H轮融资。", "expect": {"key": "A+", "investors": ["红杉中国"]}},
+    {"name": "Joint lead with an opening half-year with no subject", "title": "甲乙科技完成新一轮融资", "summary": "今年上半年连续完成A轮和A+轮融资，A+轮由红杉中国领投。", "expect": {"key": "A+", "investors": ["红杉中国"]}},
+    {"name": "Joint lead with a clause starting with the financing verb", "title": "甲乙科技完成新一轮融资", "summary": "已完成A轮和A+轮融资，A+轮由红杉中国领投。", "expect": {"key": "A+", "investors": ["红杉中国"]}},
     {"name": "Joint lead with a pronoun 该公司", "title": "甲乙科技完成新一轮融资", "summary": "该公司近日连续完成A轮、A+轮融资，A+轮由红杉中国领投。", "expect": {"key": "A+", "investors": ["红杉中国"]}},
     {"name": "Joint lead with a pronoun 其", "title": "甲乙科技完成新一轮融资", "summary": "其近日连续完成A轮、A+轮融资，A+轮由红杉中国领投。", "expect": {"key": "A+", "investors": ["红杉中国"]}},
     {"name": "Joint lead with an implicit company in 公司近期", "title": "甲乙科技完成新一轮融资", "summary": "据了解，公司近期已连续完成A轮、A+轮融资。", "expect": {"key": "A+", "investors": null}},
