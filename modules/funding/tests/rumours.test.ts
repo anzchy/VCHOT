@@ -569,6 +569,22 @@ test("an IPO connector requires explicit completed funding", async () => {
   assert.deepEqual(actual, expected);
 });
 
+test("a planned period does not hide later roundup evidence", async () => {
+  const day = "2024-11-26";
+  const at = day + "T01:00:00Z";
+  const confirmed = await publish("霜湾光学完成C轮融资", at);
+  const rumour = await publish("星河智造拟于本周完成B轮融资", at);
+  const before = (await rebuildFundingRounds()).skipped["汇总标题"] ?? 0;
+  await publish("星河科技完成A轮融资，云泽科技拟本周完成B轮融资，附融资名单", at);
+  await publish("云洲智造完成A轮融资，云岬科技拟本周完成B轮融资，附名单", at);
+  const { skipped } = await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(answer.rows.map(({ id }) => id), [confirmed]);
+  assert.deepEqual(answer.rumours.map(({ id }) => id), [rumour]);
+  assert.equal(skipped["汇总标题"], before + 2);
+});
+
 test("incomplete and listing-only audit titles do not create financing disclosures", async () => {
   const day = "2024-12-02";
   const at = day + "T01:00:00Z";
