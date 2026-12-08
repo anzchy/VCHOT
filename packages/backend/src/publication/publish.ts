@@ -7,11 +7,11 @@ import { collapseWhitespace, isChineseText } from "../lib/text.ts";
 import type { XPostData } from "../content/materials.ts";
 import { originalPostCopy } from "../content/posts.ts";
 import { shutdownSignal } from "../lib/shutdown.ts";
-import { emit } from "../modules.ts";
+import { emit, serverModules, type ArticlePublication } from "../modules.ts";
 import {
   bodyModeOf, channelOf, displayTags, isAwaitingReview, isIndexable, isOriginalSuppressed, isPoolEligible, isSelectable, isIndependentSelectedSource, mayRedistribute, publicSourceName, type SourceFacts,
 } from "./rules.ts";
-import { foldableSelectionCondition, latestCompositeCondition } from "./scope.ts";
+import { foldableSelectionCondition, latestCompositeCondition, listedCondition } from "./scope.ts";
 
 interface ArticleRow {
   id: string;
@@ -121,11 +121,34 @@ export async function publishArticle(articleId: string, options: PublishOptions 
 export async function republishTx(tx: Tx, articleId: string, options: PublishOptions = {}): Promise<PublishResult | null> {
   await tx`SELECT 1 FROM articles WHERE id = ${articleId} FOR UPDATE`;
   const [previous] = await tx<{ story_id: number | null }[]>`SELECT story_id FROM publications WHERE article_id = ${articleId}`;
-  const result = await publishArticleTx(tx, articleId, options);
+  const result = await publishAndNotifyTx(tx, articleId, options);
   // Body and translation writes announce their own changes; an unchanged projection needs no purge.
   if (previous && result?.changed) await emit("articleChanged", {
     id: articleId, reason: "republication", kind: result.changeKind, reduced: result.reduced, previousStoryIds: previous.story_id === null ? [] : [previous.story_id],
   }, tx);
+  return result;
+}
+
+/**
+ * Single-article publication for callers holding its article lock. Bulk source republishing
+ * writes the projection directly and announces the completed batch once.
+ */
+export async function publishAndNotifyTx(tx: Tx, articleId: string, options: PublishOptions = {}): Promise<PublishResult | null> {
+  return trackPublicationTx(tx, articleId, () => publishArticleTx(tx, articleId, options), options.now);
+}
+
+/** Announces changes to a single article's publication inputs, including revision-neutral date precision. */
+export async function trackPublicationTx<T>(tx: Tx, articleId: string, write: () => Promise<T>, now?: Date): Promise<T> {
+  if (!serverModules().some((m) => m.on?.articlePublished)) return write();
+
+  const snapshot = async () => (await tx<ArticlePublication[]>`
+    SELECT (${listedCondition(now ?? new Date())}) IS TRUE AS listed, p.category, p.revision,
+           p.analysis_id AS "analysisId", p.source_id AS "sourceId", a.publication_time AS "publicationTime"
+    FROM publications p JOIN articles a ON a.id = p.article_id WHERE p.article_id = ${articleId}`)[0] ?? null;
+  const before = await snapshot();
+  const result = await write();
+  const after = await snapshot();
+  if (after && stableJson(before) !== stableJson(after)) await emit("articlePublished", { id: articleId, before, after }, tx);
   return result;
 }
 
@@ -325,24 +348,28 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
 export async function setSeoDecision(tx: Tx, articleId: string, indexed: boolean): Promise<PublishResult | null> {
   await tx`UPDATE publications SET seo_indexed_at = CASE WHEN ${indexed} THEN coalesce(seo_indexed_at, now()) ELSE NULL END,
               seo_excluded_at = CASE WHEN ${indexed} THEN NULL ELSE now() END, updated_at = now() WHERE article_id = ${articleId}`;
-  return publishArticleTx(tx, articleId);
+  return publishAndNotifyTx(tx, articleId);
 }
 
 /**
  * Re-derives every published article of one source (after its participation, licences, tier or name
  * changed) without calling models. Runs in the worker; progress goes to the callback.
  */
-export async function republishSource(sourceId: string, onProgress?: (done: number, total: number) => Promise<void>): Promise<{ total: number; changed: number; reduced: number }> {
+export async function republishSource(sourceId: string, onProgress?: (done: number, total: number) => Promise<void>): Promise<{ total: number; changed: number; reduced: number; previousCategories: string[] }> {
   const { total } = one(await sql<{ total: number }[]>`SELECT count(*)::int AS total FROM publications WHERE source_id = ${sourceId}`);
   let after = "";
   let done = 0;
   let changed = 0;
   let reduced = 0;
+  const previousCategories = new Set<string>();
   for (;;) {
-    const batch = await sql<{ article_id: string }[]>`
-      SELECT article_id FROM publications WHERE source_id = ${sourceId} AND article_id > ${after} ORDER BY article_id LIMIT 500`;
+    const batch = await sql<{ article_id: string; category: string | null }[]>`
+      SELECT article_id, category FROM publications
+      WHERE source_id = ${sourceId} AND article_id > ${after} ORDER BY article_id LIMIT 500`;
     if (batch.length === 0) break;
-    for (const { article_id } of batch) {
+    for (const { article_id, category } of batch) {
+      // A previous attempt can have withdrawn the article before this batch could notify modules.
+      if (category) previousCategories.add(category);
       // Stopping mid-way is safe: the job is retried after the restart and re-derives from the start.
       if (shutdownSignal.signal.aborted) throw new Error("worker is stopping; republish resumes after restart");
       // The source job refreshes all its exits once when the batch is complete.
@@ -354,5 +381,5 @@ export async function republishSource(sourceId: string, onProgress?: (done: numb
     after = batch[batch.length - 1]!.article_id;
     await onProgress?.(done, total);
   }
-  return { total, changed, reduced };
+  return { total, changed, reduced, previousCategories: [...previousCategories] };
 }

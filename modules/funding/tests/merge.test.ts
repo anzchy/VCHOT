@@ -9,7 +9,7 @@ import { defineServerModule, installModules } from "@aihot/backend/modules";
 import { publishArticle } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import { rebuildFundingRounds } from "../backend/rounds.ts";
-import type { FundingDaily } from "../contract.ts";
+import type { FundingWindow } from "../contract.ts";
 import funding from "../server.ts";
 
 const COOKIE = "funding-merge-preview=yes";
@@ -57,7 +57,7 @@ async function publish({ title, at, summary = "本篇为虚构融资披露。", 
   return articleId;
 }
 
-async function daily(): Promise<FundingDaily> {
+async function daily(): Promise<FundingWindow> {
   const response = await app.inject({ url: "/api/funding/daily", headers: { cookie: COOKIE } });
   assert.equal(response.statusCode, 200);
   return response.json();

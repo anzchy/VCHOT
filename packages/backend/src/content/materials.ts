@@ -4,7 +4,7 @@ import { sql, type Db, type Tx } from "../db.ts";
 import { newArticleId, sha256, stableJson } from "../lib/ids.ts";
 import { identityKeyForUrl, isWechatArticleAddress, normalizeUrl, wechatPostUrl } from "../lib/url.ts";
 import { collapseWhitespace, decodeEntities } from "../lib/text.ts";
-import { publishArticleTx } from "../publication/publish.ts";
+import { publishAndNotifyTx, trackPublicationTx } from "../publication/publish.ts";
 import { groupingReset, reconcileMaterialSource } from "./provenance.ts";
 import { editorialPolicy, emit } from "../modules.ts";
 import { presentationAddsMaterial, rebaseTranslation } from "./presentation.ts";
@@ -332,8 +332,9 @@ async function upsertIn(db: Db, m: MaterialInput): Promise<MaterialResult> {
   // midnight heuristic and no paid reanalysis for an unchanged article.
   if (m.publicationTime && m.publishedAt && existing!.published_at?.getTime() === m.publishedAt.getTime()
       && (existing!.publication_time === null || existing!.publication_time.length === 10 && m.publicationTime.length > 10)) {
-    await db`UPDATE articles SET publication_time = ${m.publicationTime}
-      WHERE id = ${existing!.id}`;
+    const publicationTime = m.publicationTime;
+    await trackPublicationTx(db as Tx, existing!.id, () => db`UPDATE articles SET publication_time = ${publicationTime}
+      WHERE id = ${existing!.id}`);
   }
   const time = existing!.published_at ? null : await fillPublicationTime(db, existing!.id, m.publishedAt, FUTURE_TOLERANCE_MS, m.publicationTime);
   // What the row will hold after this report: a listing without body keeps the stored (extracted) body.
@@ -480,7 +481,7 @@ export async function reviseMaterial(db: Db, articleId: string, revision: { set:
            VALUES (${articleId}, ${row!.revision}, ${revision.hash}, ${revision.title}, ${revision.bodyText})`;
   // Only withdraw an existing projection; the first publication still belongs to completed analysis.
   if ((await db`SELECT 1 FROM publications WHERE article_id = ${articleId}`).length) {
-    const published = await publishArticleTx(db as Tx, articleId);
+    const published = await publishAndNotifyTx(db as Tx, articleId);
     await emit("articleChanged", { id: articleId, kind: "content", reduced: published?.reduced, reason: "material revision" }, db);
   }
 }

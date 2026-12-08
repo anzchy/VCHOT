@@ -1,6 +1,15 @@
-// The funding table's backend (ADR-0003): its preview API. The table is rebuilt by hand for now
-// (scripts/rebuild.ts); triggers, the queue and the nightly rebuild come with issue #20.
+// The funding preview API and the worker that keeps its derived table current (ADR-0003).
 import { defineServerModule } from "@aihot/backend/modules";
 import { registerFundingApi } from "./api/daily.ts";
+import {
+  enqueueFundingRebuild, fundingArticlePublished, fundingRebuild, fundingRebuildAlerts, fundingSourceRepublished,
+} from "./backend/rebuild-job.ts";
 
-export default defineServerModule({ name: "funding", http: registerFundingApi });
+export default defineServerModule({
+  name: "funding",
+  http: registerFundingApi,
+  queues: [fundingRebuild],
+  schedules: [{ name: "funding.rebuild-daily", cron: "0 0 * * *", missed: "once", run: enqueueFundingRebuild }],
+  alerts: fundingRebuildAlerts,
+  on: { articlePublished: fundingArticlePublished, sourceRepublished: fundingSourceRepublished },
+});

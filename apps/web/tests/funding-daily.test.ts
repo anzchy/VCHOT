@@ -4,17 +4,20 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import * as cheerio from "cheerio";
-import type { FundingDaily, FundingDailyRow } from "../../../modules/funding/contract.ts";
+import type { FundingWindow, FundingWindowRow } from "../../../modules/funding/contract.ts";
 import { titled } from "../app/lib/seo.ts";
 import { fakeApi, startWebServer, type WebServer } from "./web-server.ts";
 
 const PREVIEWER = "funding-previewer=yes";
-const row = (id: string, title: string, fields: Partial<FundingDailyRow> = {}): FundingDailyRow => ({
+const row = (id: string, title: string, fields: Partial<FundingWindowRow> = {}): FundingWindowRow => ({
   id, title, summary: `${title}的摘要`, publishedAt: "2025-03-02T02:00:00.000Z", dateOnly: false,
   company: "虚构公司", roundLabel: "A轮", roundKey: "A", filterBucket: "A轮",
   source: { name: "融资测试源" }, publishers: ["融资测试源"], ...fields,
 });
-let answer: FundingDaily = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
+const windowFields: Pick<FundingWindow, "previousDisclosureDay" | "requestedDay" | "window" | "availableKeys"> = {
+  previousDisclosureDay: null, requestedDay: "2025-03-02", window: { kind: "daily", key: "2025-03-02", start: "2025-03-02", end: "2025-03-02" }, availableKeys: ["2025-03-02"],
+};
+let answer: Pick<FundingWindow, "day" | "count" | "rows"> = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
 let reads = 0;
 const api = fakeApi((url, res, req) => {
   const previewer = req.headers.cookie === PREVIEWER;
@@ -22,7 +25,7 @@ const api = fakeApi((url, res, req) => {
     if (!previewer) { res.statusCode = 401; return { code: "unauthorized" }; }
     if (url.pathname === "/api/admin/preview") return { name: "Previewer" };
     reads += 1;
-    return answer;
+    return { ...windowFields, ...answer, availableKeys: answer.day ? windowFields.availableKeys : [] };
   }
 });
 

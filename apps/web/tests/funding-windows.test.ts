@@ -1,0 +1,176 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import * as cheerio from "cheerio";
+import { chromium } from "@playwright/test";
+import type { FundingWindow } from "../../../modules/funding/contract.ts";
+import { fakeApi, startWebServer, visit, type WebServer } from "./web-server.ts";
+
+const PREVIEWER = "funding-previewer=yes";
+const row: FundingWindow["rows"][number] = {
+  id: "window-test", title: "星河公司完成融资", company: "星河公司", summary: null,
+  publishedAt: "2025-01-02T01:00:00Z", dateOnly: false, source: { name: "窗口测试源" },
+  roundLabel: "未标注", roundKey: "未标注", filterBucket: "未标注", publishers: ["窗口测试源"],
+};
+const daily: FundingWindow = {
+  requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row],
+  window: { kind: "daily", key: "2025-01-02", start: "2025-01-02", end: "2025-01-02" },
+  availableKeys: ["2025-01-02", "2024-12-29"],
+};
+const weekly: FundingWindow = {
+  ...daily, window: { kind: "weekly", key: "2025-W01", start: "2024-12-30", end: "2025-01-05" },
+  availableKeys: ["2025-W01", "2024-W52"],
+};
+const monthly: FundingWindow = {
+  ...daily, window: { kind: "monthly", key: "2025-01", start: "2025-01-01", end: "2025-01-31" },
+  availableKeys: ["2025-01", "2024-12"],
+};
+const api = fakeApi((url, res, req) => {
+  if (url.pathname === "/api/site/reports/daily") return { kind: "daily", items: [] };
+  if (url.pathname === "/api/admin/preview" || url.pathname.startsWith("/api/funding/")) {
+    if (req.headers.cookie !== PREVIEWER) { res.statusCode = 401; return { code: "unauthorized" }; }
+    if (url.pathname === "/api/admin/preview") return { name: "Previewer" };
+    const key = url.searchParams.get("key");
+    if (url.pathname === "/api/funding/daily") {
+      if (key === null || key === "2025-01-02") return daily;
+      if (key === "2024-12-29") return { ...daily, day: key, window: { kind: "daily", key, start: key, end: key } };
+      if (key === "2025-01-06" || key === "2025-01-01") {
+        return { ...daily, day: null, count: 0, rows: [], window: { kind: "daily", key, start: key, end: key } };
+      }
+    }
+    if (url.pathname === "/api/funding/weekly" && (key === null || key === weekly.window.key)) return weekly;
+    if (url.pathname === "/api/funding/monthly" && (key === null || key === monthly.window.key)) return monthly;
+    if (url.pathname === "/api/funding/weekly" && key === "2025-W02") {
+      return {
+        ...weekly, day: null, rows: [], count: 0, previousDisclosureDay: "2025-01-02",
+        window: { kind: "weekly", key, start: "2025-01-06", end: "2025-01-12" },
+      };
+    }
+    if (url.pathname === "/api/funding/monthly" && key === "2025-02") {
+      return {
+        ...monthly, requestedDay: "2025-02-01", day: null, rows: [], count: 0, previousDisclosureDay: null, availableKeys: [],
+        window: { kind: "monthly", key, start: "2025-02-01", end: "2025-02-28" },
+      };
+    }
+    res.statusCode = 404;
+    return { code: "not_found" };
+  }
+});
+
+let web: WebServer;
+before(async () => { web = await startWebServer(api); });
+after(() => web?.stop());
+
+const get = (path: string, cookie?: string) =>
+  fetch(`${web.origin}${path}`, { redirect: "manual", headers: cookie ? { cookie } : {} });
+
+test("keyed and unkeyed weekly and monthly previews read the matching windows", async () => {
+  for (const [path, label] of [["weekly", "融资周报"], ["weekly/2025-W01", "融资周报"], ["monthly", "融资月报"], ["monthly/2025-01", "融资月报"]]) {
+    const res = await get(`/preview/${path}`, PREVIEWER);
+    assert.equal(res.status, 200, `${path}: ${web.logs()}`);
+    assert.equal(res.headers.get("cache-control"), "private, no-store");
+    assert.match(res.headers.get("x-robots-tag") ?? "", /noindex/);
+    const $ = cheerio.load(await res.text());
+    assert.match($("h1").text(), new RegExp(label!));
+    assert.match($("main").text(), /星河公司完成融资/);
+  }
+});
+
+test("funding window addresses preserve empty pages and propagate 404", async () => {
+  for (const key of ["2025-01-01", "2025-01-06"]) {
+    const res = await get(`/preview/daily/${key}`, PREVIEWER);
+    assert.equal(res.status, 200);
+    assert.match(cheerio.load(await res.text())("main").text(), /还没有融资轮次/);
+  }
+  for (const path of ["daily/2024-12-28", "daily/2025-01-07", "weekly/2025-W00", "monthly/2025-13"]) {
+    assert.equal((await get(`/preview/${path}`, PREVIEWER)).status, 404, path);
+  }
+});
+
+test("default daily explains fallback and navigation only offers populated dates", async () => {
+  const res = await get("/preview/daily", PREVIEWER);
+  assert.equal(res.status, 200);
+  const $ = cheerio.load(await res.text());
+  assert.match($("main").text(), /今天还没有新的融资轮次，显示的是 1月2日/);
+  assert.deepEqual($("main select option").map((_, option) => $(option).val()).get(), ["2025-01-02", "2024-12-29"]);
+  for (const href of ["/preview/daily/2024-12-29", "/preview/weekly/2025-W01", "/preview/monthly/2025-01"]) {
+    assert.equal($(`main a[href="${href}"]`).length, 1, href);
+  }
+  const older = await get("/preview/daily/2024-12-29", PREVIEWER);
+  assert.equal(cheerio.load(await older.text())('main a[href="/preview/daily/2025-01-02"]').length, 1);
+  const week = await get("/preview/weekly/2025-W01", PREVIEWER);
+  assert.equal(cheerio.load(await week.text())('main a[href="/preview/daily/2025-01-02"]').length, 1);
+  const keyed = await get("/preview/daily/2025-01-02", PREVIEWER);
+  const keyedHtml = cheerio.load(await keyed.text());
+  assert.doesNotMatch(keyedHtml("main").text(), /今天还没有新的融资轮次/);
+  assert.equal(keyedHtml('main a[href="/preview/daily"]').length, 1, "back to latest");
+});
+
+test("archive and trailing slashes redirect once, after authorization for private URLs", async () => {
+  for (const [path, location] of [
+    ["/preview/daily/archive/", "/preview/daily"],
+    ["/preview/daily/2025-01-02/", "/preview/daily/2025-01-02"],
+    ["/preview/weekly/2025-W01/?from=old", "/preview/weekly/2025-W01?from=old"],
+    ["/preview/monthly/", "/preview/monthly"],
+  ]) {
+    const res = await get(path!, PREVIEWER);
+    assert.equal(res.status, 301, path);
+    assert.equal(res.headers.get("location"), location, path);
+  }
+  for (const path of ["/preview/daily/archive/", "/preview/weekly/2025-W01", "/preview/weekly/2025-W01/", "/preview/monthly/2025-01.data", "/preview/daily/2025-01-02.data"]) {
+    const res = await get(path);
+    assert.equal(res.status, 404, path);
+    assert.equal(res.headers.get("location"), null, path);
+    assert.doesNotMatch(await res.text(), /星河公司/);
+  }
+});
+
+test("anonymous readers and admins can still open the public archive and its navigation data", async () => {
+  for (const cookie of [undefined, PREVIEWER]) {
+    for (const path of ["/daily/archive", "/daily/archive/?from=old", "/daily/archive.data"]) {
+      const res = await get(path, cookie);
+      assert.equal(res.status, 200, path);
+      assert.equal(res.headers.get("location"), null, path);
+      const body = await res.text();
+      if (path.endsWith(".data")) assert.doesNotMatch(body, /"redirect"/);
+      else assert.match(body, /日报合订本/);
+    }
+  }
+});
+
+test("changing the date picker stays on the page until the reader submits it", async () => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  try {
+    const context = await browser.newContext();
+    await context.addCookies([{ url: web.origin, name: "funding-previewer", value: "yes" }]);
+    const page = await context.newPage();
+    const current = `${web.origin}/preview/daily`;
+    await visit(page, current);
+    const picker = page.getByRole("combobox", { name: "选择有融资的日期" });
+    await picker.selectOption("2024-12-29");
+    // Changing the selection used to start an asynchronous navigation.
+    const unexpected = await page.waitForURL("**/preview/daily/2024-12-29", { timeout: 500 })
+      .then(() => true, (error: Error) => {
+        if (error.name === "TimeoutError") return false;
+        throw error;
+      });
+    assert.equal(unexpected, false, "changing an option navigated without a submit");
+    assert.equal(page.url(), current);
+    await page.getByRole("button", { name: "前往" }).press("Enter");
+    await page.waitForURL("**/preview/daily/2024-12-29");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("from an empty window the daily tab uses the previous disclosure or the unkeyed page", async () => {
+  for (const [path, link] of [
+    ["/preview/weekly/2025-W02", "/preview/daily/2025-01-02"],
+    ["/preview/monthly/2025-02", "/preview/daily"],
+  ]) {
+    const res = await get(path!, PREVIEWER);
+    assert.equal(res.status, 200, path);
+    const $ = cheerio.load(await res.text());
+    const daily = $('nav[aria-label="融资时间范围"] a').filter((_, item) => $(item).text() === "日");
+    assert.equal(daily.attr("href"), link, path);
+  }
+});

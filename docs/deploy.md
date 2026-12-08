@@ -133,17 +133,20 @@ docker compose run --rm setup && docker compose up -d
 
 #### 融资日报改为按轮次归并（issue #21）
 
-运行 `0210`–`0217` 模块迁移后，先更新预览 API 和页面，再用下面的手动命令重建融资表。旧的逐篇派生行会在重建时替换，升级后的预览在这次重建前显示空态。原始报道仍在信息流中。重建命令同时给出按原因汇总的跳过篇数。
+运行 `0210`–`0217` 模块迁移后，先更新预览 API 和页面，再提交下面的回填任务，或手动重建融资表。旧的逐篇派生行会在重建时替换，升级后的预览在这次重建前显示空态。原始报道仍在信息流中。重建命令同时给出按原因汇总的跳过篇数。
 
 #### 融资日报灰度预览（2026 年 12 月 7 日）
 
-新增模块 `modules/funding`（issue #19），带两条迁移 `0199_funding_rounds.sql`、`0200_funding_round_articles.sql`（两张新表，不改已有的表），没有新的环境变量。页面只在 `/preview/daily` 给管理员看，接口 `/api/funding/daily` 也只回答管理员，匿名访问分别得到 404 和 401，站点地图和 IndexNow 里没有这两个地址。融资表还不会自动更新：迁移以后手动重建一次（第一次就是回填），以后想看新数据时再跑一次：
+新增模块 `modules/funding`（issue #19），带两条迁移 `0199_funding_rounds.sql`、`0200_funding_round_articles.sql`（两张新表，不改已有的表），没有新的环境变量。融资日报、周报、月报仅向预览用户开放。页面为 `/preview/daily`、`/preview/weekly`、`/preview/monthly`，对应数据接口位于 `/api/funding/`。匿名访问页面返回 404，访问接口返回 401，预览地址不进入站点地图或 IndexNow。融资相关的发布、撤回和修改会触发异步重建，北京时间每日 00:00 经同一队列兜底。迁移 `0207_funding_rebuild_state.sql` 新增重建进度表，无需新增环境变量。
+
+升级时先跑迁移并启动新版 worker，再提交一次回填。首次回填读取已有公开融资文章：
 
 ```bash
-docker compose run --rm api npm run rebuild -w @aihot/funding   # 不用 Docker：npm run rebuild -w @aihot/funding
+docker compose run --rm api npm run rebuild -w @aihot/funding -- --enqueue
+# 不用 Docker 时，使用与部署相同的数据库配置：npm run rebuild -w @aihot/funding -- --enqueue
 ```
 
-重建只读已有的公开文章，不调用模型。自动触发和每日兜底在 issue #20 里加上。
+在后台「运行」的时间线确认 `funding.rebuild` 成功，再核对灰度预览。运维告警会提示入队或重建失败。排查时可以省略 `--enqueue` 直接重建。两种方式都只读已有的公开文章，不调用模型。
 
 #### 界面文字中英文并排（2026 年 11 月 24 日）
 

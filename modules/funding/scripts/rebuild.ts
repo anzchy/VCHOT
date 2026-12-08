@@ -1,11 +1,20 @@
-// Rebuilds the funding table by hand: npm run rebuild -w @aihot/funding. The first run fills it from every
-// public funding article. Automatic triggers come with issue #20.
+// Submit the first rebuild to the worker with --enqueue, or rebuild the derived table immediately.
+import { parseArgs } from "node:util";
 import { closeDb } from "@aihot/backend/db";
+import { stopBoss } from "@aihot/backend/jobs/queue";
+import { enqueueFundingRebuild } from "../backend/rebuild-job.ts";
 import { rebuildFundingRounds } from "../backend/rounds.ts";
 
+const { values } = parseArgs({ options: { enqueue: { type: "boolean" } } });
 try {
-  const { rows, skipped } = await rebuildFundingRounds();
-  console.log(`funding table rebuilt: ${rows} rows, skipped ${JSON.stringify(skipped)}`);
+  if (values.enqueue) {
+    if (!await enqueueFundingRebuild()) throw new Error("Funding rebuild could not be queued. The request was saved.");
+    console.log("funding rebuild requested");
+  } else {
+    const { rows, skipped } = await rebuildFundingRounds();
+    console.log(`funding table rebuilt: ${rows} rows, skipped ${JSON.stringify(skipped)}`);
+  }
 } finally {
+  await stopBoss();
   await closeDb();
 }

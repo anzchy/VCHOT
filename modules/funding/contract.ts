@@ -1,8 +1,10 @@
 // What the funding module's preview API answers and its page reads (plain data, shared over HTTP).
 
+import type { FundingWindowKind } from "./windows.ts";
+
 export type FundingBucket = "种子/天使" | "Pre-A" | "A轮" | "B轮" | "C轮及以后" | "战略融资" | "Pre-IPO" | "未标注";
 
-export interface FundingDailyRow {
+export interface FundingWindowRow {
   /** The primary report's id: its page is /items/<id>. */
   id: string;
   title: string;
@@ -17,9 +19,15 @@ export interface FundingDailyRow {
   publishers: string[];
 }
 
-export interface FundingDaily {
-  /** The newest Beijing day with a row shown, or null while there is none. */
+export interface FundingWindow {
+  requestedDay: string;
+  /** Newest disclosure day in this window, or null when it is empty. */
   day: string | null;
+  /** Latest visible disclosure before this window, or null if there is none. */
+  previousDisclosureDay: string | null;
+  window: { kind: FundingWindowKind; key: string; start: string; end: string };
+  /** Up to 15 populated windows on each side, plus the selected window if populated, newest first. */
+  availableKeys: string[];
   count: number;
-  rows: FundingDailyRow[];
+  rows: FundingWindowRow[];
 }
