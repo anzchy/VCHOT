@@ -213,7 +213,6 @@ export default function FundingWindowPreview() {
   const answer = useLoaderData<typeof loader>();
   const { requestedDay, day, window, count, rows, explicit } = answer;
   const t = useT();
-  const locale = useLocale();
   const { zh: zhTitle, en } = TITLES[window.kind];
   const label = window.kind === "daily"
     ? t(monthDay(window.key, requestedDay), monthDayEn(window.key, requestedDay))
