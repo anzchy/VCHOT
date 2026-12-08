@@ -162,7 +162,7 @@ export function readLabel(title: string, summary: string): RoundLabel {
 const DONE = /(?:已经|已|正式|成功|顺利|宣布)?(?:(?<!将)完成|获得|获|斩获|拿下|收获|再获|又获|喜获|落地|交割|官宣)/;
 /** 「获…扶持」「再获加码」: 获 with a non-funding object is not a completed round. */
 const NOT_A_ROUND = /^[^，,\s]{0,10}?(?:扶持|补贴|奖励|大奖|认证|批复|资质)|^加码(?:\s|$)/;
-const PENDING = /(?:正在|正)?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟议|拟|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近)/;
+const PENDING = /(?:正在|正)?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|(?<![虚模])拟(?:议)?|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近)/;
 /** A source word opening the deal clause. A bare 传 only before a latin name within a few characters (传OpenAI, 传国防科技新贵Anduril; 传音 stays a name). */
 const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透露)?|据报道|报道称|据传|传闻|传(?=[^，,\s完获融轮]{0,8}[A-Za-z]{2}))[，,：:\s]*/;
 const NEGATIVE = /(?:融资|投资|交易|增资|募资|上市|IPO)[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|告吹|终止|叫停|破裂|生变|失败|流产|暂停|拦路虎|难以到位|砍掉|暴雷)|(?:遇阻|受阻|搁浅|告吹|叫停|破裂|生变|推迟)[^，,。；;]{0,4}(?:融资|投资|交易|增资|上市|IPO)|下调[^，,。；;]{0,6}融资(?:目标|规模|额)/;
@@ -197,7 +197,6 @@ const HAN_NAME = /^\p{Script=Han}+$/u;
 
 /** Default to a hedge unless a completion verb makes the name reading unambiguous enough to keep. */
 function niInName(text: string, at: number, done: RegExpExecArray | null): boolean {
-  if (text[at - 1] === "虚" || text[at - 1] === "模") return true;
   if (!done || done.index <= at || !/(?:完成|获得?)$/.test(done[0])) return false;
   const nameTail = text.slice(at + 1, done.index).trim().replace(COMPLETION_MODIFIERS, "");
   // 华拟完成…: 华 alone is too short to name the company. 星河智造拟完成… already names one.
