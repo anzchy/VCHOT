@@ -329,10 +329,11 @@ function historicalTotal(text: string, amountAt: number): boolean {
   const before = text.slice(0, amountAt);
   const local = before.split(/[，,。；;]/).at(-1) ?? "";
   if (!/累计|累积|共计|总计|合计|总额|总金额/.test(local)) return false;
-  if (/(?:成立以来|迄今|至今|截至|至此|目前|近[^，,。；;]{0,5}[年月]|(?:本轮|本次|此轮)(?:融资|投资|交易)后)/.test(before)) return true;
+  if (/(?:成立以来|迄今|至今|截至|至此|近[一两二三四五六七八九十半\d]+(?:个)?[年月]|(?:本轮|本次|此轮)(?:融资|投资|交易)后)/.test(before)) return true;
   if (/共计|总计/.test(local)) return true;
   const after = text.slice(amountAt).split(/[，,。；;]/)[0] ?? "";
-  return /累计|累积/.test(local) && !/(?:本轮|本次|此轮|单轮)/.test(local) && !labelRuns(local + after).length;
+  const unscoped = !/(?:本轮|本次|此轮|单轮)/.test(local) && !labelRuns(local + after).length;
+  return unscoped && (/累计|累积/.test(local) || /目前/.test(before));
 }
 
 function notThisRound(clause: string, amountAt: number): boolean {
