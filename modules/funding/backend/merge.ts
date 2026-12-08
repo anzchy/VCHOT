@@ -186,12 +186,28 @@ function doneIn(text: string): RegExpExecArray | null {
   return null;
 }
 
-/** A bare 「拟」 needs a following deal action or a time/method modifier of that action. */
-const PLANNED_ACTION = /^\s*(?:于|再|通过|定增|赴|完成|获|融资|募资|筹资|筹集|募集|增资|领投|跟投|投资|注资|入股|收购|向|对|进行|启动|开启|参与|引入|发行|关闭|交割|最快|新一?轮|[\d一二三四五六七八九十百千万亿]|(?:Pre-)?[A-H][+\d]*\s*轮)/i;
+const PLANNED_PREFIXES = [
+  "在", "今年", "年内", "明年", "上半年", "下半年", "近期", "尽快", "年底", "年底前",
+  "由", "以", "开展", "出资", "引进", "增发", "募资", "发行", "再", "于", "议", "通过", "定增",
+  "赴", "启动", "进行", "引入", "完成", "获", "展开", "进一步", "分拆", "冲刺", "定向", "非公开",
+  "认购", "受让", "追加", "寻求", "融资", "增资", "投资", "领投", "上市",
+];
+const COMPLETION_MODIFIERS = /(?:\s*(?:(?:已?于)?(?:近日|今日|日前)|已于|已|宣布|正式|成功|顺利))+$/u;
+const HAN_NAME = /^\p{Script=Han}+$/u;
 
-function pendingMatches(text: string) {
+/** Default to a hedge unless a completion verb makes the name reading unambiguous enough to keep. */
+function niInName(text: string, at: number, done: RegExpExecArray | null): boolean {
+  if (text[at - 1] === "虚" || text[at - 1] === "模") return true;
+  if (!done || done.index <= at || !/(?:完成|获得?)$/.test(done[0])) return false;
+  const nameTail = text.slice(at + 1, done.index).trim().replace(COMPLETION_MODIFIERS, "");
+  // 华拟完成…: 华 alone is too short to name the company. 星河智造拟完成… already names one.
+  if (!nameTail) return at === 1 && HAN_NAME.test(text[0]!);
+  return HAN_NAME.test(nameTail) && !PLANNED_PREFIXES.some((prefix) => nameTail.startsWith(prefix));
+}
+
+function pendingMatches(text: string, done: RegExpExecArray | null) {
   return [...text.matchAll(new RegExp(PENDING.source, "g"))].filter((match) =>
-    !match[0].endsWith("拟") || PLANNED_ACTION.test(text.slice(match.index + match[0].length)));
+    match[0] !== "拟" || !niInName(text, match.index, done));
 }
 
 const INLINE_ATTRIBUTION = /据悉(?=[^，,；;]*(?:融资|募资|增资|投资))/;
@@ -224,7 +240,7 @@ function headlineSkipReason(title: string, body: string, attributed: boolean): S
   const inline = INLINE_ATTRIBUTION.exec(body);
   const done = doneIn(body);
   // A hedge counts only before the completion verb and only when it is not about the amount or valuation.
-  for (const m of pendingMatches(body)) {
+  for (const m of pendingMatches(body, done)) {
     if (done && m.index! > done.index) break;
     const rest = body.slice(m.index! + m[0].length);
     if (AMOUNT_HEDGE.test(m[0]) && AMOUNT_AFTER.test(rest)) continue;
@@ -250,7 +266,7 @@ const TRAILING_NOISE = /(?:据悉|据报道|据传|消息称|被曝|已经|已|�
 function readCompany(t: string): { name: string | null; several?: boolean } {
   const quoted = /「([^」]{2,30})」/.exec(t);
   const done = doneIn(t);
-  const pending = pendingMatches(t)[0];
+  const pending = pendingMatches(t, done)[0];
   const inline = INLINE_ATTRIBUTION.exec(t);
   const cuts = [done?.index, pending?.index, inline?.index].filter((n): n is number => n !== undefined && n > 0);
   const cut = Math.min(...cuts);
