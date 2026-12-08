@@ -209,7 +209,6 @@ export interface AdminPublication {
   visibility: string;
   eligible: boolean;
   selected: boolean;
-  seat: boolean;
   title: string;
   original_title: string | null;
   summary: string | null;

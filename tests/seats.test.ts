@@ -1,6 +1,6 @@
-// One selected seat per fact: several selected reports of one fact give the item page and 全部动态
-// one representative, and the website folds them into one reading group; a later fact of the same
-// story is news of its own.
+// One representative per fact, picked when read: several selected reports of one fact give the item page
+// and 全部动态 one representative, and the website folds them into one reading group; a later fact of the
+// same story is news of its own.
 import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -54,7 +54,7 @@ const get = async (url: string) => {
   return { status: res.statusCode, json, body: res.body };
 };
 
-test("one fact holds one selected seat, which the item pages name as the representative", async () => {
+test("the selected reports of one fact name one representative, which takes the reason", async () => {
   const [story] = await sql<{ id: number }[]>`INSERT INTO stories (public_id, title, first_report_at, latest_at) VALUES (${randomUUID()}, ${`S-${T}`}, now(), now()) RETURNING id`;
   const [fact] = await sql<{ id: number }[]>`INSERT INTO facts (public_id, story_id, title) VALUES (${`seat-${T}`}, ${story!.id}, 'Acquisition') RETURNING id`;
 
@@ -62,11 +62,11 @@ test("one fact holds one selected seat, which the item pages name as the represe
   const second = await report(MEDIA, fact!.id);
   const official = await report(OFFICIAL, fact!.id);
 
-  const all = (await get(`/api/v1/items?mode=all&window=24h&limit=100&q=${T}`)).json.items as Array<{ id: string; selected: boolean }>;
-  assert.deepEqual(all.filter((i) => [first, second].includes(i.id)).map((i) => i.selected), [false, false], "the others are public but not in the seat");
+  const all = (await get(`/api/v1/items?window=24h&limit=100&q=${T}`)).json.items as Array<{ id: string }>;
+  assert.deepEqual(all.map((i) => i.id).filter((id) => [first, second, official].includes(id)).sort(), [first, second, official].sort(), "全部动态 lists every report of the fact");
 
-  // 全部动态 and the item page list every report; the ones that yield the seat say which report stands
-  // for the fact, and the recommendation reason goes with the seat.
+  // 全部动态 and the item page list every report; the others say which report stands for the fact,
+  // and the recommendation reason goes with the representative.
   const pool = (await get(`/api/site/pool?q=${T}`)).json.items as Array<{ id: string; reason: string | null; sameEvent?: { id: string } | null }>;
   assert.equal(pool.find((i) => i.id === first)?.sameEvent?.id, official);
   assert.equal(pool.find((i) => i.id === first)?.reason, null);

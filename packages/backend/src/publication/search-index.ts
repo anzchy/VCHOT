@@ -196,7 +196,6 @@ interface PubMeta {
   visibility: string;
   eligible: boolean;
   selected: boolean;
-  seat: boolean;
   channel: "news" | "x";
   category: string | null;
   tags: string[];
@@ -269,7 +268,6 @@ interface PubRow {
   visibility: string;
   eligible: boolean;
   selected: boolean;
-  seat: boolean;
   channel: "news" | "x";
   category: string | null;
   tags: string[];
@@ -357,7 +355,6 @@ function toPubMeta(slot: number, r: PubRow, existingPool?: PoolEntry): PubMeta {
     visibility: r.visibility,
     eligible: r.eligible,
     selected: r.selected,
-    seat: r.seat,
     channel: r.channel,
     category: r.category,
     tags: r.tags ?? [],
@@ -415,7 +412,7 @@ async function refreshAllowedOriginals(db: Db, c: Corpus) {
 async function loadAllPubsAndPool(db: Db, c: Corpus) {
   const [pubRows, poolRows] = await Promise.all([
     db<PubRow[]>`
-      SELECT article_id, source_id, visibility, eligible, selected, seat, channel, category, tags, score,
+      SELECT article_id, source_id, visibility, eligible, selected, channel, category, tags, score,
              timeline_at, sort_at, coalesce(published_at, discovered_at) AS pub_or_disc, visible_after,
              title, summary, search_text, updated_at,
              hashtextextended(article_id || ':' || xmin::text || ':' || ctid::text, 0)::text AS row_sig
@@ -557,7 +554,7 @@ async function applyPubAndPoolIds(tx: Db, c: Corpus, ids: string[]) {
   if (ids.length === 0) return;
   const [deltaPubs, deltaPools] = await Promise.all([
     tx<PubRow[]>`
-      SELECT article_id, source_id, visibility, eligible, selected, seat, channel, category, tags, score,
+      SELECT article_id, source_id, visibility, eligible, selected, channel, category, tags, score,
              timeline_at, sort_at, coalesce(published_at, discovered_at) AS pub_or_disc, visible_after,
              title, summary, search_text, updated_at,
              hashtextextended(article_id || ':' || xmin::text || ':' || ctid::text, 0)::text AS row_sig
@@ -1120,7 +1117,7 @@ export async function searchPoolIds(
       if (inTitle) titleScore += 6;
     }
     const rel = partScore + titleScore + (hasSubject ? 10 : 0);
-    const tie = (pub.selected && pub.seat ? 1000 : 0) + (pub.score ?? 0);
+    const tie = (pub.selected ? 1000 : 0) + (pub.score ?? 0);
     scored.push({ id: pub.id, rel, tie, timelineAtMs: pub.timelineAtMs });
   }
 

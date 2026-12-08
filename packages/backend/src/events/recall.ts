@@ -13,7 +13,7 @@ import { sha256 } from "../lib/ids.ts";
 import { quotedTweetId } from "../content/posts.ts";
 import { embeddingsAvailable, ensureEmbeddings } from "../providers/embeddings.ts";
 import { GROUP_BODY_CHARS, lexicalSimilarity, reportText, signalText, type CandidateView, type ReportView, type ReadingContext } from "./relate.ts";
-import { groupingEvidenceCondition, ownFactEvidenceCondition, seatedCondition, selectedCondition } from "../publication/scope.ts";
+import { groupingEvidenceCondition, ownFactEvidenceCondition, selectedCondition } from "../publication/scope.ts";
 import { pickRepresentative, REPRESENTATIVE_COLUMNS, type RepresentativeIdentity, type RepresentativeRow } from "../publication/representative.ts";
 
 /** Reports discovered this recently are candidates (keyed on discovery, so an old page found today still meets its peers). */
@@ -326,14 +326,14 @@ const cardOf = (c: Omit<CardRow, "score">, score: number): CardRow =>
 /** The cards of the given sources inside one fact: grouping already found them the same news. */
 export async function factCards(queryId: string, factId: number, only: string[]): Promise<CardRow[]> {
   const rows = await sql<Omit<CardRow, "score">[]>`
-    SELECT ${CARD_COLUMNS} WHERE ${seatedCondition(new Date())} AND p.article_id <> ${queryId} AND p.fact_id = ${factId} AND p.source_id = ANY(${only})`;
+    SELECT ${CARD_COLUMNS} WHERE ${selectedCondition(new Date())} AND p.article_id <> ${queryId} AND p.fact_id = ${factId} AND p.source_id = ANY(${only})`;
   return rows.map((c) => cardOf(c, 1));
 }
 
 export async function recallCards(queryId: string, queryText: string, at: Date, ownFact: number | null, sources: { skip?: string[]; only?: string[] }, minScore: number, top: number): Promise<CardRow[]> {
   const pool = await sql<Omit<CardRow, "score">[]>`
     SELECT ${CARD_COLUMNS}
-    WHERE ${seatedCondition(new Date())} AND p.article_id <> ${queryId}
+    WHERE ${selectedCondition(new Date())} AND p.article_id <> ${queryId}
       AND p.timeline_at BETWEEN ${new Date(at.getTime() - CARD_DAYS * 86_400_000)} AND ${new Date(at.getTime() + CARD_DAYS * 86_400_000)}
       AND (${ownFact}::bigint IS NULL OR p.fact_id IS DISTINCT FROM ${ownFact}::bigint)
       ${sources.skip?.length ? sql`AND NOT p.source_id = ANY(${sources.skip})` : sql``}
