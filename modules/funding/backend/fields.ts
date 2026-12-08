@@ -258,9 +258,11 @@ function genericInvestor(name: string): boolean {
 }
 
 const DESCRIPTORS = [
-  "光伏产业投资方", "生命科学领域美元基金", "国家级基金", "产业方", "上市公司", "创始人",
+  "光伏产业投资方", "生命科学领域美元基金", "国家级基金", "产业方", "上市公司",
   "老股东", "新股东", "现有股东", "既有股东", "原股东",
 ];
+const FOUNDER_PERSON = /^创始人\s*(\p{Script=Han}{2,4}(?:·\p{Script=Han}{1,8})?)$/u;
+const ORGANIZATION_END = new RegExp(`(?:${ORGANIZATION_KIND})$`);
 const NAME_CHAR = String.raw`[\p{L}\p{N} .·&'-]`;
 const NAME_NOTE = String.raw`(?:（${NAME_CHAR}{1,32}）|\(${NAME_CHAR}{1,32}\))`;
 const NAME_TOKEN = String.raw`[\p{L}\p{N}](?:${NAME_CHAR}|${NAME_NOTE})*?`;
@@ -306,7 +308,9 @@ function investorName(raw: string): string | null {
   if (raw.length > 96 || UNKNOWN_INVESTOR.test(raw)) return null;
   const parts = INVESTOR_NAME.exec(raw.trim())?.groups;
   if (!parts || QUOTE_END[parts.quote!] !== parts.close) return null;
-  const name = parts.name!;
+  const fullName = parts.name!;
+  const person = FOUNDER_PERSON.exec(fullName)?.[1];
+  const name = person && !ORGANIZATION_END.test(person) && !SHORT_ORGANIZATIONS.has(person) ? person : fullName;
   if (name.length < 2 || name.length > 64 || /\s$/.test(name)) return null;
   if (NARRATION.test(name) || INVALID_NAME_START.test(name) || INVALID_NAME_END.test(name) || genericInvestor(name)) return null;
   return name;

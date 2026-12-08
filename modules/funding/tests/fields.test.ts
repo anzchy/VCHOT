@@ -891,3 +891,22 @@ test("complete affirmative investment predicates consume subscription and follow
     return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [[clause, expected, actual]];
   }), []);
 });
+
+test("founder descriptor applies to a named person while Founders Fund stays whole", async () => {
+  const clauses: [string, string[]][] = [
+    ["由创始人基金（Founders Fund）领投", ["创始人基金（Founders Fund）"]],
+    ["由创始人基金领投", ["创始人基金"]],
+    ["由Founders Fund领投", ["Founders Fund"]],
+    ["由创始人创新资本领投", ["创始人创新资本"]],
+    ["由创始人张三跟投", ["张三"]],
+    ["由Coatue和创始人杰夫·贝索斯领投", ["Coatue", "杰夫·贝索斯"]],
+  ];
+  const ids: string[] = [];
+  for (const [i, [clause]] of clauses.entries()) {
+    const title = `创始角色测试公司${i}完成A轮融资`;
+    ids.push(await publish({ at: "2026-05-03T02:00:00Z", title, summary: `${title}，${clause}。` }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  for (const [i, [clause, expected]] of clauses.entries()) assert.deepEqual(rows.get(ids[i]!)?.investors, expected, clause);
+});
