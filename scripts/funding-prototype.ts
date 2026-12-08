@@ -249,7 +249,9 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
   const pending = new RegExp(PENDING.source).exec(t);
   const cut = [done?.index, pending?.index].filter((n): n is number => n !== undefined && n > 0);
   let subject: string | null = null;
-  if (quoted && (cut.length === 0 || quoted.index < Math.min(...cut))) subject = quoted[1]!;
+  const investment = done && new RegExp(String.raw`^\s*对\s*(.{2,30}?)(?:的)?\s*((?:${ONE_LABEL})\s*轮|战略)\s*投资`, "i").exec(t.slice(done.index + done[0].length));
+  if (investment) subject = investment[1]!;
+  else if (quoted && (cut.length === 0 || quoted.index < Math.min(...cut))) subject = quoted[1]!;
   // An investor as the subject of a hedge, 「甲拟领投」「乙拟向」, says nothing certain about the company: left empty.
   else if (cut.length && pending && pending.index === Math.min(...cut) && /^(?:领投|投资|注资|入股|增持|收购|向|对)/.test(t.slice(pending.index + pending[0].length))) subject = null;
   // Before the verb, and before a deal noun the verb follows: 蚂蚁旗下OceanBase首轮融资有望超40亿元.
