@@ -198,6 +198,8 @@ const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透
 const NEGATIVE = /(?:融资|投资|交易|增资|募资|上市|IPO)[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|告吹|终止|叫停|破裂|生变|失败|流产|暂停|拦路虎|难以到位|砍掉|暴雷)|(?:遇阻|受阻|搁浅|告吹|叫停|破裂|生变|推迟)[^，,。；;]{0,4}(?:融资|投资|交易|增资|上市|IPO)|下调[^，,。；;]{0,6}融资(?:目标|规模|额)/;
 const ROUNDUP = /(?:一周|本周|上周|每周|周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|周刊)[^，,]{0,6}(?:融资|投融|获投|被投)|(?:融资|投融|获投|被投)[^，,]{0,4}(?:周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|榜单)|\d+\s*家(?:公司|企业|机构|初创)?[^，,]{0,6}(?:获投|融资|获得投资)|\d+\s*起(?:投融资|融资)|(?:这些|哪些)(?:企业|公司)|附名单|战报/;
 /** 「有望超40亿元」「估值预计…」: these hedges then modify the amount or valuation, not the deal. 洽谈、拟、将完成 before an amount stay hedges on the deal. */
+// A bare 拟 inside a name is not a transaction hedge.
+const PLANNED_ACTION = /^\s*(?:完成|融资|募资|筹资|筹集|募集|增资|领投|跟投|投资|注资|入股|获投|收购|向|对|进行|启动|参与|引入|关闭|交割|新一?轮|[\d一二三四五六七八九十百千万亿]|(?:Pre-)?[A-H][+\d]*\s*轮)/i;
 const AMOUNT_HEDGE = /^(?:有望|预计|或将)$/;
 const AMOUNT_AFTER = /^\s*(?:超过?|逾|达到?|突破|至|近|约|上|过|翻倍|数)?\s*(?:\d|[一二三四五六七八九十百千万亿]+(?:元|美元)|估值)/;
 const DEAL_WORD = /融资|募资|投资|轮|增资|领投|入股|注资|筹集|融到|获投/;
@@ -229,6 +231,7 @@ function kindOf(title: string): { kind: Kind; reason: string | null } {
   for (const m of body.matchAll(new RegExp(PENDING.source, "g"))) {
     if (done && m.index! > done.index) break;
     const rest = body.slice(m.index! + m[0].length);
+    if (m[0] === "拟" && !PLANNED_ACTION.test(rest)) continue;
     if (AMOUNT_HEDGE.test(m[0]) && AMOUNT_AFTER.test(rest)) continue;
     if (/^(?:用于|投入|建设|扩产|募投)/.test(rest)) continue;
     // 「拟最快上半年启动IPO」: a hedge on a listing, not on this funding.
@@ -247,7 +250,8 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
   const t = nfkc(dealClause(title)).replace(ATTRIBUTION, "").replace(LEADING_NOISE, "").replace(ATTRIBUTION, "");
   const quoted = /「([^」]{2,30})」/.exec(t);
   const done = doneIn(t);
-  const pending = new RegExp(PENDING.source).exec(t);
+  const pending = [...t.matchAll(new RegExp(PENDING.source, "g"))].find((m) =>
+    m[0] !== "拟" || PLANNED_ACTION.test(t.slice(m.index + m[0].length)));
   const cut = [done?.index, pending?.index].filter((n): n is number => n !== undefined && n > 0);
   let subject: string | null = null;
   const investment = done && new RegExp(String.raw`^\s*对\s*(.{2,30}?)(?:的)?\s*((?:${ONE_LABEL})\s*轮|战略)\s*投资`, "i").exec(t.slice(done.index + done[0].length));
