@@ -6,7 +6,6 @@ import { stableJson } from "../lib/ids.ts";
 import { collapseWhitespace, isChineseText } from "../lib/text.ts";
 import type { XPostData } from "../content/materials.ts";
 import { originalPostCopy } from "../content/posts.ts";
-import { enqueue, QUEUES } from "../jobs/queue.ts";
 import { shutdownSignal } from "../lib/shutdown.ts";
 import { emit } from "../modules.ts";
 import {
@@ -307,15 +306,6 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
       await tx`UPDATE publications SET updated_at = now() WHERE article_id = ${articleId}`;
     }
   }
-
-  // Content-group push: once, for an item that arrives live and becomes selected (never for imports,
-  // backfill or stale-on-discovery material).
-  if (selected && !previous?.selected && !options.releasedAt && !article.backfill && visibility === "public") {
-    await enqueue(QUEUES.notifySelected, { articleId }, { singletonKey: `selected:${articleId}`, startAfter: new Date(now.getTime() + 5_000) }, tx);
-    // Prepare its images alongside the newly confirmed selection.
-    if (!suppressOriginal) await enqueue(QUEUES.prepareMedia, { articleId }, { singletonKey: `media:${articleId}` }, tx);
-  }
-
 
   const wasPublic = !!previous && previous.visibility !== "withdrawn" && previous.eligible;
   const reduced =

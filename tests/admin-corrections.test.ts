@@ -158,7 +158,7 @@ test("bad admin input is a client error and never starts processing", async () =
   assert.equal(state!.processing_state, "analyzed");
 });
 
-test("contentChain sees provenance audits, isolates selected deliveries, tag override keeps entity:* and modelsOverview prices retired models by recorded service", async () => {
+test("contentChain sees provenance audits, tag override keeps entity:* and modelsOverview prices retired models by recorded service", async () => {
   const { contentChain } = await import("@aihot/backend/admin/content");
   const { modelsOverview } = await import("@aihot/backend/admin/models");
   const { audit } = await import("@aihot/backend/audit");
@@ -172,13 +172,8 @@ test("contentChain sees provenance audits, isolates selected deliveries, tag ove
   assert.ok(pub!.tags.includes("开源/仓库") && pub!.tags.includes("entity:openai"), "manual display tags keep entity:* topic membership");
 
   await audit("system", "article.attribution", `content:${id}`, "provenance", { sourceId: "old" }, { sourceId: "new" });
-  const target = `test-other-delivery-${T}`;
-  await sql`INSERT INTO notify_targets (key, purpose, kind, enabled) VALUES (${target}, 'content', 'log', false)`;
-  await sql`INSERT INTO deliveries (target_key, subject_kind, subject_id, dedupe_key, status)
-            VALUES (${target}, 'other_kind', ${id}, ${`other:${id}`}, 'sent')`;
   const chain = await contentChain(id);
   assert.ok(chain!.history.some((h) => h.action === "article.attribution"), "provenance audit is visible on contentChain");
-  assert.equal(chain!.deliveries.length, 0, "unrelated subject_kind deliveries do not leak into contentChain");
 
   await sql`INSERT INTO service_prices (service, model, currency, input_per_mtok, output_per_mtok)
             VALUES ('deepseek', ${`retired-${T}`}, 'CNY', 2, 4) ON CONFLICT DO NOTHING`;

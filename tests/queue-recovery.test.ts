@@ -130,3 +130,17 @@ test('ordinary clients leave timer dispatch to the designated worker', async () 
   await pollFor(async () => (await sql`SELECT count(*)::int AS count FROM pgboss.job WHERE name='ownership.target'`)[0]!.count > 0, "designated worker to forward the timer", 12_000);
   assert.equal((await sql`SELECT count(*)::int AS count FROM pgboss.job WHERE name='ownership.target'`)[0]!.count, 1);
 });
+
+// #34 removed the selected push: its queue and any jobs still waiting in it are deleted when the worker starts,
+// and the media queue the image proxy fills keeps working.
+test("registering the worker's media jobs retires the selected push queue with its waiting jobs", async () => {
+  const boss = await getBoss();
+  await boss.createQueue("notify.selected");
+  await boss.send("notify.selected", { articleId: `retired-${tag()}` });
+  const { registerMediaJobs } = await import("@aihot/backend/jobs/media");
+  await registerMediaJobs(boss);
+  const names = (await boss.getQueues()).map((q) => q.name);
+  assert.ok(!names.includes("notify.selected"), "the retired queue is gone");
+  assert.ok(names.includes(QUEUES.prepareMedia), "the media queue stays");
+  assert.equal((await sql`SELECT 1 FROM pgboss.job WHERE name = 'notify.selected'`).length, 0, "no push job is left behind");
+});
