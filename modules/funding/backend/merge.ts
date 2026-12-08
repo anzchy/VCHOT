@@ -258,13 +258,15 @@ const ROUND_NOUN = String.raw`(?:首|新一?|${ONE_LABEL}|\d+)\s*轮`;
 const DEAL_NOUN = new RegExp(`(?:${ROUND_NOUN}|融资)`, "i");
 const INVESTEE = new RegExp(String.raw`^(.{2,20}?)(?:的)?(?:${ROUND_NOUN}|融资|战略)`, "i");
 
+const GENERIC_INVESTEE = /^[「“"]?(?:(?:一家|某|未(?:具名|透露|披露|公开)|不具名)|(?:国家队|国资|大基金)[」”"]?$)/;
+
 function investeeAfterVerb(text: string) {
   const after = text.trimStart().replace(/^(?:了|的)/, "");
   const participation = AMOUNT_BEFORE_PARTICIPATION.exec(after);
   const target = participation && hasAmount(participation[0]) ? after.slice(participation[0].length) : after;
   if (DEAL_NOUN.exec(target)?.index === 0) return null;
   const name = INVESTEE.exec(target)?.[1]?.trim();
-  return name && !/^[「“"]?(?:一家|某|未(?:具名|透露|披露|公开)|不具名)/.test(name) ? name : null;
+  return name && !GENERIC_INVESTEE.test(name) ? name : null;
 }
 
 function afterAttribution(text: string, attribution: RegExpExecArray) {
@@ -339,8 +341,9 @@ function companyQuotation(text: string, cut: number) {
   if (!quote || quote.index >= cut) return null;
   if (quote[1]) return quote;
   // Ordinary quotation marks also introduce descriptions such as “中国版星舰”太空起源.
-  const between = text.slice(quote[0].length, cut).trim().replace(TRAILING_NOISE, "");
-  return quote.index === 0 && Number.isFinite(cut) && !between ? quote : null;
+  return quote.index === 0 && Number.isFinite(cut) && !text.slice(quote[0].length, cut).trim()
+    && doneIn(text.slice(cut))?.index === 0 && !GENERIC_INVESTEE.test(quote[2]!)
+    && !NI_NAME_ACTION.test(quote[2]!.replace("拟", "")) ? quote : null;
 }
 
 interface CompanyCandidate {
@@ -353,6 +356,15 @@ function leadingInvestee(text: string): CompanyCandidate | undefined {
   return verb ? { name: investeeAfterVerb(text.slice(verb.length)), investee: true } : undefined;
 }
 
+function quotedCompletedInvestment(text: string, done: RegExpExecArray | null): CompanyCandidate | undefined {
+  const quote = COMPANY_QUOTE.exec(text);
+  if (!quote?.[2] || quote.index !== 0 || !done || !/完成$/.test(done[0])) return undefined;
+  if (text.slice(quote[0].length, done.index).trim()) return undefined;
+  const rest = text.slice(done.index + done[0].length).trimStart();
+  if (!rest.startsWith("对") || !/投资/.test(rest)) return undefined;
+  return { name: investeeAfterVerb(rest.slice(1)), investee: true };
+}
+
 function dealEvidence(text: string, summary: string) {
   const done = doneIn(text);
   return { done, inline: INLINE_ATTRIBUTION.exec(text), pending: pendingMatches(text, done, nfkc(summary)) };
@@ -361,6 +373,8 @@ function dealEvidence(text: string, summary: string) {
 type DealEvidence = ReturnType<typeof dealEvidence>;
 
 function companyCandidate(text: string, { done, inline, pending: hedges }: DealEvidence): CompanyCandidate {
+  const completedInvestment = quotedCompletedInvestment(text, done);
+  if (completedInvestment) return completedInvestment;
   const pending = hedges[0];
   const cut = Math.min(...[done?.index, pending?.index, inline?.index]
     .filter((index): index is number => index !== undefined && index > 0));
