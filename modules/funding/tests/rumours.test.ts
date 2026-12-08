@@ -245,13 +245,14 @@ test("the server renders guarded rumours below confirmed rounds", {
   await publish("潮湾光学正在洽谈A轮融资", day + "T02:00:00Z", 2);
   await publish("云洲光学募资有望超40亿元", day + "T03:00:00Z");
   const target = await publish("潮湾光学完成A轮融资", "2025-08-03T01:00:00Z");
+  await publish("汐汀光学洽谈A轮融资", "2025-08-04T01:00:00Z");
   await rebuildFundingRounds();
 
   await app.ready();
   const web = await startWebServer(app.server);
   t.after(() => web.stop());
-  const render = async () => {
-    const res = await fetch(`${web.origin}/preview/daily/${day}`, { headers: { cookie } });
+  const render = async (path = `/preview/daily/${day}`) => {
+    const res = await fetch(`${web.origin}${path}`, { headers: { cookie } });
     assert.equal(res.status, 200, web.logs());
     return load(await res.text());
   };
@@ -272,6 +273,11 @@ test("the server renders guarded rumours below confirmed rounds", {
   const after = await render();
   assert.ok(after("main details").text().includes(title));
   assert.equal(after(`main a[href="/items/${target}"]`).length, 0);
+
+  const onlyRumours = await render("/preview/daily");
+  assert.match(onlyRumours("main").text(), /所选时段仅有传闻/);
+  assert.doesNotMatch(onlyRumours("main").text(), /今天还没有新的融资轮次/);
+  assert.match(onlyRumours("main details").text(), /汐汀光学洽谈A轮融资/);
 });
 
 test("an amount approaching a threshold does not make the deal a rumour", async () => {
