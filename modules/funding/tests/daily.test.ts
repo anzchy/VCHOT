@@ -11,6 +11,7 @@ import { overrideFields, setVisibility } from "@aihot/backend/admin/content";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { stopBoss } from "@aihot/backend/jobs/queue";
 import { publishArticle } from "@aihot/backend/publication/publish";
+import { loadDiscoveryEntries } from "@aihot/backend/publication/sitemap";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import funding from "../server.ts";
 import { rebuildFundingRounds } from "../backend/rounds.ts";
@@ -128,4 +129,15 @@ test("a rebuild that fails leaves the previous table, and two rebuilds at once l
 
   await Promise.all([rebuildFundingRounds(), rebuildFundingRounds(), rebuildFundingRounds()]);
   assert.equal((await daily()).body!.count, 2);
+});
+
+test("no preview address reaches the sitemap or IndexNow", async () => {
+  await article("2025-06-01T01:00:00Z", `丑公司完成天使轮融资-${T}`);
+  await rebuildFundingRounds();
+  assert.equal((await daily()).body!.count, 1);
+  const sitemap = await app.inject({ method: "GET", url: "/sitemap.xml" });
+  const parts = [sitemap.body, ...await Promise.all([...sitemap.body.matchAll(/<loc>[^<]*?(\/sitemaps\/[^<]+)<\/loc>/g)].map(async ([, path]) => (await app.inject({ method: "GET", url: path! })).body))];
+  for (const text of parts) assert.doesNotMatch(text, /\/preview\/|\/api\/funding/);
+  // IndexNow notifies exactly the discovery entries (operations/indexnow.ts).
+  assert.deepEqual((await loadDiscoveryEntries()).filter((e) => /^\/preview\/|^\/api\/funding/.test(e.loc)), []);
 });
