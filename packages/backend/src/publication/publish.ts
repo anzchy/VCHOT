@@ -363,12 +363,13 @@ export async function republishSource(sourceId: string, onProgress?: (done: numb
   let reduced = 0;
   const previousCategories = new Set<string>();
   for (;;) {
-    const batch = await sql<{ article_id: string; category: string | null; listed: boolean }[]>`
-      SELECT p.article_id, p.category, (${listedCondition(new Date())}) IS TRUE AS listed
-      FROM publications p WHERE p.source_id = ${sourceId} AND p.article_id > ${after} ORDER BY p.article_id LIMIT 500`;
+    const batch = await sql<{ article_id: string; category: string | null }[]>`
+      SELECT article_id, category FROM publications
+      WHERE source_id = ${sourceId} AND article_id > ${after} ORDER BY article_id LIMIT 500`;
     if (batch.length === 0) break;
-    for (const { article_id, category, listed } of batch) {
-      if (listed && category) previousCategories.add(category);
+    for (const { article_id, category } of batch) {
+      // A previous attempt can have withdrawn the article before this batch could notify modules.
+      if (category) previousCategories.add(category);
       // Stopping mid-way is safe: the job is retried after the restart and re-derives from the start.
       if (shutdownSignal.signal.aborted) throw new Error("worker is stopping; republish resumes after restart");
       // The source job refreshes all its exits once when the batch is complete.

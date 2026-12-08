@@ -498,3 +498,32 @@ test("a job with requested below applied keeps the current funding table", async
     await sql`UPDATE funding_rebuild_state SET applied = ${initial.applied}`;
   }
 });
+
+test("a resumed source isolation requests a rebuild after funding articles were already withdrawn", async (t) => {
+  const sourceId = "test-funding-interrupted-batch";
+  const { articleId } = await fixture("interrupted-funding", "2025-08-17", "funding", sourceId);
+  await fixture("interrupted-policy", "2025-08-17", "policy", sourceId);
+  await runNextRebuild("initial funding publication queues the rebuild");
+  assert.ok((await readDaily()).rows.some((row) => row.id === articleId));
+  const before = await generations();
+  const [source] = await sql<{ updated_at: Date }[]>`SELECT updated_at FROM sources WHERE id = ${sourceId}`;
+  await updateSource(sourceId, {
+    patch: { participation_mode: "isolated" }, version: source!.updated_at.toISOString(), reason: "测试中途隔离",
+  }, "test");
+
+  // The first attempt committed one article in its own transaction and stopped before the completion event.
+  const partial = await sql.begin((tx) => publishArticleTx(tx, articleId));
+  assert.equal(partial?.visibility, "withdrawn");
+  assert.deepEqual(await generations(), before);
+
+  const boss = await getBoss();
+  await registerPublicationJobs(boss);
+  t.after(() => boss.offWork(QUEUES.republishSource, { wait: true }));
+  await pollFor(async () => {
+    const [progress] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+    return progress?.status === "done";
+  }, "the retried isolation to complete", 12_000);
+  await runNextRebuild("the restarted source batch queues a rebuild after withdrawing its last funding article earlier");
+  assert.deepEqual(await generations(), { requested: before.requested + 1, applied: before.applied + 1 });
+  assert.ok(!(await readDaily()).rows.some((row) => row.id === articleId));
+});
