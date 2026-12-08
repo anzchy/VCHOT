@@ -54,6 +54,7 @@ test("an empty funding table accepts only the current day, week and month", asyn
     const empty = await get(`${kind}?key=${current}`);
     assert.equal(empty.statusCode, 200, empty.body);
     assert.deepEqual(empty.json().rows, []);
+    assert.equal(empty.json().previousDisclosureDay, null);
     assert.equal((await get(`${kind}?key=${past}`)).statusCode, 404, `${kind}/${past}`);
   }
 });
@@ -136,7 +137,9 @@ test("windows, navigation and their ETag follow the guarded disclosure days", as
   assert.ok(!cleared.availableKeys.includes("2025-01-01"));
 
   t.mock.timers.setTime(new Date("2025-02-01T00:00:00Z").getTime());
-  await window("monthly?key=2025-02", []);
+  assert.equal((await window("monthly?key=2025-02", [])).previousDisclosureDay, "2025-01-02");
+  await setVisibility(latest, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  assert.equal((await window("monthly?key=2025-02", [])).previousDisclosureDay, "2024-12-30");
 });
 
 test("long histories offer nearby populated dates while older windows remain addressable", async (t) => {

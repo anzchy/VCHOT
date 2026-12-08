@@ -9,7 +9,7 @@ import { fakeApi, startWebServer, type WebServer } from "./web-server.ts";
 
 const PREVIEWER = "funding-previewer=yes";
 const row = (id: string, title: string) => ({ id, title, summary: `${title}的摘要`, publishedAt: "2025-03-02T02:00:00.000Z", source: { name: "融资测试源" } });
-const windowFields = { requestedDay: "2025-03-02", window: { kind: "daily", key: "2025-03-02", start: "2025-03-02", end: "2025-03-02" }, availableKeys: ["2025-03-02"] };
+const windowFields = { previousDisclosureDay: null, requestedDay: "2025-03-02", window: { kind: "daily", key: "2025-03-02", start: "2025-03-02", end: "2025-03-02" }, availableKeys: ["2025-03-02"] };
 let answer = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
 let reads = 0;
 const api = fakeApi((url, res, req) => {

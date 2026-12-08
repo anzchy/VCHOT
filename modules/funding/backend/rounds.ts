@@ -49,6 +49,7 @@ export async function rebuildFundingRounds(now = new Date()): Promise<{ rows: nu
 interface WindowRead {
   first_day: string | null;
   opened: string;
+  previous_day: string | null;
   options: string[];
   selected: Array<{ day: string; disclosed_at: string; title: string; summary: string | null; id: string; source_name: string }>;
 }
@@ -79,7 +80,7 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
       FROM visible
     ), populated AS (
       -- Include guarded rumor disclosure dates in the window navigation when #25 introduces them.
-      SELECT DISTINCT bucket FROM visible
+      SELECT bucket, max(disclosed_on) AS last_day FROM visible GROUP BY bucket
     ), options AS (
       (SELECT bucket FROM populated, target WHERE bucket < opened ORDER BY bucket DESC LIMIT 15)
       UNION ALL
@@ -102,11 +103,12 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
       ) lead
     )
     SELECT first_day::text, opened::text,
+           (SELECT last_day::text FROM populated WHERE bucket < opened ORDER BY bucket DESC LIMIT 1) AS previous_day,
            ARRAY(SELECT bucket::text FROM options ORDER BY bucket DESC) AS options,
            coalesce((SELECT jsonb_agg(selected ORDER BY day DESC, disclosed_at DESC, id) FROM selected), '[]'::jsonb) AS selected
     FROM target`;
 
-  const { first_day: firstDay, opened, options, selected } = result!;
+  const { first_day: firstDay, opened, previous_day: previousDisclosureDay, options, selected } = result!;
   const earliest = fundingKey(kind, firstDay ?? requestedDay);
   if (key !== undefined && key < earliest) return null;
 
@@ -117,7 +119,7 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
     source: { name: publicSourceName(r.source_name) },
   }));
   return {
-    requestedDay, day: selected[0]?.day ?? null, window: { kind, key: resolved, start, end },
+    requestedDay, day: selected[0]?.day ?? null, previousDisclosureDay, window: { kind, key: resolved, start, end },
     availableKeys: options.map((date) => fundingKey(kind, date)), count: rows.length, rows,
   };
 }

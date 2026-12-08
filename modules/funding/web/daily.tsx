@@ -63,7 +63,7 @@ export function meta({ location, loaderData }: { location: { pathname: string };
 }
 
 function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boolean } }) {
-  const { window: { kind, key, end }, day, requestedDay, availableKeys, explicit } = answer;
+  const { window: { kind, key, end }, day, previousDisclosureDay, requestedDay, availableKeys, explicit } = answer;
   const t = useT();
   const navigate = useNavigate();
   const anchor = day ?? (end < requestedDay ? end : requestedDay);
@@ -72,12 +72,19 @@ function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boo
   const button = buttonClass("secondary", "sm");
   const available = availableKeys.includes(key);
 
+  function tabPath(candidate: FundingWindowKind) {
+    if (candidate === "daily" && kind !== "daily" && day === null) {
+      return previewPath(candidate, previousDisclosureDay ?? undefined);
+    }
+    return previewPath(candidate, candidate === kind && !explicit ? undefined : fundingKey(candidate, anchor));
+  }
+
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2">
       <PillTabs items={FUNDING_WINDOWS.map((candidate) => ({
         key: candidate,
         label: t(TABS[candidate]),
-        to: previewPath(candidate, candidate === kind && !explicit ? undefined : fundingKey(candidate, anchor)),
+        to: tabPath(candidate),
       }))} active={kind} layoutId="funding-window-tabs" size="sm" label={t("融资时间范围", "Funding period")} />
       {(availableKeys.length > 0 || explicit) && (
         <nav className="flex flex-wrap items-center gap-2" aria-label={t("融资窗口翻页", "Browse funding windows")}>

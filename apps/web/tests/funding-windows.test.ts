@@ -8,7 +8,7 @@ import { fakeApi, startWebServer, visit, type WebServer } from "./web-server.ts"
 const PREVIEWER = "funding-previewer=yes";
 const row = { id: "window-test", title: "星河公司完成融资", summary: null, publishedAt: "2025-01-02T01:00:00Z", source: { name: "窗口测试源" } };
 const daily: FundingWindow = {
-  requestedDay: "2025-01-06", day: "2025-01-02", count: 1, rows: [row],
+  requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row],
   window: { kind: "daily", key: "2025-01-02", start: "2025-01-02", end: "2025-01-02" },
   availableKeys: ["2025-01-02", "2024-12-29"],
 };
@@ -35,6 +35,18 @@ const api = fakeApi((url, res, req) => {
     }
     if (url.pathname === "/api/funding/weekly" && (key === null || key === weekly.window.key)) return weekly;
     if (url.pathname === "/api/funding/monthly" && (key === null || key === monthly.window.key)) return monthly;
+    if (url.pathname === "/api/funding/weekly" && key === "2025-W02") {
+      return {
+        ...weekly, day: null, rows: [], count: 0, previousDisclosureDay: "2025-01-02",
+        window: { kind: "weekly", key, start: "2025-01-06", end: "2025-01-12" },
+      };
+    }
+    if (url.pathname === "/api/funding/monthly" && key === "2025-02") {
+      return {
+        ...monthly, requestedDay: "2025-02-01", day: null, rows: [], count: 0, previousDisclosureDay: null, availableKeys: [],
+        window: { kind: "monthly", key, start: "2025-02-01", end: "2025-02-28" },
+      };
+    }
     res.statusCode = 404;
     return { code: "not_found" };
   }
@@ -143,5 +155,18 @@ test("changing the date picker stays on the page until the reader submits it", a
     await page.waitForURL("**/preview/daily/2024-12-29");
   } finally {
     await browser.close();
+  }
+});
+
+test("from an empty window the daily tab uses the previous disclosure or the unkeyed page", async () => {
+  for (const [path, link] of [
+    ["/preview/weekly/2025-W02", "/preview/daily/2025-01-02"],
+    ["/preview/monthly/2025-02", "/preview/daily"],
+  ]) {
+    const res = await get(path!, PREVIEWER);
+    assert.equal(res.status, 200, path);
+    const $ = cheerio.load(await res.text());
+    const daily = $('nav[aria-label="融资时间范围"] a').filter((_, item) => $(item).text() === "日");
+    assert.equal(daily.attr("href"), link, path);
   }
 });
