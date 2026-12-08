@@ -23,6 +23,9 @@ function fundingArticleCondition(now: Date) {
  */
 export async function rebuildFundingRounds(now = new Date()): Promise<{ rows: number }> {
   return sql.begin(async (tx) => {
+    // One rebuild at a time, taken before reading the input: one started meanwhile waits and then reads what
+    // the first committed, so neither inserts beside the other's rows nor replaces them with an older input.
+    await tx`SELECT pg_advisory_xact_lock(hashtext('funding.rebuild'))`;
     const input = await tx<Array<{ article_id: string; revision: number; title: string; summary: string | null; published_at: Date }>>`
       SELECT p.article_id, p.revision, p.title, p.summary, p.published_at
       FROM publications p JOIN sources s ON s.id = p.source_id

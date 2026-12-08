@@ -109,3 +109,23 @@ test("a withdrawn, summary-only, recategorised or corrected article, or one whos
   assert.deepEqual(rebuilt.body!.rows.map((r) => r.id), [corrected, kept], "the rebuild takes the correction and leaves out the rest");
   assert.equal(rebuilt.body!.rows[0]!.title, `壬公司完成A+轮融资（更正）-${T}`);
 });
+
+test("a rebuild that fails leaves the previous table, and two rebuilds at once leave one copy", async () => {
+  const before = await article("2025-05-01T01:00:00Z", `癸公司完成A轮融资-${T}`);
+  await rebuildFundingRounds();
+  const previous = (await daily()).body;
+  await article("2025-05-01T02:00:00Z", `子公司完成B轮融资-${T}`);
+  await sql.unsafe(`CREATE FUNCTION fail_funding_${T}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'rebuild broke'; END $$`);
+  await sql.unsafe(`CREATE TRIGGER fail_funding_${T} BEFORE INSERT ON funding_round_articles FOR EACH ROW EXECUTE FUNCTION fail_funding_${T}()`);
+  try {
+    await assert.rejects(rebuildFundingRounds(), /rebuild broke/);
+  } finally {
+    await sql.unsafe(`DROP TRIGGER fail_funding_${T} ON funding_round_articles`);
+    await sql.unsafe(`DROP FUNCTION fail_funding_${T}()`);
+  }
+  assert.deepEqual((await daily()).body, previous, "readers keep the previous table");
+  assert.deepEqual(previous!.rows.map((r) => r.id), [before]);
+
+  await Promise.all([rebuildFundingRounds(), rebuildFundingRounds(), rebuildFundingRounds()]);
+  assert.equal((await daily()).body!.count, 2);
+});
