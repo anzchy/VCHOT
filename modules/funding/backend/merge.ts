@@ -251,6 +251,10 @@ function headlineSkipReason(title: string, body: string, attributed: boolean): S
   // Only the deal clause: 「完成A轮融资，上一轮融资失败后重启」 is a confirmed round.
   if (NEGATIVE.test(body)) return "负面进展";
   if (ROUNDUP.test(title)) return "汇总标题";
+  if (!DEAL_WORD.test(body)) {
+    if (/拟(?:赴[\p{Script=Han}]{1,4})?(?:IPO|上市)$/u.test(body)) return "上市计划";
+    if (/拟$/.test(body)) return "读不出公司";
+  }
   const inline = INLINE_ATTRIBUTION.exec(body);
   const done = doneIn(body);
   // A hedge counts only before the completion verb and only when it is not about the amount or valuation.
@@ -336,7 +340,7 @@ function hasAmount(text: string): boolean {
   return false;
 }
 
-type SkipReason = "负面进展" | "汇总标题" | "标题列出多家公司" | "复合范围且标题没有单笔交易的证据" | "传闻" | "读不出公司";
+type SkipReason = "负面进展" | "上市计划" | "汇总标题" | "标题列出多家公司" | "复合范围且标题没有单笔交易的证据" | "传闻" | "读不出公司";
 type Skipped = Partial<Record<SkipReason, number>>;
 
 const MERGE_DAYS = 30;
