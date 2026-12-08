@@ -139,3 +139,22 @@ test("An observed wrong merge fails even below the minimum", async () => {
   assert.equal(out.grouping.wrongMerges.n, 1);
   assert.equal(out.grouping.wrongMerges.verdict, "失败");
 });
+
+test("Final output includes correct and incorrect reports in both formats", async () => {
+  const items = [
+    report("right", "澄岭完成A轮融资", "a", "澄岭", "A"),
+    report("wrong", "云峰完成B轮融资", "b", "云峰", "C"),
+  ];
+  for (const format of [[], ["--json"]]) {
+    const out = JSON.parse(await runFixture("holdout-r2.json", { items }, "--set", "holdout-r2", "--final", ...format));
+    assert.deepEqual(out.detail.map((entry: { id: string }) => entry.id), ["right", "wrong"]);
+    assert.equal(out.detail[0].called.label, "A");
+    assert.equal(out.detail[1].called.label, "B");
+    assert.equal(out.detail[1].gold.label, "C");
+  }
+  for (const [set, gold] of [["rumours-r2", "confirmed"], ["negatives-r2", "control"], ["roundups-r2", "single"]]) {
+    const item = { ...items[0], source: "示例快讯", gold, company: "澄岭" };
+    const out = JSON.parse(await runFixture(`${set}.json`, { items: [item] }, "--set", set, "--final", "--json"));
+    assert.equal(out.detail[0].id, "right");
+  }
+});

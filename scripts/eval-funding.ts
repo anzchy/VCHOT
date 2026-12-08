@@ -96,6 +96,10 @@ function evaluate(set: string, reports: Report[], labels: Map<string, Label>) {
     const p = parseReport(r);
     if (p.kind !== g.kind) kindWrong++;
     const row: Record<string, unknown> = { id: r.id, title: r.title };
+    if (values.final) Object.assign(row, {
+      gold: g,
+      called: { kind: p.kind, company: p.company, label: p.label.key, amount: p.amount?.text ?? null, investors: p.investors, reason: p.reason },
+    });
     if (p.kind !== g.kind) row.kind = `${p.kind} (gold ${g.kind})`;
     const real = g.kind === "confirmed";
     if (real) {
@@ -105,7 +109,7 @@ function evaluate(set: string, reports: Report[], labels: Map<string, Label>) {
       if (g.investors?.length) fill.investors[1]++;
       inv.gold += g.investors?.length ?? 0;
     }
-    if (p.kind !== "confirmed") { if (row.kind) detail.push(row); continue; }
+    if (p.kind !== "confirmed") { if (values.final || row.kind) detail.push(row); continue; }
     if (p.company) {
       f.company[1]++;
       if (real && companyMatches(p.company, g.company)) { f.company[0]++; fill.company[0]++; } else row.company = `${p.company} ≠ ${g.company}`;
@@ -271,7 +275,7 @@ function rumours(set: string, file: string) {
     byTrap,
     pairsAbsorbedInsideWindow: report(...pairs.inside),
     pairsLeftAloneOutsideWindow: report(...pairs.outside),
-    detail: rows.filter((r) => r.p.kind !== r.x.gold).map((r) => ({ id: r.x.id, title: r.x.title, gold: r.x.gold, called: r.p.kind, reason: r.p.reason })),
+    detail: rows.filter((r) => values.final || r.p.kind !== r.x.gold).map((r) => ({ id: r.x.id, title: r.x.title, gold: r.x.gold, called: r.p.kind, reason: r.p.reason })),
   };
 }
 
@@ -285,7 +289,7 @@ function negatives(set: string, file: string) {
     items: items.length,
     negativesInConfirmedRows: zero(neg.filter((x) => built.has(x.id)).length, neg.length, MIN.negatives, neg.length >= MIN.negatives && ctl.length >= MIN.controls),
     controlsKept: { ...report(ctl.filter((x) => built.has(x.id)).length, ctl.length), min: MIN.controls },
-    detail: items.filter((x) => (x.gold === "negative") === built.has(x.id)).map((x) => ({ id: x.id, title: x.title, gold: x.gold, called: parseReport(asReport(x)).kind })),
+    detail: items.filter((x) => values.final || (x.gold === "negative") === built.has(x.id)).map((x) => ({ id: x.id, title: x.title, gold: x.gold, called: parseReport(asReport(x)).kind, built: built.has(x.id) })),
   };
 }
 
@@ -302,7 +306,7 @@ function roundups(set: string, file: string) {
     items: items.length,
     roundupsInConfirmedRows: zero(ru.filter((x) => built.has(x.id)).length, ru.length, MIN.roundups, ru.length >= MIN.roundups && single.length >= MIN.controls),
     singleKeptWithItsCompany: { ...report(kept.length, single.length), min: MIN.controls },
-    detail: items.filter((x) => (x.gold === "roundup" ? built.has(x.id) : !kept.includes(x))).map((x) => ({ id: x.id, title: x.title, gold: x.gold, company: rowCompany.get(x.id) ?? null })),
+    detail: items.filter((x) => values.final || (x.gold === "roundup" ? built.has(x.id) : !kept.includes(x))).map((x) => ({ id: x.id, title: x.title, gold: x.gold, company: rowCompany.get(x.id) ?? null })),
   };
 }
 
@@ -421,7 +425,7 @@ const result =
   : set === "roundups-r2" ? roundups(set, "roundups-r2.json")
   : (() => { console.error(`unknown --set ${set}`); process.exit(2); })();
 
-if (!values.show && "detail" in result) delete (result as { detail?: unknown }).detail;
+if (!values.show && !values.final && "detail" in result) delete (result as { detail?: unknown }).detail;
 console.log(values.json ? JSON.stringify(result) : JSON.stringify(result, null, 2));
 // Beijing dates only: the snapshot's first and last day, so a run on any machine reads the same calendar.
 if (!values.json && set === "audit-r1") {
