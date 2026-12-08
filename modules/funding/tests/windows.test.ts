@@ -65,14 +65,14 @@ async function fundingArticles(t: TestContext) {
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
             VALUES (${source}, '窗口测试源', 'rss', 'T2', 'editorial', '2100-01-01')`;
   t.after(async () => { await sql`UPDATE sources SET participation_mode = 'isolated' WHERE id = ${source}`; });
-  async function article(name: string, at: string) {
+  async function article(name: string, at: string, title = `${name}完成天使轮融资`) {
     const { articleId } = await upsertMaterial({
-      sourceId: source, url: `https://example.com/funding-windows-${T}-${name}`, title: name,
+      sourceId: source, url: `https://example.com/funding-windows-${T}-${name}`, title,
       bodyText: "正文", bodyHtml: "<p>正文</p>", bodyStatus: "ok", via: "fetch",
       publishedAt: new Date(at), discoveredAt: new Date(at),
     });
     await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected)
-              VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${name}, '摘要', '理由', 60, false)`;
+              VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, '摘要', '理由', 60, false)`;
     await publishArticle(articleId);
     return articleId;
   }
@@ -110,7 +110,10 @@ test("windows, navigation and their ETag follow the guarded disclosure days", as
   assert.equal(daily.requestedDay, "2025-01-06");
   assert.equal(daily.day, "2025-01-02");
   assert.deepEqual(daily.availableKeys, ["2025-01-02", "2025-01-01", "2024-12-30", "2024-12-29", "2024-02-29"]);
-  assert.equal((await window("weekly", [latest, newYear, monday])).day, "2025-01-02");
+  const week = await window("weekly", [latest, newYear, monday]);
+  assert.equal(week.day, "2025-01-02");
+  assert.deepEqual(week.rows.map((row: { disclosedOn: string }) => row.disclosedOn),
+    ["2025-01-02", "2025-01-01", "2024-12-30"], "each round carries its own Beijing disclosure date");
   assert.deepEqual((await window("weekly?key=2025-W01", [latest, newYear, monday])).window,
     { kind: "weekly", key: "2025-W01", start: "2024-12-30", end: "2025-01-05" });
   assert.deepEqual((await window("monthly", [latest, newYear])).availableKeys, ["2025-01", "2024-12", "2024-02"]);
@@ -190,19 +193,9 @@ test("ISO week 53 ends on Sunday before the next ISO year starts at Beijing midn
 test("a multi-member round appears once and is hidden if its other member is withdrawn", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-02-09T08:00:00Z") });
   const article = await fundingArticles(t);
-  const lead = await article("主报道", "2027-02-09T01:00:00Z");
-  const other = await article("补充报道", "2027-02-09T03:00:00Z");
+  const lead = await article("主报道", "2027-02-09T01:00:00Z", "澄潭装备完成天使轮融资");
+  const other = await article("补充报道", "2027-02-09T03:00:00Z", "澄潭装备获天使轮融资");
   await rebuildFundingRounds();
-
-  // Set up what the #21 writer will produce: two articles referring to the same round.
-  await sql.begin(async (tx) => {
-    const [member] = await tx<{ round_id: string; revision: number }[]>`
-      SELECT round_id, revision FROM funding_round_articles WHERE article_id = ${other}`;
-    await tx`
-      INSERT INTO funding_round_articles (round_id, article_id, revision)
-      SELECT round_id, ${other}, ${member!.revision} FROM funding_round_articles WHERE article_id = ${lead}`;
-    await tx`DELETE FROM funding_rounds WHERE id = ${member!.round_id}`;
-  });
 
   const path = "daily?key=2027-02-09";
   const before = await get(path);

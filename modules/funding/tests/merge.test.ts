@@ -1,0 +1,328 @@
+import "../../../tests/setup.ts";
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { closeDb, sql } from "@aihot/backend/db";
+import { setVisibility } from "@aihot/backend/admin/content";
+import { upsertMaterial } from "@aihot/backend/content/materials";
+import { stopBoss } from "@aihot/backend/jobs/queue";
+import { defineServerModule, installModules } from "@aihot/backend/modules";
+import { publishArticle } from "@aihot/backend/publication/publish";
+import { buildApp } from "../../../apps/api/src/app.ts";
+import { rebuildFundingRounds } from "../backend/rounds.ts";
+import type { FundingWindow } from "../contract.ts";
+import funding from "../server.ts";
+
+const COOKIE = "funding-merge-preview=yes";
+const SOURCE_NAMES = ["虚构创投报（投融资 第 1 页）", "虚构创投报（投融资 第 2 页）", "虚构商业报"];
+installModules([funding, defineServerModule({
+  name: "merge-previewers",
+  preview: async (cookie) => cookie === COOKIE ? { name: "Previewer", actor: "test:previewer" } : null,
+})]);
+const app = await buildApp();
+
+before(async () => {
+  for (const [index, name] of SOURCE_NAMES.entries()) {
+    await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
+              VALUES (${`funding-merge-${index}`}, ${name}, 'rss', 'T2', 'editorial', '2100-01-01')`;
+  }
+});
+after(async () => {
+  await app.close();
+  await stopBoss();
+  await closeDb();
+});
+
+interface Fixture {
+  title: string;
+  at: string;
+  summary?: string;
+  source?: number;
+  tags?: string[];
+  composite?: boolean;
+  publicationTime?: string;
+  discoveredAt?: string;
+}
+
+let nextId = 0;
+async function prepare({ title, at, summary = "本篇为虚构融资披露。", source = 0, tags = [], composite, publicationTime, discoveredAt }: Fixture) {
+  const { articleId } = await upsertMaterial({
+    sourceId: `funding-merge-${source}`, url: `https://example.com/funding-merge/${nextId++}`,
+    title, bodyText: "虚构正文", bodyHtml: "<p>虚构正文</p>", bodyStatus: "ok", via: "fetch",
+    publishedAt: new Date(at), discoveredAt: new Date(discoveredAt ?? at), ...(publicationTime ? { publicationTime } : {}),
+  });
+  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected, tags, output)
+            VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, ${summary}, '虚构理由', 60, false, ${tags},
+                    ${sql.json(composite ? { scope: "composite" } : {})})`;
+  return articleId;
+}
+
+async function publish(input: Fixture) {
+  const articleId = await prepare(input);
+  await publishArticle(articleId);
+  return articleId;
+}
+
+async function daily(): Promise<FundingWindow> {
+  const response = await app.inject({ url: "/api/funding/daily", headers: { cookie: COOKIE } });
+  assert.equal(response.statusCode, 200);
+  return response.json();
+}
+
+test("the earliest confirmation links the round and related reports count once per publisher", async () => {
+  const main = await publish({ at: "2025-08-01T02:00:00Z", title: "玄湾科技完成A轮融资" });
+  await publish({ at: "2025-08-01T03:00:00Z", title: "玄湾科技获A轮融资", source: 1 });
+  const member = await publish({ at: "2025-08-01T04:00:00Z", title: "玄湾科技宣布完成A轮融资", source: 2 });
+  await rebuildFundingRounds();
+
+  const result = await daily();
+  assert.equal(result.count, 1);
+  assert.deepEqual(result.rows.map(({ id, company, publishers }) => ({ id, company, publishers })), [
+    { id: main, company: "玄湾科技", publishers: ["虚构创投报", "虚构商业报"] },
+  ]);
+
+  await setVisibility(member, { visibility: "withdrawn", reason: "撤回虚构转载", version: 0 }, "test");
+  assert.ok(!(await daily()).rows.some(({ id }) => id === main), "withdrawal of a secondary member hides the whole round");
+});
+
+test("company aliases need explicit evidence and cannot bridge two anchors", async () => {
+  const time = (hour: string) => `2025-09-01T${hour}:00:00Z`;
+  // Insert the roles in reverse chronology. The first two reports each establish a company.
+  const ambiguous = await publish({ at: time("04"), title: "玄浦微电（Purlake）完成A轮融资", source: 2 });
+  const standalone = await publish({ at: time("03"), title: "Purlake完成A轮融资" });
+  const anchor = await publish({ at: time("02"), title: "玄浦微电完成A轮融资" });
+
+  const secondary = await publish({ at: time("04"), title: "GRANITECH完成A轮融资", source: 2 });
+  const withAlias = await publish({ at: time("03"), title: "石涧智造（Granitech）完成A轮融资", source: 2 });
+  const first = await publish({ at: time("02"), title: "石涧智造完成A轮融资" });
+
+  const explicit = await publish({
+    at: time("03"), title: "溪垣完成A轮融资", source: 2,
+    summary: "杭州溪垣智能科技有限公司（以下简称“溪垣”）完成A轮融资。",
+  });
+  const full = await publish({ at: time("02"), title: "杭州溪垣智能科技有限公司完成A轮融资" });
+  const mention = await publish({
+    at: time("04"), title: "松岑完成A轮融资",
+    summary: "投资方是杭州溪垣智能科技有限公司。",
+  });
+  const suffix = await publish({ at: time("05"), title: "松岑有限公司完成A轮融资", source: 2 });
+
+  const beijing = await publish({ at: time("02"), title: "星河科技（北京）有限公司完成A轮融资" });
+  const shanghai = await publish({ at: time("03"), title: "星河科技（上海）有限公司完成A轮融资" });
+  const short = await publish({ at: time("02"), title: "岭川完成A轮融资" });
+  const longer = await publish({ at: time("03"), title: "岭川汽车完成A轮融资" });
+  await rebuildFundingRounds();
+
+  const rows = (await daily()).rows;
+  const mainIds = new Set(rows.map(({ id }) => id));
+  assert.deepEqual(mainIds, new Set([ambiguous, standalone, anchor, secondary, first, full, mention, beijing, shanghai, short, longer]), rows.map(({ title }) => title).join(" / "));
+  for (const id of [first, full, mention]) {
+    assert.deepEqual(rows.find((row) => row.id === id)?.publishers, ["虚构创投报", "虚构商业报"]);
+  }
+  assert.ok([withAlias, explicit, suffix].every((id) => !mainIds.has(id)));
+});
+
+test("an earlier late arrival moves the 30-day Beijing window and splits day 31", async () => {
+  const day30 = await publish({ at: "2025-10-31T15:59:00Z", title: "北汀材料完成Pre-A轮融资", source: 2 });
+  const day31 = await publish({ at: "2025-10-31T16:01:00Z", title: "北汀材料完成Pre-A轮融资" });
+  await rebuildFundingRounds();
+  assert.equal((await daily()).day, "2025-10-31");
+  assert.deepEqual((await daily()).rows.map(({ id }) => id), [day30]);
+
+  const earliest = await publish({ at: "2025-09-30T17:00:00Z", title: "北汀材料完成Pre-A轮融资" });
+  await rebuildFundingRounds();
+  const split = await daily();
+  assert.equal(split.day, "2025-11-01");
+  assert.deepEqual(split.rows.map(({ id }) => id), [day31]);
+  await rebuildFundingRounds();
+  assert.deepEqual(await daily(), split);
+
+  await setVisibility(day31, { visibility: "withdrawn", reason: "撤回虚构转载", version: 0 }, "test");
+  const moved = await daily();
+  assert.equal(moved.day, "2025-10-01");
+  assert.deepEqual(moved.rows.map(({ id, publishers }) => ({ id, publishers })), [
+    { id: earliest, publishers: ["虚构创投报", "虚构商业报"] },
+  ]);
+});
+
+test("source precision and discovery order choose the primary report and stale precision hides a round", async () => {
+  const dated = await publish({
+    at: "2025-11-10T16:00:00Z", title: "澍湾芯片完成A轮融资", publicationTime: "2025-11-11", source: 2,
+  });
+  const midnight = await publish({
+    at: "2025-11-10T16:00:00Z", title: "澍湾芯片获A轮融资",
+    publicationTime: "2025-11-10T16:00:00Z", discoveredAt: "2025-11-10T16:10:00Z",
+  });
+  await publish({
+    at: "2025-11-10T16:00:00Z", title: "澍湾芯片宣布完成A轮融资",
+    publicationTime: "2025-11-10T16:00:00Z", discoveredAt: "2025-11-10T16:20:00Z",
+  });
+  const onlyDate = await publish({
+    at: "2025-11-11T05:00:00Z", title: "青屿能源完成B轮融资", publicationTime: "2025-11-11",
+  });
+  await rebuildFundingRounds();
+  assert.deepEqual((await daily()).rows.map(({ id, dateOnly }) => ({ id, dateOnly })), [
+    { id: midnight, dateOnly: false }, { id: onlyDate, dateOnly: true },
+  ]);
+
+  // Collection can recover precision for the same instant without a publication revision.
+  await sql`UPDATE articles SET publication_time = '2025-11-10T16:00:00Z' WHERE id = ${dated}`;
+  assert.deepEqual((await daily()).rows.map(({ id }) => id), [onlyDate]);
+  await rebuildFundingRounds();
+  assert.deepEqual((await daily()).rows.map(({ id }) => id), [dated, onlyDate]);
+});
+
+test("displayed, exact and filter round labels stay distinct even for a joint announcement", async () => {
+  const at = (hour: string) => `2025-12-01T${hour}:00:00Z`;
+  const a = await publish({ at: at("01"), title: "秦岭智算完成A轮融资", tags: ["C轮及以后"] });
+  const plus = await publish({ at: at("02"), title: "秦岭智算完成A+轮融资", tags: ["A轮"] });
+  const unknown = await publish({ at: at("03"), title: "秦岭智算完成新一轮融资", tags: ["A轮"] });
+  const joint = await publish({ at: at("04"), title: "秦岭智算完成A+ / A++ 轮融资" });
+  await publish({ at: at("05"), title: "秦岭智算完成A++轮融资", source: 2 });
+  const d = await publish({ at: at("06"), title: "秦岭智算获D轮融资", tags: ["B轮"] });
+  const g = await publish({ at: at("07"), title: "秦岭智算获G轮融资" });
+  const untagged = await publish({ at: at("08"), title: "平澜能源完成首轮融资" });
+  await rebuildFundingRounds();
+
+  const byId = new Map((await daily()).rows.map(({ id, roundLabel, roundKey, filterBucket }) => [id, [roundLabel, roundKey, filterBucket]]));
+  assert.deepEqual(byId, new Map([
+    [a, ["A轮", "A", "A轮"]],
+    [plus, ["A+轮", "A+", "A轮"]],
+    [unknown, ["新一轮", "未标注", "A轮"]],
+    [joint, ["A+/A++轮", "A++", "A轮"]],
+    [d, ["D轮", "D", "C轮及以后"]],
+    [g, ["G轮", "G", "C轮及以后"]],
+    [untagged, ["未标注", "未标注", "未标注"]],
+  ]));
+  assert.deepEqual((await daily()).rows.find(({ id }) => id === joint)?.publishers, ["虚构创投报", "虚构商业报"]);
+});
+
+test("roundups and failed deals never appear, while a company and an investor can share a title", async () => {
+  const at = (hour: string) => `2025-12-02T${hour}:00:00Z`;
+  await publish({ at: at("01"), title: "本周融资盘点：7家企业获投" });
+  await publish({ at: at("02"), title: "松峦科技、溪桥能源完成B轮融资" });
+  await publish({ at: at("03"), title: "霁原材料融资遇阻" });
+  await publish({ at: at("04"), title: "蓉川医药B轮融资受阻" });
+  await publish({ at: at("05"), title: "枫陂智造融资搁浅" });
+  await publish({ at: at("06"), title: "韶湾动力融资告吹" });
+  await publish({ at: at("07"), title: "临峰光电获投", composite: true });
+  const single = await publish({ at: at("08"), title: "青崖能源完成A轮融资，青溪创投领投", composite: true });
+  const investorFirst = await publish({ at: at("09"), title: "霜涧资本领投雾汀智造B轮" });
+  const inHistory = await publish({ at: at("10"), title: "暮洲智造完成A轮融资，上一轮融资失败后重启" });
+  await publish({ at: at("11"), title: "晓岑医疗正在洽谈B轮融资" });
+  await rebuildFundingRounds();
+
+  assert.deepEqual((await daily()).rows.map(({ id, company }) => ({ id, company })), [
+    { id: inHistory, company: "暮洲智造" }, { id: investorFirst, company: "雾汀智造" }, { id: single, company: "青崖能源" },
+  ]);
+  const { skipped } = await rebuildFundingRounds();
+  assert.deepEqual(skipped, { "汇总标题": 1, "标题列出多家公司": 1, "负面进展": 4, "复合范围且标题没有单笔交易的证据": 1, "传闻": 1 });
+
+  // A changed scope can keep the same publication revision. A stale round must disappear until rebuilt.
+  await sql`UPDATE analyses SET output = ${sql.json({ scope: "single" })}
+            WHERE article_id = ${single}`;
+  assert.deepEqual((await daily()).rows.map(({ id }) => id), [inHistory, investorFirst]);
+});
+
+test("single-round reports survive wording that would otherwise suggest a rumour or roundup", async () => {
+  const titles = [
+    "棱浦数据首轮融资有望超40亿元",
+    "白汀精密完成A轮融资，拟投资建设新工厂",
+    "传音云栖完成B轮融资",
+    "据悉溪云微电已完成C轮融资",
+    "云和科技获A轮融资",
+    "春与科技获B轮融资",
+    "青岬材料完成D轮融资，3家机构联合投资",
+  ];
+  const ids: string[] = [];
+  for (const [index, title] of titles.entries()) {
+    ids.push(await publish({ title, at: `2025-12-03T0${index + 1}:00:00Z` }));
+  }
+  await rebuildFundingRounds();
+
+  assert.deepEqual((await daily()).rows.map(({ id, title }) => ({ id, title })), titles.map((title, index) => ({
+    id: ids[index], title,
+  })).reverse());
+});
+
+test("two unlabelled reports merge even when their model tags disagree", async () => {
+  const earliest = await publish({ at: "2025-12-04T02:00:00Z", title: "砾湾智造完成新一轮融资", tags: ["A轮"] });
+  await publish({ at: "2025-12-04T03:00:00Z", title: "砾湾智造获新一轮融资", source: 2, tags: ["C轮及以后"] });
+  const labelled = await publish({ at: "2025-12-04T04:00:00Z", title: "砾湾智造完成A轮融资" });
+  await rebuildFundingRounds();
+
+  assert.deepEqual((await daily()).rows.map(({ id, roundKey, publishers }) => ({ id, roundKey, publishers })), [
+    { id: labelled, roundKey: "A", publishers: ["虚构创投报"] },
+    { id: earliest, roundKey: "未标注", publishers: ["虚构创投报", "虚构商业报"] },
+  ]);
+});
+
+test("a first report anchors both aliases and an ambiguous report adds no anchor", async () => {
+  const at = (hour: string) => "2025-12-05T" + hour + ":00:00Z";
+  const first = await publish({ at: at("01"), title: "雾坡微电（Mistrix）完成A轮融资" });
+  await publish({ at: at("02"), title: "雾坡微电获A轮融资", source: 2 });
+  await publish({ at: at("03"), title: "Mistrix获A轮融资", source: 2 });
+  const chinese = await publish({ at: at("01"), title: "琢泉光子完成B轮融资" });
+  const english = await publish({ at: at("02"), title: "Quartzic完成B轮融资" });
+  const ambiguous = await publish({ at: at("03"), title: "琢泉光子（Quartzic）（Yukilab）完成B轮融资" });
+  const third = await publish({ at: at("04"), title: "Yukilab完成B轮融资", source: 2 });
+  await rebuildFundingRounds();
+
+  const rows = (await daily()).rows;
+  assert.deepEqual(new Set(rows.map((row) => row.id)), new Set([first, chinese, english, ambiguous, third]));
+  assert.deepEqual(rows.find((row) => row.id === first)?.publishers, ["虚构创投报", "虚构商业报"]);
+  assert.deepEqual(rows.find((row) => row.id === ambiguous)?.publishers, ["虚构创投报"]);
+});
+
+test("a joint announcement in the summary lead chooses the last or explicitly named round", async () => {
+  const joint = await publish({
+    at: "2025-12-06T01:00:00Z", title: "清垠智感完成天使轮融资",
+    summary: "清垠智感连续完成天使轮、天使+轮及天使++轮融资。",
+  });
+  await publish({ at: "2025-12-06T02:00:00Z", title: "清垠智感获天使++轮融资", source: 2 });
+  const latest = await publish({
+    at: "2025-12-06T03:00:00Z", title: "霁岭储能完成B轮融资",
+    summary: "霁岭储能连续完成两轮融资，最新一轮为B+轮。",
+  });
+  await rebuildFundingRounds();
+
+  assert.deepEqual((await daily()).rows.map(({ id, roundKey, publishers }) => ({ id, roundKey, publishers })), [
+    { id: latest, roundKey: "B+", publishers: ["虚构创投报"] },
+    { id: joint, roundKey: "天使++", publishers: ["虚构创投报", "虚构商业报"] },
+  ]);
+});
+
+test("an explicit full name links reports and a place note on a short name is ignored", async () => {
+  const legal = await publish({ at: "2025-12-07T01:00:00Z", title: "苏州灰岭智能有限公司完成B轮融资" });
+  await publish({
+    at: "2025-12-07T02:00:00Z", title: "灰岭完成B轮融资", source: 2,
+    summary: "公司全称为苏州灰岭智能有限公司。",
+  });
+  const regional = await publish({ at: "2025-12-07T03:00:00Z", title: "澧湾生物（上海）完成B轮融资" });
+  await publish({ at: "2025-12-07T04:00:00Z", title: "澧湾生物完成B轮融资", source: 2 });
+  await rebuildFundingRounds();
+
+  assert.deepEqual((await daily()).rows.map(({ id, publishers }) => ({ id, publishers })), [
+    { id: regional, publishers: ["虚构创投报", "虚构商业报"] },
+    { id: legal, publishers: ["虚构创投报", "虚构商业报"] },
+  ]);
+});
+
+test("publishing identical articles in opposite orders produces the identical guarded window", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-01-01T00:00:00Z") });
+  const dateOnly = await prepare({ at: "2025-12-07T16:00:00Z", title: "樾湖微电完成D轮融资", publicationTime: "2025-12-08", source: 2 });
+  const primary = await prepare({ at: "2025-12-07T18:00:00Z", title: "樾湖微电获D轮融资" });
+  const ids = [dateOnly, primary];
+  for (const id of ids) await publishArticle(id);
+  await rebuildFundingRounds();
+  const forward = await daily();
+  assert.deepEqual(forward.rows.map(({ id, publishers }) => ({ id, publishers })), [
+    { id: primary, publishers: ["虚构创投报", "虚构商业报"] },
+  ]);
+
+  // Keep the same article IDs and source dates while changing the insert order of public projections.
+  await sql`DELETE FROM publications WHERE article_id IN ${sql(ids)}`;
+  for (const id of ids.toReversed()) await publishArticle(id);
+  await rebuildFundingRounds();
+
+  assert.deepEqual(await daily(), forward);
+});

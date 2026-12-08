@@ -4,7 +4,7 @@ import { monthDay, monthDayEn } from "@aihot/contracts/time";
 import { monthDayTime } from "@aihot/web/lib/format";
 import { pagePathname } from "@aihot/web/lib/api.server";
 import { grayGet, GRAY_HEADERS } from "@aihot/web/lib/admin.server";
-import { L, localeOf, translator, useLocale, useT } from "@aihot/web/lib/i18n";
+import { L, localeOf, translator, useLocale, useT, zh } from "@aihot/web/lib/i18n";
 import { Link, useNavigate } from "@aihot/web/lib/link";
 import { pageMeta } from "@aihot/web/lib/seo";
 import { buttonClass, Select } from "@aihot/web/components/ui/Controls";
@@ -14,6 +14,11 @@ import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import type { Screen } from "@aihot/web/components/shell/screens";
 import type { FundingWindow } from "../contract.ts";
 import { fundingKey, FUNDING_WINDOWS, type FundingWindowKind } from "../windows.ts";
+
+const BUCKET_EN: Record<string, string> = {
+  [zh("种子/天使")]: "Seed / angel", "Pre-A": "Pre-A", [zh("A轮")]: "Series A", [zh("B轮")]: "Series B",
+  [zh("C轮及以后")]: "Series C and later", [zh("战略融资")]: "Strategic", "Pre-IPO": "Pre-IPO", [zh("未标注")]: "Unspecified",
+};
 
 const TITLES = {
   daily: L("融资日报", "Funding daily"),
@@ -126,18 +131,18 @@ export default function FundingWindowPreview() {
   const { requestedDay, day, window, count, rows, explicit } = answer;
   const t = useT();
   const locale = useLocale();
-  const { zh, en } = TITLES[window.kind];
+  const { zh: zhTitle, en } = TITLES[window.kind];
   const label = window.kind === "daily"
     ? t(monthDay(window.key, requestedDay), monthDayEn(window.key, requestedDay))
     : window.key;
   return (
     <>
-      <PhoneBar title={t(zh, en)} />
+      <PhoneBar title={t(zhTitle, en)} />
       <ReadingLayout>
         <header className="pb-5">
-          <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{t(`${zh}（预览）`, `${en} (preview)`)}</h1>
+          <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{t(`${zhTitle}（预览）`, `${en} (preview)`)}</h1>
           <p className="mt-1.5 text-ui-label text-ink-3">
-            {label} · {t(`${count} 篇融资报道`, `${count} funding ${count === 1 ? "report" : "reports"}`)}
+            {label} · {t(`${count} 笔融资`, `${count} funding ${count === 1 ? "round" : "rounds"}`)}
           </p>
           {!explicit && window.kind === "daily" && day && day !== requestedDay && (
             <p className="mt-2 text-ui-label text-ink-3">
@@ -146,26 +151,44 @@ export default function FundingWindowPreview() {
             </p>
           )}
           <p className="mt-2 text-ui-label text-ink-4">
-            {t("灰度预览：每行是一篇融资报道，同一笔融资的多篇报道还没有归并；解析可能有误，请以原文为准。",
-              "Preview: each row is one funding report; reports of the same round are not merged yet, and parsing may be wrong, so check the original.")}
+            {t("灰度预览。解析可能有误，请以原文为准。",
+              "Preview. Parsing may be wrong. Check the original report.")}
           </p>
           <FundingNavigation answer={answer} />
         </header>
         {rows.length === 0 ? (
           <div className="card">
-            <EmptyState title={t("还没有融资轮次", "No funding rounds yet")}>{t("所选时段没有融资报道。", "There are no funding reports in this period.")}</EmptyState>
+            <EmptyState title={t("还没有融资轮次", "No funding rounds yet")}>{t("所选时段没有融资轮次。", "There are no funding rounds in this period.")}</EmptyState>
           </div>
         ) : (
           <ol className="divide-y divide-line-soft">
             {rows.map((row) => (
               <li key={row.id} className="py-4">
-                <div className="flex items-center gap-2 text-ui-caption-lg text-ink-4">
-                  <time className="mono" dateTime={row.publishedAt}>{monthDayTime(row.publishedAt, locale)}</time>
+                <div className="flex flex-wrap items-center gap-x-2 text-ui-caption-lg text-ink-4">
+                  <time className="mono" dateTime={row.dateOnly ? row.disclosedOn : row.publishedAt}>
+                    {row.dateOnly ? t(monthDay(row.disclosedOn, requestedDay), monthDayEn(row.disclosedOn, requestedDay)) : monthDayTime(row.publishedAt, locale)}
+                  </time>
                   <span aria-hidden="true">·</span>
-                  <span>{row.source.name}</span>
+                  <span className="text-ink-3">{row.roundKey === zh("未标注")
+                    ? t("轮次未标注", "Round unspecified")
+                    : row.roundLabel}</span>
+                  {row.roundKey === zh("未标注") && row.filterBucket !== zh("未标注") && (
+                    <span className="text-ink-4">{t(`${row.filterBucket}（标签来自模型）`, `${BUCKET_EN[row.filterBucket]} (model label)`)}</span>
+                  )}
                 </div>
-                <Link to={`/items/${row.id}`} className="mt-1 block text-ui-subheading-sm font-[650] leading-[1.5] text-ink hover:text-accent">{row.title}</Link>
+                <h2 className="mt-1 text-ui-subheading-sm font-[650] leading-[1.5] text-ink">
+                  <Link to={`/items/${row.id}`} className="hover:text-accent">{row.company}</Link>
+                </h2>
+                {row.title !== row.company && <p className="text-ui-body-sm text-ink-3">{row.title}</p>}
                 {row.summary && <p className="mt-1 text-ui-body-sm-plus leading-[1.7] text-ink-3 lg:text-ui-body lg:leading-[1.75]">{row.summary}</p>}
+                {row.publishers.length > 1 ? (
+                  <details className="mt-2 text-ui-caption-lg text-ink-3">
+                    <summary className="w-fit cursor-pointer">{t(`${row.publishers.length} 家报道`, `${row.publishers.length} publishers`)}</summary>
+                    <ul className="mt-1 list-disc ps-5">
+                      {row.publishers.map((publisher) => <li key={publisher}>{publisher}</li>)}
+                    </ul>
+                  </details>
+                ) : <p className="mt-2 text-ui-caption-lg text-ink-4">{row.source.name}</p>}
               </li>
             ))}
           </ol>

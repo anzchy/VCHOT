@@ -122,8 +122,8 @@
       ]
     },
     {
-      "id": "funding-preview",
-      "file": "funding-preview.html",
+      "id": "funding-daily-preview",
+      "file": "funding-daily-preview.html",
       "title": "融资日报（预览）",
       "route": "/preview/daily",
       "role": "admin",

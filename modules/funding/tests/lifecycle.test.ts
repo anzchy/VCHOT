@@ -46,7 +46,7 @@ async function readDaily(): Promise<FundingWindow> {
 }
 
 async function prepareArticle(key: string, date = "2025-07-01", category = "funding", sourceId = "test-funding-lifecycle", publicationTime?: string) {
-  const title = `虚构样本完成天使轮融资（${key}）`;
+  const title = `虚构样本${key}完成天使轮融资`;
   const at = new Date(`${date}T01:00:00Z`);
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
             VALUES (${sourceId}, '虚构融资信源', 'rss', 'T2', 'editorial', '2100-01-01') ON CONFLICT (id) DO NOTHING`;
@@ -550,4 +550,26 @@ test("an admin precision-only correction requests one rebuild without moving the
   assert.equal(event?.after.revision, event?.before?.revision);
   assert.equal((await readDaily()).rows.find((row) => row.id === articleId)?.publishedAt, publishedAt);
   assert.equal((await previewPublicationDateCorrection(articleId, publishedAt))?.changed, false);
+});
+
+test("a new analysis with changed scope refreshes funding at the same publication revision", async () => {
+  const { articleId } = await fixture("new-scope", "2025-08-19");
+  await runNextRebuild("initial publication queues a rebuild");
+  const previous = await readDaily();
+  assert.ok(previous.rows.some((row) => row.id === articleId));
+  const before = await generations();
+
+  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected, output)
+    SELECT article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected,
+           '{"scope":"composite"}'::jsonb
+    FROM analyses WHERE article_id = ${articleId}`;
+  await publishArticle(articleId);
+
+  assert.ok(!(await readDaily()).rows.some((row) => row.id === articleId), "the scope guard hides the stale round before rebuilding");
+  await runNextRebuild("the new analysis scope queues a rebuild without a publication revision change");
+  assert.deepEqual(await generations(), { requested: before.requested + 1, applied: before.applied + 1 });
+  const event = published.findLast((change) => change.id === articleId);
+  assert.equal(event?.before?.revision, event?.after.revision);
+  assert.notEqual(event?.before?.analysisId, event?.after.analysisId);
+  assert.deepEqual(await readDaily(), previous, "the explicit single deal in the composite report still qualifies");
 });

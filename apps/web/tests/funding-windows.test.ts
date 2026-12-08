@@ -6,14 +6,24 @@ import type { FundingWindow } from "../../../modules/funding/contract.ts";
 import { fakeApi, startWebServer, visit, type WebServer } from "./web-server.ts";
 
 const PREVIEWER = "funding-previewer=yes";
-const row = { id: "window-test", title: "星河公司完成融资", summary: null, publishedAt: "2025-01-02T01:00:00Z", source: { name: "窗口测试源" } };
+const row: FundingWindow["rows"][number] = {
+  id: "window-test", title: "星河公司完成融资", company: "星河公司", summary: null,
+  disclosedOn: "2025-01-02", publishedAt: "2025-01-02T01:00:00Z", dateOnly: false, source: { name: "窗口测试源" },
+  roundLabel: "未标注", roundKey: "未标注", filterBucket: "未标注", publishers: ["窗口测试源"],
+};
 const daily: FundingWindow = {
   requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row],
   window: { kind: "daily", key: "2025-01-02", start: "2025-01-02", end: "2025-01-02" },
   availableKeys: ["2025-01-02", "2024-12-29"],
 };
 const weekly: FundingWindow = {
-  ...daily, window: { kind: "weekly", key: "2025-W01", start: "2024-12-30", end: "2025-01-05" },
+  ...daily, count: 2, rows: [
+    { ...row, dateOnly: true },
+    {
+      ...row, id: "window-older", company: "溪湾装备", title: "溪湾装备完成融资",
+      dateOnly: true, disclosedOn: "2024-12-31", publishedAt: "2024-12-30T16:00:00Z",
+    },
+  ], window: { kind: "weekly", key: "2025-W01", start: "2024-12-30", end: "2025-01-05" },
   availableKeys: ["2025-W01", "2024-W52"],
 };
 const monthly: FundingWindow = {
@@ -28,7 +38,7 @@ const api = fakeApi((url, res, req) => {
     const key = url.searchParams.get("key");
     if (url.pathname === "/api/funding/daily") {
       if (key === null || key === "2025-01-02") return daily;
-      if (key === "2024-12-29") return { ...daily, day: key, window: { kind: "daily", key, start: key, end: key } };
+      if (key === "2024-12-29") return { ...daily, day: key, rows: [{ ...row, disclosedOn: key, publishedAt: "2024-12-29T01:00:00Z" }], window: { kind: "daily", key, start: key, end: key } };
       if (key === "2025-01-06" || key === "2025-01-01") {
         return { ...daily, day: null, count: 0, rows: [], window: { kind: "daily", key, start: key, end: key } };
       }
@@ -169,4 +179,11 @@ test("from an empty window the daily tab uses the previous disclosure or the unk
     const daily = $('nav[aria-label="融资时间范围"] a').filter((_, item) => $(item).text() === "日");
     assert.equal(daily.attr("href"), link, path);
   }
+});
+
+test("date-only disclosures in a week each show their own Beijing date", async () => {
+  const res = await get("/preview/weekly/2025-W01", PREVIEWER);
+  assert.equal(res.status, 200, web.logs());
+  const $ = cheerio.load(await res.text());
+  assert.deepEqual($("main time").map((_, time) => $(time).attr("datetime")).get(), ["2025-01-02", "2024-12-31"]);
 });

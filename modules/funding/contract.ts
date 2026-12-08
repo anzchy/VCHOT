@@ -2,13 +2,23 @@
 
 import type { FundingWindowKind } from "./windows.ts";
 
+export type FundingBucket = "种子/天使" | "Pre-A" | "A轮" | "B轮" | "C轮及以后" | "战略融资" | "Pre-IPO" | "未标注";
+
 export interface FundingWindowRow {
-  /** The article's id: its page is /items/<id>. */
+  /** The primary report's id: its page is /items/<id>. */
   id: string;
   title: string;
   summary: string | null;
+  /** Beijing calendar date of the first confirmed disclosure. */
+  disclosedOn: string;
   publishedAt: string;
+  dateOnly: boolean;
   source: { name: string };
+  company: string;
+  roundLabel: string;
+  roundKey: string;
+  filterBucket: FundingBucket;
+  publishers: string[];
 }
 
 export interface FundingWindow {

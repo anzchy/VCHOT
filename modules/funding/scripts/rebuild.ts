@@ -11,8 +11,8 @@ try {
     if (!await enqueueFundingRebuild()) throw new Error("Funding rebuild could not be queued. The request was saved.");
     console.log("funding rebuild requested");
   } else {
-    const { rows } = await rebuildFundingRounds();
-    console.log(`funding table rebuilt: ${rows} rows`);
+    const { rows, skipped } = await rebuildFundingRounds();
+    console.log(`funding table rebuilt: ${rows} rows, skipped ${JSON.stringify(skipped)}`);
   }
 } finally {
   await stopBoss();

@@ -1,14 +1,18 @@
 // The funding table (ADR-0003): a derived table of the public funding articles, rebuilt whole and read
-// through a version guard. For now one article is one row (issue #19); merging rounds comes later (#21).
+// through a version guard.
 import { beijingDate } from "@aihot/contracts/time";
 import { sql, type Tx } from "@aihot/backend/db";
 import { publicSourceName } from "@aihot/backend/publication/rules";
-import { listedCondition } from "@aihot/backend/publication/scope";
-import type { FundingWindow } from "../contract.ts";
+import { compositeCondition, listedCondition } from "@aihot/backend/publication/scope";
+import type { FundingBucket, FundingWindow } from "../contract.ts";
+import { mergeFundingReports, type FundingReport } from "./merge.ts";
 import { fundingKey, fundingRange, type FundingWindowKind } from "../windows.ts";
 
 /** The category the table is built from (industry/taxonomy.ts). */
 export const FUNDING = "funding";
+
+// Use source precision even when a known time is exactly midnight.
+const dateOnly = sql`coalesce(a.published_at = p.published_at AND length(a.publication_time) = 10, false)`;
 
 /**
  * An article the table takes, over `publications p JOIN sources s`: listed now (scope.ts), of the funding
@@ -28,32 +32,25 @@ export async function hasFundingInput(tx: Tx, sourceId: string): Promise<boolean
   return rows.length > 0;
 }
 
-interface RoundInput {
-  article_id: string;
-  revision: number;
-  title: string;
-  summary: string | null;
-  published_at: Date;
-}
-
 /**
  * Replaces the whole table in one transaction (DELETE then insert, never TRUNCATE, which would block readers):
  * readers see the previous table until it commits, and all of it if it fails. Its input is one statement.
  */
-export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } = {}): Promise<{ rows: number }> {
+export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } = {}) {
   return sql.begin(async (tx) => {
     // One rebuild at a time, taken before reading the input: one started meanwhile waits and then reads what
     // the first committed, so neither inserts beside the other's rows nor replaces them with an older input.
     await tx`SELECT pg_advisory_xact_lock(hashtext('funding.rebuild'))`;
-    const snapshot = await tx<Array<({ article_id: null } | RoundInput) & { requested: number; applied: number }>>`
+    const snapshot = await tx<Array<({ article_id: null } | FundingReport) & { requested: number; applied: number }>>`
       WITH state AS (
         SELECT coalesce(requested, 0) AS requested, coalesce(applied, 0) AS applied
         FROM (VALUES (true)) singleton(id) LEFT JOIN funding_rebuild_state USING (id)
       )
       SELECT state.*, articles.*
       FROM state LEFT JOIN LATERAL (
-        SELECT p.article_id, p.revision, p.title, p.summary, p.published_at
-        FROM publications p JOIN sources s ON s.id = p.source_id
+        SELECT p.article_id, p.revision, p.title, p.summary, p.published_at, p.discovered_at, p.tags,
+               ${dateOnly} AS date_only, ${compositeCondition()} AS composite
+        FROM publications p JOIN sources s ON s.id = p.source_id JOIN articles a ON a.id = p.article_id
         WHERE ${fundingArticleCondition(now ?? new Date())} AND (${!pendingOnly} OR state.requested > state.applied)
       ) articles ON true
       ORDER BY articles.published_at, articles.article_id`;
@@ -62,19 +59,24 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
       // A publisher can have deduplicated against this job before we fetched it. Wait for its
       // generation write to commit even when the input snapshot has no pending work.
       await tx`SELECT id FROM funding_rebuild_state FOR SHARE`;
-      return { rows: 0 };
+      return { rows: 0, skipped: {} };
     }
-    const input = snapshot.filter((article): article is RoundInput & { requested: number; applied: number } => article.article_id !== null);
+    const input = snapshot.filter((article): article is FundingReport & { requested: number; applied: number } => article.article_id !== null);
+    const { rounds, skipped } = mergeFundingReports(input);
     await tx`DELETE FROM funding_rounds`;
-    for (const a of input) {
+    for (const { companyKey, company, mergeKey, roundLabel, filterBucket, day, main, members } of rounds) {
       const [round] = await tx<{ id: number }[]>`
-        INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary)
-        VALUES (${beijingDate(a.published_at)}, ${a.published_at}, ${a.title}, ${a.summary}) RETURNING id`;
-      await tx`INSERT INTO funding_round_articles (round_id, article_id, revision) VALUES (${round!.id}, ${a.article_id}, ${a.revision})`;
+        INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary, primary_article_id, company_name, company_key, round_key, round_label, filter_bucket)
+        VALUES (${day}, ${main.published_at}, ${main.title}, ${main.summary}, ${main.article_id}, ${company}, ${companyKey},
+          ${mergeKey}, ${roundLabel}, ${filterBucket}) RETURNING id`;
+      for (const member of members) {
+        await tx`INSERT INTO funding_round_articles (round_id, article_id, revision, date_only, composite)
+          VALUES (${round!.id}, ${member.article_id}, ${member.revision}, ${member.date_only}, ${member.composite})`;
+      }
     }
     await tx`INSERT INTO funding_rebuild_state (applied) VALUES (${requested})
       ON CONFLICT (id) DO UPDATE SET applied = excluded.applied`;
-    return { rows: input.length };
+    return { rows: rounds.length, skipped };
   });
 }
 
@@ -83,7 +85,11 @@ interface WindowRead {
   opened: string;
   previous_day: string | null;
   options: string[];
-  selected: Array<{ day: string; disclosed_at: string; title: string; summary: string | null; id: string; source_name: string }>;
+  selected: Array<{
+    day: string; disclosed_at: string; title: string; summary: string | null; id: string; source_name: string;
+    company_name: string; round_key: string; round_label: string; filter_bucket: FundingBucket; date_only: boolean;
+    member_sources: string[];
+  }>;
 }
 
 /** A row with any stale member stays hidden until rebuild. Every part of the answer uses one guarded snapshot. */
@@ -99,12 +105,14 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
       SELECT r.id, r.disclosed_on, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
       FROM funding_rounds r
       WHERE r.disclosed_on <= ${requestedDay}::date
-        AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id)
+        AND r.primary_article_id IS NOT NULL
+        AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND m.article_id = r.primary_article_id)
         AND NOT EXISTS (
           SELECT 1 FROM funding_round_articles m
           WHERE m.round_id = r.id AND NOT EXISTS (
-            SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id
-            WHERE p.article_id = m.article_id AND p.revision = m.revision AND ${fundingArticleCondition(now)}))
+            SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id JOIN articles a ON a.id = p.article_id
+            WHERE p.article_id = m.article_id AND p.revision = m.revision
+              AND m.date_only = ${dateOnly} AND m.composite = ${compositeCondition()} AND ${fundingArticleCondition(now)}))
     ), target AS (
       SELECT min(disclosed_on) AS first_day,
              coalesce(${requested?.start ?? null}::date, max(bucket),
@@ -120,24 +128,24 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
       UNION ALL
       SELECT bucket FROM populated, target WHERE bucket = opened
     ), selected AS (
-      SELECT v.disclosed_on::text AS day, r.disclosed_at, r.title, r.summary, lead.id, lead.source_name
+      SELECT v.disclosed_on::text AS day, r.disclosed_at, r.title, r.summary, r.company_name, r.round_key, r.round_label, r.filter_bucket,
+             main.date_only, p.discovered_at, p.article_id AS id, s.name AS source_name, ARRAY(
+               SELECT ss.name FROM funding_round_articles m
+               JOIN publications pp ON pp.article_id = m.article_id
+               JOIN sources ss ON ss.id = pp.source_id
+               WHERE m.round_id = r.id ORDER BY ss.name, ss.id
+             ) AS member_sources
       FROM visible v
       JOIN target t ON v.bucket = t.opened
       JOIN funding_rounds r ON r.id = v.id
-      CROSS JOIN LATERAL (
-        SELECT m.article_id AS id, s.name AS source_name
-        FROM funding_round_articles m
-        JOIN publications p ON p.article_id = m.article_id
-        JOIN sources s ON s.id = p.source_id
-        WHERE m.round_id = r.id
-        ORDER BY p.published_at, m.article_id
-        LIMIT 1
-      ) lead
+      JOIN funding_round_articles main ON main.round_id = r.id AND main.article_id = r.primary_article_id
+      JOIN publications p ON p.article_id = main.article_id
+      JOIN sources s ON s.id = p.source_id
     )
     SELECT first_day::text, opened::text,
            (SELECT last_day::text FROM populated WHERE bucket < opened ORDER BY bucket DESC LIMIT 1) AS previous_day,
            ARRAY(SELECT bucket::text FROM options ORDER BY bucket DESC) AS options,
-           coalesce((SELECT jsonb_agg(selected ORDER BY day DESC, disclosed_at DESC, id) FROM selected), '[]'::jsonb) AS selected
+           coalesce((SELECT jsonb_agg(selected ORDER BY day DESC, date_only, disclosed_at DESC, discovered_at DESC, id) FROM selected), '[]'::jsonb) AS selected
     FROM target`;
 
   const { first_day: firstDay, opened, previous_day: previousDisclosureDay, options, selected } = result!;
@@ -146,10 +154,15 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
 
   const resolved = key ?? fundingKey(kind, opened);
   const { start, end } = requested ?? fundingRange(kind, resolved)!;
-  const rows = selected.map((r) => ({
-    id: r.id, title: r.title, summary: r.summary, publishedAt: new Date(r.disclosed_at).toISOString(),
-    source: { name: publicSourceName(r.source_name) },
-  }));
+  const rows = selected.map((r) => {
+    const source = publicSourceName(r.source_name);
+    return {
+      id: r.id, title: r.title, summary: r.summary, disclosedOn: r.day, publishedAt: new Date(r.disclosed_at).toISOString(),
+      company: r.company_name, roundKey: r.round_key, roundLabel: r.round_label, filterBucket: r.filter_bucket,
+      dateOnly: r.date_only, source: { name: source },
+      publishers: [...new Set([source, ...r.member_sources.map(publicSourceName)])],
+    };
+  });
   return {
     requestedDay, day: selected[0]?.day ?? null, previousDisclosureDay, window: { kind, key: resolved, start, end },
     availableKeys: options.map((date) => fundingKey(kind, date)), count: rows.length, rows,
