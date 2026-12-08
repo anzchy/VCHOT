@@ -165,8 +165,8 @@ export default function FundingWindowPreview() {
             {rows.map((row) => (
               <li key={row.id} className="py-4">
                 <div className="flex flex-wrap items-center gap-x-2 text-ui-caption-lg text-ink-4">
-                  <time className="mono" dateTime={row.dateOnly ? day! : row.publishedAt}>
-                    {row.dateOnly ? t(monthDay(day!, requestedDay), monthDayEn(day!, requestedDay)) : monthDayTime(row.publishedAt, locale)}
+                  <time className="mono" dateTime={row.dateOnly ? row.disclosedOn : row.publishedAt}>
+                    {row.dateOnly ? t(monthDay(row.disclosedOn, requestedDay), monthDayEn(row.disclosedOn, requestedDay)) : monthDayTime(row.publishedAt, locale)}
                   </time>
                   <span aria-hidden="true">·</span>
                   <span className="text-ink-3">{row.roundKey === zh("未标注")

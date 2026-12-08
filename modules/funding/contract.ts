@@ -9,6 +9,8 @@ export interface FundingWindowRow {
   id: string;
   title: string;
   summary: string | null;
+  /** Beijing calendar date of the first confirmed disclosure. */
+  disclosedOn: string;
   publishedAt: string;
   dateOnly: boolean;
   source: { name: string };

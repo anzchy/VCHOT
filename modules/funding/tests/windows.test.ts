@@ -110,7 +110,10 @@ test("windows, navigation and their ETag follow the guarded disclosure days", as
   assert.equal(daily.requestedDay, "2025-01-06");
   assert.equal(daily.day, "2025-01-02");
   assert.deepEqual(daily.availableKeys, ["2025-01-02", "2025-01-01", "2024-12-30", "2024-12-29", "2024-02-29"]);
-  assert.equal((await window("weekly", [latest, newYear, monday])).day, "2025-01-02");
+  const week = await window("weekly", [latest, newYear, monday]);
+  assert.equal(week.day, "2025-01-02");
+  assert.deepEqual(week.rows.map((row: { disclosedOn: string }) => row.disclosedOn),
+    ["2025-01-02", "2025-01-01", "2024-12-30"], "each round carries its own Beijing disclosure date");
   assert.deepEqual((await window("weekly?key=2025-W01", [latest, newYear, monday])).window,
     { kind: "weekly", key: "2025-W01", start: "2024-12-30", end: "2025-01-05" });
   assert.deepEqual((await window("monthly", [latest, newYear])).availableKeys, ["2025-01", "2024-12", "2024-02"]);

@@ -157,7 +157,7 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
   const rows = selected.map((r) => {
     const source = publicSourceName(r.source_name);
     return {
-      id: r.id, title: r.title, summary: r.summary, publishedAt: new Date(r.disclosed_at).toISOString(),
+      id: r.id, title: r.title, summary: r.summary, disclosedOn: r.day, publishedAt: new Date(r.disclosed_at).toISOString(),
       company: r.company_name, roundKey: r.round_key, roundLabel: r.round_label, filterBucket: r.filter_bucket,
       dateOnly: r.date_only, source: { name: source },
       publishers: [...new Set([source, ...r.member_sources.map(publicSourceName)])],

@@ -10,7 +10,7 @@ import { fakeApi, startWebServer, type WebServer } from "./web-server.ts";
 
 const PREVIEWER = "funding-previewer=yes";
 const row = (id: string, title: string, fields: Partial<FundingWindowRow> = {}): FundingWindowRow => ({
-  id, title, summary: `${title}的摘要`, publishedAt: "2025-03-02T02:00:00.000Z", dateOnly: false,
+  id, title, summary: `${title}的摘要`, disclosedOn: "2025-03-02", publishedAt: "2025-03-02T02:00:00.000Z", dateOnly: false,
   company: "虚构公司", roundLabel: "A轮", roundKey: "A", filterBucket: "A轮",
   source: { name: "融资测试源" }, publishers: ["融资测试源"], ...fields,
 });
