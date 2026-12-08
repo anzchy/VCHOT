@@ -139,7 +139,11 @@ function addAmount(fields: FundingFields, articleId: string, title: string, deal
 const GENERIC_INVESTOR = /^(?:多家|知名|头部|国际|若干|一家|数家|多位|其他|部分|产业|专业|地方|全球|国内|海外|老股东$|新股东$|现有股东$|原有股东$|个人$|高净值个人$)|(?:机构|投资方|投资人们|股东|资本方|产业方|资方|合作伙伴|国资平台|现有方|新投资方|相关方|参与方)$/;
 // Bare 投资 only closes at the end of the clause, since it can be part of a name.
 const INVESTOR_CLOSE = /(?:联合领投|共同领投|领投|独家投资|联合投资|共同投资|共同出资|联合出资|共同参与|战略投资|联手加注|持续加注|继续追加投资|追加投资|继续追加|超额跟投|跟投|参投|追投|继投|跟进|加码|加注|入局|入股|注资|参与|出资)(?=$|[、])|投资$/g;
-const LIST_OPEN = /^(?:其中)?(?:本轮|此轮|本次|最新一轮|最新)?(?:新增|引入)?(?:产业)?(?:投资方|投资者|投资机构|出资方)(?:包括|为|含|有|涵盖|系)?|^股东阵容[^，]*?(?:包括|涵盖)|^(?:其中)?(?:本轮|本次|最新一轮)?(?:新增|引入)/;
+const INVESTOR_ROLE = "(?:产业|战略)?(?:投资方|投资者|投资机构|出资方)";
+const INVESTOR_CONTEXT = "^(?:其中)?(?:本轮|此轮|本次|最新一轮|最新)?";
+const LIST_OPEN = new RegExp(`${INVESTOR_CONTEXT}(?:新增|引入)?${INVESTOR_ROLE}(?:包括|为|含|有(?!待)|涵盖|系|:)|^股东阵容[^,]*?(?:包括|涵盖)`);
+const INVESTOR_METADATA = new RegExp(`${INVESTOR_CONTEXT}${INVESTOR_ROLE}(?:来自|未披露|尚未|暂未|有待)`);
+const NAMES_WITH_ROLE = new RegExp(`${INVESTOR_CONTEXT}(?:新增|引入)(.+?)(?:作为|担任)${INVESTOR_ROLE}$`);
 const TENTATIVE_INVESTORS = /^(?:其中)?(?:本轮|本次|此轮)?\s*(?:拟|计划|预计|考虑|有望|将)/;
 const AMOUNT_IN_NAME = /(?:\d+(?:\.\d+)?|[一二三四五六七八九十百千]+|数)\s*[十百千]?\s*(?:万|亿)?\s*(?:元|美元|美金|欧元)/;
 const investorKey = (name: string) => normalized(name).toLowerCase().replace(/^["'“”‘’「」『』《》]+|["'“”‘’「」『』《》]+$/g, "");
@@ -181,9 +185,15 @@ function* readInvestors(summary: string, lastRound: string | null) {
       const text = clause.slice(prefix.length).trim().replace(/^[:：]\s*/, "");
       if (TENTATIVE_INVESTORS.test(text)) continue;
       const body = text.replace(/^已(?=由)/, "");
+      if (INVESTOR_METADATA.test(body)) continue;
+      const named = NAMES_WITH_ROLE.exec(body);
+      if (named) {
+        yield* investorNames(named[1]!);
+        continue;
+      }
       const open = LIST_OPEN.exec(body);
       if (open) {
-        yield* investorNames(body.slice(open[0].length).replace(/(?:作为|担任|为).*$/, ""));
+        yield* investorNames(body.slice(open[0].length).replace(/(?:作为|担任).*$/, ""));
         continue;
       }
       let from = 0;

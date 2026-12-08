@@ -290,3 +290,21 @@ test("amount ranges stay empty across unit, currency and qualifier spellings", a
   const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
   for (const [index, [title, expected]] of cases.entries()) assert.equal(rows.get(ids[index]!)?.amount, expected, title);
 });
+
+test("an investor list needs an explicit invitation to names or a stated investor role", async () => {
+  const at = "2026-02-05T02:00:00Z";
+  const cases = [
+    ["蓝亭", "投资方来自北京、上海、广州、无锡和香港。", []],
+    ["蓝波", "投资方未披露。", []],
+    ["蓝帆", "本轮引入顶尖科学家。", []],
+    ["蓝景", "投资方有待确认。", []],
+    ["蓝泉", "本轮新增投资方包括上海国投、合肥产投。", ["上海国投", "合肥产投"]],
+    ["蓝屿", "本轮引入华宝新能作为产业投资方。", ["华宝新能"]],
+    ["蓝谷", "投资方为上海国投。", ["上海国投"]],
+  ] as const;
+  const ids = await Promise.all(cases.map(([company, summary]) => publish({ at, title: `${company}完成A轮融资`, summary })));
+  await rebuildFundingRounds();
+
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  for (const [index, [, summary, expected]] of cases.entries()) assert.deepEqual(rows.get(ids[index]!)?.investors, expected, summary);
+});
