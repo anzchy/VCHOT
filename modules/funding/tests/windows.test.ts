@@ -231,3 +231,13 @@ test("the first disclosure day moves the lower bound when its only row is withdr
     assert.equal(boundary.json().count, 1);
   }
 });
+
+test("two key parameters are rejected even if one or both name the current window", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-04-06T08:00:00Z") });
+  for (const path of ["daily?key=2027-04-06", "weekly?key=2027-W14", "monthly?key=2027-04"]) {
+    const key = path.split("=").at(-1)!;
+    assert.equal((await get(path)).statusCode, 200, path);
+    assert.equal((await get(`${path}&key=${key}`)).statusCode, 404, path);
+    assert.equal((await get(`${path}&key=bad`)).statusCode, 404, path);
+  }
+});
