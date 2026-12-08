@@ -16,12 +16,14 @@ export interface FundingFields {
 const CURRENCY = "新加坡元|美元|美金|欧元|港元|港币|英镑|日元|元";
 const DIGITS = "一二两三四五六七八九";
 const NUMERAL = `0-9０-９.．点零〇${DIGITS}十百千万亿数`;
-const AMOUNT = new RegExp(String.raw`(?<![${NUMERAL}])(超过|将近|近|约|超|逾|过|上|达|突破)?\s*([${NUMERAL}]*\s*[万亿](?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
+const QUALIFIER = "超过|将近|近|约|超|逾|过|上|达|突破";
+const AMOUNT = new RegExp(String.raw`(?<![${NUMERAL}])(${QUALIFIER})?\s*([${NUMERAL}]*\s*[万亿](?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
 const CHINESE_QUANTITY = new RegExp(`^(?:([${DIGITS}])千)?(?:[零〇]?([${DIGITS}])百)?(?:[零〇]?([${DIGITS}]?十))?(?:[零〇]?([${DIGITS}]))?$`);
 const MULTIPLIER: Readonly<Record<string, number>> = { "": 1, 十: 10, 百: 100, 千: 1000 };
 const NOT_THIS_ROUND = /(?:累计|合计|共计|总计|累积|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟)[^，,。；;]{0,6}$/;
-const RANGE_LEFT = /[0-9０-９](?:[.．][0-9０-９]+)?\s*(?:万|亿)?\s*(?:美元|美金|欧元|港元|港币|元)?\s*(?:至|到|[-–—−~～])\s*$/;
-const RANGE_RIGHT = /^\s*(?:至|到|[-–—−~～])\s*[0-9０-９]/;
+const RANGE_LINK = "至|到|[-－–—−~～]";
+const RANGE_LEFT = new RegExp(String.raw`[${NUMERAL}]\s*(?:(?:${CURRENCY})\s*)?(?:人民币\s*)?(?:${RANGE_LINK})\s*$`);
+const RANGE_RIGHT = new RegExp(String.raw`^\s*(?:${RANGE_LINK})\s*(?:(?:${QUALIFIER})\s*)?[${NUMERAL}]`);
 const TIER: Record<Tier, number> = { fuzzy: 0, approximate: 1, exact: 2 };
 
 const normalized = (s: string) => s.normalize("NFKC").replace(/\s+/g, "");
@@ -40,7 +42,7 @@ function concreteValue(quantity: string, unit: string): string | null {
   return value ? `${value}${unit}` : null;
 }
 
-function* amountsIn(text: string): Generator<Amount & { index: number }> {
+function* amountsIn(text: string): Generator<Amount & { index: number; end: number }> {
   for (const m of text.matchAll(AMOUNT)) {
     const [whole, prefix, num, currency, rmb] = m;
     const [, quantity, unit] = /^(.*)([万亿])(?:多|余)?(?:级)?$/.exec(normalized(num!))!;
@@ -48,13 +50,12 @@ function* amountsIn(text: string): Generator<Amount & { index: number }> {
     const vague = /^(?:数[十百千]?|[百千]?)$/.test(quantity!);
     if (!value && (!vague || (!currency && !rmb && !/[数级]/.test(whole)))) continue;
     const index = m.index + whole.length - whole.trimStart().length;
-    if (RANGE_LEFT.test(text.slice(0, index)) || RANGE_RIGHT.test(text.slice(m.index + whole.length))) continue;
     yield {
       text: whole.trim(),
       value,
       tier: /数|级|多/.test(whole) ? "fuzzy" : prefix || /余/.test(whole) ? "approximate" : value === null ? "fuzzy" : "exact",
       currency: currency === "美金" ? "美元" : currency === "港币" ? "港元" : !currency || currency === "元" ? "人民币" : currency,
-      index,
+      index, end: m.index + whole.length,
     };
   }
 }
@@ -72,9 +73,11 @@ function lastRoundPrefix(clause: string, lastRound: string): string | undefined 
 
 function readAmount(title: string, deal: string, summary: string, lastRound: string | null): Amount | null {
   const compactSummary = normalized(summary);
-  const pick = (clause: string, before: string) => {
-    for (const { index, ...amount } of amountsIn(clause)) {
-      if (NOT_THIS_ROUND.test(before + clause.slice(0, index))) continue;
+  const pick = (clause: string, before: string, after = "") => {
+    for (const { index, end, ...amount } of amountsIn(clause)) {
+      const left = before + clause.slice(0, index);
+      if (NOT_THIS_ROUND.test(left)) continue;
+      if (RANGE_LEFT.test(left) || RANGE_RIGHT.test(clause.slice(end) + after)) continue;
       const value = escapeRegex(normalized(amount.text).replace(/(?:人民币|元)$/, ""));
       if (new RegExp(`(?:累计|合计|共计|总计|累积)[^，,。;]{0,8}${value}`).test(compactSummary)) return null;
       return amount;
@@ -97,7 +100,8 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
   // Use the same deal clause as the round parser, keeping the original typography.
   const titleClause = titleClauses.find((c) => c.normalize("NFKC").trim() === deal);
   if (titleClause) {
-    const amount = pick(titleClause, title.slice(0, title.indexOf(titleClause)));
+    const at = title.indexOf(titleClause);
+    const amount = pick(titleClause, title.slice(0, at), title.slice(at + titleClause.length));
     if (amount !== undefined) return amount;
   }
 

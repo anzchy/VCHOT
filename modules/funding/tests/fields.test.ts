@@ -271,3 +271,22 @@ test("Chinese amounts keep their full original spelling and the correct precisio
     [ids[1], "近一亿元"], [approx, "近二亿元"],
   ]);
 });
+
+test("amount ranges stay empty across unit, currency and qualifier spellings", async () => {
+  const at = "2026-02-04T02:00:00Z";
+  const cases = [
+    ["松庭完成2千万至3千万元B轮融资", null],
+    ["松枝完成数千万至1亿元B轮融资", null],
+    ["松林完成2亿元人民币至3亿元人民币B轮融资", null],
+    ["松青完成2亿至约3亿元B轮融资", null],
+    ["松岭完成1亿至数亿元B轮融资", null],
+    ["松露完成B轮融资2亿元 - 3亿元", null],
+    ["松石完成2亿元人民币B轮融资，资金至今已到账", "2亿元人民币"],
+    ["松原完成B轮融资3千万元到位", "3千万元"],
+  ] as const;
+  const ids = await Promise.all(cases.map(([title]) => publish({ at, title })));
+  await rebuildFundingRounds();
+
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  for (const [index, [title, expected]] of cases.entries()) assert.equal(rows.get(ids[index]!)?.amount, expected, title);
+});
