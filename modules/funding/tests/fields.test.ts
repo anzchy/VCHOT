@@ -810,7 +810,7 @@ test("audited amount phrases keep only the disclosed currency and exclude combin
     ["完成A+轮融资", "完成A轮及A+轮融资，本次A轮及A+轮融资共2亿元。", null, null],
     ["完成A轮融资", "完成A轮融资，其中金额5000万元为首期到账资金。", null, null],
     ["完成A轮融资", "完成A轮融资，此前，仍曾完成一笔规模达1亿元的融资。", null, null],
-    ["完成A轮融资", "完成A轮融资，本轮融资金额约合1亿元。", "约合1亿元", "approximate"],
+    ["完成A轮融资", "完成A轮融资，本轮融资金额约合1亿元。", null, null],
     ["完成A轮融资", "完成A轮融资，本轮融资金额为5000万元至人民币1亿元。", null, null],
     ["完成A轮融资", "完成A轮融资，由宁德时代独家领投。", null, null],
     ["完成A轮融资", "完成A轮融资，本轮金额2亿元，首期已到账5000万元。", "2亿元", "exact"],
@@ -909,4 +909,29 @@ test("founder descriptor applies to a named person while Founders Fund stays who
   await rebuildFundingRounds();
   const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
   for (const [i, [clause, expected]] of clauses.entries()) assert.deepEqual(rows.get(ids[i]!)?.investors, expected, clause);
+});
+
+test("currency equivalents cannot replace the disclosed original amount", async () => {
+  const examples: [string, string, string | null][] = [
+    ["完成1亿新台币（约合2200万元人民币）A轮融资", "", null],
+    ["完成1亿美元及等值5000万欧元A轮融资", "", "1亿美元"],
+    ["完成1亿美元（约合7.2亿元人民币）A轮融资", "", "1亿美元"],
+    ["完成A轮融资", "完成A轮融资，融资金额为等值1亿元人民币的美元。", null],
+    ["完成A轮融资", "完成A轮融资，融资金额1亿元人民币等值美元。", null],
+    ["完成A轮融资", "完成A轮融资，融资5000万美元，折合人民币约3.6亿元。", "5000万美元"],
+    ["完成A轮融资", "完成A轮融资，融资1亿新台币，约合2200万元人民币。", null],
+    ["完成A轮融资", "完成A轮融资，本轮融资金额约合1亿元。", null],
+    ["完成约1亿元A轮融资", "", "约1亿元"],
+  ];
+  const ids: string[] = [];
+  for (const [i, [title, summary]] of examples.entries()) {
+    const company = `币种测试公司${i}`;
+    ids.push(await publish({
+      at: "2026-05-04T02:00:00Z", title: company + title,
+      summary: summary ? company + summary : undefined,
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  for (const [i, [title, summary, expected]] of examples.entries()) assert.equal(rows.get(ids[i]!)?.amount, expected, summary || title);
 });

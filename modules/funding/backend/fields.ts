@@ -38,7 +38,8 @@ const BOUND_LEFT = /(?:不少于|不高于|不低于|不超过|不超|至多|至
 const CURRENCY_BEFORE = new RegExp(`(?:${CURRENCY})$`);
 const MONEY_PREFIX = /(?:[不未<>=≤≥≲≳≈±+−~$¥€£-]|\b(?:USD|CNY|RMB|EUR|GBP|JPY|HKD|SGD))$/i;
 const BOUND_RIGHT = /^(?:\s*)(?:(?:及)?(?:以上|以下)|左右|上下|以内|以外|起步|起|不等|之间|[+多几余])/;
-const AMOUNT_TAIL = /^(?:$|[,;:。!?|()（）[\]“”"、]|[-—–]\s|(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?\s*(?:轮|系列|融资)|(?:Pre-?IPO|天使|种子)(?:\+{1,2})?\s*(?:轮|系列|融资|投资)|(?:首轮|新一?轮|股权|战略|融资|募资|增资|用于|资金|到账|到位|的融资|将用于))/i;
+const AMOUNT_TAIL = /^(?:$|及等值|[,;:。!?|()（）[\]“”"、]|[-—–]\s|(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?\s*(?:轮|系列|融资)|(?:Pre-?IPO|天使|种子)(?:\+{1,2})?\s*(?:轮|系列|融资|投资)|(?:首轮|新一?轮|股权|战略|融资|募资|增资|用于|资金|到账|到位|的融资|将用于))/i;
+const CONVERSION_PREFIX = /(?:约合|折合|等值)(?:为)?\s*$/;
 const TRANCHE_BEFORE = /(?:首期|一期|分期)(?:的)?(?:投资款|到账资金|到位资金|金额|款项|资金)(?:为|达|约|超|[:：])?\s*$/;
 const TRANCHE_AFTER = /^(?:为|系|是|属(?:于)?|作为)(?:已披露的)?(?:首期|一期|分期)/;
 const TIER: Record<Tier, number> = { fuzzy: 0, approximate: 1, exact: 2 };
@@ -130,6 +131,7 @@ function amountsIn(raw: string): { text: string; amounts: LocatedAmount[] } {
 function hasAmountBoundary(text: string, { index, end }: LocatedAmount): boolean {
   const left = text.slice(0, index).trimEnd();
   const right = text.slice(end).trimStart();
+  if (CONVERSION_PREFIX.test(left) || /^约合/.test(text.slice(index, end))) return false;
   if (RANGE_LEFT.test(left) || RANGE_RIGHT.test(right) || BOUND_LEFT.test(left) || BOUND_RIGHT.test(right)) return false;
   // A second currency-marked component makes the expression ambiguous.
   if (CURRENCY_BEFORE.test(left) || /^[\d零〇一二两三四五六七八九]/.test(right)) return false;
