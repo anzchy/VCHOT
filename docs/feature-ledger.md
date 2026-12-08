@@ -92,7 +92,7 @@
 | READ-25 | 分享卡片图（OG）：站点、页面、条目 | Shipped | 线上 | `apps/api/src/routes/og.ts`、`packages/backend/src/media/og.ts` | `/og/site.png` 返回 200 且为 `image/png`；`/og/pages/all.png`、`/og/items/<id>.png` 返回 200。 |
 | READ-26 | 手机搜索浮层：近期搜索、主题快捷、当前热点 | Partial | 线上 | `apps/web/app/features/search/SearchOverlay.tsx` | `/api/site/search/suggestions` 返回 200。限制：浮层的显示和近期搜索的本地存储需在手机宽度下验证。 |
 | READ-27 | 英文版 `/en/*` | Absent | 线上 | `site/site.ts` | `/en/all` 返回 404；`ENGLISH = null`，界面中的英文参数不会渲染。 |
-| READ-28 | 专门的融资页或结构化融资卡片 | Stub | 代码 | `modules/funding/`（`web/daily.tsx`、`backend/rounds.ts`、`api/daily.ts`） | 只有灰度预览：管理员打开 `/preview/daily`，看到最近一个北京日期的融资报道，一篇一行（时间、来源、标题、摘要、文章链接），带“解析可能有误”提示；匿名打开是 404，`/api/funding/daily` 匿名是 401。融资表要手动重建（`npm run rebuild -w @aihot/funding`，见 `docs/deploy.md`）。读者看不到这一页；归并、筛选、窗口和正式路由见 issue #13 的后续票。 |
+| READ-28 | 专门的融资页或结构化融资卡片 | Stub | 代码 | `modules/funding/`（`web/daily.tsx`、`backend/rounds.ts`、`api/daily.ts`） | 只有灰度预览：管理员打开 `/preview/daily`，看到最近一个北京日期的融资轮次，一轮一行（公司、轮次、首次披露时间、主报道和发布者），可展开多家报道的发布者名单，带“解析可能有误”提示；匿名打开是 404，`/api/funding/daily` 匿名是 401。融资表要手动重建（`npm run rebuild -w @aihot/funding`，见 `docs/deploy.md`）。读者看不到这一页；字段补全、筛选、窗口和正式路由见 issue #13 的后续票。 |
 
 ## Part 2 — 导航与本地偏好（NAV、LOCAL）
 

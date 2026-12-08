@@ -4,8 +4,8 @@ import { closeDb } from "@aihot/backend/db";
 import { rebuildFundingRounds } from "../backend/rounds.ts";
 
 try {
-  const { rows } = await rebuildFundingRounds();
-  console.log(`funding table rebuilt: ${rows} rows`);
+  const { rows, skipped } = await rebuildFundingRounds();
+  console.log(`funding table rebuilt: ${rows} rows, skipped ${JSON.stringify(skipped)}`);
 } finally {
   await closeDb();
 }

@@ -1,5 +1,5 @@
 {
-  "$comment": "单页稿清单：journeys.html 按这里的 id 嵌入每个页面。role：reader=读者，subscriber=订阅者与 Agent，admin=管理员。status：live=线上有这个页面（含后台）；paused=线上页面在但功能暂停。改页面时同步这里、journeys.html、docs/feature-ledger.md。",
+  "$comment": "单页稿清单：journeys.html 按这里的 id 嵌入每个页面。role：reader=读者，subscriber=订阅者与 Agent，admin=管理员。status：live=线上有这个页面（含后台）；paused=线上页面在但功能暂停；preview=管理员灰度。改页面时同步这里、journeys.html、docs/feature-ledger.md。",
   "updated": "2026-12-06",
   "states": [
     {
@@ -96,6 +96,15 @@
       "ledger": [
         "READ-15"
       ]
+    },
+    {
+      "id": "funding-daily-preview",
+      "file": "funding-daily-preview.html",
+      "title": "融资日报（预览）",
+      "route": "/preview/daily",
+      "role": "admin",
+      "status": "preview",
+      "ledger": ["READ-28"]
     },
     {
       "id": "more-mobile",

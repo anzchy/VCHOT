@@ -1,5 +1,5 @@
 // The gray funding daily from the database's articles to the module's preview API (issue #19): a manual
-// rebuild turns each public funding article into one row; the read guard hides a row whose article is no
+// rebuild turns public funding reports into rows; the read guard hides a row whose article is no
 // longer as it was rebuilt, before any rebuild runs; only previewers read it; a failed rebuild leaves the
 // previous table; no preview address reaches the sitemap or IndexNow.
 import { tag } from "../../../tests/setup.ts";
@@ -52,7 +52,7 @@ async function daily(headers: Record<string, string> = { cookie: PREVIEWER }) {
   return { status: res.statusCode, etag: res.headers.etag as string | undefined, cacheControl: res.headers["cache-control"], body: res.statusCode === 200 ? res.json() as Daily : null };
 }
 
-test("a manual rebuild shows each public funding article of the newest Beijing day as one row, to previewers only", async () => {
+test("a manual rebuild shows distinct funding rounds of the newest Beijing day to previewers only", async () => {
   // 2025-03-01 23:30 Beijing is still 15:30 UTC on 03-01; 2025-03-02 00:30 Beijing is 16:30 UTC on 03-01.
   const late = await article("2025-03-01T15:30:00Z", `甲公司完成A轮融资-${T}`);
   const early = await article("2025-03-01T16:30:00Z", `乙公司完成天使轮融资-${T}`);

@@ -4,12 +4,17 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import * as cheerio from "cheerio";
+import type { FundingDaily, FundingDailyRow } from "../../../modules/funding/contract.ts";
 import { titled } from "../app/lib/seo.ts";
 import { fakeApi, startWebServer, type WebServer } from "./web-server.ts";
 
 const PREVIEWER = "funding-previewer=yes";
-const row = (id: string, title: string) => ({ id, title, summary: `${title}的摘要`, publishedAt: "2025-03-02T02:00:00.000Z", source: { name: "融资测试源" } });
-let answer = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
+const row = (id: string, title: string, fields: Partial<FundingDailyRow> = {}): FundingDailyRow => ({
+  id, title, summary: `${title}的摘要`, publishedAt: "2025-03-02T02:00:00.000Z", dateOnly: false,
+  company: "虚构公司", roundLabel: "A轮", roundKey: "A", filterBucket: "A轮",
+  source: { name: "融资测试源" }, publishers: ["融资测试源"], ...fields,
+});
+let answer: FundingDaily = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
 let reads = 0;
 const api = fakeApi((url, res, req) => {
   const previewer = req.headers.cookie === PREVIEWER;
@@ -66,10 +71,27 @@ test("a previewer sees each row with its source and a link to its article; a wit
 });
 
 test("before the first rebuild the page says there is no row yet", async () => {
-  answer = { day: null, count: 0, rows: [] } as unknown as typeof answer;
+  answer = { day: null, count: 0, rows: [] };
   const res = await get("/preview/daily", PREVIEWER);
   assert.equal(res.status, 200, web.logs());
   const $ = cheerio.load(await res.text());
   assert.ok($("main").text().includes("还没有融资轮次"));
   assert.equal($("title").text(), titled("融资日报（预览）"), "an empty preview keeps its own title");
+});
+
+test("the preview names the round, opens its primary report and lists its unique publishers", async () => {
+  answer = { day: "2025-03-02", count: 1, rows: [row("primary-1", "虚构行业动态", {
+    company: "云湾科技", roundLabel: "新一轮", roundKey: "未标注", filterBucket: "A轮", dateOnly: true,
+    publishers: ["融资测试源", "虚构商业报"],
+  })] };
+  const res = await get("/preview/daily", PREVIEWER);
+  assert.equal(res.status, 200, web.logs());
+  const $ = cheerio.load(await res.text());
+  assert.match($("main").text(), /1 笔融资/);
+  assert.match($('a[href="/items/primary-1"]').text(), /云湾科技/);
+  assert.match($("main").text(), /轮次未标注/);
+  assert.match($("main").text(), /标签来自模型/);
+  assert.match($("details > summary").text(), /2 家报道/);
+  assert.match($("details").text(), /融资测试源.*虚构商业报/s);
+  assert.equal($("main time").attr("datetime"), "2025-03-02");
 });
