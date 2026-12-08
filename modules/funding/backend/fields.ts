@@ -166,10 +166,21 @@ function cleanInvestor(raw: string): string | null {
   return name;
 }
 
+const ORGANIZATION_KIND = "资本|基金|国投|产投|创投|投资|集团|股份|公司|中心|研究院|机器人|证券|银行|金融|合伙|控股";
+const ORGANIZATION_NAME = new RegExp(`.+(?:${ORGANIZATION_KIND})$`);
+const BARE_ORGANIZATION_KIND = new RegExp(`^(?:${ORGANIZATION_KIND})$`);
+
 function* investorNames(list: string) {
   for (const part of list.replace(/^(?:由|获)/, "").split(/[、]|以及/)) {
     const halves = part.split(/和|及|与/);
     for (const candidate of halves.every((half) => half.trim().length >= 2) ? halves : [part]) {
+      const names = candidate.split("联合").map((part) => part.trim());
+      // 「金沙江联合资本」 contains the organization type, not a second standalone name.
+      if (names.length > 1 && names[0] && !BARE_ORGANIZATION_KIND.test(names.at(-1)!)) {
+        const joined = names.map(cleanInvestor);
+        if (joined.every((name): name is string => name !== null && ORGANIZATION_NAME.test(name))) yield* joined;
+        continue;
+      }
       const name = cleanInvestor(candidate);
       if (name) yield name;
     }

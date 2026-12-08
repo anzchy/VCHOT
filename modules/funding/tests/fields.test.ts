@@ -339,3 +339,18 @@ test("company completion verbs do not turn the financing company into an investo
   const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
   for (const [index, [, summary, expected]] of cases.entries()) assert.deepEqual(rows.get(ids[index]!)?.investors, expected, summary);
 });
+
+test("investors joined by 联合 can be separated while an organization named 联合 stays intact", async () => {
+  const at = "2026-02-08T02:00:00Z";
+  const main = await publish({
+    at, title: "枫庭完成A轮融资",
+    summary: "由上海国投联合深创投共同领投，金沙江联合资本跟投。",
+  });
+  const unsure = await publish({
+    at, title: "枫原完成A轮融资", summary: "由丙丁联合戊己跟投，上海联合投资跟投。",
+  });
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(rows.get(main)?.investors, ["上海国投", "深创投", "金沙江联合资本"]);
+  assert.deepEqual(rows.get(unsure)?.investors, ["上海联合投资"]);
+});
