@@ -322,7 +322,11 @@ function amountsIn(text: string): (Amount & { index: number })[] {
 
 function notThisRound(clause: string, amountAt: number): boolean {
   const before = clause.slice(0, amountAt);
-  return NOT_THIS_ROUND.test(before) || [...before.matchAll(/拟(?=[^，,。；;]{0,6}$)/g)]
+  const after = clause.slice(amountAt).split(/[，,。；;]/)[0] ?? "";
+  const localBefore = before.split(/[，,。；;]/).at(-1) ?? "";
+  const cumulative = /累计|累积/.test(localBefore) && !/(?:本轮|本次|此轮|单轮)/.test(localBefore) &&
+    !labelRuns(localBefore + after).length;
+  return cumulative || NOT_THIS_ROUND.test(before) || [...before.matchAll(/拟(?=[^，,。；;]{0,6}$)/g)]
     .some((m) => plansTransaction(clause.slice(m.index + m[0].length)));
 }
 
