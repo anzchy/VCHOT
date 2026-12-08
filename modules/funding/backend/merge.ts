@@ -193,9 +193,12 @@ function doneIn(text: string): RegExpExecArray | null {
   return null;
 }
 
-const LEADING_NI_COMPANY = /^拟[\p{Script=Han}A-Za-z0-9]*?(?:数据|科技|智能|技术|系统|网络|软件|信息|生物|医药|医疗|光电|材料|半导体|有限责任公司|有限公司)(?=\s*(?:拟|已|于|近日|今日|日前|宣布|完成|获|拿下|斩获|[」”"]|$))/u;
+const COMPANY_NAME_END = "(?:数据|科技|智能|技术|系统|网络|软件|信息|生物|医药|医疗|光电|材料|半导体|公司|集团|股份)";
+const LEADING_NI_COMPANY = new RegExp(String.raw`^拟[\p{Script=Han}A-Za-z0-9]*?${COMPANY_NAME_END}(?=\s*(?:拟|已|于|近日|今日|日前|宣布|完成|获|拿下|斩获|[」”"]|$))`, "u");
+const RECOGNISABLE_NAME_END = new RegExp(`${COMPANY_NAME_END}$`);
 const COMPANY_QUOTE = /「([^」]{2,30})」|[“"]([^”"]{2,30})[”"]/;
-const SUMMARY_NAME_BOUNDARY = /^(?:$|[，,。；;（(」”"：:、]|成立|总部|位于|是一(?:家|个)|专注|致力|宣布|表示|称)/;
+const SUMMARY_NAME_BOUNDARY = /^(?:$|[，,。；;（(」”"：:、]|成立|总部|位于|是一(?:家|个)|专注|致力)/;
+const REPORTING_VERB = /^(?:宣布|表示|称)/;
 
 function summaryNamesCompany(summary: string, name: string): boolean {
   let from = 0;
@@ -204,7 +207,9 @@ function summaryNamesCompany(summary: string, name: string): boolean {
     if (at < 0) return false;
     const left = summary[at - 1];
     const right = summary.slice(at + name.length).trimStart();
-    if ((!left || /[\s，,。；;：:（(「“"、]/.test(left)) && SUMMARY_NAME_BOUNDARY.test(right)) return true;
+    const independent = SUMMARY_NAME_BOUNDARY.test(right)
+      || (REPORTING_VERB.test(right) && RECOGNISABLE_NAME_END.test(name));
+    if ((!left || /[\s，,。；;：:（(「“"、]/.test(left)) && independent) return true;
     from = at + name.length;
   }
 }
