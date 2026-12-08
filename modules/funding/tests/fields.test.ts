@@ -305,6 +305,7 @@ test("an investor list needs an explicit invitation to names or a stated investo
     ["蓝泉", "本轮新增投资方包括上海国投、合肥产投。", ["上海国投", "合肥产投"]],
     ["蓝屿", "本轮引入华宝新能作为产业投资方。", ["华宝新能"]],
     ["蓝谷", "投资方为上海国投。", ["上海国投"]],
+    ["蓝川", "本轮引入新加坡投资机构 OCTAVE Capital 及国元创新。", ["OCTAVE Capital", "国元创新"]],
   ] as const;
   const ids = await Promise.all(cases.map(([company, summary]) => publish({ at, title: `${company}完成A轮融资`, summary })));
   await rebuildFundingRounds();

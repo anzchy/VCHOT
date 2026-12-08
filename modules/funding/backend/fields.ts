@@ -148,6 +148,7 @@ const INVESTOR_CONTEXT = "^(?:其中)?(?:本轮|此轮|本次|最新一轮|最�
 const LIST_OPEN = new RegExp(`${INVESTOR_CONTEXT}(?:新增|引入)?${INVESTOR_ROLE}(?:包括|为|含|有(?!待)|涵盖|系|:)|^股东阵容[^,]*?(?:包括|涵盖)`);
 const INVESTOR_METADATA = new RegExp(`${INVESTOR_CONTEXT}${INVESTOR_ROLE}(?:来自|未披露|尚未|暂未|有待)`);
 const NAMES_WITH_ROLE = new RegExp(`${INVESTOR_CONTEXT}(?:新增|引入)(.+?)(?:作为|担任)${INVESTOR_ROLE}$`);
+const INTRODUCED_INSTITUTION = new RegExp(String.raw`${INVESTOR_CONTEXT}引入([^\s,、]*?)投资机构\s+(?=[A-Za-z])`);
 const TENTATIVE_INVESTORS = /^(?:其中)?(?:本轮|本次|此轮)?\s*(?:拟|计划|预计|考虑|有望|将)/;
 const AMOUNT_IN_NAME = /(?:\d+(?:\.\d+)?|[一二三四五六七八九十百千]+|数)\s*[十百千]?\s*(?:万|亿)?\s*(?:元|美元|美金|欧元)/;
 const investorKey = (name: string) => normalized(name).toLowerCase().replace(/^["'“”‘’「」『』《》]+|["'“”‘’「」『』《》]+$/g, "");
@@ -205,6 +206,11 @@ function* readInvestors(summary: string, lastRound: string | null) {
       const named = NAMES_WITH_ROLE.exec(body);
       if (named) {
         yield* investorNames(named[1]!);
+        continue;
+      }
+      const institution = INTRODUCED_INSTITUTION.exec(body);
+      if (institution && (!institution[1] || REGION_NOTE.test(institution[1]))) {
+        yield* investorNames(body.slice(institution[0].length));
         continue;
       }
       const open = LIST_OPEN.exec(body);
