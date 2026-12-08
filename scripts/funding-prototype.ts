@@ -156,23 +156,46 @@ const LATEST = new RegExp(String.raw`(?:最新一轮|最后一轮)(?:为|是)?\s
 
 const summaryLead = (summary: string) => nfkc(summary).split(/[。；;]/)[0] ?? "";
 
+/** Attribute the lead's stages before using them to override the headline. */
+function subjectLead(summary: string, names: string[]): string {
+  const lead = summaryLead(summary);
+  if (LOOKING_BACK.test(lead)) return "";
+  const bare = (subject: string) => nameKey(subject.replace(/(?:近半年|同期|\d{1,2}月(?:\d{1,2}日)?|于)+$/, ""));
+  const placePrefix = new RegExp(`^(?:${REGIONS})(?:市|省)?`);
+  const legalTail = /(?:\([^)]*\))?(?:控股)?(?:股份有限公司|有限责任公司|有限公司)$/;
+  const own = (subject: string) => {
+    const normalized = bare(subject);
+    if (names.includes(normalized)) return true;
+    // A place or legal suffix can qualify the already named subject in this report.
+    const qualified = subject.replace(/(?:近半年|同期|\d{1,2}月(?:\d{1,2}日)?|于)+$/, "");
+    return names.includes(nameKey(qualified.replace(placePrefix, "").replace(legalTail, "")));
+  };
+  const accepted: string[] = [];
+  for (const raw of lead.split(/[，,]/)) {
+    const clause = raw.trim();
+    const subject = readCompany(clause).name;
+    if (subject && own(subject)) accepted.push(clause);
+    else if (accepted.length && new RegExp(String.raw`^(?:其中)?(?:最新一轮|最后一轮|年内|并|(?:${ONE_LABEL})\s*轮)`, "i").test(clause)) accepted.push(clause);
+  }
+  return accepted.join("，");
+}
+
 /**
  * The merge key (docs/funding-rules.md 「一篇多轮」). Several rounds disclosed together in this report (in the title's
  * deal clause or the summary's lead sentence, not a look back): the round the source calls the latest, else the last of
  * the listed labels, else 未标注 — this outranks the title's single label. Otherwise the title's own label wins; 新一轮
  * is 未标注; a title with no stage reads the summary's lead sentence. The display keeps the source's wording.
  */
-function readLabel(title: string, summary: string): Parsed["label"] {
+function readLabel(title: string, summary: string, names: string[]): Parsed["label"] {
   const deal = dealClause(nfkc(title));
-  const lead = summaryLead(summary);
-  const leadAnnounces = !LOOKING_BACK.test(lead);
+  const lead = subjectLead(summary, names);
   const titleRuns = labelRuns(deal);
   const titleKeys = titleRuns.flatMap((r) => r.keys);
-  const leadRuns = leadAnnounces ? labelRuns(lead) : [];
+  const leadRuns = labelRuns(lead);
   const leadKeys = leadRuns.flatMap((r) => r.keys);
-  const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || leadRuns.some((run) => run.keys.length > 1) || (leadAnnounces && SEVERAL_ROUNDS.test(lead));
+  const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || leadRuns.some((run) => run.keys.length > 1) || SEVERAL_ROUNDS.test(lead);
   if (joint) {
-    for (const text of [deal, leadAnnounces ? lead : ""]) {
+    for (const text of [deal, lead]) {
       const latest = LATEST.exec(text);
       if (latest) return { display: `${latest[1]!.replace(/\s+/g, "")}轮`, key: keyOf(latest[1]!), multi: true };
     }
@@ -433,11 +456,11 @@ export function parseReport(r: Pick<Report, "title" | "summary"> & { composite?:
   const read = kind === "roundup" ? { name: null } : readCompany(r.title);
   if (read.several) { kind = "roundup"; reason = "标题列出多家公司"; }
   const company = kind === "roundup" ? null : read.name;
-  const label = readLabel(r.title, r.summary);
+  const names = company ? namesOf(company, r.summary) : [];
+  const label = readLabel(r.title, r.summary, names);
   if (r.composite && (kind === "confirmed" || kind === "rumour") && !(company && (labelRuns(dealClause(r.title)).length || amountsIn(dealClause(r.title)).length))) {
     kind = "roundup"; reason = "复合范围且标题没有单笔交易的证据";
   }
-  const names = company ? namesOf(company, r.summary) : [];
   const confirmed = kind === "confirmed";
   return {
     kind,
