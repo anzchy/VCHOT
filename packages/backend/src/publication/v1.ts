@@ -2,7 +2,7 @@
 import { ARTICLE_ID_PATTERN, type PublicApiCategoryKey } from "@aihot/contracts/taxonomy";
 import { sql, type Db } from "../db.ts";
 import { decodeCursor, encodeCursor, InvalidCursorError, queryBinding } from "../lib/cursor.ts";
-import { publicCategoryCondition, API_ITEM_COLUMNS, API_ITEM_FROM, rowToV1, type V1ItemPayload, type ApiItemRow } from "./items.ts";
+import { publicCategoryCondition, API_ITEM_COLUMNS, API_ITEM_FROM, rowToV1, seatHolders, type V1ItemPayload, type ApiItemRow } from "./items.ts";
 import { browsedCondition, listedCondition } from "./scope.ts";
 import { searchTerms, withSearchCapacity } from "./pool.ts";
 import { searchV1Ids } from "./search-index.ts";
@@ -83,6 +83,7 @@ async function queryItems(query: V1ItemsQuery, now: Date): Promise<V1ItemsResult
   const rows = terms.length ? await withSearchCapacity(run) : await run(sql);
 
   const page = rows.slice(0, query.limit);
+  const holders = await seatHolders(page, now);
   const hasMore = rows.length > query.limit;
   const last = page[page.length - 1];
   return {
@@ -91,7 +92,8 @@ async function queryItems(query: V1ItemsQuery, now: Date): Promise<V1ItemsResult
       mode: query.mode, category: query.category, window: query.window, q: query.q, by: query.by,
       ordering: query.by === "published" ? "publishedAtDesc" : "timelineDesc",
     },
-    items: page.map(rowToV1),
+    // As on the website, a fact's selected entry and its reason are its representative's (items.ts seatHolders).
+    items: page.map((r) => rowToV1(holders.has(r.id) ? { ...r, selected: false, reason: null } : r)),
     page: {
       count: page.length,
       hasMore,

@@ -62,8 +62,14 @@ test("the selected reports of one fact name one representative, which takes the 
   const second = await report(MEDIA, fact!.id);
   const official = await report(OFFICIAL, fact!.id);
 
-  const all = (await get(`/api/v1/items?window=24h&limit=100&q=${T}`)).json.items as Array<{ id: string }>;
+  const all = (await get(`/api/v1/items?window=24h&limit=100&q=${T}`)).json.items as Array<{ id: string; selected: boolean; reason: string | null }>;
   assert.deepEqual(all.map((i) => i.id).filter((id) => [first, second, official].includes(id)).sort(), [first, second, official].sort(), "全部动态 lists every report of the fact");
+  // As on the website: only the representative is the fact's selected entry and carries the reason.
+  const v1 = (id: string) => all.find((i) => i.id === id)!;
+  assert.deepEqual([v1(official).selected, v1(official).reason], [true, "理由3"]);
+  for (const id of [first, second]) assert.deepEqual([v1(id).selected, v1(id).reason], [false, null], id);
+  const unsearched = (await get(`/api/v1/items?window=24h&limit=100`)).json.items as Array<{ id: string; selected: boolean }>;
+  assert.equal(unsearched.find((i) => i.id === first)?.selected, false, "without a search too");
 
   // 全部动态 and the item page list every report; the others say which report stands for the fact,
   // and the recommendation reason goes with the representative.

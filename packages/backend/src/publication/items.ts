@@ -68,9 +68,9 @@ export const ITEM_COLUMNS = sql`
   CASE WHEN NOT p.suppress_original THEN qt.text_zh END AS quoted_zh`;
 
 /** Public API listings never render article bodies, X media or story metadata. */
-export type ApiItemRow = Pick<ItemRow, "id" | "title" | "original_title" | "summary" | "source_name" | "url" | "published_at" | "discovered_at" | "category" | "score" | "selected" | "reason">;
+export type ApiItemRow = Pick<ItemRow, "id" | "title" | "original_title" | "summary" | "source_name" | "url" | "published_at" | "discovered_at" | "category" | "score" | "selected" | "reason" | "fact_id">;
 export const API_ITEM_COLUMNS = sql`
-  ${PUBLIC_ITEM_COLUMNS}, p.original_title, p.discovered_at, p.score, p.selected, p.reason`;
+  ${PUBLIC_ITEM_COLUMNS}, p.original_title, p.discovered_at, p.score, p.selected, p.reason, p.fact_id`;
 export interface V1ItemPayload {
   id: string;
   title: string;

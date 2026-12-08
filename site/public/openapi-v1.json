@@ -3098,14 +3098,15 @@
             "maximum": 100
           },
           "selected": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Whether the item is selected as its news fact's entry, as on the website: when several reports of one fact are selected, only the one standing for the others is true."
           },
           "reason": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Reader-facing recommendation reason, the same text shown as 推荐理由 on the website. Always present on /api/v1/items; null when the item is not selected or has no reader-facing reason."
+            "description": "Reader-facing recommendation reason, the same text shown as 推荐理由 on the website. Always present on /api/v1/items; null when selected is false or the item has no reader-facing reason."
           },
           "attribution": {
             "$ref": "#/components/schemas/Attribution"
