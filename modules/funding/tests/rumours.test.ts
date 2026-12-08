@@ -153,3 +153,20 @@ test("withdrawing one rumour report hides its entire derived row until rebuild",
   await rebuildFundingRounds();
   assert.deepEqual((await window(path)).rumours.map(({ id }) => id), [first]);
 });
+
+test("only wording attached to the transaction puts a title among rumours", async () => {
+  const day = "2025-07-18";
+  const at = day + "T01:00:00Z";
+  const withName = await publish("华拟智能完成数千万元天使轮融资，专注研发高拟真度的人形机器人头产品", at);
+  const settled = await publish("流湾智造据悉已完成C轮融资", at);
+  const laterListing = await publish("溪海智造完成A轮融资，拟启动IPO", at);
+  const hedgeAmount = await publish("棱浦数据首轮融资有望超40亿元", at, 0, "棱浦数据正在洽谈下一轮融资。");
+  const inline = await publish("OpenAI据悉以1.25万亿美元估值融资150亿美元", at);
+  const listingContext = await publish("月之暗面Kimi将以投前500亿美元估值洽谈IPO前最后一轮融资", at);
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Set(answer.rows.map(({ id }) => id)), new Set([withName, settled, laterListing, hedgeAmount]));
+  assert.equal(answer.rows.find(({ id }) => id === withName)?.company, "华拟智能");
+  assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set([inline, listingContext]));
+});
