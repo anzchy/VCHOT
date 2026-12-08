@@ -204,10 +204,11 @@ function isShortNiCompany(name: string): boolean {
 
 const RECOGNISABLE_NAME_END = new RegExp(`${COMPANY_NAME_END}$`);
 const COMPANY_QUOTE = /「([^」]{2,30})」|[“"]([^”"]{2,30})[”"]/;
-const SUMMARY_NAME_BOUNDARY = /^(?:$|[，,。；;（(」”"：:、]|成立|总部|位于|是一(?:家|个)|专注|致力)/;
+const SUMMARY_NAME_BOUNDARY = /^(?:$|[，,。；;（(」”"：:]|成立|总部|位于|是一(?:家|个)|专注|致力)/;
 const REPORTING_VERB = /^(?:宣布|表示|称)/;
 
 function summaryNamesCompany(summary: string, name: string): boolean {
+  if (NI_NAME_ACTION.test(name.replace("拟", ""))) return false;
   let from = 0;
   while (true) {
     const at = summary.indexOf(name, from);
@@ -216,7 +217,7 @@ function summaryNamesCompany(summary: string, name: string): boolean {
     const right = summary.slice(at + name.length).trimStart();
     const independent = SUMMARY_NAME_BOUNDARY.test(right)
       || (REPORTING_VERB.test(right) && RECOGNISABLE_NAME_END.test(name));
-    if ((!left || /[\s，,。；;：:（(「“"、]/.test(left)) && independent) return true;
+    if ((!left || /[\s，,。；;：:（(「“"]/.test(left)) && independent) return true;
     from = at + name.length;
   }
 }
