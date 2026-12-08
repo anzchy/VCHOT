@@ -48,7 +48,7 @@ test("the development split passes the hard gates with their minimum denominator
   for (const field of ["company", "label", "amount", "investors"]) assert.equal(dev.precision[field].verdict, "通过", field);
 });
 
-test("too few samples is never a pass, and an observed zero-tolerance error fails at any size", async () => {
+test("too few samples is never a pass", async () => {
   const old = await run("--set", "holdout-r1");
   assert.equal(old.grouping.wrongMerges.n, 0);
   assert.ok(old.grouping.wrongMerges.d < 10);
@@ -127,4 +127,15 @@ test("Evaluate 美金 and 美元 as the same disclosed amount", async () => {
   const out = JSON.parse(await runFixture("holdout-r2.json", { items }, "--set", "holdout-r2", "--final", "--json"));
   assert.equal(out.precision.amount.n, 1);
   assert.equal(out.precision.amount.d, 2);
+});
+
+test("An observed wrong merge fails even below the minimum", async () => {
+  const items = [
+    report("a", "澄岭完成新一轮融资", "first"),
+    report("b", "澄岭完成新一轮融资", "second"),
+  ];
+  const out = JSON.parse(await runFixture("holdout-r2.json", { items }, "--set", "holdout-r2", "--final", "--json"));
+  assert.equal(out.grouping.wrongMerges.d, 1);
+  assert.equal(out.grouping.wrongMerges.n, 1);
+  assert.equal(out.grouping.wrongMerges.verdict, "失败");
 });
