@@ -419,8 +419,13 @@ function readInvestors(summary: string, label: Parsed["label"]): string[] | null
   const add = (list: string) => {
     // 和/及/与 join two investors only when both sides are names themselves: 云和资本 and 中和资本 stay whole.
     const parts = list.replace(/^(?:由|获)/, "").split(/[、]|以及/).flatMap((p) => {
-      const halves = p.split(/和|及|与|(?<!^)联合(?!(?:资本|投资|创投|基金)$|$)/);
-      return halves.length > 1 && halves.every((h) => h.trim().length >= 2) ? halves : [p];
+      const halves = p.split(/和|及|与/);
+      const names = halves.every((h) => h.trim().length >= 2) ? halves : [p];
+      return names.flatMap((name) => {
+        const joint = name.split("联合");
+        const institution = /\S{2,}(?:资本|基金|创投|投资|产投|金控)\s*$/;
+        return joint.length === 2 && joint.every((part) => institution.test(part.trim()) && cleanInvestor(part)) ? joint : [name];
+      });
     });
     for (const part of parts) {
       const name = cleanInvestor(part);
