@@ -248,7 +248,7 @@ function investeeAfterVerb(text: string) {
   const target = participation && hasAmount(participation[0]) ? after.slice(participation[0].length) : after;
   if (DEAL_NOUN.exec(target)?.index === 0) return null;
   const name = INVESTEE.exec(target)?.[1]?.trim();
-  return name && !/^[「“"]?(?:一家|某|未具名|未透露)/.test(name) ? name : null;
+  return name && !/^[「“"]?(?:一家|某|未(?:具名|透露|披露|公开)|不具名)/.test(name) ? name : null;
 }
 
 function afterAttribution(text: string, attribution: RegExpExecArray) {
