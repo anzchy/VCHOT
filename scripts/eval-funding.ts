@@ -242,6 +242,7 @@ function rumours(set: string, file: string) {
   }
   const table = buildTable(items.map(asReport));
   const built = inRows(table);
+  const byId = new Map(items.map((x) => [x.id, x]));
   const confirmations = new Map<string, KindItem[]>();
   for (const x of items) if (x.pair && x.gold === "confirmed") confirmations.set(x.pair, [...(confirmations.get(x.pair) ?? []), x]);
   const pairs: Record<"inside" | "outside", [number, number]> = { inside: [0, 0], outside: [0, 0] };
@@ -250,7 +251,7 @@ function rumours(set: string, file: string) {
     const first = own.map((c) => beijingDate(asReport(c).publishedAt)).sort()[0]!;
     const gap = days(beijingDate(asReport(x).publishedAt), first);
     const entry = table.rumours.find((r) => r.members.includes(x.id));
-    const absorbedRight = entry?.confirmedBy != null && own.some((c) => table.rounds[entry.confirmedBy!]!.members.includes(c.id));
+    const absorbedRight = entry?.confirmedBy != null && table.rounds[entry.confirmedBy]!.members.every((id) => byId.get(id)?.pair === x.pair);
     const inside = gap >= 0 && gap <= RUMOUR_DAYS;
     const side = inside ? pairs.inside : pairs.outside;
     side[1]++;
@@ -343,7 +344,7 @@ function history() {
         if (own.unsure) continue;
         if (rumour.confirmedBy == null) { none++; continue; }
         const absorbedBy = table.rounds[rumour.confirmedBy]!.members.map((m) => c.events[Number(m.split("#")[1])]!);
-        if (absorbedBy.some((e) => e.deal === own.deal)) right++; else wrong++;
+        if (absorbedBy.every((e) => !e.unsure && e.deal === own.deal)) right++; else wrong++;
       }
     }
     return { rumourDays: n, absorbedRight: right, absorbedWrong: wrong, notAbsorbed: none };

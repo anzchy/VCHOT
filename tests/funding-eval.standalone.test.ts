@@ -109,3 +109,14 @@ test("A confirmation before a rumour is outside the calibration window", async (
   assert.equal(out.windows[2].rumourConfirmedWithin.n, 1);
   assert.equal(out.windows[2].rumourConfirmedWithin.d, 2);
 });
+
+test("A mixed confirmation row cannot score as the rumour's own deal", async () => {
+  const data = { companies: [{ company: "澄岭", events: [
+    { date: "2026-01-01", kind: "rumour", deal: "first", title: "澄岭洽谈A轮融资", source: "示例快讯" },
+    { date: "2026-01-02", kind: "confirmed", deal: "first", title: "澄岭完成A轮融资", source: "示例快讯" },
+    { date: "2026-01-05", kind: "confirmed", deal: "next", title: "澄岭完成A轮融资", source: "示例日报" },
+  ] }] };
+  const out = JSON.parse(await runFixture("history.json", data, "--set", "history", "--json"));
+  assert.equal(out.checks[1].absorbedRight, 0);
+  assert.equal(out.checks[1].absorbedWrong, 1);
+});
