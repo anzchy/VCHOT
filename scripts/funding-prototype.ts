@@ -127,9 +127,9 @@ function keyOf(label: string): string {
 }
 
 /** Label runs in reading order, each a list of keys (several = one report announcing several rounds). */
-function labelRuns(raw: string): { display: string; keys: string[]; latest?: boolean; jointTotal?: boolean }[] {
+function labelRuns(raw: string): { end: number; display: string; keys: string[]; latest?: boolean; jointTotal?: boolean }[] {
   const text = nfkc(raw);
-  const runs: { at: number; display: string; keys: string[]; latest?: boolean; jointTotal?: boolean }[] = [];
+  const runs: { at: number; end: number; display: string; keys: string[]; latest?: boolean; jointTotal?: boolean }[] = [];
   for (const m of text.matchAll(LABEL_RUN)) {
     const run = m[1]!;
     const tail = m[2] ?? "";
@@ -147,13 +147,13 @@ function labelRuns(raw: string): { display: string; keys: string[]; latest?: boo
     if (latin && !tail) continue;
     if (!latin && !tail && parts.length === 1 && !/\+/.test(run)) continue;
     if (/^(?:天使|种子)/.test(run) && !tail && /^(?:基石|投资|基金|湾)/.test(after)) continue;
-    runs.push({ at: m.index!, display: `${run.replace(/\s+/g, "")}${tail === "系列" ? "轮系列" : "轮"}`, keys: parts.map(keyOf),
+    runs.push({ at: m.index!, end: m.index! + m[0].length, display: `${run.replace(/\s+/g, "")}${tail === "系列" ? "轮系列" : "轮"}`, keys: parts.map(keyOf),
       latest: parts.length === 1 && /(?:最新一轮|最后一轮)(?:为|是)?\s*$/.test(before),
       jointTotal: parts.length > 1 && !!tail && /^\s*(?:融资\s*)?(?:合计|累计|共(?!同|享|有|用|创))/.test(after),
     });
   }
   // 战略融资 / 战略投资 / 战略轮 are the strategic label; 战略注资 and 战略合作 are not a stage.
-  for (const m of text.matchAll(/战略(?:融资|投资|轮)/g)) runs.push({ at: m.index!, display: "战略融资", keys: ["战略"] });
+  for (const m of text.matchAll(/战略(?:融资|投资|轮)/g)) runs.push({ at: m.index!, end: m.index! + m[0].length, display: "战略融资", keys: ["战略"] });
   return runs.sort((a, b) => a.at - b.at).map(({ at: _at, ...run }) => run);
 }
 
@@ -300,7 +300,7 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
 
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
 const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
-const NOT_THIS_ROUND = /(?:累计|合计|共计|总计|累积|总额|估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划)[^，,。；;]{0,6}$/;
+const NOT_THIS_ROUND = /(?:估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划)[^，,。；;]{0,6}$/;
 
 function amountsIn(text: string): (Amount & { index: number })[] {
   const out: (Amount & { index: number })[] = [];
@@ -326,9 +326,14 @@ function notThisRound(clause: string, amountAt: number): boolean {
     .some((m) => plansTransaction(clause.slice(m.index + m[0].length)));
 }
 
-/** Aggregate markers can precede the financing verb and other qualifiers. */
+/** A total must directly qualify a list of stages or an explicitly stated multi-round series. */
 function aggregateBefore(before: string): boolean {
-  return /(?:累计|合计|共计|总计|累积|总额|总金额|(?:两轮|多轮|系列)[^，,。；;]*共)[^，,。；;]*$/.test(before);
+  const clause = before.split(/[，,。；;]/).at(-1) ?? "";
+  const marker = /(?:合计|共计|总计|累计|累积|总金额|总额|共)(?:\s*(?:融资|募资|增资|募集|筹集|金额|现金|人民币|为|达))*\s*$/.exec(clause);
+  if (!marker) return false;
+  const scope = clause.slice(0, marker.index).replace(/(?:融资|募资|增资)\s*$/, "").trimEnd();
+  return /(?:轮系列|[两二三四五多]\s*轮)$/.test(scope) ||
+    labelRuns(scope).some((run) => run.keys.length > 1 && run.end === scope.length);
 }
 
 /** A clause that explicitly identifies the chosen last round: 「天使+轮由…」「最新一轮…」. */
@@ -356,9 +361,17 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
   const t = nfkc(title);
   const deal = dealClause(t);
   const dealAt = t.indexOf(deal);
-  const totals = new Set(nfkc(summary).split(/[，,。；;]/).flatMap((clause) => amountsIn(clause)
-    .filter((a) => aggregateBefore(clause.slice(0, a.index)))
-    .map((a) => amountText(a.text))));
+  const totals = new Set<string>();
+  const sentences = nfkc(summary).split(/[。；;]/);
+  for (const sentence of sentences) {
+    for (const clause of sentence.split(/[，,]/)) {
+      for (const amount of amountsIn(clause)) {
+        const before = clause.slice(0, amount.index);
+        const historical = /(?:截至|迄今|至今)/.test(sentence) && /累计|累积/.test(before);
+        if (historical || aggregateBefore(before)) totals.add(amountText(amount.text));
+      }
+    }
+  }
   const pick = (text: string, base: number, whole: string) => amountsIn(text).find((a) => {
     const before = whole.slice(0, base + a.index);
     return !notThisRound(whole, base + a.index) && !aggregateBefore(before);
@@ -366,7 +379,7 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
   const fromTitle = pick(deal, dealAt, t);
   // A headline can omit the aggregate qualifier. A separately stated current amount in the summary still counts.
   if (fromTitle && (!totals.has(amountText(fromTitle.text)) || /(?:本轮|本次|此轮|单轮)/.test(deal))) return strip(fromTitle);
-  const first = nfkc(summary).split(/[。；;]/)[0] ?? "";
+  const first = sentences[0] ?? "";
   for (const clause of first.split(/[，,]/)) {
     if (!/融资|募资|增资|投资/.test(clause)) continue;
     const at = first.indexOf(clause);
