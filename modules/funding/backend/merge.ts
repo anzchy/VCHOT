@@ -186,6 +186,17 @@ function doneIn(text: string): RegExpExecArray | null {
   return null;
 }
 
+/** 「拟」 is also a character in company names, e.g. 华拟智能. Require a following action. */
+function pendingMatches(text: string) {
+  return [...text.matchAll(new RegExp(PENDING.source, "g"))].filter((match) => {
+    if (match[0] !== "拟") return true;
+    const rest = text.slice(match.index + match[0].length).trimStart();
+    return /^(?:[与向对以]|完成|获得?|斩获|启动|开启|进行|参与|领投|跟投|投资|增资|入股|注资|融资|募资|筹集|引入|最快|建设|用于|投入|扩产)/.test(rest);
+  });
+}
+
+const INLINE_ATTRIBUTION = /据悉(?=[^，,；;]*(?:融资|募资|增资|投资))/;
+
 function headlineSkipReason(title: string): SkipReason | null {
   const t = nfkc(title);
   const clause = dealClause(t);
@@ -193,16 +204,17 @@ function headlineSkipReason(title: string): SkipReason | null {
   if (NEGATIVE.test(clause)) return "负面进展";
   if (ROUNDUP.test(t)) return "汇总标题";
   const body = clause.replace(ATTRIBUTION, "");
-  const attributed = body !== clause;
+  const attributed = body !== clause || INLINE_ATTRIBUTION.test(body);
   const done = doneIn(body);
   // A hedge counts only before the completion verb and only when it is not about the amount or valuation.
-  for (const m of body.matchAll(new RegExp(PENDING.source, "g"))) {
+  for (const m of pendingMatches(body)) {
     if (done && m.index! > done.index) break;
     const rest = body.slice(m.index! + m[0].length);
     if (AMOUNT_HEDGE.test(m[0]) && AMOUNT_AFTER.test(rest)) continue;
     if (/^(?:用于|投入|建设|扩产|募投)/.test(rest)) continue;
     // 「拟最快上半年启动IPO」: a hedge on a listing, not on this funding.
-    if (/^[^，,]{0,8}(?:IPO|上市)/.test(rest)) continue;
+    if (/^[^，,]{0,8}(?:IPO|上市)/.test(rest)
+        && !/^(?:IPO|上市)前[^，,]{0,16}(?:融资|募资)/.test(rest.trimStart())) continue;
     return "传闻";
   }
   if (attributed && !done) return "传闻";
@@ -217,8 +229,8 @@ function readCompany(title: string): { name: string | null; several?: boolean } 
   const t = nfkc(dealClause(title)).replace(ATTRIBUTION, "").replace(LEADING_NOISE, "").replace(ATTRIBUTION, "");
   const quoted = /「([^」]{2,30})」/.exec(t);
   const done = doneIn(t);
-  const pending = new RegExp(PENDING.source).exec(t);
-  const cut = [done?.index, pending?.index].filter((n): n is number => n !== undefined && n > 0);
+  const pending = pendingMatches(t)[0];
+  const cut = [done?.index, pending?.index, INLINE_ATTRIBUTION.exec(t)?.index].filter((n): n is number => n !== undefined && n > 0);
   let subject: string | null = null;
   if (quoted && (cut.length === 0 || quoted.index < Math.min(...cut))) subject = quoted[1]!;
   // An investor as the subject of a hedge, 「甲拟领投」「乙拟向」, says nothing certain about the company: left empty.
