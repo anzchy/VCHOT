@@ -527,3 +527,27 @@ test("a resumed source isolation requests a rebuild after funding articles were 
   assert.deepEqual(await generations(), { requested: before.requested + 1, applied: before.applied + 1 });
   assert.ok(!(await readDaily()).rows.some((row) => row.id === articleId));
 });
+
+test("an admin precision-only correction requests one rebuild without moving the publication instant", async () => {
+  const date = "2025-08-18";
+  const { articleId, at } = await fixture("admin-precision", date, "funding", undefined, date);
+  await runNextRebuild("initial publication queues a rebuild");
+  const before = await generations();
+  const publishedBefore = published.length;
+  const publishedAt = at.toISOString();
+  const preview = (await previewPublicationDateCorrection(articleId, publishedAt))!;
+  const result = await correctPublicationDate(articleId, {
+    publishedAt, version: preview.version, hash: preview.hash, requestId: `precision-${articleId}`, reason: "核对原文的准确时刻",
+  }, "test");
+
+  assert.equal(result.status, "corrected", "the admin accepts a date-only precision upgrade at the same instant");
+  await runNextRebuild("the admin precision-only change queues a funding rebuild");
+  assert.deepEqual(await generations(), { requested: before.requested + 1, applied: before.applied + 1 });
+  const [event] = published.slice(publishedBefore);
+  assert.equal(published.length, publishedBefore + 1, "the correction emits one publication event");
+  assert.equal(event?.before?.publicationTime, date);
+  assert.equal(event?.after.publicationTime, publishedAt);
+  assert.equal(event?.after.revision, event?.before?.revision);
+  assert.equal((await readDaily()).rows.find((row) => row.id === articleId)?.publishedAt, publishedAt);
+  assert.equal((await previewPublicationDateCorrection(articleId, publishedAt))?.changed, false);
+});

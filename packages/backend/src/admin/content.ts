@@ -9,7 +9,7 @@ import { sql, type Db, type Tx } from "../db.ts";
 import { enqueue, QUEUES } from "../jobs/queue.ts";
 import { needsGrouping, queueProcessing } from "../jobs/content.ts";
 import { identityKeyForUrl, normalizeUrl } from "../lib/url.ts";
-import { publishAndNotifyTx, setSeoDecision } from "../publication/publish.ts";
+import { publishAndNotifyTx, publishArticleTx, setSeoDecision, trackPublicationTx } from "../publication/publish.ts";
 import { emit } from "../modules.ts";
 import { requestRegroup } from "../events/corrections.ts";
 import { syncArticleEventCopyTx } from "../events/copy.ts";
@@ -33,6 +33,7 @@ interface PublicationDateMaterial {
   content_hash: string | null;
   published_at: Date | null;
   published_at_claim: Date | null;
+  publication_time: string | null;
   discovered_at: Date;
   timeline_at: Date;
   backfill: boolean;
@@ -96,8 +97,11 @@ export function publicationDateCorrectionPlan(article: PublicationDateMaterial, 
     : { mode: "live" as const, ...liveDate(article, date) };
   const hash = sha256(stableJson({ id: article.id, identity: article.identity_key, source: article.source_id, url: article.url,
     version: article.revision, contentHash: article.content_hash, updatedAt: article.updated_at,
-    discoveredAt: article.discovered_at, backfill: article.backfill, backfillReason: article.backfill_reason, before, requested: publishedAt }));
-  return { articleId: article.id, version: article.revision, hash, mode, before, after, archive, changed: before.publishedAt !== publishedAt };
+    discoveredAt: article.discovered_at, backfill: article.backfill, backfillReason: article.backfill_reason,
+    publicationTime: article.publication_time, before, requested: publishedAt }));
+  const addsTimePrecision = date !== null && article.publication_time?.length === 10;
+  return { articleId: article.id, version: article.revision, hash, mode, before, after, archive,
+    changed: before.publishedAt !== publishedAt || addsTimePrecision };
 }
 
 /** Read-only plan for the operator's evidence and exact version/hash approval. */
@@ -154,10 +158,11 @@ export async function correctPublicationDate(id: string, input: { version: numbe
     }
     // Every editorial decision is kept; archiving also changes freshness and the automatic event projection.
     const [previous] = await tx<{ decision: unknown }[]>`SELECT to_jsonb(p)-ARRAY['published_at','timeline_at','sort_at','revision','updated_at'] AS decision FROM publications p WHERE article_id=${id}`;
-    await tx`UPDATE articles SET publication_time=${plan.after.publishedAt},published_at=${plan.after.publishedAt === null ? null : new Date(plan.after.publishedAt)},published_at_claim=${plan.after.publishedAtClaim === null ? null : new Date(plan.after.publishedAtClaim)},
-      timeline_at=${new Date(plan.after.timelineAt)},backfill=${plan.after.backfill},backfill_reason=${plan.after.backfillReason},updated_at=now() WHERE id=${id}`;
-    if (previous) {
-      await publishAndNotifyTx(tx, id);
+    await trackPublicationTx(tx, id, async () => {
+      await tx`UPDATE articles SET publication_time=${plan.after.publishedAt},published_at=${plan.after.publishedAt === null ? null : new Date(plan.after.publishedAt)},published_at_claim=${plan.after.publishedAtClaim === null ? null : new Date(plan.after.publishedAtClaim)},
+        timeline_at=${new Date(plan.after.timelineAt)},backfill=${plan.after.backfill},backfill_reason=${plan.after.backfillReason},updated_at=now() WHERE id=${id}`;
+      if (!previous) return;
+      await publishArticleTx(tx, id);
       const [next] = await tx<{ decision: unknown }[]>`SELECT to_jsonb(p)-ARRAY['published_at','timeline_at','sort_at','revision','updated_at'] AS decision FROM publications p WHERE article_id=${id}`;
       if (!plan.archive && stableJson(previous.decision) !== stableJson(next?.decision)) {
         const old = previous.decision as Record<string, unknown>;
@@ -165,7 +170,7 @@ export async function correctPublicationDate(id: string, input: { version: numbe
         const changed = Object.keys(old).filter(key => stableJson(old[key]) !== stableJson(fresh[key]));
         throw new Conflict(`公开决定已变化，日期校正不能改变选稿、范围、内容或归组：${changed.join("、")}`);
       }
-    }
+    });
     await emit("articleChanged", { id, kind: "content", reduced: plan.archive,
       previousStoryIds, reason: "publication date corrected" }, tx);
     const result: PublicationDateCorrectionResult = { articleId: id, revision: article.revision, status: "corrected", publishedAt: input.publishedAt };
