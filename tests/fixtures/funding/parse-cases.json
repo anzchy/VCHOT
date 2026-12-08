@@ -1,6 +1,10 @@
 {
   "note": "Fictional reports (invented companies and investors) for single-report rules. Each case lists only the fields it is about; a field set to null must be empty. Wording-based drops are tested with a case that keeps the same words where they belong to the text (AGENTS.md).",
   "cases": [
+    {"name": "Keep distinct complete investors from the original acceptance criteria", "title": "甲乙科技完成数亿元B轮融资", "summary": "甲乙科技完成数亿元B轮融资，由IDG资本联合高瓴创投领投。", "expect": {"key": "B", "investors": ["IDG资本", "高瓴创投"]}},
+    {"name": "Proposing a round at a later date keeps the existing main lead interpretation", "title": "澄岭已完成F轮融资 拟于下周完成G轮融资", "summary": "", "expect": {"key": "G"}},
+    {"name": "An adjacent total is not needed when the main joint wording is already present", "title": "甲乙科技完成新一轮融资", "summary": "该公司近日连续完成A轮、A+轮融资，A+轮由红杉中国领投。", "expect": {"key": "A+", "investors": ["红杉中国"]}},
+    {"name": "An explicit joint list scopes the total even with joint-disclosure wording", "title": "甲乙科技完成新一轮融资", "summary": "甲乙科技先后完成A轮及A+轮融资共2亿元，云峰科技完成B轮融资。", "expect": {"key": "A+", "amount": null}},
     {"name": "Keep other rounds' amounts out: 领投方云峰资本同期完成1亿元C轮融资，澄岭累计融资1亿元", "title": "澄岭宣布C轮融资", "summary": "领投方云峰资本同期完成1亿元C轮融资，澄岭累计融资1亿元。", "expect": {"key": "C", "amount": null}},
     {"name": "Keep other rounds' amounts out: 澄岭宣布完成A轮及A+轮融资最新一轮B轮将完成5亿元融资", "title": "澄岭完成A轮及A+轮融资", "summary": "澄岭宣布完成A轮及A+轮融资。最新一轮B轮将完成5亿元融资。", "expect": {"key": "A+", "amount": null}},
     {"name": "Keep other rounds' amounts out: 澄岭宣布完成A轮及A+轮融资A+轮融资规模为2亿元的云峰科技也参与了本轮投资", "title": "澄岭完成A轮及A+轮融资", "summary": "澄岭宣布完成A轮及A+轮融资。A+轮融资规模为2亿元的云峰科技也参与了本轮投资。", "expect": {"key": "A+", "amount": null}},
