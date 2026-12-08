@@ -90,7 +90,11 @@ function namesOf(company: string, summary: string): string[] {
     if (own.has(nameKey(trimLead(m[1]!)))) add(m[2]);
   }
   // 「某某…公司全称为上海某某科技有限公司」: the full name of the report's subject.
-  for (const m of text.matchAll(new RegExp(String.raw`(?:公司|其|该公司)?(?:工商)?全称(?:为|是)?[：:]?["“「]?(${LEGAL_NAME})`, "g"))) add(trimLead(m[1]!));
+  const fullName = new RegExp(String.raw`^(.{2,40}?)(?:的)?(?:公司|工商)?全称(?:为|是)?[：:]?["“「"]?(${LEGAL_NAME})`);
+  for (const clause of text.split(/[，,。；;]/)) {
+    const m = fullName.exec(clause.trim());
+    if (m && own.has(nameKey(m[1]!))) add(m[2]);
+  }
   return [...out].sort();
 }
 
