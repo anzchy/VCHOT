@@ -94,21 +94,20 @@ test('v1 search allows terms to match direct text and body, retaining time curso
   assert.equal(first.page.hasMore, true);
   const next = await v1Items({ ...query, cursor: first.page.nextCursor }, now);
   assert.equal(next.items[0]!.id, id(2024));
-  const selected = await v1Items({ ...query, mode: 'selected', q: T }, now);
-  assert.deepEqual(selected.items.map((i) => i.id), [id(2108)], 'selected direct matches do not require a pool_search row');
 });
 
 test('RSS summary excludes bodies; full RSS includes only licensed items', async () => {
-  await sql`UPDATE publications SET selected = true, syndicate = true WHERE article_id = ${id(1)}`;
-  const summary = await itemFeed('selected', null, { now });
-  const full = await itemFeed('selected-full', null, { now });
-  assert.ok(summary.includes(`<guid isPermaLink="false">${id(1)}</guid>`));
+  // The newest by publish time and id, so it is among the 50 a feed keeps.
+  await sql`UPDATE publications SET syndicate = true WHERE article_id = ${id(2107)}`;
+  const summary = await itemFeed('all', null, { now });
+  const full = await itemFeed('all-full', null, { now });
+  assert.ok(summary.includes(`<guid isPermaLink="false">${id(2107)}</guid>`));
   assert.ok(!summary.includes('<content:encoded>'));
   assert.ok(full.includes('licensed body'));
-  await sql`UPDATE publications SET syndicate = false WHERE article_id = ${id(1)}`;
-  const revoked = await itemFeed('selected-full', null, { now });
+  await sql`UPDATE publications SET syndicate = false WHERE article_id = ${id(2107)}`;
+  const revoked = await itemFeed('all-full', null, { now });
   // Restrict the assertion to this item's XML: unrelated fixtures may legitimately syndicate.
-  const item = revoked.split('<item>').find((i) => i.includes(`<guid isPermaLink="false">${id(1)}</guid>`))!;
+  const item = revoked.split('<item>').find((i) => i.includes(`<guid isPermaLink="false">${id(2107)}</guid>`))!;
   assert.ok(!item.includes('<content:encoded>'));
 });
 
@@ -136,7 +135,7 @@ test('unchanged pool and timeline revalidate with 304 while a content change ret
     const same = await app.inject({ method: 'GET', url: path, headers: { 'if-none-match': String(first.headers.etag) } });
     assert.equal(same.statusCode, 304, path);
     assert.equal(same.body, '');
-    await sql`UPDATE publications SET title = title || ' edited', updated_at = now() WHERE article_id = ${id(1)}`;
+    await sql`UPDATE publications SET title = title || ' edited', updated_at = now() WHERE article_id IN (${id(1)}, ${id(2108)})`;
     const changed = await app.inject({ method: 'GET', url: path, headers: { 'if-none-match': String(first.headers.etag) } });
     assert.equal(changed.statusCode, 200, path);
   }
@@ -192,7 +191,7 @@ test('in-memory search tracks body-only pool_search updates, out-of-order timest
         loadPool({ ...input, tab: 'relevance' }),
         loadPool({ ...input, tab: 'time' }),
         searchV1Ids(sql, {
-          mode: 'all', by: 'timeline', category: null, terms: [token],
+          by: 'timeline', category: null, terms: [token],
           windowStartMs: +now - 86_400_000, nowMs: +now, after: null, limit: 10,
         }),
       ]);

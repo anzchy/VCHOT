@@ -1,4 +1,4 @@
-// v1 items and the selected sync (snapshot + changes), read from the same public read layer.
+// v1 items (全部动态) and the selected sync (snapshot + changes), read from the same public read layer.
 import { ARTICLE_ID_PATTERN, type PublicApiCategoryKey } from "@aihot/contracts/taxonomy";
 import { sql, type Db } from "../db.ts";
 import { decodeCursor, encodeCursor, InvalidCursorError, queryBinding } from "../lib/cursor.ts";
@@ -10,7 +10,8 @@ import { searchV1Ids } from "./search-index.ts";
 import { sharedSearch } from "../lib/cache.ts";
 
 export interface V1ItemsQuery {
-  mode: "selected" | "all";
+  /** The only scope is 全部动态; the parameter stays so that mode=selected is refused, not ignored. */
+  mode: "all";
   window: "24h" | "7d";
   by: "timeline" | "published";
   category: PublicApiCategoryKey | null;
@@ -36,8 +37,8 @@ async function queryItems(query: V1ItemsQuery, now: Date): Promise<V1ItemsResult
   const windowMs = query.window === "24h" ? 86400000 : 7 * 86400000;
   const windowStart = new Date(now.getTime() - windowMs);
   const binding = queryBinding({ m: query.mode, w: query.window, b: query.by, c: query.category, q: query.q });
-  // by=timeline is the site's own order: a selected item at its reading-group anchor, anything else at its timeline time.
-  const sortCol = query.by === "published" ? sql`coalesce(p.published_at, p.discovered_at)` : query.mode === "selected" ? sql`p.sort_at` : sql`p.timeline_at`;
+  // by=timeline is the site's own order (全部动态's timeline time).
+  const sortCol = query.by === "published" ? sql`coalesce(p.published_at, p.discovered_at)` : sql`p.timeline_at`;
   let after: { a: number; i: string } | null = null;
   if (query.cursor) {
     const c = decodeCursor<{ a: number; i: string; c: string }>("it3", query.cursor);
@@ -47,13 +48,12 @@ async function queryItems(query: V1ItemsQuery, now: Date): Promise<V1ItemsResult
     if (c.a < windowStart.getTime()) throw new InvalidCursorError("the rolling window moved past this cursor");
     after = { a: c.a, i: c.i };
   }
-  const scope = query.mode === "selected" ? seatedCondition(now) : query.q ? listedCondition(now) : browsedCondition(now);
+  const scope = query.q ? listedCondition(now) : browsedCondition(now);
   const terms = query.q ? searchTerms(query.q) : [];
 
   const run = async (db: Db) => {
     if (terms.length > 0) {
       const ids = await searchV1Ids(db, {
-        mode: query.mode,
         by: query.by,
         category: query.category,
         terms,

@@ -65,6 +65,10 @@ async function storyFor(id: string, role: "report" | "mention" = "report"): Prom
   return publicId;
 }
 
+let address: Promise<string> | null = null;
+/** The api on a real port, for clients that speak HTTP themselves (MCP); started once per file. */
+const listening = () => (address ??= app.listen({ host: "127.0.0.1", port: 0 }));
+
 const released = () => ({ releasedAt: new Date(Date.now() - 60_000) });
 async function get(url: string, headers: Record<string, string> = {}) {
   const res = await app.inject({ method: "GET", url, headers });
@@ -90,7 +94,6 @@ test("manual score corrections, including no score, survive every public project
   const items = JSON.parse((await get(`/api/v1/items?mode=all&q=${encodeURIComponent(detail.title)}&limit=10`)).body).items;
   assert.equal(items.find((i: { id: string }) => i.id === id)?.score, null);
   assert.equal((await loadItemShare(id))?.score, null);
-  assert.ok(!(await get("/feed.xml")).body.includes(id), "revoked selection leaves RSS");
   assert.equal(Number((await sql`SELECT score FROM analyses WHERE article_id = ${id}`)[0]!.score), 90, "the paid result stays intact");
   await assert.rejects(overrideFields(id, { fields: { score: 99 }, reason: "stale correction", version: 0 }, "test"));
   await overrideFields(id, { fields: { score: 0 }, reason: "verified zero score", version: 1 }, "test");
@@ -182,7 +185,7 @@ test("revoking a source's licence takes its articles off every exit", async () =
   assert.equal((await get(`/api/site/items/${id}`)).status, 200);
   assert.equal((await get(`/api/site/stories/${story}`)).status, 200);
   assert.ok((await get("/feed/full.xml")).body.includes(`FULLTEXT-${T}`), "full feed carries the body before");
-  assert.ok((await get("/api/v1/items?mode=selected")).body.includes(id), "v1 lists the item before");
+  assert.ok((await get("/api/v1/items")).body.includes(id), "v1 lists the item before");
 
   const [source] = await sql<{ updated_at: Date }[]>`SELECT updated_at FROM sources WHERE id = ${SOURCE}`;
   const patch = { participation_mode: "isolated", site_fulltext: false, syndicate_fulltext: false };
@@ -197,7 +200,7 @@ test("revoking a source's licence takes its articles off every exit", async () =
   assert.equal((await get(`/api/site/stories/${story}`)).status, 404, "the story drops an isolated source's last report");
   assert.equal((await get(`/api/v1/stories/${story}`)).status, 404);
   assert.ok(!(await get("/feed/full.xml")).body.includes(`FULLTEXT-${T}`), "full feed drops the body");
-  assert.ok(!(await get("/api/v1/items?mode=selected")).body.includes(id), "v1 drops the item");
+  assert.ok(!(await get("/api/v1/items")).body.includes(id), "v1 drops the item");
 
   await sql`UPDATE sources SET participation_mode = 'editorial', site_fulltext = true, syndicate_fulltext = true WHERE id = ${SOURCE}`;
 });
@@ -643,10 +646,9 @@ test("browsing 全部动态 on every exit leaves out items below the floor, whic
   assert.equal(pool.total, shown.length, "web page count");
   const v1 = JSON.parse((await get("/api/v1/items?mode=all&limit=50")).body);
   assert.deepEqual(ours(v1.items.map((i: { id: string }) => i.id)), shown, "公开接口请通过 v1Items 使用 browsedCondition");
-  const address = await app.listen({ host: "127.0.0.1", port: 0 });
   const client = new Client({ name: "publication-test", version: "1.0.0" });
   try {
-    await client.connect(new StreamableHTTPClientTransport(new URL("/api/mcp", address)));
+    await client.connect(new StreamableHTTPClientTransport(new URL("/api/mcp", await listening())));
     const result = await client.callTool({ name: MCP_TOOL_NAMES.latest, arguments: { mode: "all", limit: 30 } });
     assert.equal(result.isError, undefined);
     assert.deepEqual(ours((result.structuredContent as { items: { id: string }[] }).items.map(i => i.id)), shown, "MCP 最新动态请读取 v1Items");
@@ -728,7 +730,7 @@ test("suppressOriginal keeps compliant Chinese copy selected while withholding r
   assert.ok(fullRss.includes(cleanTitle), "remains in full RSS item list with compliant summary");
   assert.ok(!fullRss.includes(`RAWBODY-${T}`), "withholds body content:encoded from full RSS");
 
-  const v1 = JSON.parse((await get(`/api/v1/items?mode=selected&q=${encodeURIComponent(cleanTitle)}&limit=10`)).body);
+  const v1 = JSON.parse((await get(`/api/v1/items?q=${encodeURIComponent(cleanTitle)}&limit=10`)).body);
   const v1Item = v1.items.find((i: { id: string }) => i.id === webId);
   assert.ok(v1Item, "searchable by compliant Chinese title");
   assert.equal(v1Item.originalTitle, null);
@@ -903,4 +905,49 @@ test("restoring normal display after a clean update never re-exposes pre-suppres
   assert.ok(snapItem);
   assert.equal(snapItem.title, cleanZhV3);
   assert.equal(snapItem.originalTitle, cleanRawTitle);
+});
+
+// Issue #34: a site whose sources are all EXCLUDE_MP selects nothing; every public exit must still
+// list its items by default (no mode parameter), as 全部动态 does.
+test("with only EXCLUDE_MP sources every public exit lists items by default", async () => {
+  const source = `${SOURCE}-exclude-mp`;
+  await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, site_fulltext, syndicate_fulltext, next_fetch_at)
+            VALUES (${source}, 'Exclude MP fixture', 'rss', 'EXCLUDE_MP', 'editorial', true, true, '2100-01-01')`;
+  const minuteAgo = new Date(Date.now() - 60_000);
+  const { articleId: id } = await upsertMaterial({
+    sourceId: source, url: `https://example.com/${T}-exclude-mp`, title: `Exclude MP ${T}`, bodyText: BODY, bodyHtml: `<p>${BODY}</p>`, bodyStatus: "ok", via: "fetch", publishedAt: minuteAgo, discoveredAt: minuteAgo,
+  });
+  // No score and no selection verdict: the tier has no threshold, so the scoring model is never asked.
+  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh)
+            VALUES (${id}, 1, 'rule', 'pass', 'funding', ${`全部-${T}`}, ${`EXCLUDE-MP-SUMMARY-${T}`})`;
+  await sql`UPDATE articles SET grouping_status = 'complete' WHERE id = ${id}`;
+  await publishArticle(id, released());
+
+  for (const url of ["/feed.xml", "/feed/full.xml", "/feed/all.xml", "/feed/category/funding.xml", "/feed/full/category/funding.xml"]) {
+    const res = await get(url);
+    assert.equal(res.status, 200, url);
+    assert.ok(res.body.includes(id), `${url} lists the item`);
+  }
+  const v1 = JSON.parse((await get("/api/v1/items?limit=50")).body);
+  assert.ok(v1.items.some((i: { id: string }) => i.id === id), "/api/v1/items lists the item by default");
+  const agent = await get("/api/v1/agent/latest?limit=30");
+  assert.equal(agent.status, 200);
+  assert.ok(agent.body.includes(id), "Agent latest lists the item by default");
+  const client = new Client({ name: "publication-test", version: "1.0.0" });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL("/api/mcp", await listening())));
+    // MCP keeps answers for 30 s: a limit no other test asks for reads afresh.
+    const result = await client.callTool({ name: MCP_TOOL_NAMES.latest, arguments: { limit: 29 } });
+    assert.equal(result.isError, undefined);
+    assert.ok((result.structuredContent as { items: { id: string }[] }).items.some((i) => i.id === id), "MCP latest lists the item by default");
+  } finally { await client.close(); }
+});
+
+test("mode=selected is refused with a 400 that names mode=all, on the API and the Agent address", async () => {
+  for (const url of ["/api/v1/items?mode=selected", "/api/v1/agent/latest?mode=selected"]) {
+    const res = await get(url);
+    assert.equal(res.status, 400, url);
+    assert.match(res.body, /mode/, url);
+    assert.match(res.body, /\ball\b/, `${url} points to mode=all`);
+  }
 });

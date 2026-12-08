@@ -60,7 +60,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {webModules().map((m) => m.root?.bootScript && <script key={m.name} dangerouslySetInnerHTML={{ __html: m.root.bootScript }} />)}
         <Meta />
         <Links />
-        <link rel="alternate" type="application/rss+xml" title={t(`${SITE.name} — 精选`, `${SITE.name} — Top Picks`)} href={feedPath("/feed.xml", locale)} />
+        <link rel="alternate" type="application/rss+xml" title={t(`${SITE.name} — 全部动态`, `${SITE.name} — All news`)} href={feedPath("/feed.xml", locale)} />
       </head>
       <body>
         {children}

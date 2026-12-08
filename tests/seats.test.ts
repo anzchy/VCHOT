@@ -55,7 +55,7 @@ const get = async (url: string) => {
   return { status: res.statusCode, json, body: res.body };
 };
 
-test("one fact holds one selected seat on v1, RSS and the sync ledger", async () => {
+test("one fact holds one selected seat in the sync ledger", async () => {
   const [story] = await sql<{ id: number }[]>`INSERT INTO stories (public_id, title, first_report_at, latest_at) VALUES (${randomUUID()}, ${`S-${T}`}, now(), now()) RETURNING id`;
   const [fact] = await sql<{ id: number }[]>`INSERT INTO facts (public_id, story_id, title) VALUES (${`seat-${T}`}, ${story!.id}, 'Acquisition') RETURNING id`;
   const snapshot = (await get("/api/v1/selected/snapshot?fields=minimal&limit=1000")).json as { cursor: string };
@@ -64,15 +64,8 @@ test("one fact holds one selected seat on v1, RSS and the sync ledger", async ()
   const second = await report(MEDIA, fact!.id);
   const official = await report(OFFICIAL, fact!.id);
 
-  // This test's reports only.
-  const items = (await get(`/api/v1/items?mode=selected&window=24h&limit=100&q=${T}`)).json.items as Array<{ id: string }>;
-  const ours = items.map((i) => i.id).filter((id) => [first, second, official].includes(id));
-  assert.deepEqual(ours, [official], "only the first-party representative");
   const all = (await get(`/api/v1/items?mode=all&window=24h&limit=100&q=${T}`)).json.items as Array<{ id: string; selected: boolean }>;
   assert.deepEqual(all.filter((i) => [first, second].includes(i.id)).map((i) => i.selected), [false, false], "the others are public but not in the seat");
-
-  const rss = (await get("/feed.xml")).body;
-  assert.ok(rss.includes(official) && !rss.includes(first) && !rss.includes(second));
 
   const snap = (await get("/api/v1/selected/snapshot?fields=minimal&limit=1000")).body;
   assert.ok(snap.includes(official) && !snap.includes(first) && !snap.includes(second));
@@ -112,12 +105,6 @@ test("one fact holds one selected seat on v1, RSS and the sync ledger", async ()
   assert.equal(after.cards.find(c => c.item.id === official)!.anchorAt, before.cards[0]!.anchorAt);
   assert.equal(after.cards[0]!.item.source.name, 'Media');
   assert.equal(after.cards[0]!.group, null, 'one report needs no duplicate-report expansion');
-  const selected = (await get(`/api/v1/items?mode=selected&window=24h&limit=100&q=${T}`)).json.items as Array<{ id: string }>;
-  assert.deepEqual(selected.map(i => i.id), [evaluated, official]);
-  const feed = (await get('/feed.xml')).body;
-  assert.ok(feed.includes(evaluated) && feed.includes(official) && !feed.includes(first));
-  const agent = (await get('/api/v1/agent/latest?limit=30')).body;
-  assert.ok(agent.includes(evaluated) && agent.includes(official) && !agent.includes(first));
 
 });
 

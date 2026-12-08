@@ -76,13 +76,13 @@ export function llmsTxt(opts: {
   lines.push(`- [MCP Server](${u("/api/mcp")}): 远程 Streamable HTTP，版本 ${v}；提供 ${opts.tools.join("、")} ${opts.tools.length} 个只读工具，和给 Agent 的使用说明里的能力一一对应、回答同源`);
   // The English edition's ways in: its pages, its feeds, and lang on the API, the Agent addresses and MCP.
   if (ENGLISH) lines.push(`- 英文版：网页在 [/en](${u("/en")})；RSS 地址前加 /en（如 ${u("/en/feed.xml")}）；读新闻的 JSON 接口和给 Agent 的新闻地址加 lang=en，MCP 新闻工具传 lang: "en"（精选同步和其他能力只有中文，不收这个参数）。标题、摘要等有英文的用英文，还没翻好的少数仍是中文。`);
-  lines.push(rss("精选摘要 RSS（推荐）", "selected"), rss("精选全文 RSS（按需）", "selected-full"), rss("全部动态 RSS", "all"));
+  lines.push(rss("全部动态 RSS（推荐）", "all"), rss("全部动态全文 RSS（按需）", "all-full"));
   if (opts.hasDailies) lines.push(rss("日报 RSS", "daily"));
   if (opts.hasWeekly) lines.push(rss("周报 RSS", "weekly"));
   if (opts.hasMonthly) lines.push(rss("月报 RSS", "monthly"));
-  lines.push(`- [分类 RSS](${u(`/feed/category/${sample}.xml`)}): 按分类订阅精选，slug 支持 ${PUBLIC_API_CATEGORY_KEYS.join(" / ")}`);
+  lines.push(`- [分类 RSS](${u(`/feed/category/${sample}.xml`)}): 按分类订阅最近 7 天的动态，slug 支持 ${PUBLIC_API_CATEGORY_KEYS.join(" / ")}`);
   lines.push(`- [OpenAPI 规范](${u("/openapi-v1.json")}): REST API 的机器可读定义（版本 ${v}，路径是 /api/v1）`);
-  lines.push(`- [公开 API · 最近资讯](${u("/api/v1/items")}): JSON，支持 mode=selected/all、window=24h/7d、by=timeline/published（时间口径：默认与网页一致的时间轴，对账原文发布时间用 published）、category、q、limit 与 cursor`);
+  lines.push(`- [公开 API · 最近资讯](${u("/api/v1/items")}): JSON，全部公开动态，支持 window=24h/7d、by=timeline/published（时间口径：默认与网页一致的时间轴，对账原文发布时间用 published）、category、q、limit 与 cursor`);
   lines.push(`- [公开 API · 当前热点](${u("/api/v1/hot-topics")}): 热点榜 Top 10；每条含从 1 开始的 rank 与 storyPublicId，不返回热度值，links.story 指向事件页`);
   lines.push(`- [公开 API · 事件详情](${u("/api/v1/stories/{publicId}")}): 事件报道时间线 + 随演化更新的 AI 综述；publicId 只来自 hot-topics 的 storyPublicId 或事件间引用，不要猜测`);
   lines.push(...opts.modules.api);

@@ -1001,10 +1001,6 @@ function isListedAt(pub: PubMeta, nowMs: number): boolean {
   return pub.visibility === "public" && pub.eligible && (!pub.selected || pub.visibleAfterMs <= nowMs);
 }
 
-function isSeatedAt(pub: PubMeta, nowMs: number): boolean {
-  return pub.visibility === "public" && pub.selected && pub.seat && pub.visibleAfterMs <= nowMs;
-}
-
 /** Reverse SQL LIKE escaping applied by `searchTerms` so in-memory byte matching checks literal `%`, `_`, `\`. */
 export function unescapeLikeTerms(terms: readonly string[]): string[] {
   return terms.map((t) => t.replace(/\\([\\%_])/g, "$1"));
@@ -1151,7 +1147,6 @@ const PUBLIC_CATEGORY_MAP = new Map<PublicApiCategoryKey, ReadonlySet<string>>(
 export async function searchV1Ids(
   db: Db,
   opts: {
-    mode: "selected" | "all";
     by: "timeline" | "published";
     category: PublicApiCategoryKey | null;
     terms: readonly string[];
@@ -1174,13 +1169,10 @@ export async function searchV1Ids(
 
   for (let i = 0; i < rawCandidates.length; i++) {
     const pub = rawCandidates[i]!;
-    const inScope = opts.mode === "selected" ? isSeatedAt(pub, opts.nowMs) : isListedAt(pub, opts.nowMs);
-    if (!inScope) continue;
+    if (!isListedAt(pub, opts.nowMs)) continue;
     if (allowedCategories && (!pub.category || !allowedCategories.has(pub.category))) continue;
 
-    const sortMs = opts.by === "published"
-      ? pub.publishedOrDiscoveredMs
-      : opts.mode === "selected" ? pub.sortAtMs : pub.timelineAtMs;
+    const sortMs = opts.by === "published" ? pub.publishedOrDiscoveredMs : pub.timelineAtMs;
     if (sortMs < opts.windowStartMs || sortMs > opts.nowMs) continue;
     if (opts.after) {
       if (sortMs > opts.after.a) continue;

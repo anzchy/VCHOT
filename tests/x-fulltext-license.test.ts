@@ -224,7 +224,7 @@ for (const kind of ["x_search", "rss"] as const) {
       if (full && syndicate) assert.ok(fullFeed.includes(f.zh));
       else noContent(fullFeed, f);
       for (const path of ["/feed.xml", "/feed/all.xml"]) noContent(await feedItem(path, f), f);
-      const v1 = await get(`/api/v1/items?mode=selected&q=${f.key}`);
+      const v1 = await get(`/api/v1/items?q=${f.key}`);
       assert.ok(v1.body.includes(f.id));
       noContent(v1.body, f);
     });

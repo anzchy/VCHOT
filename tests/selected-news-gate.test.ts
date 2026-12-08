@@ -38,10 +38,9 @@ test('an unresolved selection never leaks after the old deadline and completion 
   await sql`UPDATE articles SET grouping_status='failed',grouped_at=now()-interval '1 hour',grouping_error='provider timeout' WHERE id=${id}`;
   await publishArticle(id, { now: new Date(Date.now() - 3600_000) });
   await publishArticle(id);
-  const selectedOutlets = ['/api/site/timeline?limit=40','/api/v1/items?mode=selected',
-    '/feed.xml','/api/v1/agent/latest?limit=30','/api/v1/selected/snapshot?limit=1000'];
+  const selectedOutlets = ['/api/site/timeline?limit=40','/api/v1/selected/snapshot?limit=1000'];
   for (const path of selectedOutlets) assert.ok(!(await read(path)).includes(id), `${path} exposed unresolved news`);
-  for (const path of ['/api/site/pool', '/api/v1/items?mode=all', `/api/site/items/${id}`]) {
+  for (const path of ['/api/site/pool', '/api/v1/items', '/feed.xml', `/api/site/items/${id}`]) {
     assert.ok((await read(path)).includes(id), `${path} hid otherwise readable content`);
   }
   assert.equal((await selectedContent(id)).status, 'skipped');

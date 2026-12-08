@@ -57,8 +57,6 @@ test('independent selected sources retain identity and their own cards across pu
   await republishSource(own);
   await publishArticle(official,{now});
   await publishArticle(other,{now});
-  const selected = (await get(`/api/v1/items?mode=selected&window=24h&q=${T}&limit=100`)).json().items;
-  assert.deepEqual(new Set(selected.map((x: {id:string})=>x.id)),new Set([firstOwn,laterOwn,official]));
   assert.equal((await sql`SELECT count(*) AS n FROM analyses`)[0]!.n,analysisCount,'republication reuses the judgement');
   assert.deepEqual(await sql`SELECT article_id,fact_id,role,manual FROM fact_articles WHERE fact_id=${fact!.id} ORDER BY article_id`,before);
   const filters = {channel:'all' as const,category:null,tag:T,now:new Date()};
@@ -77,14 +75,14 @@ test('independent selected sources retain identity and their own cards across pu
   }
   assert.equal((await get(`/api/site/items/${other}`)).json().sameEvent.id,official);
   for (const id of [rejected,pending,lowValue]) assert.equal((await get(`/api/site/items/${id}`)).json().selected,false);
-  for (const url of ['/feed.xml','/api/v1/agent/latest?limit=30','/api/v1/selected/snapshot?limit=1000','/api/site/topics/openai']) {
+  for (const url of ['/api/v1/selected/snapshot?limit=1000','/api/site/topics/openai']) {
     const body=(await get(url)).body;
     for (const id of [firstOwn,laterOwn,official]) assert.ok(body.includes(id),`${url}: ${id}`);
   }
   const changes=(await get(`/api/v1/selected/changes?cursor=${encodeURIComponent(snapshot.cursor)}`)).json().changes;
   for (const id of [firstOwn,laterOwn]) assert.ok(changes.some((c: {op:string;item?:{id:string}})=>c.op==='upsert'&&c.item?.id===id));
   await setVisibility(laterOwn,{visibility:'withdrawn',reason:'test withdrawal',version:0},'test');
-  const remaining=(await get(`/api/v1/items?mode=selected&q=${T}&limit=100`)).json().items;
-  assert.deepEqual(new Set(remaining.map((x:{id:string})=>x.id)),new Set([firstOwn,official]));
+  const remaining=(await loadTimeline(filters)).cards.map(c=>c.item.id);
+  assert.deepEqual(new Set(remaining),new Set([firstOwn,official]));
   assert.equal((await get(`/api/site/items/${other}`)).json().sameEvent.id,official);
 });

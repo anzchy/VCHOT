@@ -109,7 +109,7 @@ export function publicHandler(fn: Handler): Handler {
 export function registerV1(app: FastifyInstance) {
   app.get("/api/v1/items", publicHandler(async (req, reply) => {
     const { q, lang } = readerQuery(req, V1_OPERATIONS.items.queryKeys);
-    const mode = enumParam(q.mode, "mode", ["selected", "all"] as const, "selected");
+    const mode = enumParam(q.mode, "mode", ["all"] as const, "all");
     const window = enumParam(q.window, "window", ["24h", "7d"] as const, "7d");
     const by = enumParam(q.by, "by", ["timeline", "published"] as const, "timeline");
     const category = q.category === undefined ? null : enumParam<PublicApiCategoryKey>(q.category, "category", PUBLIC_API_CATEGORY_KEYS, PUBLIC_API_CATEGORY_KEYS[0]);

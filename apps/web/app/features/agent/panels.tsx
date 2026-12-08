@@ -80,7 +80,7 @@ export function McpPanel(props: AgentPanelProps) {
           head={[t("工具", "Tool"), t("能做什么", "What it does"), t("可以这样问", "Try asking")]}
           minWidth={600}
           rows={[
-            [<Mono>{T.latest}</Mono>, t("过去 24 小时或最近 7 天的精选、全部资讯", "Top picks or all news from the past 24 hours or the last 7 days"), t(`${subjectAfter("今天有什么", "新闻")}？`, `What's new in ${SITE.subject} today?`)],
+            [<Mono>{T.latest}</Mono>, t("过去 24 小时或最近 7 天的全部资讯", "All news from the past 24 hours or the last 7 days"), t(`${subjectAfter("今天有什么", "新闻")}？`, `What's new in ${SITE.subject} today?`)],
             [<Mono>{T.search}</Mono>, t(AGENT.search.scope, ENGLISH?.agent.search.scope ?? AGENT.search.scope), t(AGENT.search.ask, ENGLISH?.agent.search.ask ?? AGENT.search.ask)],
             [<Mono>{T.hot}</Mono>, t("当前热点榜 Top 10", "The top 10 trending stories right now"), t("现在最热的是什么？", "What's trending right now?")],
             [<Mono>{T.story}</Mono>, t("一个热点事件的时间线和持续更新的综述", "A trending story's timeline and continuously updated AI summary"), t("这件事的来龙去脉？", "How did this story unfold?")],
@@ -126,9 +126,8 @@ export function McpPanel(props: AgentPanelProps) {
 const ENTRIES_EN = ENGLISH?.reports.entry.many ?? REPORTS.entry.noun;
 
 const FEEDS = [
-  { name: L("精选摘要", "Top Picks · Summaries"), badge: L("推荐", "Recommended"), path: "/feed.xml", desc: L("最新 50 条精选，带标题、摘要、站内阅读和原文链接。", "The latest top picks (up to 50), each with its headline, summary, and links to the reading page and the original. A pick appears once it is in English.") },
-  { name: L("精选全文", "Top Picks · Full Text"), path: "/feed/full.xml", desc: L("同样的 50 条；允许转载的来源直接附全文，其余仍是摘要。", "The same picks, with the original full text where the source allows republishing (not for sources written in Chinese) and the summary otherwise.") },
-  { name: L("全部动态", `All ${SITE.subject} News`), path: "/feed/all.xml", desc: L("最近 7 天的公开动态，按原文发布时间倒序。", "Everything public from the last 7 days, newest first by original publish time, once it is in English.") },
+  { name: L("全部动态", `All ${SITE.subject} News`), badge: L("推荐", "Recommended"), path: "/feed.xml", desc: L("最近 7 天的公开动态（最多 50 条），按原文发布时间倒序，带标题、摘要、站内阅读和原文链接。", "Everything public from the last 7 days (up to 50), newest first by original publish time, each with its headline, summary, and links to the reading page and the original, once it is in English.") },
+  { name: L("全部动态全文", `All ${SITE.subject} News · Full Text`), path: "/feed/full.xml", desc: L("同样的条目；允许转载的来源直接附全文，其余仍是摘要。", "The same items, with the original full text where the source allows republishing (not for sources written in Chinese) and the summary otherwise.") },
   { name: L(withSubject("日报"), `${SITE.subject} Daily`), path: "/feed/daily.xml", desc: L(`${EDITION_WHEN.daily}（北京时间）一期：头条导语加整期目录，保留最近 30 期。`, `New issue ${WHEN_EN.daily}: the lead story's intro plus the full table of contents. Keeps the last 30 issues.`) },
   { name: L(withSubject("周报"), `${SITE.subject} Weekly`), path: "/feed/weekly.xml", desc: L(`${EDITION_WHEN.weekly}（北京时间）一期：总述加按栏目分好的${REPORTS.entry.noun}，保留最近 12 期。`, `New issue ${WHEN_EN.weekly}: an overview plus the ${ENTRIES_EN} grouped by section. Keeps the last 12 issues.`) },
   { name: L(withSubject("月报"), `${SITE.subject} Monthly`), path: "/feed/monthly.xml", desc: L(`${EDITION_WHEN.monthly}（北京时间）一期：总述加按栏目分好的${REPORTS.entry.noun}，保留最近 12 期。`, `New issue ${WHEN_EN.monthly}: an overview plus the ${ENTRIES_EN} grouped by section. Keeps the last 12 issues.`) },
@@ -205,7 +204,7 @@ export function ApiPanel(props: AgentPanelProps) {
   useHeightTween(recipeBox, recipe);
   const recipes = shownIn(locale, AGENT_PARTS.flatMap((a) => a.recipes ?? []), (r) => r.label);
   // English pages show the English answer: lang=en on any reader's address.
-  const items = `${base}/api/v1/items?mode=selected&window=24h&limit=20${locale === "en" && ENGLISH ? "&lang=en" : ""}`;
+  const items = `${base}/api/v1/items?window=24h&limit=20${locale === "en" && ENGLISH ? "&lang=en" : ""}`;
   return (
     <>
       <PanelHead label={`REST API · ${V}`} title={t("匿名 GET，拿来就能用", "Anonymous GET, ready to use")}>
@@ -235,7 +234,7 @@ export function ApiPanel(props: AgentPanelProps) {
           minWidth={640}
           rows={[
             { group: t("资讯", "News") },
-            [<Mono>/api/v1/items</Mono>, t("精选或最近 7 天全部动态，可按分类、时间窗、关键词筛", "Top picks, or all news from the last 7 days; filter by category, time window or keyword"), t("最快 1 分钟一次", "At most once a minute")],
+            [<Mono>/api/v1/items</Mono>, t("最近 7 天全部动态，可按分类、时间窗、关键词筛", "All news from the last 7 days; filter by category, time window or keyword"), t("最快 1 分钟一次", "At most once a minute")],
             { group: t("热点与事件", "Trending and stories") },
             [<Mono>/api/v1/hot-topics</Mono>, t("当前热点榜 Top 10", "The top 10 trending stories right now"), t("最快 1 分钟一次", "At most once a minute")],
             [<Mono>{"/api/v1/stories/{publicId}"}</Mono>, t("一个事件的报道时间线、AI 综述和相关事件", "A story's coverage timeline, AI summary and related stories"), t("需要时", "When needed")],

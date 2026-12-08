@@ -84,9 +84,9 @@
 | READ-17 | 关于页：站点介绍、信源河动画、实时统计 | Partial | 线上 | `apps/web/app/routes/about.tsx` | 打开 `/about`，返回 200。限制：页面仍有“精选”步骤和“精选条数、日报期数”两个恒为 0 的统计，与 ADR-0002 矛盾；动画和统计的显示未验。 |
 | READ-18 | 更新日志，带未读红点 | Partial | 线上 | `apps/web/app/routes/changelog.tsx`、`site/changelog.json` | 打开 `/changelog`，有“网站上线”。限制：只有一条 2026-10-01 的公告，正文还写“精选”“每天出一份日报”。 |
 | READ-19 | 反馈表单：内容、邮箱、截图 | Partial | 线上 | `apps/web/app/routes/feedback.tsx`、`apps/api/src/routes/feedback.ts` | 打开 `/feedback`，返回 200；空提交 `POST /api/site/feedback` 返回 400。限制：成功提交会写库，未在线上提交过；`SITE.contactEmail` 为空，没有别的联系方式。 |
-| READ-20 | Agent 接入页：MCP、RSS、API 三个页签，带地址和示例 | Partial | 线上 | `apps/web/app/routes/agent.tsx`、`apps/web/app/features/agent/panels.tsx` | 打开 `/agent` 和 `/agent?tab=rss`，返回 200。限制：RSS 页签推荐的 `/feed.xml` 是空的，API 示例用 `mode=selected`，也是空的。 |
+| READ-20 | Agent 接入页：MCP、RSS、API 三个页签，带地址和示例 | Partial | 代码 | `apps/web/app/routes/agent.tsx`、`apps/web/app/features/agent/panels.tsx` | 打开 `/agent` 和 `/agent?tab=rss`，返回 200；RSS 页签推荐的 `/feed.xml` 有条目，API 示例 `/api/v1/items?window=24h&limit=20` 有条目。限制：#34 之后线上未验。 |
 | READ-21 | 使用规则、隐私说明 | Partial | 线上 | `apps/web/app/routes/terms.tsx`、`site/pages/` | 打开 `/terms`、`/privacy`，返回 200。限制：版本、生效日期、运营主体、联系方式四项仍是“请填写”，需要使用者本人确认。 |
-| READ-22 | “我的”页：外观、字体、收藏入口、关于、反馈、页脚链接 | Partial | 线上 | `apps/web/app/routes/more.tsx` | 打开 `/more`，返回 200。限制：页脚的 RSS 链接指向空的 `/feed.xml`；开关与入口的点击未验。 |
+| READ-22 | “我的”页：外观、字体、收藏入口、关于、反馈、页脚链接 | Partial | 线上 | `apps/web/app/routes/more.tsx` | 打开 `/more`，返回 200。限制：页脚 RSS 链接指向的 `/feed.xml` 自 #34 起读全部动态，线上未验；开关与入口的点击未验。 |
 | READ-23 | 收藏页：本浏览器内的收藏，导出和导入 JSON | Partial | 线上 | `apps/web/app/routes/starred.tsx`、`apps/web/app/lib/local-state.ts` | 打开 `/starred`，返回 200。限制：数据只在浏览器本地（最多 500 条），添加、导入导出未在浏览器里验。 |
 | READ-24 | 不存在的地址返回 404 页，非法条目链接规范化 | Shipped | 线上 | `apps/web/app/root.tsx`、`packages/contracts/src/http-policy.ts` | `/topics/nope`、`/story/nope`、`/daily/abc` 返回 404；`/items/bad!id` 返回 301。 |
 | READ-25 | 分享卡片图（OG）：站点、页面、条目 | Shipped | 线上 | `apps/api/src/routes/og.ts`、`packages/backend/src/media/og.ts` | `/og/site.png` 返回 200 且为 `image/png`；`/og/pages/all.png`、`/og/items/<id>.png` 返回 200。 |
@@ -111,18 +111,18 @@
 
 ## Part 3 — 公开 API（API）
 
-匿名只读，无 API Key，只允许 GET、HEAD、OPTIONS；`/api/v1/*` 带 `Access-Control-Allow-Origin: *`。**默认的 `mode=selected` 读精选集合，本站没有精选，所以默认请求返回空；要加 `mode=all`。**
+匿名只读，无 API Key，只允许 GET、HEAD、OPTIONS；`/api/v1/*` 带 `Access-Control-Allow-Origin: *`。**#34 起只有“全部动态”一个范围，默认请求就有内容；`mode` 只接受 `all`。**
 
 | ID | 能力 | 状态 | 验证 | 在哪 | 怎么确认 |
 |---|---|---|---|---|---|
-| API-01 | 最近资讯（全部）：`mode=all`，可加 `window`、`category`、`limit`（1–100）、`cursor` | Shipped | 线上 | `apps/api/src/routes/v1.ts`、`packages/backend/src/publication/v1.ts` | 请求 `/api/v1/items?mode=all&limit=5`，返回 5 条，字段含 `title`、`summary`、`source`、`category`、`links`。 |
-| API-02 | 最近资讯（默认模式 `mode=selected`） | Stub | 线上 | `packages/backend/src/publication/v1.ts` | 请求 `/api/v1/items?limit=5`，`items` 为空；加上 `q` 也为空。 |
-| API-03 | 搜索：`q`（2–200 字）加 `mode=all` | Shipped | 线上 | `packages/backend/src/publication/v1.ts` | 请求 `/api/v1/items?q=融资&mode=all&limit=3`，返回 3 条。`q` 必须做 URL 编码。 |
+| API-01 | 最近资讯（全部动态，也是唯一的范围）：可加 `window`、`category`、`limit`（1–100）、`cursor`；`mode` 只接受 `all` | Partial | 代码 | `apps/api/src/routes/v1.ts`、`packages/backend/src/publication/v1.ts` | 请求 `/api/v1/items?limit=5`（不带 `mode`），返回 5 条，字段含 `title`、`summary`、`source`、`category`、`links`。限制：#34 之后线上未验。 |
+| API-02 | 精选模式 `mode=selected` | Absent | 代码 | `apps/api/src/routes/v1.ts` | 请求 `/api/v1/items?mode=selected`，返回 400，说明 `mode` 只能是 `all`（#34 去掉精选）。 |
+| API-03 | 搜索：`q`（2–200 字），搜全部公开动态 | Partial | 代码 | `packages/backend/src/publication/v1.ts` | 请求 `/api/v1/items?q=融资&limit=3`，返回 3 条。`q` 必须做 URL 编码。限制：#34 之后线上未验。 |
 | API-04 | 当前热点 Top 10 | Shipped | 线上 | `apps/api/src/routes/v1.ts` | 请求 `/api/v1/hot-topics`，返回 1 条事件，含 `storyPublicId` 与来源名。 |
 | API-05 | 事件详情 | Shipped | 线上 | `apps/api/src/routes/v1.ts` | 用 API-04 的 `storyPublicId` 请求 `/api/v1/stories/<id>`，返回 200。 |
 | API-06 | 日报、周报、月报：索引、最新、按期 | Stub | 线上 | `apps/api/src/routes/v1.ts` | 请求 `/api/v1/dailies/latest`，返回 404。`REPORTS.enabled=false`。 |
 | API-07 | 精选快照与增量：`/api/v1/selected/snapshot`、`/changes` | Stub | 线上 | `apps/api/src/routes/v1.ts` | `snapshot` 返回 `count: 0`；不带 `cursor` 请求 `changes` 返回 409。 |
-| API-08 | 给 Agent 的 Markdown 接口：`/api/v1/agent`、`/latest`、`/search`、`/hot`、`/stories/:id`、日报周报月报 | Partial | 线上 | `apps/api/src/routes/agent.ts`、`packages/backend/src/publication/agent.ts` | `/api/v1/agent/latest?mode=all&window=7d` 返回 10 条；`/api/v1/agent/search?q=融资` 先搜精选，没有就自动扩到全部。限制：`/latest` 默认 `mode=selected`、窗口 24 小时，返回“没有符合条件的精选”；日报相关返回 404。 |
+| API-08 | 给 Agent 的 Markdown 接口：`/api/v1/agent`、`/latest`、`/search`、`/hot`、`/stories/:id`、日报周报月报 | Partial | 代码 | `apps/api/src/routes/agent.ts`、`packages/backend/src/publication/agent.ts` | `/api/v1/agent/latest?window=7d` 返回 10 条“全部公开动态”；`/api/v1/agent/search?q=融资` 直接搜全部公开动态。限制：#34 之后线上未验；日报相关返回 404。 |
 | API-09 | 接口约束：写方法 405，未知参数 400，未知路径 404 | Shipped | 线上 | `apps/api/src/routes/v1.ts` | `POST /api/v1/items` 返回 405；`/api/v1/items?foo=1` 返回 400；`/api/v1/nope` 返回 404。 |
 | API-10 | OpenAPI 描述 `/openapi-v1.json` | Partial | 线上 | `site/public/openapi-v1.json` | 请求返回 200，含 25 个路径。限制：仍列出已暂停的报告端点和精选同步端点。 |
 | API-11 | 站内 API（网页自用，不承诺稳定）：元信息、全部池、统计、联想、条目、事件 | Shipped | 线上 | `apps/api/src/routes/site.ts` | `/api/site/pool?page=1` 返回 40 条、`total` 183；`/api/site/stats` 返回 17 个信源（6 个 RSS、11 个网页列表）、`selected: 0`。 |
@@ -133,16 +133,16 @@
 
 ## Part 4 — RSS 与站点文件（FEED、SITE）
 
-**所有读精选集合的订阅出口都是空的；有内容的是 `/feed/all.xml`，但页面自动发现、别名和“推荐订阅”卡片全都指向空的 `/feed.xml`。**
+**#34 起所有条目 RSS（`/feed.xml`、`/feed/full.xml`、`/feed/all.xml`、分类 feed）都读全部动态。**
 
 | ID | 能力 | 状态 | 验证 | 在哪 | 怎么确认 |
 |---|---|---|---|---|---|
-| FEED-01 | 精选摘要 RSS `/feed.xml` | Stub | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | 请求 `/feed.xml`，0 条 `<item>`。 |
-| FEED-02 | 精选全文 RSS `/feed/full.xml` | Stub | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | 请求，0 条。 |
-| FEED-03 | 全部动态 RSS `/feed/all.xml`：最近 7 天，最新 50 条 | Partial | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | 请求，50 条 `<item>`。限制：频道描述仍写“已过滤重复和低价值内容”，与“不过滤”矛盾。 |
-| FEED-04 | 分类 RSS（6 类，摘要与全文） | Stub | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | `/feed/category/funding.xml` 0 条。 |
+| FEED-01 | 全部动态 RSS `/feed.xml`：最近 7 天，最新 50 条（#34 起不再是精选） | Partial | 代码 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | 请求 `/feed.xml`，有 `<item>`。限制：#34 之后线上未验。 |
+| FEED-02 | 全部动态全文 RSS `/feed/full.xml`（#34 起不再是精选） | Partial | 代码 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | 请求，有 `<item>`；允许转载的来源带 `<content:encoded>`。限制：#34 之后线上未验。 |
+| FEED-03 | `/feed/all.xml`：与 `/feed.xml` 同一个全部动态 RSS（旧地址保留） | Partial | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | 请求，50 条 `<item>`。限制：频道自引用地址改为 `/feed.xml`，#34 之后线上未验。 |
+| FEED-04 | 分类 RSS（6 类，摘要与全文），最近 7 天的全部动态 | Partial | 代码 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | `/feed/category/funding.xml` 有条目。限制：#34 之后线上未验。 |
 | FEED-05 | 日报、周报、月报 RSS | Stub | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | `/feed/daily.xml` 0 条。 |
-| FEED-06 | RSS 别名与自动发现：`/feed`、`/rss`、`/rss.xml`、`/atom.xml` 跳转，页面 `<link rel="alternate">` | Partial | 线上 | `packages/contracts/src/http-policy.ts`、`apps/web/app/root.tsx` | `/rss`、`/feed`、`/atom.xml` 均 301 到 `/feed.xml`；页面自动发现标题为“创投线索 — 精选”，地址是 `/feed.xml`。限制：全部指向空源，有内容的 `/feed/all.xml` 没被发现。 |
+| FEED-06 | RSS 别名与自动发现：`/feed`、`/rss`、`/rss.xml`、`/atom.xml` 跳转，页面 `<link rel="alternate">` | Partial | 线上 | `packages/contracts/src/http-policy.ts`、`apps/web/app/root.tsx` | `/rss`、`/feed`、`/atom.xml` 均 301 到 `/feed.xml`；页面自动发现标题为“创投线索 — 全部动态”，地址是 `/feed.xml`。限制：#34 之后 `/feed.xml` 有内容、标题已改，线上未验。 |
 | FEED-07 | Atom 或 JSON Feed | Absent | 线上 | — | `/atom.xml` 只是跳转到 RSS。 |
 | SITE-01 | 站点地图 `/sitemap.xml` 加分段 | Partial | 线上 | `packages/backend/src/publication/sitemap.ts` | 索引含 `news`、`pages`、`reports`、`topics`、`stories` 五段。限制：没有条目地址分段（`items.xml` 没有任何条目链接，没有条目满足收录条件，该分段被省略），条目页不在站点地图里；`reports.xml` 仍列 `/daily`、`/daily/archive`、`/weekly`、`/monthly` 四个空页；`pages.xml` 含 `/`（会跳转）。 |
 | SITE-02 | `robots.txt` | Shipped | 线上 | `site/public/robots.txt` | 请求返回 200，含 `Disallow` 规则（禁止 `/api/`、`/admin/` 等）。 |
@@ -159,8 +159,8 @@
 | ID | 能力 | 状态 | 验证 | 在哪 | 怎么确认 |
 |---|---|---|---|---|---|
 | MCP-01 | MCP 服务：工具列表与来源校验 | Shipped | 线上 | `apps/api/src/routes/mcp.ts`、`packages/contracts/src/mcp.ts` | 对 `/api/mcp` 发 `tools/list`，返回 7 个 `vcleads_*` 工具；`PUT` 返回 405；伪造 `Host` 被拒（经 Cloudflare 时返回 403）。 |
-| MCP-02 | `vcleads_search`：搜 7 天内公司、赛道、话题 | Shipped | 线上 | `apps/api/src/routes/mcp.ts` | 调用 `{"q":"融资"}`，返回 10 条，说明“精选里没有，以下来自全部公开动态”。 |
-| MCP-03 | `vcleads_get_latest`：最近资讯 | Partial | 线上 | `apps/api/src/routes/mcp.ts` | 调用 `{"mode":"all","window":"7d"}` 返回 10 条。限制：默认 `mode=selected`、窗口 24 小时，返回“没有符合条件的精选”，工具说明还写着“Prefer selected mode”。 |
+| MCP-02 | `vcleads_search`：搜 7 天内公司、赛道、话题 | Partial | 代码 | `apps/api/src/routes/mcp.ts` | 调用 `{"q":"融资"}`，返回 10 条，说明“以下是创投线索全部公开动态里的相关报道”。限制：#34 之后线上未验。 |
+| MCP-03 | `vcleads_get_latest`：最近资讯（全部公开动态） | Partial | 代码 | `apps/api/src/routes/mcp.ts` | 调用 `{"window":"7d"}`（不带 `mode`）返回 10 条。限制：#34 之后线上未验。 |
 | MCP-04 | `vcleads_get_hot_topics`、`vcleads_get_story` | Partial | 线上 | `apps/api/src/routes/mcp.ts` | 调用 `get_hot_topics`，返回 1 条事件。限制：`get_story` 没有调用过。 |
 | MCP-05 | `vcleads_get_daily`、`vcleads_get_weekly`、`vcleads_get_monthly` | Stub | 线上 | `apps/api/src/routes/mcp.ts` | `get_daily` 返回错误“还没有发布过日报”。 |
 

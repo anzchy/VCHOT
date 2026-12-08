@@ -44,9 +44,9 @@ const ours = (titles: string[]) => titles.filter((t) => t.startsWith(`${T} `)).s
 test("a public category takes in the categories the site publishes as it, and only those", async () => {
   for (const key of PUBLIC_API_CATEGORY_KEYS) {
     const want = CATEGORY_KEYS.filter((k) => toPublicApiCategory(k) === key).map(title).sort();
-    const v1 = await v1Items({ mode: "selected", window: "24h", by: "timeline", category: key, q: null, limit: 100, cursor: null }, now);
+    const v1 = await v1Items({ mode: "all", window: "24h", by: "timeline", category: key, q: null, limit: 100, cursor: null }, now);
     assert.deepEqual(ours(v1.items.map((i) => i.title)), want, `v1 and MCP, ${key}`);
-    const rss = await itemFeed("selected", key, { now });
+    const rss = await itemFeed("all", key, { now });
     assert.deepEqual(ours([...rss.matchAll(/<title><!\[CDATA\[(.*?)\]\]><\/title>/g)].map((m) => m[1]!)), want, `RSS, ${key}`);
   }
 });
@@ -71,7 +71,7 @@ test("HTTP, Agent, MCP and discovery agree on the public categories and returned
   }
   for (const key of PUBLIC_API_CATEGORY_KEYS) {
     const want = CATEGORY_KEYS.filter((k) => toPublicApiCategory(k) === key).map(title).sort();
-    for (const mode of ['all', 'selected']) {
+    for (const mode of ['all']) {
       const response = await app.inject(`/api/v1/items?mode=${mode}&category=${key}`);
       assert.equal(response.statusCode, 200);
       assert.deepEqual(ours(response.json().items.map((item: { title: string }) => item.title)), want);

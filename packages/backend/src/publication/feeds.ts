@@ -22,7 +22,7 @@ import * as english from "./english.ts";
 import { quotedTweetIdSql, xArticleBody } from "../content/posts.ts";
 import { PUBLIC_ITEM_COLUMNS, publicCategoryCondition, exportTranslation, xView, type ItemRow } from "./items.ts";
 import { publicSourceName } from "./rules.ts";
-import { browsedCondition, seatedCondition } from "./scope.ts";
+import { browsedCondition } from "./scope.ts";
 import { siteUrl } from "./links.ts";
 
 /** A feed's language: Chinese at /feed…, English at /en/feed… (on a site with an English edition). */
@@ -33,28 +33,20 @@ const ISSUES_KEPT: Record<ReportKind, number> = { daily: 30, weekly: 12, monthly
 const when = ENGLISH?.editionWhen ?? { daily: "daily", weekly: "weekly", monthly: "monthly" };
 
 const FEEDS = {
-  "selected": {
-    path: "/feed.xml", homePath: "/", pollHintMinutes: 30,
-    title: L(`${SITE.name} — 精选`, `${SITE.name} — Top Picks`),
-    description: L(
-      `最新 ${ITEMS_KEPT} 条 ${SITE.name} 精选摘要，附站内阅读与原文链接；想在阅读器里直接看全文，可改订 /feed/full.xml。`,
-      `The latest ${ITEMS_KEPT} ${SITE.name} top picks in English, with links to read them on the site and at the source; for full text in your reader, subscribe to /en/feed/full.xml instead.`,
-    ),
-  },
-  "selected-full": {
-    path: "/feed/full.xml", homePath: "/", pollHintMinutes: 30,
-    title: L(`${SITE.name} — 精选全文`, `${SITE.name} — Top Picks, Full Text`),
-    description: L(
-      `最新 ${ITEMS_KEPT} 条 ${SITE.name} 精选；允许转载的来源会直接附上全文，其余提供摘要与阅读链接。`,
-      `The latest ${ITEMS_KEPT} ${SITE.name} top picks in English; sources that allow republishing come with their original full text (not those written in Chinese), the rest with a summary and links.`,
-    ),
-  },
   "all": {
-    path: "/feed/all.xml", homePath: "/all", pollHintMinutes: 30,
+    path: "/feed.xml", homePath: "/all", pollHintMinutes: 30,
     title: L(`${SITE.name} — ${subjectAfter("全部", "动态")}`, `${SITE.name} — All ${SITE.subject} News`),
     description: L(
-      `${subjectAfter("最近 7 天发布的", "动态")}，按发布时间倒序，已过滤重复和低价值内容。`,
-      `${SITE.subject} news from the last 7 days in English, newest first, with duplicates and low-value items filtered out.`,
+      `${subjectAfter("最近 7 天发布的", "动态")}，按发布时间倒序，附站内阅读与原文链接；想在阅读器里直接看全文，可改订 /feed/full.xml。`,
+      `${SITE.subject} news from the last 7 days in English, newest first, with links to read them on the site and at the source; for full text in your reader, subscribe to /en/feed/full.xml instead.`,
+    ),
+  },
+  "all-full": {
+    path: "/feed/full.xml", homePath: "/all", pollHintMinutes: 30,
+    title: L(`${SITE.name} — ${subjectAfter("全部", "动态")}全文`, `${SITE.name} — All ${SITE.subject} News, Full Text`),
+    description: L(
+      `${subjectAfter("最近 7 天发布的", "动态")}；允许转载的来源会直接附上全文，其余提供摘要与阅读链接。`,
+      `${SITE.subject} news from the last 7 days in English; sources that allow republishing come with their original full text (not those written in Chinese), the rest with a summary and links.`,
     ),
   },
   "daily": {
@@ -196,18 +188,16 @@ const feedRows: english.Overlay<FeedRow[]> = (rows, c) => rows.map((r) => {
   return { ...r, title, summary, source_name: c.one("name", r.source_name) };
 });
 
-export type ItemFeedKind = "selected" | "selected-full" | "all";
+export type ItemFeedKind = "all" | "all-full";
 
-// Items are the newest by their original publish time (the pubDate shown): 50 per feed; a category
-// feed holds only its last 7 days (by original publish time).
+// Every item feed reads 全部动态 (browsedCondition): the newest 50 by their original publish time (the
+// pubDate shown) within the last 7 days, optionally of one category.
 
 export async function itemFeed(kind: ItemFeedKind, category: PublicApiCategoryKey | null, { now = new Date(), lang = "zh" }: { now?: Date; lang?: FeedLanguage } = {}): Promise<string> {
-  const includeContent = kind === "selected-full";
-  const scope = kind === "all"
-    ? sql`${browsedCondition(now)} AND coalesce(p.published_at, p.discovered_at) > ${now}::timestamptz - interval '7 days'
-        AND coalesce(p.published_at, p.discovered_at) <= ${now}`
-    : sql`${seatedCondition(now)} ${publicCategoryCondition(category)}
-        ${category ? sql`AND coalesce(p.published_at, p.discovered_at) >= ${new Date(now.getTime() - 7 * 86400_000)}` : sql``}`;
+  const includeContent = kind === "all-full";
+  const scope = sql`${browsedCondition(now)} ${publicCategoryCondition(category)}
+    AND coalesce(p.published_at, p.discovered_at) > ${now}::timestamptz - interval '7 days'
+    AND coalesce(p.published_at, p.discovered_at) <= ${now}`;
   const rows = await sql<FeedRow[]>`
     WITH page AS MATERIALIZED (
       SELECT p.article_id FROM publications p WHERE ${scope}
@@ -234,16 +224,16 @@ export async function itemFeed(kind: ItemFeedKind, category: PublicApiCategoryKe
       ? {
         title: includeContent ? `${SITE.name} — ${label}, Full Text` : `${SITE.name} — ${label}`,
         description: includeContent
-          ? `${SITE.name} top picks in ${label}, in English: sources that allow republishing come with their original full text (not those written in Chinese), the rest with a summary and links.`
-          : `${SITE.name} top picks in ${label}, in English, for following just what you care about.`,
-        homePath: inLanguage("/", "en"), selfPath, ttl: m.pollHintMinutes,
+          ? `${SITE.name} news in ${label} from the last 7 days, in English: sources that allow republishing come with their original full text (not those written in Chinese), the rest with a summary and links.`
+          : `${SITE.name} news in ${label} from the last 7 days, in English, for following just what you care about.`,
+        homePath: inLanguage("/all", "en"), selfPath, ttl: m.pollHintMinutes,
       }
       : {
         title: includeContent ? `${SITE.name} — ${label}全文` : `${SITE.name} — ${label}`,
         description: includeContent
-          ? `${SITE.name}「${label}」分类精选：允许转载的来源直接附上全文，其余提供摘要与阅读链接。`
-          : `${SITE.name}「${label}」分类精选摘要，方便只订阅自己关心的方向。`,
-        homePath: "/", selfPath, ttl: m.pollHintMinutes,
+          ? `${SITE.name}「${label}」分类最近 7 天的动态：允许转载的来源直接附上全文，其余提供摘要与阅读链接。`
+          : `${SITE.name}「${label}」分类最近 7 天的动态摘要，方便只订阅自己关心的方向。`,
+        homePath: "/all", selfPath, ttl: m.pollHintMinutes,
       };
   }
   const items = shown.map((r) => itemXml(r, includeContent, lang));

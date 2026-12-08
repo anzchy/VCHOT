@@ -102,7 +102,7 @@ function both<T>(body: T, overlay: (by: english.V1Reader) => english.Overlay<NoI
 // Tool inputs are built once; each request's server instance registers the same schemas.
 const LATEST_INPUT = input({
   window: z.enum(["24h", "7d"]).default("24h").describe("Time window. Use 24h for a current briefing and 7d for a weekly view."),
-  mode: z.enum(["selected", "all"]).default("selected").describe(`selected returns editorial picks; all returns every public item scoring ${SELECTION.browseFloor} or more.`),
+  mode: z.enum(["all"]).default("all").describe(`all (the only scope, and the default) returns every public item scoring ${SELECTION.browseFloor} or more, or not scored.`),
   category,
   limit: z.number().int().min(1).max(AGENT_ITEM_LIMIT.max).default(AGENT_ITEM_LIMIT.default).describe(`Maximum number of results, from 1 to ${AGENT_ITEM_LIMIT.max}.`),
 });
@@ -156,7 +156,7 @@ function registerTools(server: McpServer) {
   server.registerTool(
     T.latest,
     {
-      description: `Get the latest ${SITE.name} items for a 24-hour or 7-day briefing. Prefer selected mode unless the user explicitly asks for every public item. Do not use this for named-topic search or multi-source event context.`,
+      description: `Get the latest ${SITE.name} items for a 24-hour or 7-day briefing. It lists every public item, newest first. Do not use this for named-topic search or multi-source event context.`,
       inputSchema: LATEST_INPUT,
       annotations: ANNOTATIONS,
     },
@@ -171,7 +171,7 @@ function registerTools(server: McpServer) {
   server.registerTool(
     T.search,
     {
-      description: `Search ${SITE.name}'s latest 7 days by a 2–200 character topic, company, model, product, or person. It searches editorial picks first and automatically expands to all public items only when picks have no result.`,
+      description: `Search ${SITE.name}'s latest 7 days by a 2–200 character topic, company, model, product, or person. It searches every public item.`,
       inputSchema: SEARCH_INPUT,
       annotations: ANNOTATIONS,
     },
