@@ -158,3 +158,12 @@ test("Final output includes correct and incorrect reports in both formats", asyn
     assert.equal(out.detail[0].id, "right");
   }
 });
+
+test("A planned B round does not link to an unrelated A confirmation", async () => {
+  const data = { companies: [{ company: "澄岭", events: [
+    { date: "2026-01-01", kind: "rumour", deal: "b", title: "澄岭拟完成B轮融资", source: "示例快讯" },
+    { date: "2026-01-02", kind: "confirmed", deal: "a", title: "澄岭完成A轮融资", source: "示例日报" },
+  ] }] };
+  const out = JSON.parse(await runFixture("history.json", data, "--set", "history", "--json"));
+  assert.deepEqual(out.checks[1], { rumourDays: 60, absorbedRight: 0, absorbedWrong: 0, notAbsorbed: 1 });
+});
