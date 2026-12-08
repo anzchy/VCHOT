@@ -154,3 +154,18 @@ test("only later Beijing dates that add investors or improve the amount mark a s
   assert.deepEqual((await byCompany()).get("云峤")?.investors, ["云杉资本", "北岭创投"]);
   assert.equal((await byCompany()).get("云峤")?.supplementedOn, null);
 });
+
+test("each confirmed round joins every tagged sector once in taxonomy order", async () => {
+  const at = "2025-12-01T02:00:00Z";
+  await publish({ at, title: "苍湾完成A轮融资", tags: ["具身智能", "A轮", "红杉中国", "半导体"] });
+  await publish({
+    at: "2025-12-01T03:00:00Z", title: "苍湾获A轮融资", source: 2,
+    tags: ["半导体", "B轮", "人工智能", "融资"],
+  });
+  await publish({ at, title: "青湾完成B轮融资", tags: ["红杉中国", "B轮"] });
+  await rebuildFundingRounds();
+
+  const rows = new Map((await daily()).rows.map((row) => [row.company, row]));
+  assert.deepEqual(rows.get("苍湾")?.sectors, ["半导体", "人工智能", "具身智能"]);
+  assert.deepEqual(rows.get("青湾")?.sectors, []);
+});

@@ -1,4 +1,5 @@
 // Read only what the report attributes to the round (docs/funding-rules.md).
+import { TOPIC_TAGS } from "@aihot/industry/taxonomy";
 import type { FundingWindowRow } from "../contract.ts";
 
 type Tier = NonNullable<FundingWindowRow["amountTier"]>;
@@ -9,6 +10,7 @@ export interface FundingFields {
   amountConflict: boolean;
   investors: string[];
   supplementedOn: string | null;
+  sectors: string[];
 }
 
 const CURRENCY = "新加坡元|美元|美金|欧元|港元|港币|英镑|日元|元";
@@ -158,6 +160,11 @@ function* readInvestors(summary: string, lastRound: string | null) {
       }
     }
   }
+}
+
+export function fundingSectors(members: readonly { tags: string[] }[], roundTags: readonly string[]): string[] {
+  const tags = new Set(members.flatMap((member) => member.tags));
+  return TOPIC_TAGS.filter((tag) => tags.has(tag) && !roundTags.includes(tag));
 }
 
 export function addFundingFields(

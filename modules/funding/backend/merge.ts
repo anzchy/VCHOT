@@ -2,7 +2,7 @@
 // The rule text and baseline live in docs/funding-rules.md and scripts/funding-prototype.ts.
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
-import { addFundingFields, type FundingFields } from "./fields.ts";
+import { addFundingFields, fundingSectors, type FundingFields } from "./fields.ts";
 
 export interface FundingReport {
   article_id: string;
@@ -304,7 +304,7 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     const { key: mergeKey, display: roundLabel, multi } = readLabel(report.title, report.summary ?? "");
     const round = rounds.find((r) => r.companyKey === companyKey && r.mergeKey === mergeKey && day <= addDays(r.day, MERGE_DAYS));
     const fields: FundingFields = round?.fields ?? {
-      amount: null, amountReports: [], amountConflict: false, investors: [], supplementedOn: null,
+      amount: null, amountReports: [], amountConflict: false, investors: [], supplementedOn: null, sectors: [],
     };
     addFundingFields(fields, report, deal, multi ? mergeKey : null, day, round?.day ?? day);
     if (round) round.members.push(report);
@@ -313,5 +313,6 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
       day, main: report, members: [report], fields,
     });
   }
+  for (const round of rounds) round.fields.sectors = fundingSectors(round.members, MODEL_BUCKETS);
   return { rounds, skipped };
 }

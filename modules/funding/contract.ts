@@ -22,6 +22,8 @@ export interface FundingWindowRow {
   amount: string | null;
   amountTier: "fuzzy" | "approximate" | "exact" | null;
   investors: string[];
+  /** Distinct sector tags in taxonomy order. Each listed sector counts this round once. */
+  sectors: string[];
   /** Latest Beijing date that improved the amount or added an investor, after first disclosure. */
   supplementedOn: string | null;
   /** Competing disclosures at the selected tier and currency. Empty when there is no dispute. */
