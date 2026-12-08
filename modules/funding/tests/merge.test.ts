@@ -267,3 +267,21 @@ test("a first report anchors both aliases and an ambiguous report adds no anchor
   assert.deepEqual(rows.find((row) => row.id === first)?.publishers, ["虚构创投报", "虚构商业报"]);
   assert.deepEqual(rows.find((row) => row.id === ambiguous)?.publishers, ["虚构创投报"]);
 });
+
+test("a joint announcement in the summary lead chooses the last or explicitly named round", async () => {
+  const joint = await publish({
+    at: "2025-12-06T01:00:00Z", title: "清垠智感完成天使轮融资",
+    summary: "清垠智感连续完成天使轮、天使+轮及天使++轮融资。",
+  });
+  await publish({ at: "2025-12-06T02:00:00Z", title: "清垠智感获天使++轮融资", source: 2 });
+  const latest = await publish({
+    at: "2025-12-06T03:00:00Z", title: "霁岭储能完成B轮融资",
+    summary: "霁岭储能连续完成两轮融资，最新一轮为B+轮。",
+  });
+  await rebuildFundingRounds();
+
+  assert.deepEqual((await daily()).rows.map(({ id, roundKey, publishers }) => ({ id, roundKey, publishers })), [
+    { id: latest, roundKey: "B+", publishers: ["虚构创投报"] },
+    { id: joint, roundKey: "天使++", publishers: ["虚构创投报", "虚构商业报"] },
+  ]);
+});
