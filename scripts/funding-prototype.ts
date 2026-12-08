@@ -345,7 +345,7 @@ function readAmount(title: string, summary: string, label: Parsed["label"]): Amo
 const strip = (a: Amount & { index?: number }): Amount => ({ text: a.text, tier: a.tier, currency: a.currency });
 const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const GENERIC_INVESTOR = /^(?:多家|知名|头部|国际|若干|一家|数家|多位|其他|部分|产业|专业|地方|全球|国内|海外|老股东$|新股东$|现有股东$|原有股东$|个人$|高净值个人$)|(?:机构|投资方|投资人们|股东|资本方|产业方|资方|合作伙伴|国资平台|现有方|新投资方|相关方|参与方)$/;
+const GENERIC_INVESTOR = /^(?:多家|知名|头部|国际|若干|一家|数家|多位|其他|部分|产业|专业|地方|全球|国内|海外|老股东$|新股东$|现有股东$|原有股东$|个人$|高净值个人$)|(?:^[省市区县、和及与]+[两二三四]级基金$|机构|投资方|投资人们|股东|资本方|产业方|资方|合作伙伴|国资平台|现有方|新投资方|相关方|参与方)$/;
 /**
  * A verb that closes a list of this round's investors: 「由甲领投、乙跟投」「丙等联合投资」「老股东丁加码」. A bare 投资
  * closes only at the end of the clause: before 「、」 it ends a name (建投投资、梁创投等机构跟投).
@@ -383,7 +383,7 @@ function readInvestors(summary: string, label: Parsed["label"]): string[] | null
   const add = (list: string) => {
     // 和/及/与 join two investors only when both sides are names themselves: 云和资本 and 中和资本 stay whole.
     const parts = list.replace(/^(?:由|获)/, "").split(/[、]|以及/).flatMap((p) => {
-      const halves = p.split(/和|及|与/);
+      const halves = p.split(/和|及|与|(?<!^)联合(?!$)/);
       return halves.length > 1 && halves.every((h) => h.trim().length >= 2) ? halves : [p];
     });
     for (const part of parts) {
