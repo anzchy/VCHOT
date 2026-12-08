@@ -198,10 +198,13 @@ function doneIn(text: string): RegExpExecArray | null {
 const COMPANY_NAME_END = "(?:数据|科技|智能|技术|系统|网络|软件|信息|生物|医药|医疗|光电|材料|半导体|公司|集团|股份)";
 const SHORT_NI_COMPANY = /^拟\p{Script=Han}{1,4}$/u;
 const NI_NAME_ACTION = /拟|于|的|通过|发行|增资|领投|出资|引入|设立|投资|参投|收购|入股|受让/;
+const NI_LEADING_TIME = /^(?:(?:年|月|周)(?:内|底|中)|(?:上|下|本|这|今|明|去)(?:半?年|季度|月|周)|近日|今日|日前|[一二三四]季度)$/;
 const COMPLETION_MODIFIERS = /^[」”"]?\s*(?:(?:近日|今日|日前|已于|已经|已|于|宣布|正式|成功|顺利)\s*)*$/;
 
 function isShortNiCompany(name: string): boolean {
-  return SHORT_NI_COMPANY.test(name) && !NI_NAME_ACTION.test(name.slice(1)) && !name.includes("股份");
+  const stem = name.slice(1);
+  return SHORT_NI_COMPANY.test(name) && !NI_NAME_ACTION.test(stem)
+    && !stem.includes("股份") && !NI_LEADING_TIME.test(stem);
 }
 
 const RECOGNISABLE_NAME_END = new RegExp(`${COMPANY_NAME_END}$`);
