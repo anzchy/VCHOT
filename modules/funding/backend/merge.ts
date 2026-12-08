@@ -186,13 +186,12 @@ function doneIn(text: string): RegExpExecArray | null {
   return null;
 }
 
-/** A bare 「拟」 is part of a name only with a name ending directly before a completion verb. */
-function pendingMatches(text: string, completionAt?: number) {
-  return [...text.matchAll(new RegExp(PENDING.source, "g"))].filter((match) => {
-    if (match[0] !== "拟" || completionAt === undefined || match.index >= completionAt) return true;
-    const tail = text.slice(match.index + match[0].length, completionAt).trimEnd();
-    return !/^(?:真|态)?(?:智能|科技|智造|光电|半导体|精密|材料|生物|机器人)(?:股份有限公司|有限责任公司|有限公司)?$/.test(tail);
-  });
+/** A bare 「拟」 needs a following deal action or a time/method modifier of that action. */
+const PLANNED_ACTION = /^\s*(?:于|再|通过|定增|赴|完成|获|融资|募资|筹资|筹集|募集|增资|领投|跟投|投资|注资|入股|收购|向|对|进行|启动|开启|参与|引入|发行|关闭|交割|最快|新一?轮|[\d一二三四五六七八九十百千万亿]|(?:Pre-)?[A-H][+\d]*\s*轮)/i;
+
+function pendingMatches(text: string) {
+  return [...text.matchAll(new RegExp(PENDING.source, "g"))].filter((match) =>
+    !match[0].endsWith("拟") || PLANNED_ACTION.test(text.slice(match.index + match[0].length)));
 }
 
 const INLINE_ATTRIBUTION = /据悉(?=[^，,；;]*(?:融资|募资|增资|投资))/;
@@ -223,7 +222,7 @@ function headlineSkipReason(title: string): SkipReason | null {
   const attributed = body !== clause || inline !== null;
   const done = doneIn(body);
   // A hedge counts only before the completion verb and only when it is not about the amount or valuation.
-  for (const m of pendingMatches(body, done?.index)) {
+  for (const m of pendingMatches(body)) {
     if (done && m.index! > done.index) break;
     const rest = body.slice(m.index! + m[0].length);
     if (AMOUNT_HEDGE.test(m[0]) && AMOUNT_AFTER.test(rest)) continue;
@@ -243,13 +242,13 @@ function headlineSkipReason(title: string): SkipReason | null {
 
 const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新|突发|今日|刚刚)[|｜:：丨\s]*/;
 const DESCRIPTOR = /^.*(?:旗下|子公司|孙公司|控股的|分拆的|孵化的|(?<=[一-鿿A-Za-z])(?:企业|品牌|公司|供应商|厂商|开发商|独角兽|服务商|平台|初创|新锐|明星))(?=[一-鿿A-Za-z「“"])/;
-const TRAILING_NOISE = /(?:据悉|据报道|据传|消息称|被曝|已经|已|宣布|正式|近日|今日|日前|再次|又|再|也|即将|首次|成功|顺利|连续|先后|于\d{1,2}月\d{1,2}日|\d{1,2}月\d{1,2}日)+$/;
+const TRAILING_NOISE = /(?:据悉|据报道|据传|消息称|被曝|已经|已|宣布|正式|(?:已?于)?(?:近日|今日|日前)|再次|又|再|也|即将|首次|成功|顺利|连续|先后|于\d{1,2}月\d{1,2}日|\d{1,2}月\d{1,2}日)+$/;
 
 function readCompany(title: string): { name: string | null; several?: boolean } {
   const t = nfkc(dealClause(title)).replace(ATTRIBUTION, "").replace(LEADING_NOISE, "").replace(ATTRIBUTION, "");
   const quoted = /「([^」]{2,30})」/.exec(t);
   const done = doneIn(t);
-  const pending = pendingMatches(t, done?.index)[0];
+  const pending = pendingMatches(t)[0];
   const inline = INLINE_ATTRIBUTION.exec(t);
   const cuts = [done?.index, pending?.index, inline?.index].filter((n): n is number => n !== undefined && n > 0);
   const cut = Math.min(...cuts);
