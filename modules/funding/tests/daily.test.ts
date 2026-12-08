@@ -71,7 +71,7 @@ test("a manual rebuild shows each public funding article of the newest Beijing d
   assert.equal(body!.rows[0]!.source.name, "融资测试源", "the public source name, without the editor's note");
   assert.ok(!body!.rows.some((r) => r.id === late));
 
-  for (const headers of [{}, { cookie: "funding-previewer=no" }]) assert.equal((await daily(headers)).status, 401);
+  for (const headers of [{}, { cookie: "funding-previewer=no" }] as Array<Record<string, string>>) assert.equal((await daily(headers)).status, 401);
 });
 
 test("a withdrawn, summary-only, recategorised or corrected article, or one whose source left the editorial pool, hides its whole row until the next rebuild", async () => {
