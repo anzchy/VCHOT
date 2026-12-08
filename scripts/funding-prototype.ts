@@ -156,7 +156,7 @@ function readLabel(title: string, summary: string): Parsed["label"] {
   const titleKeys = titleRuns.flatMap((r) => r.keys);
   const leadRuns = leadAnnounces ? labelRuns(lead) : [];
   const leadKeys = leadRuns.flatMap((r) => r.keys);
-  const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || (leadAnnounces && SEVERAL_ROUNDS.test(lead));
+  const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || leadRuns.some((run) => run.keys.length > 1) || (leadAnnounces && SEVERAL_ROUNDS.test(lead));
   if (joint) {
     for (const text of [deal, leadAnnounces ? lead : ""]) {
       const latest = LATEST.exec(text);
