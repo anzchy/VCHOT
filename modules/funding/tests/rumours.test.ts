@@ -277,6 +277,17 @@ test("a headline editorial prefix leaves attributed completed funding unchanged"
   ]);
 });
 
+test("a listing after a planned financing does not confirm the financing", async () => {
+  const day = "2025-01-28";
+  const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
+  const confirmed = await publish("溪海精密拟启动IPO但已完成A轮融资", day + "T02:00:00Z");
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(answer.rumours.map((rumour) => rumour.id), [id]);
+  assert.deepEqual(answer.rows.map((row) => row.id), [confirmed]);
+});
+
 test("same-day confirmations need a later known time and an identified company", async () => {
   const day = "2025-07-22";
   await publish("栖浪智造完成A轮融资", day + "T01:00:00Z");
