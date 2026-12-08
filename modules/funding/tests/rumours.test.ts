@@ -672,13 +672,14 @@ test("the server renders guarded rumours below confirmed rounds", {
   assert.match(onlyRumours("main details").text(), /汐汀光学洽谈A轮融资/);
 });
 
-test("an amount approaching a threshold does not make the deal a rumour", async () => {
+test("r019 stays a rumour unless the title explicitly confirms the round", async () => {
   const day = "2025-09-05";
-  const title = "火爆！云潮智造新一轮融资逼近千亿！";
+  const title = "火爆！DeepSeek新一轮融资逼近千亿！";
   const id = await publish(title, day + "T01:00:00Z");
+  const confirmed = await publish("云潮智造完成新一轮融资，融资额逼近千亿", day + "T02:00:00Z");
   await rebuildFundingRounds();
 
   const answer = await window(`daily?key=${day}`);
-  assert.deepEqual(answer.rows.map(({ id, title }) => ({ id, title })), [{ id, title }]);
-  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(answer.rows.map(({ id }) => id), [confirmed]);
+  assert.deepEqual(answer.rumours.map(({ id, title }) => ({ id, title })), [{ id, title }]);
 });
