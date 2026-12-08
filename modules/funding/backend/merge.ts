@@ -233,6 +233,18 @@ function leadingInvestorVerb(text: string) {
   return verb?.index === 0 ? verb[0] : null;
 }
 
+function isSeparateListing(rest: string, completionAt: number): boolean {
+  const listing = /^[^，,]{0,8}?(?:IPO|上市)/.exec(rest);
+  if (!listing) return false;
+  const after = rest.slice(listing[0].length);
+  if (/^前[^，,]{0,16}(?:融资|募资)/.test(after)) return false;
+  if (!DEAL_WORD.test(listing[0])) return true;
+  // 募资赴港上市但已完成B轮融资: the IPO fundraising and the completed round are separate.
+  const ipoFundraise = /^\s*(?:募资|募集)/;
+  return ipoFundraise.test(listing[0]) && !DEAL_WORD.test(listing[0].replace(ipoFundraise, ""))
+    && completionAt >= listing[0].length && /^(?:但|不过|而)/.test(after);
+}
+
 function headlineSkipReason(title: string, body: string, attributed: boolean): SkipReason | null {
   // Only the deal clause: 「完成A轮融资，上一轮融资失败后重启」 is a confirmed round.
   if (NEGATIVE.test(body)) return "负面进展";
@@ -246,9 +258,7 @@ function headlineSkipReason(title: string, body: string, attributed: boolean): S
     if (AMOUNT_HEDGE.test(m[0]) && AMOUNT_AFTER.test(rest)) continue;
     if (/^(?:用于|投入|建设|扩产|募投)/.test(rest)) continue;
     // 「拟最快上半年启动IPO」: a hedge on a listing, not on this funding.
-    const listing = /^[^，,]{0,8}?(?:IPO|上市)/.exec(rest);
-    if (listing && !DEAL_WORD.test(listing[0])
-        && !/^前[^，,]{0,16}(?:融资|募资)/.test(rest.slice(listing[0].length))) continue;
+    if (isSeparateListing(rest, (done?.index ?? -1) - m.index - m[0].length)) continue;
     return "传闻";
   }
   if ((attributed || inline) && !done) {
