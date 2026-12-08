@@ -195,6 +195,36 @@ test("拟 keeps its deal meaning across time, methods and IPO context", async ()
     new Map([[completed, "澄海智造"], [name, "华拟真科技"]]));
 });
 
+test("拟 in company names survives time modifiers and unfamiliar name endings", async () => {
+  // Separate disclosure windows so the 华拟智能 A-round reports each become their own primary report.
+  const cases = [
+    ["2023-01-10", "华拟智能近日完成A轮融资", "华拟智能"],
+    ["2023-02-20", "华拟智能已于近日完成A轮融资", "华拟智能"],
+    ["2023-04-01", "华拟智能于近日获数千万元融资", "华拟智能"],
+    ["2023-05-12", "华拟智能今日宣布完成A轮融资", "华拟智能"],
+    ["2023-06-22", "华拟医疗完成A轮融资", "华拟医疗"],
+    ["2023-08-02", "华拟智能科技完成A轮融资", "华拟智能科技"],
+    ["2023-09-12", "拟合数据完成A轮融资", "拟合数据"],
+    ["2023-10-23", "拟境科技获得B轮融资", "拟境科技"],
+  ] as const;
+  const expected = [];
+  for (const [day, title, company] of cases) {
+    const id = await publish(title, day + "T01:00:00Z");
+    expected.push({ day, rows: [{ id, title, company }], rumours: [] });
+  }
+  await rebuildFundingRounds();
+
+  const actual = [];
+  for (const [day] of cases) {
+    const answer = await window(`daily?key=${day}`);
+    actual.push({
+      day, rows: answer.rows.map(({ id, title, company }) => ({ id, title, company })),
+      rumours: answer.rumours.map(({ title }) => title),
+    });
+  }
+  assert.deepEqual(actual, expected);
+});
+
 test("inline 据悉 keeps the investee of a completed lead and does not link a pending lead to the investor", async () => {
   const day = "2025-07-20";
   const at = day + "T01:00:00Z";
