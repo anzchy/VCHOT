@@ -389,6 +389,7 @@ test("audit amount headlines require a complete disclosure, never an endpoint or
     "1到2亿元", "1至2亿元", "两三千万元", "三五千万元", "七八亿元", "1、2亿元", "1或2亿元",
     "一两亿元", "两三亿元", "十几亿元", "几十亿元", "1亿元5000万元", "1亿元～几十亿元", "1亿多至2亿元",
     "2千万至3千万元", "数千万至1亿元", "1亿元以下", "1亿元左右", "1亿元余", "不 超过1亿元", "1亿元 5000万元",
+    "≥5000万元", "≤1亿元", "-1亿元", "~1亿元", "$1亿", "USD 1亿",
   ];
   const cases = [
     ...exact.map((amount) => [amount, amount, "exact"] as const),

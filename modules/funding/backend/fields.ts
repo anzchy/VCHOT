@@ -31,6 +31,7 @@ const RANGE_LEFT = new RegExp(String.raw`[${NUMERAL}]\s*(?:(?:${CURRENCY})\s*)?(
 const RANGE_RIGHT = new RegExp(String.raw`^\s*[,]?\s*${RANGE_LINK}\s*(?:(?:${QUALIFIER})\s*)?[\d零〇${DIGITS}十百千万亿数几半]`);
 const BOUND_LEFT = /(?:不少于|不高于|不低于|不超过|不超|至多|至少|高于|低于|少于|最多|最少|不足|大于|小于|下限|上限)\s*$/;
 const CURRENCY_BEFORE = new RegExp(`(?:${CURRENCY})$`);
+const MONEY_PREFIX = /(?:[不未<>=≤≥≲≳≈±+−~$¥€£-]|\b(?:USD|CNY|RMB|EUR|GBP|JPY|HKD|SGD))$/i;
 const BOUND_RIGHT = /^(?:\s*)(?:以上|以下|左右|上下|以内|以外|起步|起|不等|之间|[多几余])/;
 const TIER: Record<Tier, number> = { fuzzy: 0, approximate: 1, exact: 2 };
 const normalized = (s: string) => s.normalize("NFKC").replace(/\s+/g, "");
@@ -124,7 +125,7 @@ function hasAmountBoundary(text: string, { index, end }: LocatedAmount): boolean
   if (RANGE_LEFT.test(left) || RANGE_RIGHT.test(right) || BOUND_LEFT.test(left) || BOUND_RIGHT.test(right)) return false;
   // A second currency-marked component makes the expression ambiguous.
   if (CURRENCY_BEFORE.test(left) || /^[\d零〇一二两三四五六七八九]/.test(right)) return false;
-  if (/[不未]$/.test(left)) return false;
+  if (MONEY_PREFIX.test(left)) return false;
   return true;
 }
 
