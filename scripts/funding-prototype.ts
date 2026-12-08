@@ -73,8 +73,7 @@ function namesOf(company: string, summary: string): string[] {
   };
   const plain = nfkc(company);
   const legal = LEGAL_SUFFIX.test(plain);
-  add(legal || /\([^)]*\)$/.test(plain) && REGION_NOTE.test(plain.slice(plain.lastIndexOf("(") + 1, -1).trim())
-    ? plain : plain.replace(/\([^)]*\)/g, ""));
+  add(legal ? plain : plain.replace(/\([^)]*\)/g, ""));
   if (!legal) {
     for (const m of plain.matchAll(/\(([^)]+)\)/g)) if (!REGION_NOTE.test(m[1]!.trim())) add(m[1]);
   }
