@@ -70,10 +70,11 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
     const days = await tx<{ day: string }[]>`
       SELECT DISTINCT disclosed_on::text AS day FROM (${shown}) visible ORDER BY day DESC`;
     const availableKeys = [...new Set(days.map(({ day }) => fundingKey(kind, day)))];
-    const earliest = availableKeys.at(-1);
-    if (key !== undefined && earliest !== undefined && key < earliest) return null;
+    const current = fundingKey(kind, requestedDay);
+    const earliest = availableKeys.at(-1) ?? current;
+    if (key !== undefined && key < earliest) return null;
 
-    const resolved = key ?? availableKeys[0] ?? fundingKey(kind, requestedDay);
+    const resolved = key ?? availableKeys[0] ?? current;
     const { start, end } = requested ?? fundingRange(kind, resolved)!;
     const day = days.find((d) => d.day >= start && d.day <= end)?.day ?? null;
     const selected = day === null ? [] : await tx<Array<{ disclosed_at: Date; title: string; summary: string | null; id: string; source_name: string }>>`

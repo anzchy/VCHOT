@@ -43,6 +43,20 @@ test("current window boundaries roll at Beijing midnight", async (t) => {
   }
 });
 
+test("an empty funding table accepts only the current day, week and month", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2025-01-06T00:00:00Z") });
+  for (const [kind, current, past] of [
+    ["daily", "2025-01-06", "2025-01-05"],
+    ["weekly", "2025-W02", "2025-W01"],
+    ["monthly", "2025-01", "2024-12"],
+  ]) {
+    const empty = await get(`${kind}?key=${current}`);
+    assert.equal(empty.statusCode, 200, empty.body);
+    assert.deepEqual(empty.json().rows, []);
+    assert.equal((await get(`${kind}?key=${past}`)).statusCode, 404, `${kind}/${past}`);
+  }
+});
+
 test("windows, navigation and their ETag follow the guarded disclosure days", async (t) => {
   const T = tag();
   const source = `test-funding-windows-${T}`;
