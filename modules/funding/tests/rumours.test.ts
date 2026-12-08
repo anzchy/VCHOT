@@ -316,6 +316,40 @@ test("attributed investment headlines name the investee across quotes, first rou
     [{ id: pending, confirmation: null }]);
 });
 
+test("investor probes resolve quoted leads and merge hyphenated stages under the right company", async () => {
+  const day = "2024-07-03";
+  const b1 = await publish("星河科技完成B-1轮融资", day + "T01:00:00Z");
+  await publish("红杉资本领投星河科技B-1轮融资", day + "T02:00:00Z", 2);
+  await publish("红杉资本据悉领投星河科技B-1轮融资", day + "T03:00:00Z", 2);
+  const b2 = await publish("星河科技完成B-2轮融资", day + "T04:00:00Z");
+  const a1 = await publish("腾讯领投星河科技A-1轮融资", day + "T05:00:00Z");
+  const plainQuote = await publish("「智元」领投星辰科技A轮融资", day + "T06:00:00Z");
+  const quotedInvestee = await publish("红杉据悉领投「岩谷科技」首轮融资", day + "T07:00:00Z");
+  const withAmount = await publish("智元据悉投资约5亿元参与星辰科技B轮融资", day + "T08:00:00Z");
+  const firstRoundWithAmount = await publish("智元据悉投资数亿元参与星辰科技首轮融资", day + "T09:00:00Z");
+  const pending = await publish("智元据悉参与星辰科技A轮融资", day + "T10:00:00Z");
+  await publish("智元完成A轮融资", "2024-07-04T01:00:00Z");
+  const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
+  const unnamed = [
+    "高瓴据悉投资数亿元参与一家机器人公司B轮融资",
+    "智元据悉投资数亿元参与未具名企业B轮融资",
+    "智元据悉投资数亿元参与B轮融资",
+    "智元据悉投资数亿元参与某机器人公司B轮融资",
+  ];
+  for (const title of unnamed) await publish(title, day + "T11:00:00Z");
+  const { skipped } = await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey }) => [id, [company, roundKey]])), new Map([
+    [b1, ["星河科技", "B-1"]], [b2, ["星河科技", "B-2"]], [a1, ["星河科技", "A-1"]],
+    [plainQuote, ["星辰科技", "A"]], [quotedInvestee, ["岩谷科技", "未标注"]],
+    [withAmount, ["星辰科技", "B"]], [firstRoundWithAmount, ["星辰科技", "未标注"]],
+  ]));
+  assert.deepEqual(answer.rows.find(({ id }) => id === b1)?.publishers, ["虚构创投报", "虚构商业报"]);
+  assert.deepEqual(answer.rumours.map(({ id, confirmation }) => ({ id, confirmation })), [{ id: pending, confirmation: null }]);
+  assert.equal(skipped["读不出公司"], before + unnamed.length);
+});
+
 test("a headline editorial prefix leaves attributed completed funding unchanged", async () => {
   const day = "2024-12-16";
   const plain = await publish("据传华拟智能完成A轮融资", day + "T01:00:00Z");
