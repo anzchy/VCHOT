@@ -179,8 +179,13 @@ function subjectLead(summary: string, names: string[]): string {
     const clause = raw.trim();
     if (!continuation.test(clause)) {
       const subject = readCompany(clause).name;
-      belongs = !!subject && own(subject);
-      if (!belongs) continue;
+      if (subject && own(subject)) {
+        belongs = true;
+        accepted.push(clause);
+      } else if (subject && (doneIn(clause) || labelRuns(clause).length > 0)) {
+        belongs = false;
+      }
+      continue;
     }
     if (belongs) accepted.push(clause);
   }
