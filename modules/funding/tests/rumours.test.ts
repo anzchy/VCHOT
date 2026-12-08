@@ -258,6 +258,7 @@ test("拟 in company names survives time modifiers and unfamiliar name endings",
     ["2024-01-04", "虚拟现实公司星河科技完成A轮融资", "星河科技"],
     ["2023-10-28", "模拟芯片公司星河科技完成A轮融资", "星河科技"],
     ["2024-01-06", "拟上市公司星河智造完成Pre-IPO轮融资", "星河智造"],
+    ["2024-01-07", "模拟议价平台「砾湾报价」完成A轮融资", "砾湾报价"],
   ] as const;
   const expected = [];
   for (const [day, title, company] of cases) {
