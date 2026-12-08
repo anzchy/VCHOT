@@ -784,6 +784,9 @@ test("audited amount phrases keep only the disclosed currency and exclude combin
     ["完成1亿暹罗币A轮融资", null, null],
     ["完成2亿星元A轮融资", null, null],
     ["完成2亿XYZ轮融资", null, null],
+    ["获数千万元天使投资，纯视觉端侧大脑推进规模化落地", "数千万元", "fuzzy"],
+    ["完成数亿元C++++轮融资，推进机器人关节核心部件量产", "数亿元", "fuzzy"],
+    ["完成千万级别天使轮融资，打造面向女性的智能饰品品牌", "千万级别", "fuzzy"],
   ];
   const notes: Array<[string, string, string | null, FundingWindow["rows"][number]["amountTier"]]> = [
     ["完成A轮融资", "宣布完成A轮融资，融资金额为2亿元人民币，由红杉中国领投。", "2亿元人民币", "exact"],
