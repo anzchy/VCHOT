@@ -239,6 +239,31 @@ test("inline 据悉 keeps the investee of a completed lead and does not link a p
   assert.deepEqual(answer.rumours.map(({ id, confirmation }) => ({ id, confirmation })), [{ id: pending, confirmation: null }]);
 });
 
+test("attributed investment headlines name the investee across quotes, first rounds and amounts", async () => {
+  const cases = [
+    ["2024-08-14", "「智元」据悉领投星辰科技A轮融资"],
+    ["2024-09-24", "智元据悉领投星辰科技首轮融资"],
+    ["2024-11-04", "智元据悉投资数亿元参与星辰科技A轮融资"],
+  ] as const;
+  const expected = [];
+  for (const [day, title] of cases) {
+    const id = await publish(title, day + "T01:00:00Z");
+    expected.push({ day, rows: [{ id, company: "星辰科技" }] });
+  }
+  const pending = await publish("「红杉资本」据悉拟领投岩谷科技A轮融资", "2024-08-14T02:00:00Z");
+  await publish("红杉资本完成A轮融资", "2024-08-15T01:00:00Z");
+  await rebuildFundingRounds();
+
+  const actual = [];
+  for (const [day] of cases) {
+    const answer = await window(`daily?key=${day}`);
+    actual.push({ day, rows: answer.rows.map(({ id, company }) => ({ id, company })) });
+  }
+  assert.deepEqual(actual, expected);
+  assert.deepEqual((await window("daily?key=2024-08-14")).rumours.map(({ id, confirmation }) => ({ id, confirmation })),
+    [{ id: pending, confirmation: null }]);
+});
+
 test("same-day confirmations need a later known time and an identified company", async () => {
   const day = "2025-07-22";
   await publish("栖浪智造完成A轮融资", day + "T01:00:00Z");
