@@ -500,6 +500,7 @@ test("audit investor probes require a named organization in an explicit investme
     "该轮融资由政府引导基金参与，公司今年计划投资2亿元建设新工厂。",
     "融资金额为数千万元人民币，由某某资本领投，员工持股平台参与。",
     "由美元基金领投，产业资本和员工持股平台参与。",
+    "红杉中国计划跟投。", "投资方包括红杉中国等候选机构。",
   ];
   const keep: Array<[string, string[]]> = [
     ["由上海联合产权交易所领投。", ["上海联合产权交易所"]],

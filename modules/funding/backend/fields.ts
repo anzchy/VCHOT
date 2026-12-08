@@ -214,7 +214,7 @@ const GENERIC_NAMES = new Set([
 const GENERIC_PREFIX = /^(?:(?:某|多家|数家|一家|几家|若干|多位|几位|其他|部分|一线|知名|头部|国际|境内|境外|国内|海外|地方|市属|区属|省属|中东)\s*)+/;
 const REGIONAL_SUFFIX = /(?:[两二三四五多]地|等地|市属|区属|省属)$/;
 const FULL_FUND_NAME = /(?:市政府引导基金|市产业投资引导基金|省政府投资基金)$/;
-const UNKNOWN_INVESTOR = /某|未(?:披露|透露|公开)|暂不|尚待|有待确认|未具名/;
+const UNKNOWN_INVESTOR = /某|未(?:披露|透露|公开)|暂不|尚待|有待确认|未具名|候选|意向/;
 const INVESTOR_CONTEXT = /^(?:其中[:：]?\s*)?(?:(?:本轮|此轮|该轮|本次|此次|最后一轮|最新一轮)(?:融资)?\s*)?/;
 const INVESTOR_ROLE = "(?:产业|战略)?(?:投资方|投资人|投资者|投资机构|出资方)";
 const LIST_OPEN = new RegExp(`^(?:(?:新增|引入)?${INVESTOR_ROLE}|(?:新增|新|现有|老)股东)(?:包括|为|含|有(?!待)|涵盖|系|:)`);
@@ -249,7 +249,7 @@ function investorName(raw: string): string | null {
     .replace(/\s+/g, " ").trim();
   if (!/^[\p{Script=Han}A-Za-z0-9][\p{Script=Han}A-Za-z0-9 .·&-]{1,39}$/u.test(name)) return null;
   if (/^(?:得|获|将|完成|对|引入|来自|宣布|官宣|(?:战略|产业|天使|个人)投资人)|(?:获|获批)$/.test(name)) return null;
-  if (/融资|轮|\d+(?:万|亿)|估值|资金|用于|表示|称其|创办|成立|孵化|发起|将完成|完成|官宣|宣布|对外|专精特新/.test(name)) return null;
+  if (/(?:计划|拟|有望|考虑|准备|预计|正在|将要)$|融资|轮|\d+(?:万|亿)|估值|资金|用于|表示|称其|创办|成立|孵化|发起|将完成|完成|官宣|宣布|对外|专精特新/.test(name)) return null;
   return genericInvestor(name) ? null : name;
 }
 
