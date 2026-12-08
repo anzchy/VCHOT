@@ -333,6 +333,7 @@ test("a middle 拟 needs independent full-name evidence in the summary", async (
     ["华拟科技完成A轮融资", "华拟科技完成A轮融资。"],
     ["华拟医疗完成A轮融资", "中华拟医疗成立于2019年。"],
     ["华拟光学完成A轮融资", "华拟光学科技成立于2019年。"],
+    ["星河智造拟下周完成A轮融资", "星河智造拟下周宣布完成A轮融资。"],
   ] as const;
   const ids = [];
   for (const [title, summary] of reports) ids.push(await publish(title, day + "T01:00:00Z", 0, summary));
