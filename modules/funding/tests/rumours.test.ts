@@ -158,7 +158,7 @@ test("withdrawing one rumour report hides its entire derived row until rebuild",
 test("only wording attached to the transaction puts a title among rumours", async () => {
   const day = "2025-07-18";
   const at = day + "T01:00:00Z";
-  const withName = await publish("华拟智能完成数千万元天使轮融资，专注研发高拟真度的人形机器人头产品", at);
+  const withName = await publish("华拟智能完成数千万元天使轮融资，专注研发高拟真度的人形机器人头产品", at, 0, "近日，华拟智能宣布完成数千万元天使轮融资。");
   const settled = await publish("流湾智造据悉已完成C轮融资", at);
   const laterListing = await publish("溪海智造拟启动IPO但已完成A轮融资", at);
   const hedgeAmount = await publish("棱浦数据首轮融资有望超40亿元", at, 0, "棱浦数据正在洽谈下一轮融资。");
@@ -187,7 +187,7 @@ test("拟 keeps its deal meaning across time, methods and IPO context", async ()
   ];
   for (const title of titles) await publish(title, at);
   const completed = await publish("澄海智造完成IPO前最后一轮融资", at);
-  const name = await publish("华拟真科技完成B轮融资", at);
+  const name = await publish("华拟真科技完成B轮融资", at, 0, "华拟真科技成立于2019年。");
   await rebuildFundingRounds();
 
   const answer = await window(`daily?key=${day}`);
@@ -206,6 +206,28 @@ test("拟 defaults to a hedge and keeps the proposing company across audit wordi
     "拟在港上市前完成融资", "拟由红杉领投新一轮融资", "拟以10亿元增资岩谷科技", "拟引进战略投资者",
     "拟今年内启动新一轮融资", "拟寻求新一轮融资", "拟引入战投", "拟B+轮融资", "拟Pre-A轮融资",
     "拟以现金认购股份", "拟出资5亿元入股岩谷科技", "拟定向增发募资", "拟非公开发行股票募资", "拟追加投资", "拟受让股权",
+    "拟2027年完成B轮融资", "拟3月完成B轮融资", "拟Q3完成B轮融资",
+    "拟三季度完成B轮融资", "拟下周完成B轮融资", "拟与红杉签约完成B轮融资",
+    "拟两个月内完成B轮融资", "拟于下月完成B轮融资", "拟于本月底完成B轮融资",
+    "拟今年内完成数亿元B轮融资", "拟今日完成B轮融资", "拟今秋完成B轮融资",
+    "拟从红杉获得5亿元融资", "拟以20亿估值完成B轮融资", "拟以现金认购岩谷科技新增股份",
+    "拟估值20亿完成B轮融资", "拟借新一轮融资扩产", "拟全面完成B轮融资",
+    "拟再次完成融资", "拟再融资", "拟分两期完成B轮融资",
+    "拟分批完成B轮融资", "拟募集B轮融资", "拟发起B轮融资",
+    "拟受让岩谷科技股权", "拟同步完成B轮融资", "拟同红杉完成B轮融资",
+    "拟向现有股东完成新一轮融资", "拟向红杉融资5亿元", "拟启动新一轮融资",
+    "拟在近期完成新一轮融资", "拟季度内完成B轮融资", "拟定向增发募资10亿元",
+    "拟定增募资10亿元", "拟将完成新一轮融资", "拟年中完成B轮融资",
+    "拟引入红杉完成B轮融资", "拟按20亿估值完成B轮融资", "拟按投前估值完成B轮融资",
+    "拟接受红杉领投完成B轮融资", "拟携手红杉完成B轮融资", "拟数月内完成B轮融资",
+    "拟日内完成B轮融资", "拟春节前完成B轮融资", "拟最快年内完成B轮融资",
+    "拟最早下月完成融资", "拟最终完成B轮融资", "拟月底完成B轮融资",
+    "拟本周完成B轮融资", "拟正式完成B轮融资", "拟牵手红杉完成B轮融资",
+    "拟率先完成B轮融资", "拟筹集新一轮融资", "拟继续完成B轮融资",
+    "拟联合红杉完成B轮融资", "拟获得B轮融资", "拟获批完成B轮融资",
+    "拟获数亿元融资", "拟获红杉5亿元投资", "拟议A轮融资",
+    "拟近日完成B轮融资", "拟追加投资岩谷科技", "拟通过增资引入战略投资者",
+    "拟非公开发行股票募资10亿元", "拟顺利完成B轮融资", "拟首次完成外部融资",
   ];
   const cases = [
     ...suffixes.map((suffix) => [company + suffix, company] as const),
@@ -215,18 +237,32 @@ test("拟 defaults to a hedge and keeps the proposing company across audit wordi
     ["快讯：据悉星河智造拟年内完成B轮融资", company],
     ["「星河智造」拟年内完成B轮融资", company],
     ["星河智造股份拟以2亿元增资岩谷科技", "星河智造股份"],
+    ["星河智造B轮融资拟于年内完成", company],
+    ["星河智造新一轮融资拟年内完成", company],
+    ["星河智造或拟完成新一轮融资", company],
+    ["星河智造据悉拟完成新一轮融资", company],
+    ["星河智造计划拟完成B轮融资", company],
+    ["星河智造正拟完成B轮融资", company],
+    ["星河智模拟完成A轮融资", "星河智模"],
+    ["「星河智模」拟完成A轮融资", "星河智模"],
+    ["拟合数据拟完成B轮融资", "拟合数据"],
+    ["拟境科技拟年内完成B轮融资", "拟境科技"],
   ] as const;
-  const firstDay = "2024-02-01";
-  const confirmationDay = addDays(firstDay, cases.length);
-  const confirmationIds = new Map<string, string>();
-  for (const name of new Set(cases.map(([, company]) => company))) {
-    confirmationIds.set(name, await publish(`${name}完成新一轮融资`, confirmationDay + "T02:00:00Z"));
-  }
   const expected = [];
-  for (const [index, [title, name]] of cases.entries()) {
-    const day = addDays(firstDay, index);
-    const id = await publish(title, day + "T01:00:00Z");
-    expected.push({ day, rows: [], rumours: [{ id, title, confirmation: { id: confirmationIds.get(name), disclosedOn: confirmationDay } }] });
+  // Space confirmations far enough apart to remain separate rounds, with rumours inside their own 60-day window.
+  for (let offset = 0; offset < cases.length; offset += 35) {
+    const batch = cases.slice(offset, offset + 35);
+    const firstDay = addDays("2021-02-01", offset + Math.floor(offset / 35));
+    const confirmationDay = addDays(firstDay, batch.length);
+    const confirmationIds = new Map<string, string>();
+    for (const name of new Set(batch.map(([, company]) => company))) {
+      confirmationIds.set(name, await publish(`${name}完成新一轮融资`, confirmationDay + "T02:00:00Z", 0, `${name}成立于2019年。`));
+    }
+    for (const [index, [title, name]] of batch.entries()) {
+      const day = addDays(firstDay, index);
+      const id = await publish(title, day + "T01:00:00Z");
+      expected.push({ day, rows: [], rumours: [{ id, title, confirmation: { id: confirmationIds.get(name), disclosedOn: confirmationDay } }] });
+    }
   }
   await rebuildFundingRounds();
 
@@ -259,10 +295,21 @@ test("拟 in company names survives time modifiers and unfamiliar name endings",
     ["2023-10-28", "模拟芯片公司星河科技完成A轮融资", "星河科技"],
     ["2024-01-06", "拟上市公司星河智造完成Pre-IPO轮融资", "星河智造"],
     ["2024-01-07", "模拟议价平台「砾湾报价」完成A轮融资", "砾湾报价"],
+    ["2022-01-01", "「华拟智能」完成A轮融资", "华拟智能"],
+    ["2022-02-11", "华拟AI完成A轮融资", "华拟AI"],
+    ["2022-03-24", "拟境科技拿下B轮融资", "拟境科技"],
+    ["2022-04-29", "拟境科技完成B轮融资 拟年内赴港上市", "拟境科技"],
+    ["2022-06-04", "拟境科技获得B轮融资，拟赴港上市", "拟境科技"],
+    ["2022-07-10", "拟态智能完成A轮融资", "拟态智能"],
+    ["2022-08-15", "拟态科技获数亿元B轮融资", "拟态科技"],
+    ["2022-09-20", "比拟科技完成A轮融资", "比拟科技"],
+    ["2022-10-26", "摹拟智能完成A轮融资", "摹拟智能"],
+    ["2022-12-01", "华拟智能科技完成B轮融资", "华拟智能科技"],
   ] as const;
   const expected = [];
   for (const [day, title, company] of cases) {
-    const id = await publish(title, day + "T01:00:00Z");
+    const summary = company.startsWith("拟") ? "虚构摘要" : `${company}（总部位于苏州）是一家科技企业。`;
+    const id = await publish(title, day + "T01:00:00Z", 0, summary);
     expected.push({ day, rows: [{ id, title, company }], rumours: [] });
   }
   await rebuildFundingRounds();
@@ -276,6 +323,23 @@ test("拟 in company names survives time modifiers and unfamiliar name endings",
     });
   }
   assert.deepEqual(actual, expected);
+});
+
+test("a middle 拟 needs independent full-name evidence in the summary", async () => {
+  const day = "2022-11-04";
+  const reports = [
+    ["华拟智能完成A轮融资", ""],
+    ["华拟科技完成A轮融资", "华拟科技完成A轮融资。"],
+    ["华拟医疗完成A轮融资", "中华拟医疗成立于2019年。"],
+    ["华拟光学完成A轮融资", "华拟光学科技成立于2019年。"],
+  ] as const;
+  const ids = [];
+  for (const [title, summary] of reports) ids.push(await publish(title, day + "T01:00:00Z", 0, summary));
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(answer.rows, []);
+  assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set(ids));
 });
 
 test("inline 据悉 keeps the investee of a completed lead and does not link a pending lead to the investor", async () => {
@@ -353,8 +417,8 @@ test("investor probes resolve quoted leads and merge hyphenated stages under the
 
 test("a headline editorial prefix leaves attributed completed funding unchanged", async () => {
   const day = "2024-12-16";
-  const plain = await publish("据传华拟智能完成A轮融资", day + "T01:00:00Z");
-  await publish("独家 据传华拟智能完成A轮融资", day + "T02:00:00Z", 2);
+  const plain = await publish("据传华拟智能完成A轮融资", day + "T01:00:00Z", 0, "华拟智能成立于2019年。");
+  await publish("独家 据传华拟智能完成A轮融资", day + "T02:00:00Z", 2, "华拟智能成立于2019年。");
   await rebuildFundingRounds();
 
   const answer = await window(`daily?key=${day}`);
