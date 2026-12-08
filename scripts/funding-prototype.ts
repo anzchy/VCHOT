@@ -127,9 +127,9 @@ function keyOf(label: string): string {
 }
 
 /** Label runs in reading order, each a list of keys (several = one report announcing several rounds). */
-function labelRuns(raw: string): { display: string; keys: string[]; latest?: boolean }[] {
+function labelRuns(raw: string): { display: string; keys: string[]; latest?: boolean; jointTotal?: boolean }[] {
   const text = nfkc(raw);
-  const runs: { at: number; display: string; keys: string[]; latest?: boolean }[] = [];
+  const runs: { at: number; display: string; keys: string[]; latest?: boolean; jointTotal?: boolean }[] = [];
   for (const m of text.matchAll(LABEL_RUN)) {
     const run = m[1]!;
     const tail = m[2] ?? "";
@@ -147,7 +147,10 @@ function labelRuns(raw: string): { display: string; keys: string[]; latest?: boo
     if (latin && !tail) continue;
     if (!latin && !tail && parts.length === 1 && !/\+/.test(run)) continue;
     if (/^(?:天使|种子)/.test(run) && !tail && /^(?:基石|投资|基金|湾)/.test(after)) continue;
-    runs.push({ at: m.index!, display: `${run.replace(/\s+/g, "")}${tail === "系列" ? "轮系列" : "轮"}`, keys: parts.map(keyOf), latest: parts.length === 1 && /(?:最新一轮|最后一轮)(?:为|是)?\s*$/.test(before) });
+    runs.push({ at: m.index!, display: `${run.replace(/\s+/g, "")}${tail === "系列" ? "轮系列" : "轮"}`, keys: parts.map(keyOf),
+      latest: parts.length === 1 && /(?:最新一轮|最后一轮)(?:为|是)?\s*$/.test(before),
+      jointTotal: parts.length > 1 && !!tail && /^\s*(?:融资\s*)?(?:合计|累计|共(?!同|享|有|用|创))/.test(after),
+    });
   }
   // 战略融资 / 战略投资 / 战略轮 are the strategic label; 战略注资 and 战略合作 are not a stage.
   for (const m of text.matchAll(/战略(?:融资|投资|轮)/g)) runs.push({ at: m.index!, display: "战略融资", keys: ["战略"] });
@@ -160,51 +163,21 @@ const SEVERAL_ROUNDS = /(?:连续|先后|接连)(?:完成|获得|斩获)|(?<![�
 const LOOKING_BACK = /此前|上一轮|前一轮|曾获|曾完成|之前|上轮|前轮/;
 const summaryLead = (summary: string) => nfkc(summary).split(/[。；;]/)[0] ?? "";
 
-/** The headline supplies the default subject. Only an explicit change of financing subject breaks that context. */
-function subjectLead(summary: string, names: string[]): string {
-  const timeSuffix = /(?:已于|于|也|近日|近期|近半年|上半年|下半年|同期|今年|年内|目前|最近|(?:\d{4}年)?\d{1,2}月(?:\d{1,2}日|初|中旬|下旬|底)?)+$/;
-  const placePrefix = new RegExp(`^(?:${REGIONS})(?:市|省)?`);
-  const legalTail = /(?:\([^)]*\))?(?:控股)?(?:股份有限公司|有限责任公司|有限公司)$/;
-  const implicit = /^(?:(?:该|本|这家)?(?:公司|企业|集团|团队|机构)|其)?$/;
-  const continuation = new RegExp(String.raw`^(?:其中)?(?:最新一轮|最后一轮|年内|并|(?:${ONE_LABEL})\s*轮)`, "i");
-  const namedInvestee = new RegExp(String.raw`(?:公告|宣布)参与(?:对)?(.{2,40}?)(?:的)?(?=(?:${ONE_LABEL})\s*轮(?:融资|投资))`, "i");
-  const accepted: string[] = [];
-  let belongs = true;
-  for (const raw of summaryLead(summary).split(/[，,]|\s+(?=(?:投资方|投资人|领投方|跟投方))/)) {
-    const clause = raw.trim();
-    if (!continuation.test(clause)) {
-      const investee = namedInvestee.exec(clause)?.[1];
-      const done = doneIn(clause);
-      const subject = investee ? investee.replace(DESCRIPTOR, "") : done?.index === 0 ? null : readCompany(clause).name;
-      const qualified = subject?.replace(timeSuffix, "").replace(/^(?:投资方|投资人|领投方|跟投方)/, "").trim() ?? "";
-      if (!implicit.test(qualified) && (done || labelRuns(clause).length > 0)) {
-        const plain = qualified.replace(/\([^)]*\)$/, "");
-        const short = nameKey(plain.replace(placePrefix, "").replace(legalTail, ""));
-        const cjk = short.replace(/^[a-z][a-z0-9&.\-]*(?=[一-鿿])/, "");
-        belongs = names.includes(nameKey(qualified)) || names.includes(cjk) ||
-          (cjk.length >= 2 && names.some((name) => name.startsWith(cjk)));
-      }
-    }
-    if (belongs) accepted.push(clause);
-  }
-  const lead = accepted.join("，");
-  return LOOKING_BACK.test(lead) ? "" : lead;
-}
-
 /**
  * The merge key (docs/funding-rules.md 「一篇多轮」). Several rounds disclosed together in this report (in the title's
  * deal clause or the summary's lead sentence, not a look back): the round the source calls the latest, else the last of
  * the listed labels, else 未标注 — this outranks the title's single label. Otherwise the title's own label wins; 新一轮
  * is 未标注; a title with no stage reads the summary's lead sentence. The display keeps the source's wording.
  */
-function readLabel(title: string, summary: string, names: string[]): Parsed["label"] {
+function readLabel(title: string, summary: string): Parsed["label"] {
   const deal = dealClause(nfkc(title));
-  const lead = subjectLead(summary, names);
+  const lead = summaryLead(summary);
+  const leadAnnounces = !LOOKING_BACK.test(lead);
   const titleRuns = labelRuns(deal);
   const titleKeys = titleRuns.flatMap((r) => r.keys);
-  const leadRuns = labelRuns(lead);
+  const leadRuns = leadAnnounces ? labelRuns(lead) : [];
   const leadKeys = leadRuns.flatMap((r) => r.keys);
-  const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || leadRuns.some((run) => run.keys.length > 1) || SEVERAL_ROUNDS.test(lead);
+  const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || (leadAnnounces && SEVERAL_ROUNDS.test(lead));
   if (joint) {
     const latest = titleRuns.find((run) => run.latest) ?? leadRuns.find((run) => run.latest);
     if (latest) return { display: latest.display, key: latest.keys[0]!, multi: true };
@@ -212,6 +185,9 @@ function readLabel(title: string, summary: string, names: string[]): Parsed["lab
     if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
     return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
   }
+  // A contiguous list with a joint total is itself a disclosure, even without 连续完成 or 两轮.
+  const jointTotal = leadRuns.find((run) => run.jointTotal);
+  if (jointTotal) return { display: jointTotal.display, key: jointTotal.keys.at(-1)!, multi: true };
   if (titleRuns.length) return { display: titleRuns[0]!.display, key: titleKeys[0]!, multi: false };
   // 新一轮 in the title says the source does not know the stage; the summary is not asked.
   if (/新一?轮/.test(deal)) return { display: "新一轮", key: "未标注", multi: false };
@@ -488,7 +464,7 @@ export function parseReport(r: Pick<Report, "title" | "summary"> & { composite?:
   if (read.several) { kind = "roundup"; reason = "标题列出多家公司"; }
   const company = kind === "roundup" ? null : read.name;
   const names = company ? namesOf(company, r.summary) : [];
-  const label = readLabel(r.title, r.summary, names);
+  const label = readLabel(r.title, r.summary);
   if (r.composite && (kind === "confirmed" || kind === "rumour") && !(company && (labelRuns(dealClause(r.title)).length || amountsIn(dealClause(r.title)).length))) {
     kind = "roundup"; reason = "复合范围且标题没有单笔交易的证据";
   }
