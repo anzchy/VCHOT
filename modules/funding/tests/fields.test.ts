@@ -1,6 +1,11 @@
 import "../../../tests/setup.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { load } from "cheerio";
+import { createServer as createViteServer } from "vite";
 import { closeDb, sql } from "@aihot/backend/db";
 import { setVisibility } from "@aihot/backend/admin/content";
 import { upsertMaterial } from "@aihot/backend/content/materials";
@@ -168,4 +173,60 @@ test("each confirmed round joins every tagged sector once in taxonomy order", as
   const rows = new Map((await daily()).rows.map((row) => [row.company, row]));
   assert.deepEqual(rows.get("苍湾")?.sectors, ["半导体", "人工智能", "具身智能"]);
   assert.deepEqual(rows.get("青湾")?.sectors, []);
+});
+
+test("the preview HTML shows guarded amounts, investors, sectors and their confirmation sources", async () => {
+  const first = await publish({
+    at: "2026-01-01T03:00:00Z", title: "灯涧完成A轮融资", tags: ["人工智能"],
+    summary: "灯涧开发工业检测工具。",
+  });
+  const late = await publish({
+    at: "2026-01-02T03:00:00Z", title: "灯涧完成2亿元A轮融资", source: 1,
+    summary: "由暮湾创投领投。", tags: ["半导体"],
+  });
+  const conflicting = await publish({ at: "2026-01-03T03:00:00Z", title: "灯涧完成3亿元A轮融资", source: 2 });
+  await publish({ at: "2026-01-01T03:00:00Z", title: "汀石完成B轮融资" });
+  await rebuildFundingRounds();
+
+  process.env.API_BASE_URL = await app.listen({ host: "127.0.0.1", port: 0 });
+  const web = await createViteServer({
+    root: fileURLToPath(new URL("../../../apps/web/", import.meta.url)),
+    cacheDir: join(tmpdir(), "funding-vite"),
+    envDir: false,
+    server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
+  });
+  try {
+    await web.listen();
+    const origin = new URL(web.resolvedUrls!.local[0]!).origin;
+    const page = async () => {
+      const response = await fetch(`${origin}/preview/daily`, { headers: { cookie: COOKIE } });
+      assert.equal(response.status, 200);
+      return load(await response.text());
+    };
+
+    const $ = await page();
+    assert.deepEqual($("main th").map((_, th) => $(th).text()).get(),
+      ["项目", "业务简述", "轮次", "赛道", "日期", "金额", "投资方", "来源"]);
+    const row = $(`main a[href="/items/${first}"]`).closest("tr");
+    assert.match(row.text(), /工业检测工具/);
+    assert.match(row.text(), /半导体.*人工智能/);
+    assert.match(row.text(), /补充于 01-02/);
+    assert.match(row.text(), /暮湾创投/);
+    assert.deepEqual(row.find("summary").map((_, summary) => $(summary).text()).get(), ["多源口径不一", "2 家报道"]);
+    assert.equal(row.find(`details a[href="/items/${late}"]`).text(), "虚构创投报 · 2亿元");
+    assert.equal(row.find(`details a[href="/items/${conflicting}"]`).text(), "虚构商业报 · 3亿元");
+    const blank = $("main tr").filter((_, tr) => $(tr).text().includes("汀石"));
+    assert.match(blank.text(), /未披露/);
+    assert.ok(blank.find("td").toArray().some((td) => $(td).text() === "—"));
+
+    await setVisibility(late, { visibility: "withdrawn", reason: "撤回虚构披露", version: 0 }, "test");
+    const hidden = await page();
+    assert.doesNotMatch(hidden("main").text(), /灯涧|2亿元|暮湾创投/);
+    await rebuildFundingRounds();
+    const rebuilt = await page();
+    assert.match(rebuilt(`main a[href="/items/${first}"]`).closest("tr").text(), /3亿元/);
+    assert.doesNotMatch(rebuilt("main").text(), /2亿元|暮湾创投|多源口径不一|半导体/);
+  } finally {
+    await web.close();
+  }
 });

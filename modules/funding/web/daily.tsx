@@ -1,5 +1,6 @@
 // Gray funding windows. Revalidate on every navigation so withdrawn rows disappear on the next request.
 import { data, redirect, useLoaderData } from "react-router";
+import { displayTagIn } from "@aihot/contracts/taxonomy";
 import { monthDay, monthDayEn } from "@aihot/contracts/time";
 import { monthDayTime } from "@aihot/web/lib/format";
 import { pagePathname } from "@aihot/web/lib/api.server";
@@ -12,7 +13,7 @@ import { EmptyState, ReadingLayout } from "@aihot/web/components/ui/Page";
 import { PillTabs } from "@aihot/web/components/ui/Tabs";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import type { Screen } from "@aihot/web/components/shell/screens";
-import type { FundingWindow } from "../contract.ts";
+import type { FundingWindow, FundingWindowRow } from "../contract.ts";
 import { fundingKey, FUNDING_WINDOWS, type FundingWindowKind } from "../windows.ts";
 
 const BUCKET_EN: Record<string, string> = {
@@ -126,6 +127,88 @@ function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boo
   );
 }
 
+function FundingTable({ rows, requestedDay }: { rows: FundingWindowRow[]; requestedDay: string }) {
+  const t = useT();
+  const locale = useLocale();
+  const columns = [
+    L("项目", "Company"), L("业务简述", "Business summary"), L("轮次", "Round"), L("赛道", "Sectors"),
+    L("日期", "Date"), L("金额", "Amount"), L("投资方", "Investors"), L("来源", "Sources"),
+  ];
+  return (
+    <div role="region" aria-label={t("融资轮次表", "Funding rounds")} tabIndex={0} className="overflow-x-auto">
+      <table className="w-full min-w-[680px] table-fixed text-start text-ui-body-sm wrap-anywhere">
+        <colgroup>
+          <col className="w-[15%]" />
+          <col className="w-[23%]" />
+          <col className="w-[9%]" />
+          <col className="w-[11%]" />
+          <col className="w-[10%]" />
+          <col className="w-[11%]" />
+          <col className="w-[12%]" />
+          <col className="w-[9%]" />
+        </colgroup>
+        <thead className="border-b border-line text-ui-caption-lg text-ink-3">
+          <tr>{columns.map((column) => <th key={column.zh} scope="col" className="px-2 py-2 text-start font-semibold">{t(column)}</th>)}</tr>
+        </thead>
+        <tbody className="divide-y divide-line-soft align-top text-ink-3">
+          {rows.map((row) => (
+            <tr key={row.id} className="[&>td]:px-2 [&>td]:py-4">
+              <td>
+                <Link to={`/items/${row.id}`} className="font-semibold text-ink hover:text-accent">{row.company}</Link>
+                {row.title !== row.company && <p className="mt-1 text-ui-caption-lg">{row.title}</p>}
+                {row.supplementedOn && (
+                  <p className="mt-1 text-ui-caption-lg text-ink-4">
+                    <time dateTime={row.supplementedOn}>{t(`补充于 ${row.supplementedOn.slice(5)}`, `Updated ${row.supplementedOn.slice(5)}`)}</time>
+                  </p>
+                )}
+              </td>
+              <td>{row.summary ?? "—"}</td>
+              <td>
+                {row.roundKey === zh("未标注") ? t("轮次未标注", "Round unspecified") : row.roundLabel}
+                {row.roundKey === zh("未标注") && row.filterBucket !== zh("未标注") && (
+                  <p className="mt-1 text-ui-caption-lg text-ink-4">{t(`${row.filterBucket}（标签来自模型）`, `${BUCKET_EN[row.filterBucket]} (model label)`)}</p>
+                )}
+              </td>
+              <td>{row.sectors.map((sector) => displayTagIn(sector, locale)).join(t("、", ", ")) || "—"}</td>
+              <td>
+                <time className="mono" dateTime={row.dateOnly ? row.disclosedOn : row.publishedAt}>
+                  {row.dateOnly ? t(monthDay(row.disclosedOn, requestedDay), monthDayEn(row.disclosedOn, requestedDay)) : monthDayTime(row.publishedAt, locale)}
+                </time>
+              </td>
+              <td>
+                <span className="whitespace-pre-wrap">{row.amount ?? t("未披露", "Undisclosed")}</span>
+                {row.amountDisclosures.length > 0 && (
+                  <details className="mt-1 text-ui-caption-lg">
+                    <summary className="cursor-pointer text-accent">{t("多源口径不一", "Reports disagree")}</summary>
+                    <ul className="mt-1 space-y-1">
+                      {row.amountDisclosures.map(({ articleId, publisher, amount }) => (
+                        <li key={articleId}>
+                          <Link to={`/items/${articleId}`} className="whitespace-pre-wrap hover:text-accent">{publisher} · {amount}</Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </td>
+              <td>{row.investors.join(t("、", ", ")) || "—"}</td>
+              <td>
+                {row.publishers.length > 1 ? (
+                  <details className="text-ui-caption-lg">
+                    <summary className="cursor-pointer">{t(`${row.publishers.length} 家报道`, `${row.publishers.length} publishers`)}</summary>
+                    <ul className="mt-1 space-y-1">
+                      {row.publishers.map((publisher) => <li key={publisher}>{publisher}</li>)}
+                    </ul>
+                  </details>
+                ) : row.source.name}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function FundingWindowPreview() {
   const answer = useLoaderData<typeof loader>();
   const { requestedDay, day, window, count, rows, explicit } = answer;
@@ -161,37 +244,7 @@ export default function FundingWindowPreview() {
             <EmptyState title={t("还没有融资轮次", "No funding rounds yet")}>{t("所选时段没有融资轮次。", "There are no funding rounds in this period.")}</EmptyState>
           </div>
         ) : (
-          <ol className="divide-y divide-line-soft">
-            {rows.map((row) => (
-              <li key={row.id} className="py-4">
-                <div className="flex flex-wrap items-center gap-x-2 text-ui-caption-lg text-ink-4">
-                  <time className="mono" dateTime={row.dateOnly ? row.disclosedOn : row.publishedAt}>
-                    {row.dateOnly ? t(monthDay(row.disclosedOn, requestedDay), monthDayEn(row.disclosedOn, requestedDay)) : monthDayTime(row.publishedAt, locale)}
-                  </time>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-ink-3">{row.roundKey === zh("未标注")
-                    ? t("轮次未标注", "Round unspecified")
-                    : row.roundLabel}</span>
-                  {row.roundKey === zh("未标注") && row.filterBucket !== zh("未标注") && (
-                    <span className="text-ink-4">{t(`${row.filterBucket}（标签来自模型）`, `${BUCKET_EN[row.filterBucket]} (model label)`)}</span>
-                  )}
-                </div>
-                <h2 className="mt-1 text-ui-subheading-sm font-[650] leading-[1.5] text-ink">
-                  <Link to={`/items/${row.id}`} className="hover:text-accent">{row.company}</Link>
-                </h2>
-                {row.title !== row.company && <p className="text-ui-body-sm text-ink-3">{row.title}</p>}
-                {row.summary && <p className="mt-1 text-ui-body-sm-plus leading-[1.7] text-ink-3 lg:text-ui-body lg:leading-[1.75]">{row.summary}</p>}
-                {row.publishers.length > 1 ? (
-                  <details className="mt-2 text-ui-caption-lg text-ink-3">
-                    <summary className="w-fit cursor-pointer">{t(`${row.publishers.length} 家报道`, `${row.publishers.length} publishers`)}</summary>
-                    <ul className="mt-1 list-disc ps-5">
-                      {row.publishers.map((publisher) => <li key={publisher}>{publisher}</li>)}
-                    </ul>
-                  </details>
-                ) : <p className="mt-2 text-ui-caption-lg text-ink-4">{row.source.name}</p>}
-              </li>
-            ))}
-          </ol>
+          <FundingTable rows={rows} requestedDay={requestedDay} />
         )}
       </ReadingLayout>
     </>
