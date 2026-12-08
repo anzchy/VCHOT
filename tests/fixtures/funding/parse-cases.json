@@ -1,6 +1,9 @@
 {
   "note": "Fictional reports (invented companies and investors) for single-report rules. Each case lists only the fields it is about; a field set to null must be empty. Wording-based drops are tested with a case that keeps the same words where they belong to the text (AGENTS.md).",
   "cases": [
+    {"name": "A genuine proposed investor remains a rumour", "title": "云峰基金拟投资澄岭B轮", "summary": "", "expect": {"kind": "rumour", "company": null, "key": "B"}},
+    {"name": "A company name ending in 拟投资 remains the investee", "title": "华拟投资完成B轮融资", "summary": "华拟投资有限公司宣布完成B轮融资。", "expect": {"kind": "confirmed", "company": "华拟投资", "key": "B"}},
+    {"name": "Read the amount when 拟 begins a company name", "title": "拟态科技完成亿元A轮融资", "summary": "", "expect": {"kind": "confirmed", "company": "拟态科技", "amount": "亿元"}},
     {"name": "Preserve complete investor names containing 联合", "title": "澄岭完成B轮融资", "summary": "澄岭完成B轮融资，由中金联合投资基金、粤科联合产业基金、云峰联合创投基金、江北区三级基金领投。", "expect": {"investors": ["中金联合投资基金", "粤科联合产业基金", "云峰联合创投基金", "江北区三级基金"]}},
     {"name": "A pending latest G round cannot replace the last closed F round", "title": "澄岭连续完成D轮及F轮融资 最新一轮G轮预计下周关闭", "summary": "", "expect": {"key": "F"}},
     {"name": "A future completion retains its stage", "title": "澄岭将完成C轮融资", "summary": "", "expect": {"kind": "rumour", "key": "C"}},
