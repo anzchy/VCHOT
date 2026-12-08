@@ -65,6 +65,14 @@ export function nameKey(s: string): string {
  * brackets (not a place note), and a full name the summary explicitly ties to it (「全称为…」「…（以下简称“X”）」
  * 「…（X）」). A legal name that is merely mentioned in the summary is not added.
  */
+function titleLegalName(company: string): string | null {
+  const plain = nfkc(company);
+  if (LEGAL_SUFFIX.test(plain)) return plain;
+  const alias = /\(([^)]+)\)$/.exec(plain);
+  const base = alias && plain.slice(0, alias.index).trim();
+  return base && LEGAL_SUFFIX.test(base) ? base : null;
+}
+
 function namesOf(company: string, summary: string): string[] {
   const out = new Set<string>();
   const add = (s: string | undefined) => {
@@ -72,11 +80,10 @@ function namesOf(company: string, summary: string): string[] {
     if (n.length >= 2) out.add(n);
   };
   const plain = nfkc(company);
-  const legal = LEGAL_SUFFIX.test(plain);
-  add(legal ? plain : plain.replace(/\([^)]*\)/g, ""));
-  if (!legal) {
-    for (const m of plain.matchAll(/\(([^)]+)\)/g)) if (!REGION_NOTE.test(m[1]!.trim())) add(m[1]);
-  }
+  const legal = titleLegalName(company);
+  add(legal ?? plain.replace(/\([^)]*\)/g, ""));
+  const notes = legal ? plain.slice(legal.length) : plain;
+  for (const m of notes.matchAll(/\(([^)]+)\)/g)) if (!REGION_NOTE.test(m[1]!.trim())) add(m[1]);
   const own = new Set(out);
   const text = nfkc(summary);
   // 「上海某某科技有限公司（以下简称“某某”）」「上海某某科技有限公司（某某）」 and the reverse 「某某（上海某某科技有限公司）」.
@@ -527,14 +534,19 @@ export function buildTable(input: Report[], opts: { mergeDays?: number; rumourDa
   const reports = [...input].sort(compareReports);
   const parsed = new Map(reports.map((r) => [r.id, parseReport(r)]));
   const skipped: Table["skipped"] = [];
-  const anchors: { key: string; names: Set<string> }[] = [];
-  const keyFor = (names: string[], create: boolean, id: string): string | null => {
-    const hits = anchors.filter((a) => names.some((n) => a.names.has(n)));
+  const anchors: { key: string; names: Set<string>; legal: string | null }[] = [];
+  const keyFor = (p: Parsed, create: boolean, id: string): string | null => {
+    const fullName = p.company && titleLegalName(p.company);
+    const legal = fullName ? nameKey(fullName) : null;
+    const hits = anchors.filter((a) => {
+      if (legal && a.legal && legal !== a.legal) return false;
+      return p.names.some((n) => a.names.has(n));
+    });
     if (hits.length === 1) return hits[0]!.key;
     if (hits.length > 1) return create ? `abstain:${id}` : null;
     if (!create) return null;
     const key = `k${anchors.length + 1}`;
-    anchors.push({ key, names: new Set(names) });
+    anchors.push({ key, names: new Set(p.names), legal });
     return key;
   };
 
@@ -543,7 +555,7 @@ export function buildTable(input: Report[], opts: { mergeDays?: number; rumourDa
     const p = parsed.get(r.id)!;
     if (p.kind !== "confirmed") { if (p.kind !== "rumour") skipped.push({ id: r.id, reason: p.reason ?? p.kind }); continue; }
     if (!p.company) { skipped.push({ id: r.id, reason: p.reason ?? "读不出公司" }); continue; }
-    const companyKey = keyFor(p.names, true, r.id)!;
+    const companyKey = keyFor(p, true, r.id)!;
     const date = beijingDate(r.publishedAt);
     const round = rounds.find((x) => x.companyKey === companyKey && x.key === p.label.key && days(x.firstDate, date) <= mergeDays);
     if (!round) {
@@ -577,7 +589,7 @@ export function buildTable(input: Report[], opts: { mergeDays?: number; rumourDa
     const p = parsed.get(r.id)!;
     if (p.kind !== "rumour") continue;
     const date = beijingDate(r.publishedAt);
-    const companyKey = p.company ? keyFor(p.names, false, r.id) : null;
+    const companyKey = p.company ? keyFor(p, false, r.id) : null;
     const same = rumours.find((x) => x.date === date && ((companyKey && x.companyKey === companyKey) || (p.company && x.company && normalizeName(x.company) === normalizeName(p.company))));
     if (same) { same.members.push(r.id); continue; }
     let confirmedBy: number | null = null;
