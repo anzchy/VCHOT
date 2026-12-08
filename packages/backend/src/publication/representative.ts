@@ -30,11 +30,14 @@ export type RepresentativeRow = Partial<RepresentativeIdentity> & {
   timeline_at: Date;
 };
 
+// The last tie-break must not depend on the process's locale: every exit picks the same representative.
+const byCodePoint = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
+
 /** Within the caller's existing fact/candidate scope: T1, verified publisher, full text, score, time. */
 export function pickRepresentative<T extends RepresentativeRow>(rows: T[]): T {
   return [...rows].sort((a, b) => representativePriority(a) - representativePriority(b)
     || Number(b.body_mode === "full") - Number(a.body_mode === "full")
     || Number(b.score ?? 0) - Number(a.score ?? 0)
     || a.timeline_at.getTime() - b.timeline_at.getTime()
-    || (a.article_id ?? a.id ?? "").localeCompare(b.article_id ?? b.id ?? ""))[0]!;
+    || byCodePoint(a.article_id ?? a.id ?? "", b.article_id ?? b.id ?? ""))[0]!;
 }

@@ -201,7 +201,6 @@ interface PubMeta {
   tags: string[];
   score: number | null;
   timelineAtMs: number;
-  sortAtMs: number;
   publishedOrDiscoveredMs: number;
   visibleAfterMs: number;
   titleZh: string;
@@ -273,7 +272,6 @@ interface PubRow {
   tags: string[];
   score: number | null;
   timeline_at: Date;
-  sort_at: Date;
   pub_or_disc: Date;
   visible_after: Date | null;
   title: string;
@@ -360,7 +358,6 @@ function toPubMeta(slot: number, r: PubRow, existingPool?: PoolEntry): PubMeta {
     tags: r.tags ?? [],
     score: r.score === null ? null : Number(r.score),
     timelineAtMs: r.timeline_at.getTime(),
-    sortAtMs: r.sort_at.getTime(),
     publishedOrDiscoveredMs: r.pub_or_disc.getTime(),
     visibleAfterMs: r.visible_after ? r.visible_after.getTime() : -Infinity,
     titleZh: r.title,
@@ -413,7 +410,7 @@ async function loadAllPubsAndPool(db: Db, c: Corpus) {
   const [pubRows, poolRows] = await Promise.all([
     db<PubRow[]>`
       SELECT article_id, source_id, visibility, eligible, selected, channel, category, tags, score,
-             timeline_at, sort_at, coalesce(published_at, discovered_at) AS pub_or_disc, visible_after,
+             timeline_at, coalesce(published_at, discovered_at) AS pub_or_disc, visible_after,
              title, summary, search_text, updated_at,
              hashtextextended(article_id || ':' || xmin::text || ':' || ctid::text, 0)::text AS row_sig
       FROM publications WHERE eligible OR selected`,
@@ -555,7 +552,7 @@ async function applyPubAndPoolIds(tx: Db, c: Corpus, ids: string[]) {
   const [deltaPubs, deltaPools] = await Promise.all([
     tx<PubRow[]>`
       SELECT article_id, source_id, visibility, eligible, selected, channel, category, tags, score,
-             timeline_at, sort_at, coalesce(published_at, discovered_at) AS pub_or_disc, visible_after,
+             timeline_at, coalesce(published_at, discovered_at) AS pub_or_disc, visible_after,
              title, summary, search_text, updated_at,
              hashtextextended(article_id || ':' || xmin::text || ':' || ctid::text, 0)::text AS row_sig
       FROM publications WHERE article_id = ANY(${ids}::text[])`,

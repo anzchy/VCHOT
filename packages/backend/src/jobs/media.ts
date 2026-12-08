@@ -4,7 +4,7 @@ import type { PgBoss } from "pg-boss";
 import { convertAnimated, convertAvif, prepareGifVideo } from "../media/images.ts";
 import { QUEUES, work } from "./queue.ts";
 
-/** The push to content groups of newly selected items, removed with 精选 (#34). */
+/** The push to content groups of newly selected items, removed with 精选 (#34). Drop this cleanup once every deployment has started this release. */
 const RETIRED_QUEUES = ["notify.selected"];
 
 export async function registerMediaJobs(boss: PgBoss) {
