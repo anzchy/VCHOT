@@ -186,3 +186,10 @@ test("contentChain sees provenance audits, tag override keeps entity:* and model
   assert.equal(row?.service, "deepseek");
   assert.deepEqual(row?.estimate, { amount: 4, currency: "CNY" });
 });
+
+test("the retired push silencing is no longer a correction (#34)", async () => {
+  const id = await article();
+  await publishArticle(id);
+  await assert.rejects(overrideFields(id, { fields: { silent: true }, version: 0, reason: "精选推送已停用" }, "test"), /silent|Unrecognized/);
+  assert.equal((await sql`SELECT 1 FROM editorial_overrides WHERE article_id = ${id}`).length, 0);
+});

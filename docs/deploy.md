@@ -124,6 +124,13 @@ docker compose run --rm setup && docker compose up -d
   DELETE FROM settings WHERE key = 'selected_ledger_epoch';
   ```
 
+- 后台“人工修正”去掉了“推送：静默（入选也不推送）”一项，`silent` 不再是可保存的修正字段。以前存下的 `silent` 留在 `editorial_overrides.fields` 里不再有作用；想清掉的话手动执行：
+
+  ```sql
+  UPDATE editorial_overrides SET fields = fields - 'silent' WHERE fields ? 'silent';
+  ```
+- 精选推送留下的投递记录在后台不能再重发（返回“精选推送已停用”）。
+
 #### 界面文字中英文并排（2026 年 11 月 24 日）
 
 没有迁移，没有新的环境变量。网页的界面文字改成中英文写在一起（为英文版准备），中文页面显示不变。`site/site.ts` 新增 `ENGLISH`：英文版上站点自己写的文案，开源版写 `export const ENGLISH = null;`，网站只有中文版。自己维护 `site/site.ts` 的站，合并时加上这一行；不加的话构建会报找不到 `ENGLISH`。

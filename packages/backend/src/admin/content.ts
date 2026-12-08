@@ -293,7 +293,6 @@ const FieldsSchema = z
     tags: z.array(z.string().max(60)).max(20),
     score: z.number().min(0).max(100).nullable(),
     selected: z.boolean(),
-    silent: z.boolean(),
     suppressOriginal: z.boolean(),
   })
   .partial()

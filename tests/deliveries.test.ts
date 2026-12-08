@@ -35,10 +35,10 @@ after(async () => {
   await closeDb();
 });
 
-/** A delivery that sends the card it stored (a selected article's card is built afresh instead). */
-async function delivery(status = "unknown") {
+/** A delivery that sends the card it stored. */
+async function delivery(status = "unknown", subjectKind = "test") {
   const [row] = await sql<{ id: number }[]>`INSERT INTO deliveries (target_key, subject_kind, subject_id, dedupe_key, status)
-    VALUES (${TARGET}, 'test', 'test', ${`${T}-${ids.length}`}, ${status}) RETURNING id`;
+    VALUES (${TARGET}, ${subjectKind}, 'test', ${`${T}-${ids.length}`}, ${status}) RETURNING id`;
   ids.push(row.id);
   await sql`UPDATE deliveries SET payload = ${sql.json({ id: row.id })} WHERE id = ${row.id}`;
   return row.id;
@@ -77,6 +77,16 @@ test("only an explicit webhook acknowledgement counts as delivered", async () =>
       assert.equal((await state(id)).status, expected);
     } finally { answer = async () => Response.json({ code: 0 }); }
   }
+});
+
+// The push of newly selected items is gone (#34); its stored cards were built for an item that may since
+// have been withdrawn or corrected, and nothing checks them again.
+test("a delivery of the removed selected push is not sent again", async () => {
+  const id = await delivery("failed", "selected");
+  const before = await state(id);
+  await assert.rejects(resendDelivery(id), /不再重发/);
+  assert.deepEqual(await state(id), before);
+  assert.equal(requests.filter((n) => n === id).length, 0);
 });
 
 test("a disabled target cannot receive a manual retry", async () => {

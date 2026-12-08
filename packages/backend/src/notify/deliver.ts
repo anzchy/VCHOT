@@ -124,6 +124,8 @@ export async function resendDelivery(id: number, version?: string): Promise<{ st
     FROM deliveries d JOIN notify_targets t ON t.key = d.target_key WHERE d.id = ${id}`;
   if (!d) throw new Error(`delivery ${id} not found`);
   if (d.status !== "unknown" && d.status !== "failed") throw new Conflict("这条投递不需要处理");
+  // The selected push is gone (#34): its stored card was never checked against the item again.
+  if (d.subject_kind === "selected") throw new Conflict("精选推送已停用，这条投递不再重发");
   if (!pushEnabled(d.kind)) throw new Error("content push is disabled in this environment");
   if (!d.enabled) throw new Conflict("这个推送群已停用");
   const payload = d.payload;
