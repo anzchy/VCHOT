@@ -187,6 +187,7 @@ function grouping(table: Table, reports: Report[], labels: Map<string, Label>) {
   }
   return {
     wrongMerges: zero(wrong.length, merges.length, MIN.merges),
+    ...(values.final ? { mergedRows: merges.map((r) => ({ company: r.company, label: r.key, members: r.members })) } : {}),
     wrongMergeRows: wrong.map((r) => `${r.company}|${r.key}: ${r.members.map((m) => labels.get(m)?.round).join(" + ")}`),
     recall: atLeast(found, clusters.size, 0.9, MIN.rounds),
     misSplit: atMost(missplit, multi, 0.1, MIN.multiRounds),
