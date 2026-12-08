@@ -231,7 +231,8 @@ function headlineSkipReason(title: string, body: string, attributed: boolean): S
     if (/^(?:用于|投入|建设|扩产|募投)/.test(rest)) continue;
     // 「拟最快上半年启动IPO」: a hedge on a listing, not on this funding.
     const listing = /^[^，,]{0,8}?(?:IPO|上市)/.exec(rest);
-    if (listing && !/^前[^，,]{0,16}(?:融资|募资)/.test(rest.slice(listing[0].length))) continue;
+    if (listing && !DEAL_WORD.test(listing[0])
+        && !/^前[^，,]{0,16}(?:融资|募资)/.test(rest.slice(listing[0].length))) continue;
     return "传闻";
   }
   if ((attributed || inline) && !done) {
