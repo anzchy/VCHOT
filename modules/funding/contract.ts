@@ -21,6 +21,9 @@ export interface FundingWindowRow {
   publishers: string[];
   amount: string | null;
   amountTier: "fuzzy" | "approximate" | "exact" | null;
+  investors: string[];
+  /** Latest Beijing date that improved the amount or added an investor, after first disclosure. */
+  supplementedOn: string | null;
   /** Competing disclosures at the selected tier and currency. Empty when there is no dispute. */
   amountDisclosures: Array<{ articleId: string; publisher: string; amount: string }>;
 }

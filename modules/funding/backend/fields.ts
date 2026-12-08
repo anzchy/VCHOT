@@ -7,6 +7,8 @@ export interface FundingFields {
   amount: Amount | null;
   amountReports: Array<{ articleId: string; amount: string }>;
   amountConflict: boolean;
+  investors: string[];
+  supplementedOn: string | null;
 }
 
 const CURRENCY = "新加坡元|美元|美金|欧元|港元|港币|英镑|日元|元";
@@ -83,18 +85,91 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
   return null;
 }
 
-export function addFundingFields(fields: FundingFields, articleId: string, title: string, deal: string, summary: string, lastRound: string | null) {
+function addAmount(fields: FundingFields, articleId: string, title: string, deal: string, summary: string, lastRound: string | null): boolean {
   const amount = readAmount(title, deal, summary, lastRound);
   const current = fields.amount;
-  if (!amount || (current && amount.currency !== current.currency)) return;
+  if (!amount || (current && amount.currency !== current.currency)) return false;
 
   const report = { articleId, amount: amount.text };
   if (!current || TIER[amount.tier] > TIER[current.tier]) {
     fields.amount = amount;
     fields.amountReports = [report];
     fields.amountConflict = false;
-  } else if (amount.tier === current.tier && amount.tier !== "fuzzy") {
+    return true;
+  }
+  if (amount.tier === current.tier && amount.tier !== "fuzzy") {
     fields.amountReports.push(report);
     if (amount.value !== current.value) fields.amountConflict = true;
   }
+  return false;
+}
+
+const GENERIC_INVESTOR = /^(?:多家|知名|头部|国际|若干|一家|数家|多位|其他|部分|产业|专业|地方|全球|国内|海外|老股东$|新股东$|现有股东$|原有股东$|个人$|高净值个人$)|(?:机构|投资方|投资人们|股东|资本方|产业方|资方|合作伙伴|国资平台|现有方|新投资方|相关方|参与方)$/;
+// Bare 投资 only closes at the end of the clause, since it can be part of a name.
+const INVESTOR_CLOSE = /(?:联合领投|共同领投|领投|独家投资|联合投资|共同投资|共同出资|联合出资|共同参与|战略投资|联手加注|持续加注|继续追加投资|追加投资|继续追加|超额跟投|跟投|参投|追投|继投|跟进|加码|加注|入局|入股|注资|参与|出资)(?=$|[、])|投资$/g;
+const LIST_OPEN = /^(?:其中)?(?:本轮|此轮|本次|最新一轮|最新)?(?:新增|引入)?(?:产业)?(?:投资方|投资者|投资机构|出资方)(?:包括|为|含|有|涵盖|系)?|^股东阵容[^，]*?(?:包括|涵盖)|^(?:其中)?(?:本轮|本次|最新一轮)?(?:新增|引入)/;
+const AMOUNT_IN_NAME = /(?:\d+(?:\.\d+)?|[一二三四五六七八九十百千]+|数)\s*[十百千]?\s*(?:万|亿)?\s*(?:元|美元|美金|欧元)/;
+const investorKey = (name: string) => normalized(name).toLowerCase().replace(/^["'“”‘’「」『』《》]+|["'“”‘’「」『』《》]+$/g, "");
+
+function cleanInvestor(raw: string): string | null {
+  const name = raw.replace(/[（(][^）)]*[）)]/g, "")
+    .replace(/^.*(?:旗下|管理的|子公司|孙公司)/, "")
+    .replace(/^(?:(?:其中|本轮|本次|此轮|由|获|并|及|以及|和|与|老股东|新股东|现有股东|股东|新投资方|投资方|知名|还有)\s*)+/, "")
+    .replace(/^[一-鿿]{0,8}?(?:投资机构|机构)\s*(?=[A-Za-z])/, "")
+    .replace(/^(?:新加坡|美国|日本|中东|欧洲|英国|德国|法国|韩国)(?=[A-Za-z])/, "")
+    .replace(/等.*$|[两三四五多数](?:名|家|位).*$/, "")
+    .replace(/(?:作为|分别|均为|持续|继续|联合|共同|超额|联手)$/, "")
+    .replace(/\s+/g, " ").trim();
+  if (name.length < 2 || name.length > 24 || GENERIC_INVESTOR.test(name)) return null;
+  if (AMOUNT_IN_NAME.test(name) || /融资|轮|[\d一二三四五六七八九十]+(?:万|亿)|公司$|有限公司|估值|资金|产品|用于|团队|创办|成立|孵化|发起/.test(name)) return null;
+  return name;
+}
+
+function* investorNames(list: string) {
+  for (const part of list.replace(/^(?:由|获)/, "").split(/[、]|以及/)) {
+    const halves = part.split(/和|及|与/);
+    for (const candidate of halves.every((half) => half.trim().length >= 2) ? halves : [part]) {
+      const name = cleanInvestor(candidate);
+      if (name) yield name;
+    }
+  }
+}
+
+function* readInvestors(summary: string, lastRound: string | null) {
+  for (const sentence of summary.normalize("NFKC").split(/[。;]/).slice(0, 2)) {
+    let lookingBack = false;
+    for (const raw of sentence.split(",")) {
+      const clause = raw.trim();
+      if (/^(?:本轮|本次)/.test(clause)) lookingBack = false;
+      if (/此前|上一轮|前一轮|曾获|曾参与|之前|上轮|前轮/.test(clause)) lookingBack = true;
+      if (lookingBack) continue;
+      const prefix = lastRound === null ? "" : lastRoundPrefix(clause, lastRound);
+      if (prefix === undefined) continue;
+      const body = clause.slice(prefix.length).trim().replace(/^[:：]\s*/, "");
+      const open = LIST_OPEN.exec(body);
+      if (open) {
+        yield* investorNames(body.slice(open[0].length).replace(/(?:作为|担任|为).*$/, ""));
+        continue;
+      }
+      let from = 0;
+      for (const m of body.matchAll(INVESTOR_CLOSE)) {
+        yield* investorNames(body.slice(from, m.index));
+        from = m.index + m[0].length + 1;
+      }
+    }
+  }
+}
+
+export function addFundingFields(
+  fields: FundingFields,
+  report: { article_id: string; title: string; summary: string | null },
+  deal: string, lastRound: string | null, day: string, firstDay: string,
+) {
+  const summary = report.summary ?? "";
+  const improvedAmount = addAmount(fields, report.article_id, report.title, deal, summary, lastRound);
+  const before = fields.investors.length;
+  for (const investor of readInvestors(summary, lastRound)) {
+    if (!fields.investors.some((current) => investorKey(current) === investorKey(investor))) fields.investors.push(investor);
+  }
+  if (day > firstDay && (improvedAmount || fields.investors.length > before)) fields.supplementedOn = day;
 }

@@ -66,10 +66,10 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
     await tx`DELETE FROM funding_rounds`;
     for (const { companyKey, company, mergeKey, roundLabel, filterBucket, day, main, members, fields } of rounds) {
       const [round] = await tx<{ id: number }[]>`
-        INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary, primary_article_id, company_name, company_key, round_key, round_label, filter_bucket, amount, amount_tier, amount_disclosures)
+        INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary, primary_article_id, company_name, company_key, round_key, round_label, filter_bucket, amount, amount_tier, amount_disclosures, investors, supplemented_on)
         VALUES (${day}, ${main.published_at}, ${main.title}, ${main.summary}, ${main.article_id}, ${company}, ${companyKey},
           ${mergeKey}, ${roundLabel}, ${filterBucket}, ${fields.amount?.text ?? null}, ${fields.amount?.tier ?? null},
-          ${tx.json(fields.amountConflict ? fields.amountReports : [])}) RETURNING id`;
+          ${tx.json(fields.amountConflict ? fields.amountReports : [])}, ${fields.investors}, ${fields.supplementedOn}) RETURNING id`;
       for (const member of members) {
         await tx`INSERT INTO funding_round_articles (round_id, article_id, revision, date_only, composite)
           VALUES (${round!.id}, ${member.article_id}, ${member.revision}, ${member.date_only}, ${member.composite})`;
@@ -91,6 +91,7 @@ interface WindowRead {
     company_name: string; round_key: string; round_label: string; filter_bucket: FundingBucket; date_only: boolean;
     member_sources: string[];
     amount: string | null; amount_tier: FundingWindowRow["amountTier"];
+    investors: string[]; supplemented_on: string | null;
     amount_disclosures: Array<{ articleId: string; amount: string; source_name: string }>;
   }>;
 }
@@ -132,7 +133,7 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
       SELECT bucket FROM populated, target WHERE bucket = opened
     ), selected AS (
       SELECT v.disclosed_on::text AS day, r.disclosed_at, r.title, r.summary, r.company_name, r.round_key, r.round_label, r.filter_bucket,
-             r.amount, r.amount_tier, ARRAY(
+             r.amount, r.amount_tier, r.investors, r.supplemented_on::text, ARRAY(
                SELECT jsonb_build_object('articleId', pp.article_id, 'source_name', ss.name, 'amount', disclosure->>'amount')
                FROM jsonb_array_elements(r.amount_disclosures) WITH ORDINALITY AS d(disclosure, ord)
                JOIN publications pp ON pp.article_id = disclosure->>'articleId'
@@ -170,6 +171,7 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
       id: r.id, title: r.title, summary: r.summary, disclosedOn: r.day, publishedAt: new Date(r.disclosed_at).toISOString(),
       company: r.company_name, roundKey: r.round_key, roundLabel: r.round_label, filterBucket: r.filter_bucket,
       dateOnly: r.date_only, source: { name: source }, amount: r.amount, amountTier: r.amount_tier,
+      investors: r.investors, supplementedOn: r.supplemented_on,
       amountDisclosures: r.amount_disclosures.map(({ source_name, ...disclosure }) => ({
         ...disclosure, publisher: publicSourceName(source_name),
       })),

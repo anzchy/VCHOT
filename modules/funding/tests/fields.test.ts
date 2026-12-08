@@ -2,6 +2,7 @@ import "../../../tests/setup.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
+import { setVisibility } from "@aihot/backend/admin/content";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { stopBoss } from "@aihot/backend/jobs/queue";
 import { defineServerModule, installModules } from "@aihot/backend/modules";
@@ -118,4 +119,38 @@ test("joint announcements disclose only an amount explicitly assigned to the las
   await rebuildFundingRounds();
   const amounts = Object.fromEntries((await daily()).rows.map(({ company, amount }) => [company, amount]));
   assert.deepEqual(amounts, { 云岬: null, 云浦: "3 亿元", 云台: "2亿元", 云栖: null });
+});
+
+test("only later Beijing dates that add investors or improve the amount mark a supplement", async () => {
+  const at = "2025-11-01T15:00:00Z";
+  await publish({ at, title: "云峤完成B轮融资", summary: "由云杉资本领投，洲台顾问担任财务顾问。" });
+  await publish({ at: "2025-11-01T15:30:00Z", title: "云峤完成2亿元B轮融资", summary: "本轮新增投资方包括云杉资本、北岭创投。" });
+  const late = await publish({
+    at: "2025-11-01T16:00:00Z", title: "云峤完成B轮融资", source: 2,
+    summary: "此前由旧湾资本领投，本轮由南汀基金跟投。",
+  });
+  await publish({ at: "2025-11-03T02:00:00Z", title: "云峤完成约3亿元B轮融资", summary: "本轮由云杉资本跟投。" });
+  await publish({ at, title: "云泽完成新一轮融资" });
+  await publish({ at: "2025-11-01T15:30:00Z", title: "云泽完成3亿元新一轮融资", summary: "北岭创投跟投。" });
+  await publish({ at, title: "云岑获数亿元C轮融资" });
+  await publish({ at: "2025-11-03T02:00:00Z", title: "云岑获2亿元C轮融资" });
+  await publish({ at, title: "云峪完成A+/A++轮融资", summary: "A+轮由旧湾资本领投。A++轮由南汀基金领投。" });
+  await rebuildFundingRounds();
+
+  const byCompany = async () => new Map((await daily()).rows.map((row) => [row.company, row]));
+  const rows = await byCompany();
+  assert.deepEqual(rows.get("云峤")?.investors, ["云杉资本", "北岭创投", "南汀基金"]);
+  assert.equal(rows.get("云峤")?.supplementedOn, "2025-11-02", "the same UTC day crosses Beijing midnight");
+  assert.equal(rows.get("云泽")?.amount, "3亿元");
+  assert.deepEqual(rows.get("云泽")?.investors, ["北岭创投"]);
+  assert.equal(rows.get("云泽")?.supplementedOn, null, "same-day additions get no marker");
+  assert.deepEqual(rows.get("云岑")?.investors, []);
+  assert.equal(rows.get("云岑")?.supplementedOn, "2025-11-03");
+  assert.deepEqual(rows.get("云峪")?.investors, ["南汀基金"]);
+
+  await setVisibility(late, { visibility: "withdrawn", reason: "撤回虚构补充披露", version: 0 }, "test");
+  assert.equal((await byCompany()).has("云峤"), false, "a withdrawn supplement hides its whole round before rebuild");
+  await rebuildFundingRounds();
+  assert.deepEqual((await byCompany()).get("云峤")?.investors, ["云杉资本", "北岭创投"]);
+  assert.equal((await byCompany()).get("云峤")?.supplementedOn, null);
 });
