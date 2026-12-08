@@ -120,9 +120,9 @@ function keyOf(label: string): string {
 }
 
 /** Label runs in reading order, each a list of keys (several = one report announcing several rounds). */
-function labelRuns(raw: string): { display: string; keys: string[] }[] {
+function labelRuns(raw: string): { display: string; keys: string[]; latest?: boolean }[] {
   const text = nfkc(raw);
-  const runs: { at: number; display: string; keys: string[] }[] = [];
+  const runs: { at: number; display: string; keys: string[]; latest?: boolean }[] = [];
   for (const m of text.matchAll(LABEL_RUN)) {
     const run = m[1]!;
     const tail = m[2] ?? "";
@@ -140,20 +140,17 @@ function labelRuns(raw: string): { display: string; keys: string[] }[] {
     if (latin && !tail) continue;
     if (!latin && !tail && parts.length === 1 && !/\+/.test(run)) continue;
     if (/^(?:天使|种子)/.test(run) && !tail && /^(?:基石|投资|基金|湾)/.test(after)) continue;
-    runs.push({ at: m.index!, display: `${run.replace(/\s+/g, "")}${tail === "系列" ? "轮系列" : "轮"}`, keys: parts.map(keyOf) });
+    runs.push({ at: m.index!, display: `${run.replace(/\s+/g, "")}${tail === "系列" ? "轮系列" : "轮"}`, keys: parts.map(keyOf), latest: parts.length === 1 && /(?:最新一轮|最后一轮)(?:为|是)?\s*$/.test(before) });
   }
   // 战略融资 / 战略投资 / 战略轮 are the strategic label; 战略注资 and 战略合作 are not a stage.
   for (const m of text.matchAll(/战略(?:融资|投资|轮)/g)) runs.push({ at: m.index!, display: "战略融资", keys: ["战略"] });
-  return runs.sort((a, b) => a.at - b.at).map(({ display, keys }) => ({ display, keys }));
+  return runs.sort((a, b) => a.at - b.at).map(({ at: _at, ...run }) => run);
 }
 
 /** This report announces several rounds together: 连续完成, 两轮融资, 三轮天使融资 (not 第三轮, not 连续三轮投资 by an investor). */
 const SEVERAL_ROUNDS = /(?:连续|先后|接连)(?:完成|获得|斩获)|(?<![第续])[两二三四五]轮[^，,。；;]{0,8}融资|多轮融资/;
 /** A sentence looking back at earlier rounds, not announcing this one. */
 const LOOKING_BACK = /此前|上一轮|前一轮|曾获|曾完成|之前|上轮|前轮/;
-/** 「最新一轮天使++轮」: the source says which of the rounds is the latest. */
-const LATEST = new RegExp(String.raw`(?:最新一轮|最后一轮)(?:为|是)?\s*(${ONE_LABEL})\s*(?:轮|系列|融资)`, "i");
-
 const summaryLead = (summary: string) => nfkc(summary).split(/[。；;]/)[0] ?? "";
 
 /** Attribute the lead's stages before using them to override the headline. */
@@ -195,10 +192,8 @@ function readLabel(title: string, summary: string, names: string[]): Parsed["lab
   const leadKeys = leadRuns.flatMap((r) => r.keys);
   const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || leadRuns.some((run) => run.keys.length > 1) || SEVERAL_ROUNDS.test(lead);
   if (joint) {
-    for (const text of [deal, lead]) {
-      const latest = LATEST.exec(text);
-      if (latest) return { display: `${latest[1]!.replace(/\s+/g, "")}轮`, key: keyOf(latest[1]!), multi: true };
-    }
+    const latest = titleRuns.find((run) => run.latest) ?? leadRuns.find((run) => run.latest);
+    if (latest) return { display: latest.display, key: latest.keys[0]!, multi: true };
     if (titleKeys.length > 1) return { display: titleRuns.map((r) => r.display).join("、"), key: titleKeys[titleKeys.length - 1]!, multi: true };
     if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
     return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
