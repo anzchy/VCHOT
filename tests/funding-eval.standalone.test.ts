@@ -5,6 +5,8 @@
 // rules keep and drop what the parse cases say, and the frozen sets are not run by accident.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
@@ -12,6 +14,30 @@ import { promisify } from "node:util";
 const exec = promisify(execFile);
 const script = path.join(import.meta.dirname, "..", "scripts", "eval-funding.ts");
 const run = async (...args: string[]) => JSON.parse((await exec(process.execPath, [script, ...args, "--json"])).stdout);
+
+// Exercise the CLI with fictional input, without replacing or consuming a real evaluation set.
+async function runFixture(file: string, data: object, ...args: string[]): Promise<string> {
+  const temp = await mkdtemp(path.join(os.tmpdir(), "funding-eval-"));
+  try {
+    const scripts = path.join(temp, "scripts");
+    const fixtures = path.join(temp, "tests", "fixtures", "funding");
+    await mkdir(scripts);
+    await mkdir(fixtures, { recursive: true });
+    await symlink(path.join(import.meta.dirname, "..", "node_modules"), path.join(temp, "node_modules"), "junction");
+    for (const name of ["eval-funding.ts", "funding-prototype.ts"]) {
+      await copyFile(path.join(path.dirname(script), name), path.join(scripts, name));
+    }
+    await writeFile(path.join(fixtures, file), JSON.stringify(data));
+    return (await exec(process.execPath, [path.join(scripts, "eval-funding.ts"), ...args])).stdout;
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+const report = (id: string, title: string, round: string, company = "澄岭", label = "未标注", amount: string | null = null) => ({
+  id, title, summary: "", source: { id, name: id }, publishedAt: "2026-12-01T09:00:00+08:00",
+  gold: { round, company, label, kind: "confirmed", amount },
+});
 
 test("the development split passes the hard gates with their minimum denominators", async () => {
   const dev = await run("--set", "dev");
@@ -57,4 +83,15 @@ test("the frozen sets refuse to run without --final", async () => {
   for (const set of ["holdout-r2", "rumours-r2", "negatives-r2", "roundups-r2"]) {
     await assert.rejects(exec(process.execPath, [script, "--set", set]), (error: { code?: number }) => error.code === 2);
   }
+});
+
+test("A gold cluster needs two members with built rows to judge splits", async () => {
+  const items = Array.from({ length: 10 }, (_, i) => [
+    report(`c${i}`, `澄岭${i}完成A轮融资`, `round${i}`, `澄岭${i}`, "A"),
+    report(`m${i}`, `澄岭${i}`, `round${i}`, `澄岭${i}`, "A"),
+  ]).flat();
+  const out = JSON.parse(await runFixture("holdout-r2.json", { items }, "--set", "holdout-r2", "--final", "--json"));
+  assert.equal(out.grouping.misSplit.verdict, "样本不足");
+  assert.equal(out.grouping.misSplit.d, 0);
+  assert.equal(out.grouping.splits.length, 10);
 });

@@ -167,15 +167,17 @@ function grouping(table: Table, reports: Report[], labels: Map<string, Label>) {
     const rows = new Set(members.map((m) => rowOf.get(m.id)).filter((x) => x !== undefined));
     if (rows.size) found++;
     if (members.length < 2) continue;
-    multi++;
+    const built = members.filter((m) => rowOf.has(m.id));
     const missing = members.filter((m) => !rowOf.has(m.id)).map((m) => m.id);
     if (missing.length) splits.push(`缺行 ${round}: ${missing.join(", ")}`);
+    if (built.length < 2) continue;
+    multi++;
     if (rows.size < 2) continue;
-    const sets = members.map((m) => aliases(m.company));
+    const sets = built.map((m) => aliases(m.company));
     const namesMeet = sets.every((a) => sets.every((b) => [...a].some((x) => b.has(x))));
-    const dates = members.map((m) => date.get(m.id)!).sort();
+    const dates = built.map((m) => date.get(m.id)!).sort();
     const within = days(dates[0]!, dates[dates.length - 1]!) <= MERGE_DAYS;
-    if (namesMeet && new Set(members.map((m) => m.label)).size === 1 && within) { missplit++; splits.push(`误拆 ${round}`); }
+    if (namesMeet && new Set(built.map((m) => m.label)).size === 1 && within) { missplit++; splits.push(`误拆 ${round}`); }
     else { ruleSplit++; splits.push(`规则内拆分 ${round}${within ? "" : "（超出 30 天）"}`); }
   }
   return {
