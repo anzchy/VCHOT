@@ -228,10 +228,17 @@ export function evaluate(samples: readonly Sample[], suite: Suite, minimum: Mini
     roundups: { roundupsInConfirmedRows: classes.roundupsInConfirmedRows },
   }[suite];
   const warningRemoval = suite === "holdout" ? { ...hardGates, recall: grouping.recall, misSplit: grouping.misSplit } : null;
+  const zeroTolerance = {
+    wrongMerges: grouping.wrongMerges,
+    falseRumours: classes.falseRumours,
+    negativesInConfirmedRows: classes.negativesInConfirmedRows,
+    roundupsInConfirmedRows: classes.roundupsInConfirmedRows,
+  };
+  const zeroToleranceFailures = Object.entries(zeroTolerance).filter(([, gate]) => gate.n > 0).map(([key]) => key);
   const gates = Object.values(hardGates);
-  const verdict = gates.some((gate) => gate.verdict === "失败") ? "失败"
+  const verdict = zeroToleranceFailures.length > 0 || gates.some((gate) => gate.verdict === "失败") ? "失败"
     : !preflightInsufficient && gates.every((gate) => gate.verdict === "通过") ? "通过" : "样本不足";
-  return { verdict, hardGates, warningRemoval, skipped,
+  return { verdict, hardGates, zeroToleranceFailures, warningRemoval, skipped,
     reports: detail.length, ...fields, grouping, classification: classes,
     kindErrors: measure(detail.filter(({ gold, called }) => gold && gold.kind !== called.kind).length,
       detail.filter(({ gold }) => gold).length),
