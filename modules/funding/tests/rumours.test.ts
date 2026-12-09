@@ -1773,3 +1773,30 @@ test("a disclosure reference retains its named issuer and the same clause's time
       [named, { company: "白瓷材料", roundKey: "B", amount: "2亿元" }],
       [dated, { company: "林绡材料", roundKey: "B", amount: "2亿元" }]]));
 });
+
+test("a completed disclosure reference retains a full legal issuer and its stated fields", async () => {
+  const day = "2025-10-26";
+  const at = day + "T05:00:00Z";
+  for (const timing of ["上周", "于2024年6月"]) {
+    await publish(`旧轮融资取消；白槿（苏州）控股有限公司${timing}披露：该公司已完成2亿元B轮融资`,
+      at, 0, "本轮由东崖控股领投。");
+  }
+  const expected = new Map();
+  for (const [issuer, timing] of [
+    ["青槿（苏州）控股有限公司", "今日"],
+    ["青槿（无锡）控股有限公司", "于2025年10月26日"],
+    ["青槿材料", "今日"],
+  ]) {
+    const id = await publish(`旧轮融资取消；${issuer}${timing}披露：该公司已完成2亿元B轮融资`, at, 0, "本轮由松泽控股领投。");
+    expected.set(id, { company: issuer.normalize("NFKC"), roundKey: "B", amount: "2亿元", investors: ["松泽控股"], members: [id] });
+  }
+  await rebuildFundingRounds();
+
+  const members = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  const answer = await window("daily?key=" + day);
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount, investors }) => [id,
+    { company, roundKey, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article) }])), expected);
+});
