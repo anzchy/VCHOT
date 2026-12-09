@@ -694,7 +694,9 @@ function hasExplicitIssuerAlias(summary: string, whole: string, shorter: string)
   const quoted = (name: string) => String.raw`["“「]?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["”」]?`;
   const full = quoted(whole);
   const short = quoted(shorter);
-  const alias = new RegExp(String.raw`^(?:${full}\s*(?:\(|,)?\s*(?:以下简称|下称|简称)\s*[:：]?\s*${short}\s*\)?|${short}\s*(?:的)?(?:工商)?全称\s*(?:为|是|[:：])\s*${full})(?=\s*(?:[,;。!]|$))`);
+  const aliasLabel = String.raw`(?:以下简称|下称|简称)\s*[:：]?\s*${short}`;
+  const boundary = String.raw`(?=\s*(?:[,;。!]|$))`;
+  const alias = new RegExp(String.raw`^(?:${full}\s*(?:\(\s*${aliasLabel}\s*\)|,?\s*${aliasLabel}${boundary})|${short}\s*(?:的)?(?:工商)?全称\s*(?:为|是|[:：])\s*${full}${boundary})`);
   const clauses = nfkc(summary).split(/[。;!|]/).map((part) => part.trim().replace(ATTRIBUTION, "")).filter(Boolean);
   const declaration = clauses.findIndex((part) => alias.test(part));
   if (declaration < 0) return false;
