@@ -1519,6 +1519,11 @@ test("explicit current funding disclosure takes priority over dated same-label a
     ["2025年12月A轮融资金额为1亿元（公司公告），2026年1月B轮融资金额为3亿元。", "1亿元"],
     ["2025年12月A轮融资金额为1亿元，北湾科技本轮融资金额未披露。", "1亿元"],
     ["2025年12月B轮融资金额为3亿元。", null],
+    [`2026年1月A轮融资金额为3亿元，${current}。`, "1亿元"],
+    [`${undisclosed}，2026年1月A轮融资金额为3亿元。`, null],
+    ["2026年1月A轮融资金额为3亿元（历史披露）。", null],
+    ["2026年1月A轮融资金额为1亿元。", "1亿元"],
+    ["2022年A轮融资金额为3亿元（历史披露），2025年12月A轮融资金额为1亿元。", "1亿元"],
   ];
   const ids: string[] = [];
   for (const [i, [summary]] of cases.entries()) {
