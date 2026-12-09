@@ -217,20 +217,30 @@ function sameNamedRound(expected: string | undefined, found: string | undefined)
 
 function roundObjectStatus(tail: string, amountRound: string | undefined, company: string): "completed" | "excluded" | "other-round" | "unknown" {
   const rest = tail.replace(ROUND_CLOSURE, "").trimStart();
-  const supplement = rest.replace(ROUND_COORDINATION, "");
+  let supplement = rest.replace(ROUND_COORDINATION, "");
   if (ROUND_ACTIVITY.test(rest) || ROUND_REPORT_DENIED.test(supplement)) return "excluded";
-  const predicate = supplement.startsWith(company) ? supplement.slice(company.length).trimStart()
-    : supplement.replace(ISSUER_REFERENCE, "");
-  for (const denial of FINANCING_DENIALS) {
-    const match = denial.exec(predicate);
-    if (!match) continue;
-    const deniedStage = (match[1] ?? match[2])?.trimStart().match(STAGE_AT_START)?.[0];
-    const amountStage = amountRound?.match(STAGE_AT_START)?.[0];
-    return deniedStage && amountStage && !sameNamedRound(amountStage, deniedStage) ? "other-round" : "excluded";
-  }
   // A conjunction delimits the already matched object. The preceding action
   // and stage still have to establish completion.
-  return !rest || supplement !== rest || ROUND_ADJUNCT.test(rest) ? "completed" : "unknown";
+  let status: "completed" | "other-round" | "unknown" =
+    !rest || supplement !== rest || ROUND_ADJUNCT.test(rest) ? "completed" : "unknown";
+  const amountStage = amountRound?.match(STAGE_AT_START)?.[0];
+  while (supplement) {
+    const predicate = supplement.startsWith(company) ? supplement.slice(company.length).trimStart()
+      : supplement.replace(ISSUER_REFERENCE, "");
+    const match = FINANCING_DENIALS.map((denial) => denial.exec(predicate)).find(Boolean);
+    if (!match) break;
+    const deniedStage = (match[1] ?? match[2])?.trimStart().match(STAGE_AT_START)?.[0];
+    if (!deniedStage || !amountStage || sameNamedRound(amountStage, deniedStage)) return "excluded";
+
+    // A denial of another round does not settle the status of this round.
+    // Continue at the boundary of the matched predicate with the next subject.
+    status = "other-round";
+    const next = predicate.slice(match[0].length).trimStart();
+    const conjunction = ROUND_COORDINATION.exec(next);
+    if (!conjunction) break;
+    supplement = next.slice(conjunction[0].length);
+  }
+  return status;
 }
 
 function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
