@@ -511,3 +511,35 @@ test("report digests cannot publish the first deal as a standalone financing", a
     { id: joint, company: "岩丘半导体", roundKey: "B" },
   ].sort((a, b) => a.company.localeCompare(b.company)));
 });
+
+test("headline boundaries recover a named issuer without altering its company key", async () => {
+  const at = (hour: string) => `2025-12-19T${hour}:00:00Z`;
+  const plain = await publish({ title: "青苇光电完成A轮融资", at: at("01") });
+  const comma = await publish({ title: "青苇光电，完成A轮融资", at: at("02"), source: 2,
+    summary: "本轮金额为1亿元，由北沐资本领投。" });
+  await publish({ title: "融资丨青苇光电公布A轮融资", at: at("03"), source: 1 });
+  const other = await publish({ title: "青苇生物完成A轮融资", at: at("04") });
+  const punctuated = await publish({ title: "产业动态｜云岫·Atlas（苏州）科技有限公司·完成B轮融资", at: at("05") });
+  const next = await publish({ title: "一年融六轮，星屿航空完成数亿元Pre-B轮融资", at: at("06") });
+  const fallBack = await publish({ title: "1年拿下3轮数亿融资，资本看好一家具身智能公司", at: at("07"),
+    summary: "具身智能初创公司璃川智造（Glassbot）宣布完成数亿元Pre-A+轮融资。本轮融资由阔溪资本领投。" });
+  await publish({ title: "完成A轮融资，未来扩大产能", at: at("08"),
+    summary: "投资方青涧资本成立于2020年。" });
+  await publish({ title: "1年拿下3轮数亿融资，公司计划扩张", at: at("09"),
+    summary: "另一家光学公司遥岑智造宣布完成A轮融资。" });
+  await rebuildFundingRounds();
+
+  const result = await daily();
+  assert.deepEqual(new Set(result.rows.map(({ id }) => id)), new Set([plain, other, punctuated, next, fallBack]));
+  const byId = new Map(result.rows.map((row) => [row.id, row]));
+  assert.deepEqual(result.rows.map(({ company }) => company).sort(),
+    ["青苇光电", "青苇生物", "云岫·Atlas(苏州)科技有限公司", "星屿航空", "璃川智造"].sort());
+  assert.equal(byId.get(next)?.roundKey, "Pre-B");
+  assert.equal(byId.get(fallBack)?.roundKey, "Pre-A+");
+  assert.equal(byId.get(plain)?.amount, "1亿元");
+  assert.deepEqual(byId.get(plain)?.investors, ["北沐资本"]);
+  await setVisibility(comma, { visibility: "withdrawn", reason: "撤回虚构补充披露", version: 0 }, "test");
+  assert.ok(!(await daily()).rows.some(({ id }) => id === plain));
+  await rebuildFundingRounds();
+  assert.ok((await daily()).rows.some(({ id }) => id === plain));
+});
