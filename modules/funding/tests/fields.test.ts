@@ -1676,3 +1676,50 @@ test("an independent financing announcement ends a historical aside within the s
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("relative dates preserve the historical financing topic only when anchored to an earlier year", async () => {
+  const dated = "2025年12月A轮融资金额为3亿元";
+  const confirmed = "公司宣布完成A轮融资";
+  const historical = "此前公司于2022年完成种子轮融资";
+  const current = "本轮融资金额为1亿元";
+  const withheld = "本轮融资金额未披露";
+  const cases: [string, string | null][] = [
+    ...[true, false].flatMap((hasDate) => ["，", "。"].flatMap((boundary) =>
+      ["同年", "同年12月", "次年", "当年"].flatMap((relative): [string, string | null][] => {
+        const first = hasDate ? dated : confirmed;
+        const lead = `${first}，${historical}${boundary}${relative}公司又完成Pre-A轮融资`;
+        return [
+          [`${lead}，${current}。`, hasDate || boundary === "，" ? "1亿元" : null],
+          [`${lead}，${withheld}。`, null],
+        ];
+      }))),
+    [`${dated}。${historical}，当年公司宣布完成Pre-A轮融资，${current}。`, "1亿元"],
+    [`${dated}。${historical}，当时公司又完成Pre-A轮融资，${current}。`, "1亿元"],
+    [`${dated}。此前，公司于2022年完成种子轮融资，北湾科技同年确认Pre-A轮融资，${current}。`, "1亿元"],
+    [`${dated}。此前，公司于2022年完成种子轮融资，同年公司又完成Pre-A轮融资。`, "3亿元"],
+    [`${dated}。${historical}，同年公司完成Pre-A轮融资，${current}。`, "1亿元"],
+    [`${dated}。${historical}，公司又完成B轮融资，本轮融资金额为1亿元。`, "3亿元"],
+    [`${dated}。${historical}，同年又完成Pre-A轮融资，北湾科技宣布完成B轮融资，${withheld}。`, "3亿元"],
+    [`${dated}。${historical}，同年又完成Pre-A轮融资，北湾科技宣布完成B轮融资，云湾科技确认A轮融资，${current}。`, "1亿元"],
+    [`${dated}。此前公司于2024年完成种子轮融资，次年公司又完成Pre-A轮融资，次年公司又完成B轮融资，${withheld}。`, "3亿元"],
+    [`${dated}。此前公司于2025年完成种子轮融资，次年公司又完成B轮融资，${withheld}。`, "3亿元"],
+    [`${dated}。此前公司在2022年营收达3亿元，同年公司又完成B轮融资，${withheld}。`, "3亿元"],
+    [`${confirmed}，公司经营情况见公告，同年公司又完成1亿元A轮融资。`, "1亿元"],
+    [`${confirmed}，${historical}，2023年公司又完成Pre-A轮融资，${current}。`, "1亿元"],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    const company = `槐屿${i}科技`;
+    ids.push(await publish({
+      at: "2026-01-03T02:00:00Z",
+      title: `${company}完成A轮融资`,
+      summary: summary.replaceAll("云湾科技", company),
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily("2026-01-03")).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
