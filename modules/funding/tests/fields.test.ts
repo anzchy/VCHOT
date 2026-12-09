@@ -1150,3 +1150,36 @@ test("unfulfilled investment predicates do not emit investor names", async () =>
     return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [[clause, expected, actual]];
   }), []);
 });
+
+test("a financing amount must belong to the current round rather than a year-to-date or post-deal total", async () => {
+  const cases: [string, string | null][] = [
+    ["今年以来，首笔融资后公司融资总额为3亿元，本轮融资1亿元。", "1亿元"],
+    ["今年以来，首笔融资后公司融资总额为3亿元。", null],
+    ["今年以来，首笔融资之后公司融资总额为3亿元。", null],
+    ["今年以来，首笔融资到账后公司融资规模达到3亿元。", null],
+    ["今年以来，首笔融资发生后的公司融资总额为3亿元。", null],
+    ["今年以来，首笔融资到账后，公司融资总额为3亿元，本轮融资1亿元。", "1亿元"],
+    ["今年以来，首笔融资金额为1亿元，公司融资总额为3亿元。", "1亿元"],
+    ["今年以来，首笔融资总额为1亿元。", "1亿元"],
+    ["今年以来首笔融资完成，融资金额为1亿元。", "1亿元"],
+    ["今年以来A轮融资总额达到3亿元，历史融资金额未披露，本轮融资1亿元。", "1亿元"],
+    ["今年以来A轮融资总额达到3亿元，历史融资金额未披露。", null],
+    ["今年以来A轮融资规模达到3亿元，历史融资明细未公开。", null],
+    ["今年以来公司已完成A轮融资总额3亿元，历史融资金额未披露，本轮融资1亿元。", "1亿元"],
+    ["今年以来公司已完成A轮融资规模3亿元，历史融资金额未披露。", null],
+    ["今年以来公司完成1亿元A轮融资，历史融资金额为5000万元。", "1亿元"],
+    ["今年以来公司完成1亿元B轮融资，历史融资金额为5000万元。", null],
+    ["今年以来累计融资3亿元，本次融资规模1亿元。", "1亿元"],
+    ["今年以来本轮融资总额为1亿元。", "1亿元"],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    ids.push(await publish({ at: "2026-06-04T02:00:00Z", title: `归属测试公司${i}完成A轮融资`, summary }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});

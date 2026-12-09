@@ -34,7 +34,10 @@ const OTHER_AMOUNT = /(?:估值|营收|收入|销售额|利润|投前|投后|此
 const HISTORICAL_AMOUNT = /此前|曾(?:经)?(?:先后|累计)?(?:完成|获得?|融资)|去年[^,。;]{0,10}(?:完成|获得?|融资)|成立[^,。;]{0,10}(?:以来|年来)/;
 const HISTORICAL_PERIOD = /至此|今年以来(?!\s*(?:首笔|本轮|此次))/;
 const HISTORICAL_FUNDING = /历史融资/;
-const POST_DEAL_TOTAL = /(?:交易|融资)(?:落地|完成|交割)(?:之)?后[^,。;]*(?:累计|共计|总计|总额)/;
+const POST_DEAL_CONTEXT = /(?:交易|融资)\s*(?:(?:落地|完成|交割|到账|发生)\s*)?(?:之)?后/;
+const POST_DEAL_FRAME = new RegExp(`${POST_DEAL_CONTEXT.source}\\s*$`);
+const AGGREGATE_AMOUNT = /累计|共计|总计|总额|规模/;
+const COMPLETED_FINANCING = /完成|获得?|拿下/;
 const NAMED_ROUND_CUE = /(?:(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?|(?:天使|种子)\+{0,2})\s*轮(?:融资|投资)/i;
 const RANGE_LINK = "(?:至|到|[-–—−~、]|或者?)";
 const RANGE_LEFT = new RegExp(String.raw`[${NUMERAL}]\s*(?:(?:${CURRENCY})\s*)?(?:人民币\s*)?[,]?\s*${RANGE_LINK}\s*$`);
@@ -171,13 +174,19 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
   const headline = amountsIn(title);
   const body = amountsIn(summary);
   const totals = body.amounts.filter((amount) => CUMULATIVE.test(body.text.slice(0, amount.index)) && hasAmountBoundary(body.text, amount));
-  const pick = (source: typeof body, start: number, end: number) => {
+  const pick = (source: typeof body, part: { text: string; start: number; end: number }, contrastedRound: boolean) => {
+    const { start, end } = part;
+    const historicalPeriod = HISTORICAL_PERIOD.test(part.text);
     for (const amount of source.amounts) {
       if (amount.index < start || amount.end > end || !hasAmountBoundary(source.text, amount)) continue;
       const left = source.text.slice(0, amount.index);
       const amountLead = left.slice(start);
       if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
-        || HISTORICAL_FUNDING.test(amountLead) || POST_DEAL_TOTAL.test(amountLead)) continue;
+        || HISTORICAL_FUNDING.test(amountLead)) continue;
+      const aggregate = AGGREGATE_AMOUNT.test(amountLead);
+      if (aggregate && POST_DEAL_CONTEXT.test(amountLead)) continue;
+      if (historicalPeriod && !(contrastedRound && part.text.startsWith("今年以来") && !part.text.includes("至此")
+        && COMPLETED_FINANCING.test(amountLead) && !aggregate)) continue;
       if (TRANCHE_BEFORE.test(left) || TRANCHE_AFTER.test(source.text.slice(amount.end, end).trimStart())) continue;
       if (totals.some((total) => total.currency === amount.currency && (amount.value === null
         ? normalized(total.text) === normalized(amount.text) : total.value === amount.value))) return null;
@@ -193,22 +202,20 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
   for (const [source, parts] of [[headline, titleClauses], [body, summaryClauses]] as const) {
     let lookingBack = false;
     for (const [index, part] of parts.entries()) {
-      if (/^(?:此前|之前|上一轮|前一轮)/.test(part.text) || part.text === "今年以来") lookingBack = true;
+      if (/^(?:此前|之前|上一轮|前一轮)/.test(part.text) || part.text === "今年以来" || POST_DEAL_FRAME.test(part.text)) lookingBack = true;
       else if (/^(?:本轮|本次|此次)/.test(part.text)
         || (parts[index - 1]?.text === "今年以来" && part.text.startsWith("首笔"))) lookingBack = false;
       if (lookingBack || hasStageList(part.text)) continue;
-      if (HISTORICAL_PERIOD.test(part.text)) {
-        const next = parts[index + 1];
-        const contrastingHistory = next && source.text.slice(part.end, next.start) === "," && HISTORICAL_FUNDING.test(next.text);
-        const mentionedRound = part.text.match(NAMED_ROUND_CUE)?.[0];
-        if (!contrastingHistory || !part.text.startsWith("今年以来") || part.text.includes("至此")
-          || !namedRound || !mentionedRound || normalized(namedRound).toLowerCase() !== normalized(mentionedRound).toLowerCase()) continue;
-      }
       const relevant = lastRound !== null ? !!lastRoundPrefix(part.text, lastRound)
         : source === headline ? part.text === deal || /^(?:本轮)?金额/.test(part.text)
         : AMOUNT_CONTEXT.test(part.text);
       if (!relevant) continue;
-      const amount = pick(source, part.start, part.end);
+      const next = parts[index + 1];
+      const mentionedRound = next && source.text.slice(part.end, next.start) === "," && HISTORICAL_FUNDING.test(next.text)
+        ? part.text.match(NAMED_ROUND_CUE)?.[0] : undefined;
+      const contrastedRound = !!namedRound && !!mentionedRound
+        && normalized(namedRound).toLowerCase() === normalized(mentionedRound).toLowerCase();
+      const amount = pick(source, part, contrastedRound);
       if (amount !== undefined) return amount;
     }
   }
