@@ -22,18 +22,19 @@ const dateOnly = sql`coalesce(a.published_at = p.published_at AND length(a.publi
  * still qualifies. A row is dated by its source (ADR-0003); a historical import listed without one
  * (publishArticle's releasedAt) has no disclosure day, and its discovery time would put it on the wrong one.
  */
-function fundingSourceCondition(now: Date) {
-  return sql`${listedCondition(now)} AND s.participation_mode = 'editorial' AND p.published_at IS NOT NULL`;
+function fundingSourceCondition(now: Date, ignoreParticipation = false) {
+  const editorial = ignoreParticipation ? sql`` : sql`AND s.participation_mode = 'editorial'`;
+  return sql`${listedCondition(now)} ${editorial} AND p.published_at IS NOT NULL`;
 }
 
-function fundingArticleCondition(now: Date) {
-  return sql`${fundingSourceCondition(now)} AND p.category = ${FUNDING}`;
+function fundingArticleCondition(now: Date, ignoreParticipation = false) {
+  return sql`${fundingSourceCondition(now, ignoreParticipation)} AND p.category = ${FUNDING}`;
 }
 
 /** Whether a source contributes to the current rebuild input. */
-export async function hasFundingInput(tx: Tx, sourceId: string): Promise<boolean> {
+export async function hasFundingInput(tx: Tx, sourceId: string, { ignoreParticipation = false } = {}): Promise<boolean> {
   const rows = await tx`SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id
-    WHERE p.source_id = ${sourceId} AND ${fundingArticleCondition(new Date())} LIMIT 1`;
+    WHERE p.source_id = ${sourceId} AND ${fundingArticleCondition(new Date(), ignoreParticipation)} LIMIT 1`;
   return rows.length > 0;
 }
 
@@ -104,6 +105,7 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
         ${tx.json({ suspectedMissed, roundups: skipped["汇总标题"] ?? 0, skipped })}::jsonb)
       ON CONFLICT (id) DO UPDATE SET applied = excluded.applied, last_success = excluded.last_success`;
     await tx`DELETE FROM funding_pending_changes WHERE generation <= ${requested}`;
+    await tx`DELETE FROM funding_pending_source_changes WHERE funding_generation <= ${requested}`;
     return { rows: rounds.length, skipped };
   });
 }

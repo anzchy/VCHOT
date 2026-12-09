@@ -132,8 +132,10 @@ export interface EngineHooks {
   articleChanged: (change: { id: string; kind: "detail" | "body" | "content"; reduced?: boolean; reason: string; previousStoryIds?: number[] }, tx: Db) => Promise<void>;
   /** A single article was projected with a new state, including its first publication. */
   articlePublished: (change: { id: string; before: ArticlePublication | null; after: ArticlePublication }, tx: Tx) => Promise<void>;
-  /** A source's articles were published again. Previous categories include already withdrawn projections. */
-  sourceRepublished: (change: { sourceId: string; previousCategories: readonly string[] }) => Promise<void>;
+  /** A source's mode changed and its projection was queued, in the source write transaction. */
+  sourceParticipationChanged: (change: { sourceId: string; before: string; after: string; generation: number }, tx: Tx) => Promise<void>;
+  /** The batch finished projecting at least the source-request generation it captured. */
+  sourceRepublished: (change: { sourceId: string; previousCategories: readonly string[]; generation: number }) => Promise<void>;
   /** A report was published, or what one shows changed. */
   reportsChanged: (change: { reason: string }, tx: Db) => Promise<void>;
   /** The api answered a request. Never awaited and must not throw. */

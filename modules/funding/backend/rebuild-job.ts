@@ -22,31 +22,48 @@ export const fundingRebuild = defineQueue<Record<string, never>>({
   }),
 });
 
-async function requestFundingRebuild(tx: Tx, inputChanged = false): Promise<boolean> {
+async function requestFundingRebuild(tx: Tx, inputChanged = false) {
   const [request] = await tx<{ requested: number }[]>`INSERT INTO funding_rebuild_state (requested) VALUES (1)
     ON CONFLICT (id) DO UPDATE SET requested = funding_rebuild_state.requested + 1 RETURNING requested`;
   if (inputChanged) await tx`INSERT INTO funding_pending_changes (generation) VALUES (${request!.requested})`;
   try {
     await tx.savepoint((sp) => enqueueOn(fundingRebuild, {}, { singletonKey: REBUILD }, sp));
     // A null pg-boss result under the short policy means a job is already waiting.
-    return true;
+    return { queued: true, generation: request!.requested };
   } catch {
     // A SQL failure must roll back its savepoint before we can keep the publication and record the failure.
     await tx`INSERT INTO job_runs (job, status, finished_at, detail, error)
       VALUES (${ENQUEUE}, 'failed', now(), ${tx.json({ generation: request!.requested })}, 'Could not enqueue funding rebuild')`;
-    return false;
+    return { queued: false, generation: request!.requested };
   }
 }
 
-export const enqueueFundingRebuild = () => sql.begin(requestFundingRebuild);
+export const enqueueFundingRebuild = () => sql.begin(async (tx) => (await requestFundingRebuild(tx)).queued);
 
 export const fundingArticlePublished: EngineHooks["articlePublished"] = async ({ before, after }, tx) => {
   if ([before, after].some((state) => state?.listed && state.category === FUNDING)) await requestFundingRebuild(tx, true);
 };
 
-export const fundingSourceRepublished: EngineHooks["sourceRepublished"] = ({ sourceId, previousCategories }) =>
+export const fundingSourceParticipationChanged: EngineHooks["sourceParticipationChanged"] = async (change, tx) => {
+  const { sourceId, before, after, generation } = change;
+  if ((before === "editorial") === (after === "editorial")) return;
+  // Read the old projection against either participation mode. Also retain a reversal while a
+  // prior change is being projected or awaits its funding rebuild.
+  if (!await hasFundingInput(tx, sourceId, { ignoreParticipation: true })
+      && !(await tx`SELECT 1 FROM funding_pending_source_changes WHERE source_id = ${sourceId} LIMIT 1`).length) return;
+  await tx`INSERT INTO funding_pending_source_changes (source_id, republish_generation) VALUES (${sourceId}, ${generation})`;
+};
+
+export const fundingSourceRepublished: EngineHooks["sourceRepublished"] = ({ sourceId, previousCategories, generation }) =>
   sql.begin(async (tx) => {
-    if (previousCategories.includes(FUNDING) || await hasFundingInput(tx, sourceId)) await requestFundingRebuild(tx, true);
+    const waiting = await tx`SELECT 1 FROM funding_pending_source_changes
+      WHERE source_id = ${sourceId} AND republish_generation <= ${generation} AND funding_generation IS NULL LIMIT 1`;
+    if (!waiting.length && !previousCategories.includes(FUNDING) && !await hasFundingInput(tx, sourceId)) return;
+    const request = await requestFundingRebuild(tx);
+    if (waiting.length) {
+      await tx`UPDATE funding_pending_source_changes SET funding_generation = ${request.generation}
+        WHERE source_id = ${sourceId} AND republish_generation <= ${generation} AND funding_generation IS NULL`;
+    }
   });
 
 export async function fundingRebuildAlerts(now: number): Promise<Finding[]> {

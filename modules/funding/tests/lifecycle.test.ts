@@ -764,3 +764,75 @@ test("funding health follows the source change from isolation commit through ret
   assert.ok((await readDaily()).rows.some(row => row.id === articleId));
   if (renderOldest) assert.equal(await renderOldest(), undefined);
 });
+
+test("a rolled-back source edit leaves no health change and a later queued edit survives the older batch", async (t) => {
+  const sourceId = "test-funding-health-source-generation";
+  await fixture("health-source-generation", "2025-08-28", "funding", sourceId);
+  await rebuildFundingRounds();
+  const boss = await getBoss();
+  const mode = async () => (await sql<{ participation_mode: string; updated_at: Date }[]>`
+    SELECT participation_mode, updated_at FROM sources WHERE id = ${sourceId}`)[0]!;
+  async function edit(next: "isolated" | "editorial") {
+    await updateSource(sourceId, {
+      patch: { participation_mode: next }, version: (await mode()).updated_at.toISOString(),
+    }, "test");
+  }
+
+  await sql.unsafe(`CREATE FUNCTION reject_funding_source_metric() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'fixture pending source write failure'; END $$`);
+  await sql.unsafe(`CREATE TRIGGER reject_funding_source_metric BEFORE INSERT ON funding_pending_source_changes
+    FOR EACH ROW EXECUTE FUNCTION reject_funding_source_metric()`);
+  try {
+    await assert.rejects(edit("isolated"), /fixture pending source write failure/);
+    assert.equal((await mode()).participation_mode, "editorial");
+    assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
+    assert.equal((await sql`SELECT 1 FROM settings WHERE key = ${republishKey(sourceId)}`).length, 0);
+  } finally {
+    await sql`DROP TRIGGER reject_funding_source_metric ON funding_pending_source_changes`;
+    await sql`DROP FUNCTION reject_funding_source_metric()`;
+  }
+
+  await edit("isolated");
+  const first = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(first);
+  await sql.unsafe(`CREATE FUNCTION pause_funding_source_generation() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.source_id = 'test-funding-health-source-generation' THEN
+      PERFORM pg_advisory_xact_lock(hashtext('funding-health.source-generation'));
+    END IF; RETURN NEW; END $$`);
+  await sql.unsafe(`CREATE TRIGGER pause_funding_source_generation BEFORE UPDATE ON publications
+    FOR EACH ROW EXECUTE FUNCTION pause_funding_source_generation()`);
+  t.after(async () => {
+    await boss.offWork(QUEUES.republishSource, { wait: true });
+    await sql`DROP TRIGGER pause_funding_source_generation ON publications`;
+    await sql`DROP FUNCTION pause_funding_source_generation()`;
+  });
+
+  const before = await generations();
+  const unlock = await holdAdvisoryLock("funding-health.source-generation");
+  try {
+    await registerPublicationJobs(boss);
+    await pollFor(async () => (await lockWaiters("funding-health.source-generation")) === 1,
+      "isolation worker to capture the first generation");
+    await edit("editorial");
+    // Keep the successor queued so only the first worker can report completion.
+    await sql`UPDATE pgboss.job SET start_after = now() + interval '1 hour' WHERE name = ${QUEUES.republishSource}
+      AND data->>'sourceId' = ${sourceId} AND state = 'created'`;
+  } finally {
+    await unlock();
+  }
+  await pollFor(async () => (await generations()).requested === before.requested + 1, "only the earlier source request to finish");
+  await rebuildFundingRounds();
+  const later = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(later && Date.parse(later) > Date.parse(first), "a worker must not transfer a source generation queued after it started");
+  const [queued] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+  assert.equal(queued?.status, "queued", "older progress must not replace the successor status");
+  await sql`UPDATE pgboss.job SET start_after = now() WHERE name = ${QUEUES.republishSource}
+    AND data->>'sourceId' = ${sourceId} AND state = 'created'`;
+  await pollFor(async () => {
+    const [row] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+    return row?.status === "done";
+  }, "the successor to complete");
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, later);
+  await rebuildFundingRounds();
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
+});
