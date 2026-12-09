@@ -327,6 +327,10 @@ function dealClause(title: string, summary = ""): string {
     const named = clauses.slice(index + 1).find((clause) => independentFinancing(clause));
     if (named) return named;
     if (FUNDING_COUNT_LEAD.test(first)) return namedSummaryDeal(text, summary) ?? first;
+    const next = clauses[index + 1];
+    if (next && INCOMPLETE_DEAL.test(first) && !NEGATIVE.test(first) && ONGOING_DEAL.exec(next)?.index === 0) {
+      return first + " " + next;
+    }
   }
   return first;
 }
