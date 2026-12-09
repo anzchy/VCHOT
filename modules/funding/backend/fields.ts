@@ -281,9 +281,9 @@ const INVALID_NAME_START = /^(?:得|获|将|完成|对|引入|来自|宣布|官�
 const INVALID_NAME_END = /(?:获|获批|独家|战略|领衔|共同|携手|将|继续)$/;
 const JOINT_NAMES = /以及|携手|联合|和|及|与/g;
 const NAME_INTERNAL_JOINS = new Set(["和谐", "和而", "和达", "和玉", "和利", "和君", "和睦", "和信", "和合"]);
-const ORGANIZATION_SUFFIXES = new RegExp(`(?:(?:有限责任|有限)公司|${ORGANIZATION_KIND})+$`);
-// These explicitly separate investors begin with the same characters as 和君 and 和合.
-const INDEPENDENT_RIGHT_NAMES = /^(?:君联资本|合肥产投)(?:$|和|及)/;
+const ORGANIZATION_SUFFIXES = new RegExp(`(?:(?:有限责任|有限)公司|建投|高投|${ORGANIZATION_KIND})+$`);
+const TRAILING_NAME_NOTE = new RegExp(`\\s*${NAME_NOTE}$`, "u");
+const REGIONAL_VENTURE_SHORT_NAME = /^[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕闽贵粤青藏川宁琼]创投$/;
 
 const NOTE_MARKS: Readonly<Record<string, string>> = { "(": ")", "（": "）", '"': '"', "“": "”", "「": "」" };
 const NOTE_ENDS = new Set(Object.values(NOTE_MARKS));
@@ -334,6 +334,17 @@ function excludedParty(party: string) {
   return UNKNOWN_INVESTOR.test(party) || NARRATION.test(party) || genericInvestor(party.replace(/^旗下/, ""));
 }
 
+function internalNameJoin(left: string | null, join: string, right: string): boolean {
+  const head = (right.split(/[和及]/, 1)[0] || right).replace(TRAILING_NAME_NOTE, "").trim();
+  const stem = head.replace(ORGANIZATION_SUFFIXES, "");
+  if (SHORT_ORGANIZATIONS.has(head) || (left && REGIONAL_VENTURE_SHORT_NAME.test(head))) return false;
+  if (stem.length === 1) return true;
+  if (!NAME_INTERNAL_JOINS.has(join + right[0])) return false;
+  const separateNames = left && !BARE_ORGANIZATION_KIND.test(left) && investorName(head)
+    && (stem !== head || strongName(left));
+  return !separateNames;
+}
+
 function* organizations(candidate: string): Generator<string> {
   const text = candidate.trim();
   if (text.length > 192) return;
@@ -344,9 +355,8 @@ function* organizations(candidate: string): Generator<string> {
     const right = text.slice(join.index + join[0].length).trim();
     const weakJoin = join[0] === "和" || join[0] === "及";
     if (!left || !right || (!weakJoin && BARE_ORGANIZATION_KIND.test(right))) continue;
-    if (weakJoin && ([...right.replace(ORGANIZATION_SUFFIXES, "")].length === 1
-      || (NAME_INTERNAL_JOINS.has(join[0] + right[0]) && !INDEPENDENT_RIGHT_NAMES.test(right)))) continue;
     const first = investorName(left);
+    if (weakJoin && internalNameJoin(first, join[0], right)) continue;
     if (!(first ? weakJoin || strongName(first) : excludedParty(left))) continue;
     const rest = [...organizations(right)];
     if (!(rest.length ? weakJoin || rest.every(strongName) : excludedParty(right))) continue;
