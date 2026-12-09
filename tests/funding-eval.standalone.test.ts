@@ -406,3 +406,37 @@ test("production evaluation identifies only the pinned historical audit evidence
     await rm(temp, { recursive: true, force: true });
   }
 });
+
+test("production evaluation gates on actual merged rows and keeps warning removal separate", async () => {
+  const controls = evaluationControls();
+  const items = controls.map((item, index) => index < 18 ? item : {
+    ...item,
+    title: controls[0].title,
+    publishedAt: "2027-01-10T09:00:00+08:00",
+    gold: controls[0].gold,
+  });
+  const singleton = report("single", "白汀光电完成1亿元A轮融资", "single", "白汀光电", "A", "1亿元");
+  const enough = [...items, { ...singleton, summary: controls[0].summary,
+    gold: { ...singleton.gold, investors: ["北沐资本"] } }];
+  const tooFew = enough.map((item, index) => index < 18 ? item : { ...item, publishedAt: controls[0].publishedAt });
+
+  for (const suite of ["holdout", "audit"]) {
+    const result = await runEngine(enough, "--suite", suite);
+    assert.equal(result.coverage.multiRounds, 9);
+    assert.equal(result.grouping.ruleInternalSplit.n, 1);
+    assert.deepEqual([result.grouping.wrongMerges.n, result.grouping.wrongMerges.d], [0, 10]);
+    assert.equal(result.verdict, "通过", suite);
+    if (suite === "holdout") {
+      assert.equal(result.warningRemoval.recall.verdict, "通过");
+      assert.equal(result.warningRemoval.misSplit.d, 9);
+      assert.equal(result.warningRemoval.misSplit.verdict, "样本不足");
+    } else {
+      assert.equal(result.auditScope, "custom");
+      assert.equal(result.warningRemoval, null);
+    }
+    const short = await runEngine(tooFew, "--suite", suite);
+    assert.equal(short.preflightVerdict, "结构验证通过");
+    assert.deepEqual([short.grouping.wrongMerges.n, short.grouping.wrongMerges.d], [0, 9]);
+    assert.equal(short.verdict, "样本不足", suite);
+  }
+});
