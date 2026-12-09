@@ -979,7 +979,7 @@ test("history and a first-tranche receipt do not become the current round amount
     ["完成A轮融资，成立三年来已获得超3亿元融资。", null],
     ["完成A轮融资，此前完成1亿元天使轮融资。", null],
     ["完成A轮融资，公司去年完成1亿元天使轮融资。", null],
-    ["完成A轮融资，至此公司累计完成超3亿元融资。", null],
+    ["完成A轮融资，至此公司已完成超3亿元融资。", null],
     ["完成A轮融资，今年以来公司已完成两轮共3亿元融资。", null],
     ["完成A轮融资，本轮融资1亿元，公司去年完成5000万元天使轮融资。", "1亿元"],
     ["完成A轮融资，本轮金额2亿元，首期已到账5000万元。", "2亿元"],
@@ -1047,16 +1047,23 @@ test("weak investor joins preserve organization names and reject generic co-part
   }), []);
 });
 
-test("period markers alone preserve this round amount ahead of any later valuation", async () => {
+test("period markers exclude historical amounts while keeping explicit current rounds", async () => {
   const cases: [string, string | null][] = [
     ["今年以来首笔融资金额为1亿元，融资完成后的估值较上次融资时翻了一番并最终达到20亿元。", "1亿元"],
-    ["今年以来公司完成1亿元A轮融资。", "1亿元"],
-    ["至此本轮融资金额达到1亿元。", "1亿元"],
+    ["今年以来公司完成1亿元A轮融资。", null],
+    ["今年以来已获得3亿元融资。", null],
+    ["今年以来已获得3亿元融资，本轮融资5000万元。", "5000万元"],
+    ["今年以来本轮融资金额为1亿元。", "1亿元"],
+    ["今年以来此次融资金额为1亿元。", "1亿元"],
+    ["至此本轮融资金额达到1亿元。", null],
     ["今年以来公司融资总额为3亿元。", null],
     ["至此公司融资总计3亿元。", null],
     ["至此公司已完成超3亿元融资，总额为3亿元。", null],
     ["今年以来，公司融资总额为3亿元。", null],
-    ["至此公司已完成超3亿元融资。此前融资总额为8亿元。", "超3亿元"],
+    ["至此公司已完成超3亿元融资。此前融资总额为8亿元。", null],
+    ["至此融资规模已达10亿元。", null],
+    ["至此公司融资金额达到10亿元。", null],
+    ["至此公司已完成超3亿元融资，本轮融资5000万元。", "5000万元"],
     ["公司成立以来已获得3亿元融资。", null],
   ];
   const ids: string[] = [];
