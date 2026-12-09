@@ -1095,6 +1095,10 @@ test("only issuer naming or a delimited dateline resolves an attached time-like 
     { lead: "披露本轮融资。", prefix: "相同全名", merge: true },
     { lead: "完成3亿元B轮融资。", naming: (whole: string, short: string) => whole + "（简称“" + short + "”）。", merge: true },
     { lead: "披露本轮融资。", naming: (whole: string, short: string) => short + "的工商全称为「" + whole + "」。", merge: true },
+    { lead: "完成3亿元B轮融资。", naming: (whole: string, short: string) =>
+      whole + "（以下简称“" + short + "”）宣布完成3亿元B轮融资。", merge: true },
+    { lead: "披露本轮融资。", naming: (whole: string, short: string) =>
+      whole + "（简称“" + short + "”）。" + short + "和" + whole + "分头完成融资。" },
     { lead: "披露本轮融资。", naming: (whole: string, short: string) => "另一家公司的全称为「" + whole + "」。" + short + "专注研发。" },
     { lead: "完成3亿元B轮融资。", naming: (whole: string, short: string) =>
       whole + "（简称“" + short + "”）。" + whole + "与" + short + "并非同一主体。" },
