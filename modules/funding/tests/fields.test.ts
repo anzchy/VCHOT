@@ -1982,10 +1982,16 @@ test("a dated disclosure switches investor rounds only with a completed financin
 
 test("a dated settlement switches investors only for the round actually closed", async () => {
   const day = "2018-07-06";
+  const prior = "2018-07-05";
   const cases = [
     ["柏汀科技", "12月A+轮已完成交割", ["星湾资本"]],
     ["芹汀科技", "12月A+轮正式完成交割", ["星湾资本"]],
     ["青榆科技", "12月A+轮已正式完成交割", ["星湾资本"]],
+    ["青芷科技", "12月A+轮已正式交割", ["星湾资本"]],
+    ["桐芷科技", "12月A+轮已经正式交割", ["星湾资本"]],
+    ["杉芷科技", "2026年12月8日A+轮已经正式完成交割", ["星湾资本"]],
+    ["木芷科技", "12月A+轮正式交割", []],
+    ["柏芷科技", "12月A轮已正式交割", []],
     ["竹榆科技", "12月A+轮已经完成交割", ["星湾资本"]],
     ["莲榆科技", "12月A+轮计划正式完成交割", []],
     ["棠榆科技", "12月A+轮尚未正式交割", []],
@@ -1997,14 +2003,21 @@ test("a dated settlement switches investors only for the round actually closed",
     ["橙汀科技", "12月A轮已完成交割", []],
   ] as const;
   const expected = new Map<string, { round: string; investors: readonly string[] }>();
+  const expectedLinks = new Map<string, string | null>();
   for (const [company, settlement, investors] of cases) {
+    const early = await publish({ at: prior + "T01:00:00Z", title: company + "拟完成A轮融资" });
+    const final = await publish({ at: prior + "T02:00:00Z", title: company + "拟完成A+轮融资" });
     const id = await publish({
       at: day + "T02:00:00Z", title: company + "完成A轮及A+轮融资",
       summary: "A轮投资方名单刚披露，" + settlement + "，最新投资方为星湾资本。",
     });
     expected.set(id, { round: "A+", investors });
+    expectedLinks.set(early, null);
+    expectedLinks.set(final, id);
   }
   await rebuildFundingRounds();
+  const rumours = (await daily(prior)).rumours;
+  assert.deepEqual(new Map(rumours.map(({ id, confirmation }) => [id, confirmation?.id ?? null])), expectedLinks);
   const rows = (await daily(day)).rows;
   assert.deepEqual(new Map(rows.map(({ id, roundKey, investors }) => [id, { round: roundKey, investors }])), expected);
 });
