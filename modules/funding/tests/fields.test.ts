@@ -1053,3 +1053,27 @@ test("period markers alone preserve this round amount ahead of any later valuati
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("unfulfilled investment predicates do not emit investor names", async () => {
+  const cases: [string, string[]][] = [
+    ["高瓴未再次投资", []],
+    ["高瓴未再跟投", []],
+    ["高瓴没有继续追加投资", []],
+    ["高瓴暂未跟投", []],
+    ["高瓴并未再次投资", []],
+    ["由高瓴再次投资", ["高瓴"]],
+    ["由未来资产跟投", ["未来资产"]],
+    ["红杉中国领投、高瓴暂未跟投", ["红杉中国"]],
+  ];
+  const ids: string[] = [];
+  for (const [i, [clause]] of cases.entries()) {
+    const title = `投资否定测试公司${i}完成A轮融资`;
+    ids.push(await publish({ at: "2026-06-03T02:00:00Z", title, summary: `${title}，${clause}。` }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([clause, expected], i) => {
+    const actual = rows.get(ids[i]!)?.investors;
+    return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [[clause, expected, actual]];
+  }), []);
+});
