@@ -691,30 +691,42 @@ const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新
 const TIME_LIKE_PREFIX = /^(?:今日|刚刚|最新|突发)(?=[^|｜:：丨\s])/;
 
 const AFFILIATION_DENIAL = /互不关联|不存在关联|(?:并)?(?:无|没有|不存在|不具备)\s*(?:任何|直接|间接|股权|业务|投资|控制|隶属|或|、|\s)*(?:关联|关系)/;
-const SEPARATE_FINANCINGS = new RegExp(String.raw`(?:两|二|2)\s*(?:笔|次)\s*(?:${ONE_LABEL}(?:${SEP}${ONE_LABEL})*\s*轮\s*)?(?:融资|交易)[^。；;,，]{0,12}(?:各自|分别|相互|互相|彼此|独立|并非同一|不是同一)`, "i");
+const SEPARATE_FINANCINGS = new RegExp(String.raw`(?:两|二|2)\s*(?:笔|次)\s*(?:${ONE_LABEL}(?:${SEP}${ONE_LABEL})*\s*轮\s*)?(?:融资|交易)[^。；;]{0,12}(?:各自|分别|相互|互相|彼此|独立|并非同一|不是同一)`, "i");
 const CURRENT_EVENT_DETAIL = /^(?:本轮|本次|该轮|该笔|此次|这轮|这笔)(?:融资|募集|资金|交易|金额|投资方|由|将|用于)/;
 const AMOUNT_CONTINUATION = /^(?:(?:本轮|本次|该轮|该笔|此次|其)\s*)?(?:(?:融资|募资|增资|募集资金)\s*)?(?:总?金额|总额|规模|融资额|募资额)\s*(?:为|达|达到|约为|是|:)?/;
 
-function sameEventSummaryAmounts(summary: string, lead: string, issuer: string, stages: readonly string[], day: string) {
+const DISCLOSURE_ATTRIBUTION = /^(?:据|根据|按(?:照)?)\s*(?:其|该公司|公司|官方)?\s*(?:公告|披露|报道|通报|消息)(?:所述|所示|显示|称)?\s*/;
+const SINGLE_TRANSACTION_REFERENCE = new RegExp(String.raw`^(?:(?:上述)?这(?:一)?笔|该笔|上述同一笔|同一笔)\s*(?:${ONE_LABEL}\s*轮\s*)?(?:融资|交易)`, "i");
+
+function sameEventSummaryEvidence(summary: string, lead: string, issuer: string, stages: readonly string[], day: string) {
   const parts = nfkc(summary).split(/([，,。；;!！|｜])/);
   const first = parts.findIndex((part, index) => index % 2 === 0 && part.trim().replace(ATTRIBUTION, "") === lead);
   const amounts: string[] = [];
+  let referencesTransaction = false;
   for (let index = first + 2; first >= 0 && index < parts.length; index += 2) {
     const clause = parts[index]!.trim();
     if (!clause) continue;
     const event = independentFinancing(clause, summary, day);
     if (event && nameKey(event.subject) !== nameKey(issuer)) break;
     const named = labelRuns(event?.stageText ?? clause).flatMap(({ keys }) => keys);
-    if (SEPARATE_FINANCINGS.test(clause) && (!named.length || named.some((key) => stages.includes(key)))) return null;
+    // A counted subject and its predicate can be separated by a pause.
+    const next = /^[，,]$/.test(parts[index + 1] ?? "") ? parts[index + 2]?.trim() ?? "" : "";
+    const nextEvent = next && independentFinancing(next, summary, day);
+    const sameSentence = next && !nextEvent ? clause + "," + next : clause;
+    if (SEPARATE_FINANCINGS.test(sameSentence) && (!named.length || named.some((key) => stages.includes(key)))) return null;
     if (named.some((key) => !stages.includes(key))) break;
     if (DISTINCT_SUBJECT.test(clause) || AFFILIATION_DENIAL.test(clause)) return null;
-    const currentDetail = CURRENT_EVENT_DETAIL.test(clause);
-    if (AMOUNT_CONTINUATION.test(clause) && (currentDetail || /^[，,]$/.test(parts[index - 1]!))) {
-      const amount = exactFinancingAmount(clause);
+    const detail = clause.replace(DISCLOSURE_ATTRIBUTION, "");
+    if (!detail && next) continue;
+    const singularReference = SINGLE_TRANSACTION_REFERENCE.test(detail);
+    const currentDetail = singularReference || CURRENT_EVENT_DETAIL.test(detail);
+    referencesTransaction ||= singularReference;
+    if (AMOUNT_CONTINUATION.test(detail) && (currentDetail || /^[，,]$/.test(parts[index - 1]!))) {
+      const amount = exactFinancingAmount(detail);
       if (amount) amounts.push(amount);
     } else if (!currentDetail) break;
   }
-  return amounts;
+  return { amounts, referencesTransaction };
 }
 
 function trimHeadlinePrefix(text: string, summary: string, title: string, day: string) {
@@ -739,15 +751,16 @@ function trimHeadlinePrefix(text: string, summary: string, title: string, day: s
   const summaryStages = labelRuns(event?.stageText ?? disclosure).flatMap(({ keys }) => keys);
   const titleAmount = exactFinancingAmount(titleEvent.financingObject);
   const summaryAmount = exactFinancingAmount(event?.financingObject ?? disclosure);
-  const continuations = sameEventSummaryAmounts(summary, lead, shorter, titleStages, day);
+  const continuations = sameEventSummaryEvidence(summary, lead, shorter, titleStages, day);
   if (!continuations) return text;
-  const summaryAmounts = new Set(summaryAmount ? [summaryAmount, ...continuations] : continuations);
+  const summaryAmounts = new Set(summaryAmount ? [summaryAmount, ...continuations.amounts] : continuations.amounts);
   if (summaryAmounts.size > 1 || (titleAmount && summaryAmounts.size && !summaryAmounts.has(titleAmount))) return text;
   const sameStage = titleStages.length === 1 && summaryStages.length === 1 && titleStages[0] === summaryStages[0];
   if (/^(?:公布|披露|宣布|确认|完成)\s*(?:本轮|本次|该轮)\s*(?:融资|募资|增资)/.test(disclosure)) {
     return !summaryStages.length || sameStage ? stripped : text;
   }
-  return event && nameKey(event.subject) === nameKey(shorter) && sameStage && titleAmount && summaryAmounts.has(titleAmount)
+  return continuations.referencesTransaction && event && nameKey(event.subject) === nameKey(shorter)
+    && sameStage && titleAmount && summaryAmounts.has(titleAmount)
     ? stripped : text;
 }
 
