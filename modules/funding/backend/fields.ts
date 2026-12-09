@@ -188,12 +188,12 @@ const CURRENT_DISCLOSURE = /^(?:本轮|本次|此次)\s*(?:(?:融资|募资|增�
 const UNDISCLOSED_AMOUNT = /^(?:本轮|本次|此次)\s*(?:(?:融资|募资|增资)\s*)?(?:金额|额|规模)\s*(?:尚|暂)?未(?:予)?披露(?:$|[。;])/;
 const HISTORICAL_AMOUNT_NOTE = /^(?:历史(?:融资)?(?:数据|披露)?|(?:上一次|此前)交割)$/;
 const REFERENCE_TO_PRIOR_AMOUNT = /^(?:以上|上述|前述)(?:为|属于)\s*/;
-const FUNDING_TOPIC_SUBJECT = new RegExp(String.raw`^[^\d,。;]{0,32}?${COMPANY_NAME_KIND}\s*`);
 const FUNDING_TOPIC = new RegExp(String.raw`^(?:(?<action>(?:已|又|也|宣布|正式|刚刚|成功)*(?:完成|获(?:得)?|拿下|确认|披露))\s*(?:本轮\s*)?(?:${CANDIDATE.source}\s*)?)?(?<stage>${NAMED_STAGE.source}|新一轮)?\s*(?:融资|投资|募资|增资)`, "i");
+const FUNDING_TOPIC_SUBJECT = new RegExp(String.raw`^(?!\d)[^,。;]{0,32}?${COMPANY_NAME_KIND}\s*(?=${FUNDING_TOPIC.source.slice(1)}|${CURRENT_DISCLOSURE.source.slice(1)})`, "i");
 
 function fundingTopic(clause: string, company: string) {
   const text = clause.replace(/^(?:今年以来|至此)\s*/, "");
-  const subject = text.startsWith(company) ? company : text.match(FUNDING_TOPIC_SUBJECT)?.[0].trim();
+  const subject = text.match(FUNDING_TOPIC_SUBJECT)?.[0].trim() ?? (text.startsWith(company) ? company : undefined);
   const rest = subject ? text.slice(subject.length).trimStart() : text.replace(ISSUER_REFERENCE, "");
   const event = FUNDING_TOPIC.exec(rest)?.groups;
   const namedSubject = subject && subject.match(ISSUER_REFERENCE)?.[0] !== subject ? subject : undefined;
@@ -359,14 +359,14 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       if (source === body && confirmedStage) {
         const topic = fundingTopic(part.text, company);
         if (topic) {
-          const nextIssuerMatches = topic.subject ? sameFundingSubject(topic.subject, company) : sameIssuer;
+          const nextIssuerMatches: boolean = topic.subject ? sameFundingSubject(topic.subject, company) : sameIssuer;
           activeStage = topic.stage ?? (nextIssuerMatches === sameIssuer ? activeStage : undefined);
           sameIssuer = nextIssuerMatches;
         }
         // In a later clause a stage label alone cannot restore the issuer.
         if (!sameIssuer && index > 0) continue;
         // The initial named-stage disclosure still goes through pick's
-        // existing checks, including source-specific issuer aliases.
+        // existing checks when the summary spells out a short title name.
         if (!topic?.stage && (!sameIssuer || !sameNamedRound(confirmedStage, activeStage))) continue;
       }
       const disclosure = part.text.startsWith(company) ? part.text.slice(company.length).trimStart()
