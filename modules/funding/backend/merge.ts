@@ -407,7 +407,7 @@ const CALENDAR_MONTH = String.raw`(?:${CALENDAR_COUNT}|[本上下])月(?:\s*${CA
 const CALENDAR_WEEK = String.raw`(?:[本上下]${CALENDAR_WEEK_UNIT}(?:\s*${CALENDAR_WEEKDAY})?|${CALENDAR_WEEK_UNIT}\s*${CALENDAR_WEEKDAY})`;
 const CALENDAR_WINDOW = String.raw`(?:[上下]半年|第?${CALENDAR_COUNT}季度|${CALENDAR_MONTH}|${CALENDAR_WEEK}|${CALENDAR_DAY}|(?:${CALENDAR_COUNT}|半)(?:年|个月|季度|${CALENDAR_WEEK_UNIT}|天)|[本上下]季度|春节|年初|年内|年底|月底)`;
 const CALENDAR_OFFSET = "(?:前后|左右|过后|[之以]?[前后内])";
-const ROUND_DATE_SPAN = String.raw`(?:[在于]\s*)?(?:(?:未来|今后|接下来)\s*)?(?:${CALENDAR_YEAR}(?:\s*${CALENDAR_WINDOW})?|${CALENDAR_WINDOW}|近日|近期|今天|明天|明日|次日)(?:初|底|末)?(?:\s*${CALENDAR_OFFSET})?\s*`;
+const ROUND_DATE_SPAN = String.raw`(?:[在于]\s*)?(?:(?:未来|今后|接下来)(?:\s*的)?\s*)?(?:${CALENDAR_YEAR}(?:\s*${CALENDAR_WINDOW})?|${CALENDAR_WINDOW}|近日|近期|今天|明天|明日|次日)(?:初|底|末)?(?:\s*${CALENDAR_OFFSET})?\s*`;
 const ROUND_DATE = new RegExp(`^${ROUND_DATE_SPAN}`);
 const NEXT_CAPITAL_COMPLETION = "(?:已|正式|成功)?(?:完成|获得|获)";
 const CAPITAL_CLAUSE_TOKENS = new RegExp(String.raw`(?<date>${ROUND_DATE_SPAN})|[，,。；;！？!?]|(?=(?:而|但)(?:受资公司|本公司|本司|该公司|公司))|(?=(?:并且?|且|(?<![先随之以])[之以]?后)${NEXT_CAPITAL_COMPLETION})`, "g");
