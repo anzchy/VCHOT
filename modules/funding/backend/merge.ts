@@ -248,7 +248,7 @@ function summaryLead(summary: string, company?: string, day?: string, referenceI
  * is 未标注; a title with no stage reads the summary's lead sentence. The display keeps the source's wording.
  */
 export function readLabel(title: string, summary: string, company?: string, rumour = false, day?: string): RoundLabel {
-  const { text, stageText = text, lastHeadline } = selectDeal(nfkc(title), summary, day);
+  const { text, stageText = text, lastHeadline } = selectDeal(title, summary, day);
   const deal = stageText;
   const titleRuns = labelRuns(deal, !rumour);
   const referenceIssuer = !rumour && titleRuns.length ? company : undefined;
@@ -427,9 +427,22 @@ function namedSummaryDeal(title: string, summary: string, day?: string) {
   return name + " " + lead.slice(confirmation.done.index);
 }
 
+const CALENDAR_DATELINE = /^\s*(?:([0-9０-９]{4})\s*年\s*)?([0-9０-９]{1,2})\s*月\s*([0-9０-９]{1,2})\s*[日号]\s*[:：]\s*/;
+
+function stripCurrentDateline(title: string, day?: string) {
+  const match = CALENDAR_DATELINE.exec(title);
+  if (!match || !day) return title;
+  const [, year, month, date] = match;
+  const matchesDay = (!year || nfkc(year) === day.slice(0, 4))
+    && nfkc(month!).padStart(2, "0") === day.slice(5, 7)
+    && nfkc(date!).padStart(2, "0") === day.slice(8, 10);
+  // Slice the source string so its amount and investor spellings remain available.
+  return matchesDay ? title.slice(match[0].length) : title;
+}
+
 /** Select the transaction clause before reading the company, stage and amount. */
 function selectDeal(title: string, summary = "", day?: string): DealSelection {
-  const text = title.replace(FINANCE_COLUMN, "");
+  const text = nfkc(stripCurrentDateline(title, day)).replace(FINANCE_COLUMN, "");
   const clauses = titleClauses(text);
   // A valuation-only clause is a deal clause only when no clause names a deal.
   const index = clauses.findIndex((clause) => DEAL_WORD.test(clause));
@@ -1110,7 +1123,7 @@ export function orderedFundingReports(input: readonly FundingReport[]) {
 export function fundingReportSubject(report: FundingReport) {
   const title = nfkc(report.title);
   const day = beijingDate(report.published_at);
-  const { text: clause } = selectDeal(title, report.summary ?? "", day);
+  const { text: clause } = selectDeal(report.title, report.summary ?? "", day);
   const withoutAttribution = clause.replace(ATTRIBUTION, "");
   const withoutPrefix = trimHeadlinePrefix(withoutAttribution, report.summary ?? "", title, day);
   const deal = withoutPrefix.replace(ATTRIBUTION, "");
@@ -1162,8 +1175,8 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
       amount: null, amountReports: [], amountConflict: false, investors: [], supplementedOn: null, sectors: [],
     };
     const objectInvestorFallbacks = round?.objectInvestorFallbacks ?? new Set<string>();
-    const { text, stageText = text } = selectDeal(nfkc(report.title), report.summary ?? "", day);
-    addFundingFields(fields, report, stageText, company, roundEvidence, day, round?.day ?? day, hasStageList, objectInvestorFallbacks);
+    const { text, stageText = text } = selectDeal(report.title, report.summary ?? "", day);
+    addFundingFields(fields, { ...report, title: stripCurrentDateline(report.title, day) }, stageText, company, roundEvidence, day, round?.day ?? day, hasStageList, objectInvestorFallbacks);
     if (round) round.members.push(report);
     else rounds.push({
       companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),

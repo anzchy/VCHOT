@@ -53,7 +53,7 @@ export function mergeFundingRumours(input: readonly FundingReport[], rounds: rea
     const matches = matchingCompanyKeys(anchors, candidate);
     const companyKey = matches.length === 1 ? matches[0]! : report.article_id;
     if (matches.length === 0 && candidate.names.size) anchors.set(companyKey, candidate);
-    const { key: mergeKey } = readLabel(report.title, report.summary ?? "", company ?? undefined, true);
+    const { key: mergeKey } = readLabel(report.title, report.summary ?? "", company ?? undefined, true, day);
     const existing = rumours.find((rumour) =>
       rumour.day === day && rumour.companyKey === companyKey && rumour.mergeKey === mergeKey);
     if (existing) existing.members.push(report);
