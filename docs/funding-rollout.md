@@ -35,7 +35,7 @@ node scripts/eval-funding-engine.ts --candidate "$candidate" --suite "$suite" \
   --input "$fixture" --input-sha256 "$fixture_sha256" --final --output "$report"
 ```
 
-`$suite` 逐套取 `holdout`、`rumours`、`negatives`、`roundups`。从预检复制 `$fixture_sha256`。正式执行要求干净的候选工作树、相同的输入摘要和新的输出路径。报告含候选、Node 版本、输入摘要与适用硬门槛。进程退出码 2 表示命令或输入错误。成功产出 JSON 后以 `verdict` 判读，`warningRemoval` 另列留出集的召回和误拆门槛，线上观察证据另行归档。每套只运行一次正式评估。JSON 明细含原文标注与候选判读，应放在独立评估的证据目录。
+`$suite` 逐套取 `holdout`、`rumours`、`negatives`、`roundups`。从预检复制 `$fixture_sha256`。正式执行要求干净的候选工作树、相同的输入摘要和新的输出路径。报告含候选、Node 版本、输入摘要与适用硬门槛。进程退出码 2 表示命令或输入错误。成功产出 JSON 后以 `verdict` 判读。任一套观察到的错并、传闻误判、负面进展建行或汇总稿建行都列入 `zeroToleranceFailures`，总评失败。其余适用的硬门槛失败也计失败。若没有这些错误，`preflightVerdict` 或本套适用硬门槛的样本不足进入总评。开发套的最低分母来自字段精度，全量和留出套另要求至少 10 个实际合并行。`warningRemoval` 另列留出集的召回和误拆门槛，线上观察证据另行归档。每套只运行一次正式评估。JSON 明细含原文标注与候选判读，应放在独立评估的证据目录。
 
 | 输入 `{ "items": [...] }` | 填写口径 |
 |---|---|
@@ -47,7 +47,7 @@ node scripts/eval-funding-engine.ts --candidate "$candidate" --suite "$suite" \
 
 `detail.called` 是逐篇独立运行的分类、轮次和字段，供逐篇精度、正确填充和投资方召回计分。`confirmedRows` 和 `rumourRows` 来自整套输入分别经过生产合并，保留成员 ID、来源、合并键、末轮展示和确认链接。金额列同时给出生产选值及冲突披露；发布者为输入快照里的来源名。分组审计列出每个实际多成员行、成员的真实交易标注、错并及缺标注，真实交易分组列出缺行、误拆和规则内拆分。确认字段未标注时单列 `unevaluable`（存在读值）和 `missingGold`（缺金标）。有无法核对的读值时，该指标至多为样本不足。
 
-原 122 报道错并审计及 40 条开发子集是开放回归。分别以 `audit` 或 `dev` 运行，使用不同报告路径。
+原 122 报道错并审计及 40 条开发子集是开放回归。分别以 `audit` 或 `dev` 运行，使用不同报告路径。原 122 篇审计要求 `auditScope: historical-122`，由篇数、原始快照与历史标注的两个固定 SHA-256 共同确认。`auditScope: custom` 的结论仅覆盖该次自定义样本。
 
 ```bash
 node scripts/eval-funding-engine.ts --candidate "$candidate" --suite audit \
