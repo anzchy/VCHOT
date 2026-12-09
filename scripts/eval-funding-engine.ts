@@ -151,6 +151,9 @@ function coverageOf(samples: readonly Sample[], suite: Suite) {
     reports: samples.length, unlabelled: samples.length - labelled.length,
     missingRound: real.filter((gold) => !gold.round).length,
     missingCompany: real.filter((gold) => !gold.company).length,
+    missingLabel: real.filter((gold) => gold.label === undefined).length,
+    missingAmount: real.filter((gold) => gold.amount === undefined).length,
+    missingInvestors: real.filter((gold) => gold.investors === undefined).length,
     company: real.filter((gold) => gold.company).length,
     label: real.filter((gold) => gold.label && gold.label !== "未标注").length,
     amount: real.filter((gold) => gold.amount).length,
@@ -162,7 +165,8 @@ function coverageOf(samples: readonly Sample[], suite: Suite) {
     controls: real.length,
     roundups: labelled.filter((gold) => gold.kind === "roundup").length,
   };
-  const required = {
+  // Only classification counts can be checked against the gates before running the engine.
+  const inputMinimums = {
     dev: [],
     holdout: [],
     audit: [],
@@ -170,11 +174,12 @@ function coverageOf(samples: readonly Sample[], suite: Suite) {
     negatives: ["negatives", "controls"],
     roundups: ["roundups", "controls", "company"],
   } as const;
-  const short = required[suite].filter((key) => coverage[key] < minimum[key])
+  const short = inputMinimums[suite].filter((key) => coverage[key] < minimum[key])
     .map((key) => ({ key, n: coverage[key], min: minimum[key] }));
   const incomplete = coverage.unlabelled > 0
     || (["audit", "dev", "holdout"].includes(suite) && coverage.missingRound > 0)
-    || (["dev", "holdout", "roundups"].includes(suite) && coverage.missingCompany > 0);
+    || (["dev", "holdout", "roundups"].includes(suite) && coverage.missingCompany > 0)
+    || (["dev", "holdout"].includes(suite) && (coverage.missingLabel > 0 || coverage.missingAmount > 0 || coverage.missingInvestors > 0));
   return { coverage, short, verdict: short.length || incomplete ? "样本不足" : "结构验证通过" };
 }
 
