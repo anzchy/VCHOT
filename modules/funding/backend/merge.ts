@@ -385,6 +385,10 @@ const CAPITAL_SUBJECT = /^(?:受资公司|本公司|本司|该公司|公司)\s*/
 const COMPANY_BACKGROUND = /^(?:成立|总部|位于|是一家|专注|致力|注册于)/;
 const NAMED_SUBJECT_INTRO = new RegExp(String.raw`^["“「]?[\p{Script=Han}A-Za-z0-9]{2,30}?${COMPANY_NAME_END}["”」]?\s*${COMPANY_BACKGROUND.source.slice(1)}`, "u");
 const RELATED_SUBJECT_INTRO = /^(?:其|该公司|受资方)?(?:旗下|关联(?:公司|企业)|子公司|母公司)|^(?:另一家|另外一家)(?:公司|企业)/;
+const CAPITAL_LEGAL_SUBJECT = new RegExp(String.raw`^["“「]?(${LEGAL_NAME})["”」]?`);
+const FULL_NAME_DECLARATION = /^(?:的)?(?:工商)?全称(?:为|是)/;
+const LEGAL_REGION_PREFIX = new RegExp(`^(?:${REGIONS})(?:省|市)?`);
+const STATED_INDUSTRY = /^(?:专注|致力)于([\p{Script=Han}]{2,8}?)(?:研发|设计|制造|生产)/u;
 const CAPITAL_CLAUSES = /[，,。；;！？!?]|(?=(?:而|但)(?:受资公司|本公司|本司|该公司|公司))|(?=(?:并且?|且|(?<![先随])后)(?:已|正式|成功)?(?:完成|获得|获))/;
 const CAPITAL_ROUNDS = String.raw`${ROUND_NOUN}(?:${SEP}${ROUND_NOUN})*`;
 const CAPITAL_ROUND_SUBJECT = new RegExp(`^${CAPITAL_ROUNDS}\\s*`, "i");
@@ -398,6 +402,11 @@ const NON_PARTICIPANT = /^(?:投资方|原股东)(?:未|没有|不)参与/;
 const SECONDARY_CAPITAL = /^(?:完成的)?(?:(仅|只(?:是)?)(?:为)?)?(?:办理|完成)?(?:(?:存量(?:股份|股权)|老股)(?:划拨|转让|受让|出让|出售)|(?:划拨|转让|受让|出让|出售)(?:存量(?:股份|股权)|老股))/;
 
 function directedCapitalEvidence(summary: string, recipient: string, roundKey: string, bounded: boolean) {
+  const clauses = summary.split(CAPITAL_CLAUSES).map((part) => part.trim());
+  // Only paired aliases are collected in advance. A bare 全称 declaration may belong to another subject.
+  const pairedNames = clauses.filter((part) => !RELATED_SUBJECT_INTRO.test(part) && !part.includes("全称")).join("，");
+  const names = new Set(namesOf(recipient, pairedNames));
+  let adjacentIndustryName: string | undefined;
   let named = false;
   let own = bounded;
   let current = true;
@@ -406,17 +415,38 @@ function directedCapitalEvidence(summary: string, recipient: string, roundKey: s
   let finalRoundStatus: "completed" | "pending" | undefined;
   let secondary = false;
   let secondaryOnly = false;
-  for (const part of summary.split(CAPITAL_CLAUSES)) {
-    let clause = part.trim().replace(/^(?:并且?|且|但|而|后(?=(?:已|正式|成功)?(?:完成|获得|获)))\s*/, "");
+  for (const part of clauses) {
+    let clause = part.replace(/^(?:并且?|且|但|而|后(?=(?:已|正式|成功)?(?:完成|获得|获)))\s*/, "");
+    const priorIndustryName = adjacentIndustryName;
+    adjacentIndustryName = undefined;
+    if (RELATED_SUBJECT_INTRO.test(clause)) {
+      own = false;
+      continue;
+    }
     const quote = COMPANY_QUOTE.exec(clause);
-    const statedName = quote?.index === 0 && (quote[1] ?? quote[2]) === recipient ? quote[0] : recipient;
+    const legal = CAPITAL_LEGAL_SUBJECT.exec(clause);
+    if (legal?.[1]?.endsWith("股份有限公司") && priorIndustryName && COMPANY_BACKGROUND.test(clause.slice(legal[0].length).trim())
+        && (nameKey(legal[1]) === priorIndustryName || nameKey(legal[1].replace(LEGAL_REGION_PREFIX, "")) === priorIndustryName)) {
+      // Two adjacent introductions agree on an entire short name and the explicitly stated business, with an optional region.
+      names.add(nameKey(legal[1]));
+    }
+    const statedName = legal?.[1] && names.has(nameKey(legal[1])) ? legal[0]
+      : quote?.index === 0 && names.has(nameKey((quote[1] ?? quote[2])!)) ? quote[0] : recipient;
     const afterName = clause.startsWith(statedName) ? clause.slice(statedName.length).trim() : undefined;
     if (afterName !== undefined && (!afterName || /^[（(:：]/.test(afterName) || COMPANY_BACKGROUND.test(afterName)
         || CURRENT_CAPITAL_DEAL.test(afterName) || CAPITAL_ROUND_SUBJECT.test(afterName)
-        || CAPITAL_COMPLETION.test(afterName) || SECONDARY_CAPITAL.test(afterName))) {
+        || CAPITAL_COMPLETION.test(afterName) || SECONDARY_CAPITAL.test(afterName) || FULL_NAME_DECLARATION.test(afterName))) {
       named = own = true;
       clause = afterName;
-    } else if (RELATED_SUBJECT_INTRO.test(clause) || (!CAPITAL_SUBJECT.test(clause) && NAMED_SUBJECT_INTRO.test(clause))) {
+      if (FULL_NAME_DECLARATION.test(afterName)) {
+        for (const name of namesOf(recipient, afterName)) names.add(name);
+        continue;
+      }
+      const industry = STATED_INDUSTRY.exec(afterName)?.[1];
+      if (industry && statedName === recipient && recipient.endsWith("股份")) {
+        adjacentIndustryName = nameKey(recipient.slice(0, -2) + industry);
+      }
+    } else if (!CAPITAL_SUBJECT.test(clause) && NAMED_SUBJECT_INTRO.test(clause)) {
       // Even a background-only introduction changes the referent of a later 该公司.
       own = false;
       continue;
