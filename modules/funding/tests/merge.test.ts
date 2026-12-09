@@ -942,3 +942,33 @@ test("an independently described shorter issuer cannot corroborate the title's l
     members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
   }])), expected);
 });
+
+test("a calendar dateline uses the publication day without entering the issuer key", async () => {
+  const day = "2026-01-07";
+  const titleIssuer = "溪沚（苏州）科技有限公司";
+  const normalized = titleIssuer.normalize("NFKC");
+  const summary = titleIssuer + "披露本轮融资。";
+  const primary = await publish({ at: day + "T01:00:00Z", title: titleIssuer + "完成B轮融资" });
+  const todays = [];
+  for (const [i, label] of ["1月7日：", "１月７日: ", "2026年1月7日："].entries()) {
+    todays.push(await publish({ at: day + `T0${i + 2}:00:00Z`, source: 2,
+      title: label + titleIssuer + "完成4亿元B轮融资", summary: "本轮由松浦创投领投。",
+      ...(i === 1 ? { publicationTime: day } : {}) }));
+  }
+  for (const label of ["1月6日：", "1月8日：", "2025年1月7日："]) {
+    await publish({ at: day + "T06:00:00Z", title: label + titleIssuer + "完成6亿元C轮融资", summary });
+  }
+  const distinct = await publish({ at: day + "T08:00:00Z", title: "今日" + titleIssuer + "宣布：完成3亿元B轮融资",
+    summary: "今日" + titleIssuer + "完成B轮融资。" });
+  await rebuildFundingRounds();
+  const answer = await daily();
+  const members = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[primary, distinct]})`;
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount, investors }) => [id, {
+    company, roundKey, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), new Map([
+    [primary, { company: normalized, roundKey: "B", amount: "4亿元", investors: ["松浦创投"], members: [primary, ...todays].sort() }],
+    [distinct, { company: "今日" + normalized, roundKey: "B", amount: "3亿元", investors: [], members: [distinct] }],
+  ]));
+});
