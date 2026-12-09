@@ -212,3 +212,55 @@ test("production evaluation preflight checks gold denominators and refuses inval
   await assert.rejects(runEngine([{ ...item, gold: { ...item.gold, investors: "北沐资本" } }], "--suite", "holdout", "--validate-only"), /gold.investors/);
   await assert.rejects(runEngine([{ ...item, gold: { kind: "roundup" } }], "--suite", "rumours", "--validate-only"), /样本类型/);
 });
+
+test("production evaluation separates singleton precision from the merged row and audits wrong merges", async () => {
+  const first = { ...report("p1", "澄岭科技完成A轮融资", "round-1", "澄岭科技", "A", null),
+    gold: { kind: "confirmed", round: "round-1", company: "澄岭科技", label: "A", amount: null, investors: [] } };
+  const later = { ...report("p2", "澄岭科技完成1亿元A轮融资", "round-2", "澄岭科技", "A", "1亿元"),
+    publishedAt: "2026-12-02T09:00:00+08:00", summary: "本轮由北沐资本领投。",
+    gold: { kind: "confirmed", round: "round-2", company: "澄岭科技", label: "A", amount: "1亿元",
+      investors: ["北沐资本", "南屿资本"] } };
+  const result = await runEngine([first, later], "--suite", "holdout");
+  assert.equal(result.mode, "evaluation");
+  assert.equal(result.precision.amount.n, 1);
+  assert.equal(result.precision.amount.d, 1);
+  assert.equal(result.precision.amount.verdict, "样本不足");
+  assert.deepEqual([result.investorRecall.n, result.investorRecall.d], [1, 2]);
+  assert.equal(result.detail[0].called.amount, null);
+  assert.equal(result.detail[0].confirmedRowId, "p1");
+  assert.equal(result.confirmedRows[0].amount.text, "1亿元");
+  assert.equal(result.confirmedRows[0].mergeKey, "A");
+  assert.deepEqual(result.confirmedRows[0].members.map((m: { id: string }) => m.id), ["p1", "p2"]);
+  assert.deepEqual(result.confirmedRows[0].amountReports, [{ articleId: "p2", amount: "1亿元", publisher: "p2" }]);
+  assert.deepEqual(result.grouping.wrongMergeRows.map((r: { id: string }) => r.id), ["p1"]);
+  assert.equal(result.grouping.wrongMerges.verdict, "失败");
+
+  const audit = await runEngine([first, { ...later, gold: undefined }], "--suite", "audit");
+  assert.equal(audit.grouping.wrongMerges.d, 1);
+  assert.equal(audit.grouping.wrongMerges.verdict, "样本不足");
+  assert.deepEqual(audit.grouping.unauditedMergeRows[0].missing, ["p2"]);
+});
+
+test("production evaluation follows actual rumour links and scores exclusion controls", async () => {
+  const first = { ...report("r1", "青屿智造拟完成B轮融资", "B", "青屿智造", "B"),
+    gold: { kind: "rumour", pair: "own" } };
+  const confuser = { ...report("r2", "石湾智造拟完成B轮融资", "other", "石湾智造", "B"),
+    gold: { kind: "negative", trap: "fictional false positive" } };
+  const control = { ...report("r3", "青屿智造完成B轮融资", "B", "青屿智造", "B"),
+    publishedAt: "2026-12-03T09:00:00+08:00", gold: { kind: "confirmed", pair: "own" } };
+  const result = await runEngine([first, confuser, control], "--suite", "rumours");
+  assert.equal(result.rumourRows.find((row: { id: string }) => row.id === "r1").confirmationArticleId, "r3");
+  assert.deepEqual([result.classification.falseRumours.n, result.classification.falseRumours.d], [1, 2]);
+  assert.equal(result.classification.falseRumours.verdict, "失败");
+  assert.equal(result.classification.pairsAbsorbedInsideWindow.n, 1);
+  assert.equal(result.detail.find((row: { id: string }) => row.id === "r2").called.kind, "rumour");
+
+  for (const [suite, kind, key] of [
+    ["negatives", "negative", "negativesInConfirmedRows"], ["roundups", "roundup", "roundupsInConfirmedRows"],
+  ] as const) {
+    const wrong = { ...control, gold: { kind } };
+    const score = await runEngine([wrong], "--suite", suite);
+    assert.equal(score.classification[key].verdict, "失败");
+    assert.equal(score.detail[0].confirmedRowId, "r3");
+  }
+});
