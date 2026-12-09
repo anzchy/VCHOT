@@ -12,7 +12,8 @@ const PREVIEWER = "funding-previewer=yes";
 const row = (id: string, title: string, fields: Partial<FundingWindowRow> = {}): FundingWindowRow => ({
   id, title, summary: `${title}的摘要`, disclosedOn: "2025-03-02", publishedAt: "2025-03-02T02:00:00.000Z", dateOnly: false,
   company: "虚构公司", roundLabel: "A轮", roundKey: "A", filterBucket: "A轮",
-  source: { name: "融资测试源" }, publishers: ["融资测试源"], ...fields,
+  source: { name: "融资测试源" }, publishers: ["融资测试源"], amount: null, amountTier: null,
+  amountDisclosures: [], investors: [], supplementedOn: null, sectors: [], ...fields,
 });
 const windowFields: Pick<FundingWindow, "previousDisclosureDay" | "requestedDay" | "window" | "availableKeys" | "rumours"> = {
   rumours: [], previousDisclosureDay: null, requestedDay: "2025-03-02", window: { kind: "daily", key: "2025-03-02", start: "2025-03-02", end: "2025-03-02" }, availableKeys: ["2025-03-02"],
@@ -93,7 +94,7 @@ test("the preview names the round, opens its primary report and lists its unique
   assert.match($("main").text(), /1 笔融资/);
   const link = $('a[href="/items/primary-1"]');
   assert.equal(link.text().trim(), "云湾科技");
-  assert.equal(link.closest("h2").next().text(), "虚构行业动态", "the headline is ordinary text below the company link");
+  assert.equal(link.next("p").text(), "虚构行业动态", "the headline is ordinary text below the company link");
   assert.match($("main").text(), /轮次未标注/);
   assert.match($("main").text(), /标签来自模型/);
   assert.match($("details > summary").text(), /2 家报道/);
@@ -109,8 +110,8 @@ test("joint reports with an unknown last round show an unspecified round and a s
   const res = await get("/preview/daily", PREVIEWER);
   assert.equal(res.status, 200, web.logs());
   const $ = cheerio.load(await res.text());
-  const first = $('a[href="/items/joint-first"]').closest("li");
-  const second = $('a[href="/items/joint-second"]').closest("li");
+  const first = $('a[href="/items/joint-first"]').closest("tr");
+  const second = $('a[href="/items/joint-second"]').closest("tr");
   assert.match(first.text(), /轮次未标注/);
   assert.match(first.text(), /A轮（标签来自模型）/);
   assert.doesNotMatch(first.text(), /天使轮/);

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 灰度融资页的静态示意。数据为虚构。 -->
+<!-- 灰度融资页的静态示意。表格使用容器的全部内容宽度。数据为虚构。 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -14,9 +14,12 @@
   .funding nav form { display: flex; flex-wrap: wrap; gap: 8px; }
   .funding nav :is(a, select, button) { border: 1px solid var(--line-strong); border-radius: 9999px; padding: 8px 14px; color: var(--ink-2); background: var(--surface); font: inherit; text-decoration: none; }
   .funding nav a[aria-current] { background: var(--bg-sunk); font-weight: 600; }
-  .funding article { border-block-start: 1px solid var(--line-soft); padding-block: 16px; }
-  .funding article h2 { margin: 4px 0 0; font: 650 var(--text-ui-subheading-sm)/1.5 system-ui; }
-  .funding article h2 + p { margin-top: 0; font-size: var(--text-ui-body-sm); }
+  .funding-table { overflow-x: auto; }
+  .funding table { width: 100%; min-width: 680px; table-layout: fixed; border-collapse: collapse; overflow-wrap: anywhere; }
+  .funding :is(th, td) { border-block-end: 1px solid var(--line-soft); padding: 12px 8px; text-align: start; vertical-align: top; }
+  .funding td p { margin: 4px 0 0; font-size: var(--text-ui-caption-lg); }
+  .funding summary { cursor: pointer; }
+  .funding td ul { list-style: none; padding: 0; }
 </style>
 </head>
 <body>
@@ -36,22 +39,35 @@
       <button type="button">前往</button>
     </form>
   </nav>
-  <article>
-    <p><time datetime="2025-01-02T02:00:00Z">1月2日 10:00</time> · A+/A++轮</p>
-    <h2><a href="#article">云湾科技</a></h2>
-    <p>云湾科技完成 A+/A++ 轮融资</p>
-    <p>云湾科技研发用于工业检测的光学组件。</p>
-    <details>
-      <summary>2 家报道</summary>
-      <ul><li>虚构创投报</li><li>虚构商业报</li></ul>
-    </details>
-  </article>
-  <article>
-    <p><time datetime="2025-01-02">1月2日</time> · 轮次未标注 <span style="color:var(--ink-4)">A轮（标签来自模型）</span></p>
-    <h2><a href="#joint">云岬材料</a></h2>
-    <p>云岬材料宣布连续完成三轮融资</p>
-    <p>虚构商业报</p>
-  </article>
+  <div class="funding-table" role="region" aria-label="融资轮次表" tabindex="0">
+    <table>
+      <colgroup>
+        <col style="width:15%"><col style="width:23%"><col style="width:9%"><col style="width:11%">
+        <col style="width:10%"><col style="width:11%"><col style="width:12%"><col style="width:9%">
+      </colgroup>
+      <thead><tr>
+        <th scope="col">项目</th><th scope="col">业务简述</th><th scope="col">轮次</th><th scope="col">赛道</th>
+        <th scope="col">日期</th><th scope="col">金额</th><th scope="col">投资方</th><th scope="col">来源</th>
+      </tr></thead>
+      <tbody>
+        <tr>
+          <td><a href="#article">云湾科技</a><p>云湾科技完成 A+/A++ 轮融资</p><p><time datetime="2025-01-03">补充于 01-03</time></p></td>
+          <td>研发用于工业检测的光学组件。</td><td>A+/A++轮</td><td>半导体、智能制造</td>
+          <td><time datetime="2025-01-02T02:00:00Z">1月2日 10:00</time></td>
+          <td>2 亿元<details><summary>多源口径不一</summary>
+            <ul><li><a href="#first-amount">虚构创投报 · 2 亿元</a></li><li><a href="#second-amount">虚构商业报 · 3 亿元</a></li></ul>
+          </details></td>
+          <td>暮湾创投、远汀基金</td>
+          <td><details><summary>2 家报道</summary><ul><li>虚构创投报</li><li>虚构商业报</li></ul></details></td>
+        </tr>
+        <tr>
+          <td><a href="#joint">云岬材料</a><p>云岬材料宣布连续完成三轮融资</p></td>
+          <td>—</td><td>轮次未标注<p>A轮（标签来自模型）</p></td><td>新材料</td>
+          <td><time datetime="2025-01-02">1月2日</time></td><td>未披露</td><td>—</td><td>虚构商业报</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
   <details>
     <summary>传闻（1 条）</summary>
     <ul>

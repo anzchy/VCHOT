@@ -19,6 +19,15 @@ export interface FundingWindowRow {
   roundKey: string;
   filterBucket: FundingBucket;
   publishers: string[];
+  amount: string | null;
+  amountTier: "fuzzy" | "approximate" | "exact" | null;
+  investors: string[];
+  /** Distinct sector tags in taxonomy order. Each listed sector counts this round once. */
+  sectors: string[];
+  /** Latest Beijing date that improved the amount or added an investor, after first disclosure. */
+  supplementedOn: string | null;
+  /** Competing disclosures at the selected tier and currency. Empty when there is no dispute. */
+  amountDisclosures: Array<{ articleId: string; publisher: string; amount: string }>;
 }
 
 export interface FundingWindowRumour {

@@ -70,7 +70,7 @@ async function daily(): Promise<FundingWindow> {
 
 test("the earliest confirmation links the round and related reports count once per publisher", async () => {
   const main = await publish({ at: "2025-08-01T02:00:00Z", title: "玄湾科技完成A轮融资" });
-  await publish({ at: "2025-08-01T03:00:00Z", title: "玄湾科技获A轮融资", source: 1 });
+  const next = await publish({ at: "2025-08-01T03:00:00Z", title: "玄湾科技获A轮融资", source: 1 });
   const member = await publish({ at: "2025-08-01T04:00:00Z", title: "玄湾科技宣布完成A轮融资", source: 2 });
   await rebuildFundingRounds();
 
@@ -82,6 +82,17 @@ test("the earliest confirmation links the round and related reports count once p
 
   await setVisibility(member, { visibility: "withdrawn", reason: "撤回虚构转载", version: 0 }, "test");
   assert.ok(!(await daily()).rows.some(({ id }) => id === main), "withdrawal of a secondary member hides the whole round");
+  await rebuildFundingRounds();
+  assert.deepEqual((await daily()).rows.map(({ id, publishers }) => ({ id, publishers })), [
+    { id: main, publishers: ["虚构创投报"] },
+  ], "the withdrawn publisher is excluded when the round reappears");
+
+  await setVisibility(main, { visibility: "withdrawn", reason: "撤回虚构首篇", version: 0 }, "test");
+  assert.equal((await daily()).count, 0, "there is no stale primary link before rebuilding");
+  await rebuildFundingRounds();
+  assert.deepEqual((await daily()).rows.map(({ id, publishers }) => ({ id, publishers })), [
+    { id: next, publishers: ["虚构创投报"] },
+  ], "the earliest remaining public confirmation takes over");
 });
 
 test("company aliases need explicit evidence and cannot bridge two anchors", async () => {

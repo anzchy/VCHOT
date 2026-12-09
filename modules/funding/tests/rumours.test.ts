@@ -1537,7 +1537,7 @@ test("the server renders guarded rumours below confirmed rounds", {
   await publish(title, day + "T01:00:00Z");
   await publish("潮湾光学正在洽谈A轮融资", day + "T02:00:00Z", 2);
   await publish("云洲光学募资有望超40亿元", day + "T03:00:00Z");
-  const target = await publish("潮湾光学完成A轮融资", "2025-08-03T01:00:00Z");
+  const target = await publish("潮湾光学完成2亿元A轮融资", "2025-08-03T01:00:00Z", 0, "本轮由云杉资本领投。");
   await publish("汐汀光学洽谈A轮融资", "2025-08-04T01:00:00Z");
   await rebuildFundingRounds();
 
@@ -1552,8 +1552,9 @@ test("the server renders guarded rumours below confirmed rounds", {
 
   const page = await render();
   assert.match(page("main").text(), /1 笔融资/);
-  assert.match(page("main h2").text(), /云洲光学/);
-  assert.doesNotMatch(page("main > *").find("h2").text(), /潮湾光学/);
+  const table = page('main [role="region"][aria-label="融资轮次表"]');
+  assert.match(table.text(), /云洲光学/);
+  assert.doesNotMatch(table.text(), /潮湾光学/);
   const block = page("main details").filter((_, el) => page(el).children("summary").text().includes("传闻"));
   assert.equal(block.length, 1);
   assert.equal(block.attr("open"), undefined);
@@ -1561,6 +1562,11 @@ test("the server renders guarded rumours below confirmed rounds", {
   assert.ok(block.text().includes(title));
   assert.match(block.text(), /虚构创投报.*虚构商业报/s);
   assert.match(block.find(`a[href="/items/${target}"]`).text(), /已于.*确认/);
+
+  const confirmedPage = await render("/preview/daily/2025-08-03");
+  const confirmedRow = confirmedPage(`main table a[href="/items/${target}"]`).closest("tr");
+  assert.match(confirmedRow.text(), /2亿元/);
+  assert.match(confirmedRow.text(), /云杉资本/);
 
   await setVisibility(target, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
   const after = await render();
