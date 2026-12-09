@@ -1200,6 +1200,39 @@ test("coordinated financing keeps explicit completed deals before later company 
   }, { rows, links });
 });
 
+
+test("coordinated rounds distinguish future-dated financing from future-dated proceeds", async () => {
+  const day = "2019-07-02";
+  const next = "2019-07-03";
+  const at = next + "T01:00:00Z";
+  const rows = new Map<string, string>();
+  const links = new Map<string, { id: string; disclosedOn: string } | null>();
+  const cases = [
+    ["涵波股份", "拟于今年下半年完成融资", "拟于今年下半年用于扩产"],
+    ["林汀股份", "计划于未来半年完成融资", "计划于未来半年用于后续融资"],
+    ["松澜股份", "拟于明年第一季度交割", "拟于明年第一季度投入扩产"],
+    ["古月股份", "计划于2026年二季度交割", "计划于2026年二季度用于扩产"],
+  ] as const;
+  for (const [name, pending, purpose] of cases) {
+    for (const [company, summary, confirmed] of [
+      [name, `${name}成立于2016年。B轮${pending}。`, false],
+      [`${name.slice(0, -2)}科技`, `${name.slice(0, -2)}科技完成B轮融资。B轮${purpose}。`, true],
+    ] as const) {
+      const rumour = await publish(`${company}洽谈B轮融资`, day + "T01:00:00Z");
+      const id = await publish(`“南湾资本”完成对「${company}」的股权及B轮投资`, at, 0, summary);
+      if (confirmed) rows.set(id, company);
+      links.set(rumour, confirmed ? { id, disclosedOn: next } : null);
+    }
+  }
+  await rebuildFundingRounds();
+  const first = await window(`daily?key=${day}`);
+  const second = await window(`daily?key=${next}`);
+  assert.deepEqual({
+    rows: new Map(second.rows.map(({ id, company }) => [id, company])),
+    links: new Map(first.rumours.map(({ id, confirmation }) => [id, confirmation])),
+  }, { rows, links });
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
