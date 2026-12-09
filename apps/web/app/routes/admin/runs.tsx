@@ -3,12 +3,13 @@ import { SITE } from "@aihot/site";
 import { useFetcher } from "react-router";
 import { useEffect } from "react";
 import type { Route } from "./+types/runs";
-import type { AdminDeliveryIssue, AdminReceiptIssue, AdminRuns } from "@aihot/contracts/admin";
+import type { AdminDeliveryIssue, AdminFundingHealth, AdminReceiptIssue, AdminRuns } from "@aihot/contracts/admin";
 import { adminGet } from "../../lib/admin.server";
 import { useAdminAction } from "../../features/admin/action";
 import { ago, bj, duration, num } from "../../features/admin/format";
 import { AdminPage, Badge, Button, Card, DataTable, Dot, Empty, Field, Json, ReasonDialog, Select, Stat, Time } from "../../features/admin/ui";
 import { Link } from "../../lib/link";
+import { useT } from "../../lib/i18n";
 
 
 export async function loader({ request }: Route.LoaderArgs) {
@@ -18,6 +19,48 @@ export async function loader({ request }: Route.LoaderArgs) {
 export const meta: Route.MetaFunction = () => [{ title: `运行 · ${SITE.name} 后台` }];
 
 const STATE_LABEL: Record<string, string> = { created: "排队", retry: "等待重试", active: "执行中" };
+
+const SKIP_REASON_EN: Record<string, string> = {
+  负面进展: "Negative development",
+  上市计划: "Listing plan",
+  汇总标题: "Roundup",
+  标题列出多家公司: "Several companies in the headline",
+  复合范围且标题没有单笔交易的证据: "No single deal in a composite report",
+  传闻: "Rumour",
+  读不出公司: "Company not recognized",
+};
+
+function FundingHealth({ health }: { health: AdminFundingHealth }) {
+  const t = useT();
+  const { lastSuccess, oldestPendingChangeAt } = health;
+  const skipped = Object.entries(lastSuccess?.skipped ?? {}).sort(([, a], [, b]) => b - a);
+  return (
+    <Card className="mb-5" title={t("融资解析健康", "Funding parsing health")}>
+      <dl className="grid grid-cols-2 gap-4 text-ui-label lg:grid-cols-4">
+        <div>
+          <dt className="text-ink-3">{t("最近成功重建", "Last successful rebuild")}</dt>
+          <dd>{lastSuccess ? <time className="num" dateTime={lastSuccess.at}>{bj(lastSuccess.at, true)}</time>
+            : t("尚无成功重建", "No successful rebuild yet")}</dd>
+        </div>
+        <div>
+          <dt className="text-ink-3">{t("最旧未处理变化", "Oldest unapplied change")}</dt>
+          <dd>{oldestPendingChangeAt ? <time className="num" dateTime={oldestPendingChangeAt}>{bj(oldestPendingChangeAt, true)}</time>
+            : t("无待处理变化记录", "No unapplied change recorded")}</dd>
+        </div>
+        {lastSuccess && <>
+          <div><dt className="text-ink-3">{t("疑似漏收", "Possible omissions")}</dt><dd className="num">{num(lastSuccess.suspectedMissed)}</dd></div>
+          <div><dt className="text-ink-3">{t("汇总稿", "Roundups")}</dt><dd className="num">{num(lastSuccess.roundups)}</dd></div>
+        </>}
+      </dl>
+      {lastSuccess && <div className="mt-4">
+        <DataTable dense rows={skipped} rowKey={([reason]) => reason} empty={t("没有按规则跳过的文章", "No articles skipped by the rules")} columns={[
+          { key: "reason", label: t("跳过原因", "Skip reason"), render: ([reason]) => t(reason, SKIP_REASON_EN[reason] ?? reason) },
+          { key: "count", label: t("篇数", "Articles"), align: "right", render: ([, count]) => num(count) },
+        ]} />
+      </div>}
+    </Card>
+  );
+}
 
 export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
   const refresh = useFetcher<typeof loader>();
@@ -55,6 +98,8 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
         <Stat label="回执结果未知" value={num(r.receipts.issues.filter((x) => x.status === "unknown").length)} tone={r.receipts.issues.some((x) => x.status === "unknown") ? "bad" : "ok"} hint={`7 天 ${num(Object.values(r.receipts.counts).reduce((a, b) => a + b, 0))} 次付费请求`} />
         <Stat label="投递待核实" value={num(r.deliveries.filter((d) => d.status === "unknown").length)} tone={r.deliveries.some((d) => d.status === "unknown") ? "bad" : "ok"} />
       </div>
+
+      {r.fundingHealth && <FundingHealth health={r.fundingHealth} />}
 
       {r.grouping.waiting > 0 && (
         <Card className="mb-5" title="等待去重确认的精选" right={<span>{num(r.grouping.waiting)} 条等待 · {num(r.grouping.needsAttention)} 条超过 10 分钟</span>} pad={false} scrollable>
