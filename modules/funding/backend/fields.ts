@@ -43,18 +43,20 @@ const NAMED_ROUND_CUE = /(?:(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?|(?:天使|种子)
 const ROUND_AFTER_AMOUNT = new RegExp(`^\\s*${NAMED_ROUND_CUE.source}`, "i");
 const ROUND_ACTIVITY = /^(?:的\s*)?(?:意向|路演|洽谈|授信|申请|计划|可行性论证|首期(?:交割|到账))/;
 const DENIED_AMOUNT_LEAD = new RegExp(String.raw`(?:否认|未(?:曾|能)?)(?:${NAMED_ROUND_CUE.source}|已经|已|曾经|曾|正式|宣布|完成|获(?:得)?|拿下|本轮|本次|此次|融资|总(?:额|规模|金额)|规模|金额|为|\s)*$`, "i");
-const ROUND_COORDINATION = /^(?:并(?:且)?|且|但(?:是)?|同时|随后)\s*(?=\S)/;
+const ROUND_CONJUNCTION = "(?:并(?:且)?|且|但(?:是)?|同时|随后)";
+const ROUND_COORDINATION = new RegExp(String.raw`^${ROUND_CONJUNCTION}\s*(?=\S)`);
 const ROUND_ADJUNCT = /^(?:由(?!于)|(?:(?:本轮|融资|募集)?资金)?(?:将)?用于)\s*(?=\S)/;
 const ROUND_CLOSURE = /^(?:已)?(?:完成|交割|到账|落地)/;
 const ROUND_REFERENCE = "(?:该轮|本轮|此次|本次|这(?:笔|轮)|上述|该笔)";
 const DENIAL_PREDICATE = String.raw`(?:公司|该公司|其)?\s*否认(?:已经|已|曾|此前|完成|获(?:得)?|${ROUND_REFERENCE}|\s)*`;
 const INCOMPLETE_PREDICATE = String.raw`(?:尚|仍|实际)?\s*未(?:曾|能)?`;
+const DENIAL_OBJECT_BOUNDARY = String.raw`(?:\s*的\s*(?:消息|报道|传闻))?(?=\s*(?:$|${ROUND_CONJUNCTION}))`;
 const DENIED_ROUND = new RegExp([
   String.raw`^(?:的\s*)?(?:消息|报道)(?:并)?不实`,
-  String.raw`^${DENIAL_PREDICATE}(?:融资|交易)`,
-  String.raw`^${INCOMPLETE_PREDICATE}(?:交割|到账|落地|完成(?=$|\s*(?:${ROUND_REFERENCE}|融资|交易|交割|到账|落地)))`,
+  String.raw`^${DENIAL_PREDICATE}(?:融资|交易)${DENIAL_OBJECT_BOUNDARY}`,
+  String.raw`^${INCOMPLETE_PREDICATE}(?:交割|到账|落地|完成(?:\s*${ROUND_REFERENCE}?\s*(?:融资|交易|交割|到账|落地))?)${DENIAL_OBJECT_BOUNDARY}`,
 ].join("|"));
-const DENIED_NAMED_ROUND = new RegExp(String.raw`^(?:${DENIAL_PREDICATE}|${INCOMPLETE_PREDICATE}完成\s*)(${NAMED_ROUND_CUE.source})`, "i");
+const DENIED_NAMED_ROUND = new RegExp(String.raw`^(?:${DENIAL_PREDICATE}|${INCOMPLETE_PREDICATE}完成\s*)(${NAMED_ROUND_CUE.source})${DENIAL_OBJECT_BOUNDARY}`, "i");
 const DIRECT_COMPLETION = /^(?:今年以来\s*)?(?<subject>.*?)(?:\s|已|又|也|宣布|正式|刚刚|成功)*(?:完成|获得?|拿下)\s*(?:(?<measure>(?:融资)?(?:总额|总金额|总规模|规模|金额))\s*为?\s*)?$/;
 const COMPANY_NAME_KIND = "(?:公司|集团|科技|股份|资本|银行|企业)";
 const COMPANY_NAME_END = new RegExp(`${COMPANY_NAME_KIND}$`);
