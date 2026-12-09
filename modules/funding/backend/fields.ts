@@ -740,9 +740,15 @@ function* clauseInvestors(text: string, company: string) {
 
 const DATED_ROUND_TOPIC = new RegExp(String.raw`^(?:(?:19|20)\d{2}\s*年\s*)?${FINANCING_MONTH}\s*(${NAMED_STAGE.source})\s*`, "i");
 
+const DATED_FUNDING_AMOUNT = new RegExp("^\\s*(?:" + CANDIDATE.source + ")?\\s*$");
+
 function datedInvestorRound(clause: string): string | undefined {
   const topic = DATED_ROUND_TOPIC.exec(clause);
-  if (topic && FUNDING_TOPIC.exec(clause.slice(topic[0].length))?.groups?.action) return topic[1];
+  if (!topic) return undefined;
+  const predicate = clause.slice(topic[0].length);
+  const event = FUNDING_TOPIC.exec(predicate);
+  if (event && COMPLETED_FINANCING.test(event.groups?.action ?? "")
+    && DATED_FUNDING_AMOUNT.test(predicate.slice(event[0].length))) return topic[1];
   return undefined;
 }
 
