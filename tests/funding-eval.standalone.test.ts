@@ -209,6 +209,7 @@ test("production evaluation preflight checks gold denominators and refuses inval
   assert.match(result.evidence.input.sha256, /^[a-f0-9]{64}$/);
   assert.equal(result.coverage.amount, 1);
   assert.equal(result.coverage.investors, 0);
+  assert.equal(result.coverage.missingInvestors, 1);
   assert.equal(result.verdict, "样本不足");
   assert.equal(result.detail, undefined);
   await assert.rejects(runEngine([item, item], "--suite", "holdout", "--validate-only"), /重复 ID/);
@@ -352,7 +353,9 @@ test("production evaluation fails on observed zero-tolerance errors outside thei
       key: "roundupsInConfirmedRows", preflight: "样本不足" },
   ];
   for (const { suite, items, key, preflight } of cases) {
-    const result = await runEngine(items, "--suite", suite);
+    const unlabelled = { ...report("unknown", "白汀光电", ""), gold: undefined };
+    const input = preflight === "样本不足" ? [...items, unlabelled] : items;
+    const result = await runEngine(input, "--suite", suite);
     assert.equal(result.preflightVerdict, preflight);
     assert.equal(result.classification[key].n, 1, key);
     assert.equal(result.verdict, "失败", key);
