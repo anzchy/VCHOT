@@ -477,3 +477,24 @@ test("production evaluation counts reads against explicit empty gold in field pr
   assert.equal(unknown.precision.investors.unevaluable, 1);
   assert.equal(unknown.verdict, "样本不足");
 });
+
+test("production evaluation checks for required field labels independent of candidate reads", async () => {
+  const controls = evaluationControls();
+  const extra = { ...report("no-read", "白汀光电", "no-read", "白汀光电", "未标注"),
+    gold: { kind: "confirmed", round: "no-read", company: "白汀光电", label: "未标注", amount: null, investors: [] } };
+  assert.equal((await runEngine([...controls, extra], "--suite", "holdout")).verdict, "通过");
+  for (const key of ["amount", "investors", "label"] as const) {
+    const missing = { ...extra, gold: { ...extra.gold, [key]: undefined } };
+    const pre = await runEngine([...controls, missing], "--suite", "holdout", "--validate-only");
+    assert.equal(pre.verdict, "样本不足", key);
+    const result = await runEngine([...controls, missing], "--suite", "holdout");
+    assert.equal(result.precision.amount.d, 20);
+    assert.equal(result.precision.investors.d, 20);
+    assert.equal(result.verdict, "样本不足", key);
+  }
+  const bad = controls.map((item, index) => index < 3 ? { ...item, gold: { ...item.gold, amount: "3亿元" } } : item);
+  const failed = await runEngine([...bad, { ...extra, gold: { ...extra.gold, label: undefined } }], "--suite", "holdout");
+  assert.equal(failed.preflightVerdict, "样本不足");
+  assert.deepEqual([failed.precision.amount.n, failed.precision.amount.d], [17, 20]);
+  assert.equal(failed.verdict, "失败");
+});
