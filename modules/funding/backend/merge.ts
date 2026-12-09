@@ -436,7 +436,13 @@ function selectDeal(title: string, summary = "", day?: string): DealSelection {
   if (negativeProgress(first) || closed || ongoing || FUNDING_COUNT_LEAD.test(first)) {
     const named = clauses.slice(index + 1).find((clause) => independentFinancing(clause, summary, day));
     if (named) return singleDeal(named, summary, day);
-    if (FUNDING_COUNT_LEAD.test(first)) return { text: namedSummaryDeal(text, summary, day) ?? first };
+    if (FUNDING_COUNT_LEAD.test(first)) {
+      const disclosed = namedSummaryDeal(text, summary, day);
+      if (!disclosed) return { text: first };
+      // The selected predicate came from the summary. Keep its stage projection
+      // here, and leave source-anchored field evidence to the summary path.
+      return { text: disclosed, stageText: independentFinancing(disclosed, summary, day)?.stageText };
+    }
     if (closed || (ongoing && !NEGATIVE.test(first))) return { text: first + " " + next };
   }
   return singleDeal(first, summary, day);

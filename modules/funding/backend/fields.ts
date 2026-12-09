@@ -799,12 +799,12 @@ export function fundingSectors(members: readonly { tags: string[] }[], roundTags
   return TOPIC_TAGS.filter((tag) => tags.has(tag) && !roundTags.includes(tag));
 }
 
-// Only a named investor inside a verified headline object can use this punctuation form.
-const HEADLINE_INVESTOR_NAME = new RegExp(INVESTOR_NAME.source.replaceAll(NAME_CHAR, NAME_CHAR.replace("'-]", "':-]")), "u");
+// Only a named investor inside a verified financing object can use this punctuation form.
+const OBJECT_INVESTOR_NAME = new RegExp(INVESTOR_NAME.source.replaceAll(NAME_CHAR, NAME_CHAR.replace("'-]", "':-]")), "u");
 
-function* headlineInvestors(name: string) {
+function* objectInvestors(name: string) {
   if (/\p{L}:\p{L}/u.test(name)) {
-    const named = investorName(name, HEADLINE_INVESTOR_NAME);
+    const named = investorName(name, OBJECT_INVESTOR_NAME);
     if (named) yield named;
   } else {
     yield* investorList(name);
@@ -822,7 +822,7 @@ export function addFundingFields(
   const improvedAmount = addAmount(fields, report.article_id, amount);
   const before = fields.investors.length;
   const stated = [...readInvestors(summary, company, round.key, !!round.multi)];
-  const investors = stated.length || !round.investorObject ? stated : headlineInvestors(round.investorObject.investor);
+  const investors = stated.length || !round.investorObject ? stated : objectInvestors(round.investorObject.investor);
   for (const investor of investors) {
     if (!fields.investors.some((current) => investorKey(current) === investorKey(investor))) fields.investors.push(investor);
   }
