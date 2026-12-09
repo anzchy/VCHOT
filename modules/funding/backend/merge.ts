@@ -659,8 +659,8 @@ function isCleanDirectedName(name: string, quoted: boolean): boolean {
 
 function completedDirectedInvestment(text: string, done: RegExpExecArray | null, summary: string, title: string, hedges: RegExpExecArray[]): CompanyCandidate | undefined {
   if (!done || !/完成$/.test(done[0])) return undefined;
-  if (hedges.some((hedge) => hedge.index < done.index)) return undefined;
   const quote = COMPANY_QUOTE.exec(text);
+  if (!(quote?.[2] && quote.index === 0) && hedges.some((hedge) => hedge.index < done.index)) return undefined;
   if (quote?.[2] && quote.index === 0
       && (done.index < quote[0].length || text.slice(quote[0].length, done.index).trim())) return undefined;
   const rest = text.slice(done.index + done[0].length).trim();
