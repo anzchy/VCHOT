@@ -691,7 +691,7 @@ const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新
 const TIME_LIKE_PREFIX = /^(?:今日|刚刚|最新|突发)(?=[^|｜:：丨\s])/;
 
 const AFFILIATION_DENIAL = /互不关联|不存在关联|(?:并)?(?:无|没有|不存在|不具备)\s*(?:任何|直接|间接|股权|业务|投资|控制|隶属|或|、|\s)*(?:关联|关系)/;
-const SEPARATE_FINANCINGS = new RegExp(String.raw`(?:两|二|2)\s*(?:笔|次)\s*(?:${ONE_LABEL}\s*轮\s*)?(?:融资|交易)[^。；;,，]{0,12}(?:各自|分别|相互|互相|独立|并非同一|不是同一)`, "i");
+const SEPARATE_FINANCINGS = new RegExp(String.raw`(?:两|二|2)\s*(?:笔|次)\s*(?:${ONE_LABEL}(?:${SEP}${ONE_LABEL})*\s*轮\s*)?(?:融资|交易)[^。；;,，]{0,12}(?:各自|分别|相互|互相|彼此|独立|并非同一|不是同一)`, "i");
 const CURRENT_EVENT_DETAIL = /^(?:本轮|本次|该轮|该笔|此次|这轮|这笔)(?:融资|募集|资金|交易|金额|投资方|由|将|用于)/;
 const AMOUNT_CONTINUATION = /^(?:(?:本轮|本次|该轮|该笔|此次|其)\s*)?(?:(?:融资|募资|增资|募集资金)\s*)?(?:总?金额|总额|规模|融资额|募资额)\s*(?:为|达|达到|约为|是|:)?/;
 
@@ -703,8 +703,9 @@ function sameEventSummaryAmounts(summary: string, lead: string, stages: readonly
     const clause = parts[index]!.trim();
     if (!clause) continue;
     const named = labelRuns(clause).flatMap(({ keys }) => keys);
+    if (SEPARATE_FINANCINGS.test(clause) && (!named.length || named.some((key) => stages.includes(key)))) return null;
     if (named.some((key) => !stages.includes(key))) break;
-    if (DISTINCT_SUBJECT.test(clause) || AFFILIATION_DENIAL.test(clause) || SEPARATE_FINANCINGS.test(clause)) return null;
+    if (DISTINCT_SUBJECT.test(clause) || AFFILIATION_DENIAL.test(clause)) return null;
     const currentDetail = CURRENT_EVENT_DETAIL.test(clause);
     if (AMOUNT_CONTINUATION.test(clause) && (currentDetail || /^[，,]$/.test(parts[index - 1]!))) {
       const amount = exactFinancingAmount(clause);
