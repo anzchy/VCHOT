@@ -1,0 +1,55 @@
+{
+  "collection": "本站公开 RSS all 与 /api/v1/items 的七天融资快照，留存于 2026-12-08 22:55–22:56（北京时间）。正文使用站点标题和原样摘要；从两出口合并时优先 API。",
+  "protocol": "按公开 ID、原文 URL 和标题去除重复档案，再核对公司、金额、日期、领投/跟投、描述以排除与已见开发数据同一笔（含兄弟报道和传闻/确认）；不确定的关联保守排除。每套交易不跨其他评估套。",
+  "scope": "档案没有合格的公司融资汇总稿；收录可核对的单笔对照。",
+  "items": [
+    {
+      "id": "yfy8e9ouzqt3ja2oipv1xorej",
+      "title": "硅基生命完成超六千万元Pre-A轮融资，研发全球首款脑机接口人工膀胱",
+      "summary": "武汉硅基生命医疗科技有限公司完成超六千万元Pre-A轮战略融资，由元明资本、鲁信创投联合领投，多家国资及产业创投机构跟投。本轮资金将用于核心技术平台迭代、人工器官管线临床转化及全国商业化布局，公司研发方向为全球首款脑机接口人工膀胱。",
+      "source": "投资界快讯（投融资 第1页）",
+      "url": "https://www.pedaily.cn/first/199116.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/yfy8e9ouzqt3ja2oipv1xorej",
+      "publishedAt": "2026-12-08T02:07:00.000Z",
+      "gold": "single",
+      "basis": "一家公司完成一轮，摘要中元明资本和鲁信创投是领投方。",
+      "company": "硅基生命"
+    },
+    {
+      "id": "qeojdf4izvwoe2jylm9t8bhnj",
+      "title": "「极目天舒」获数千万元天使投资，纯视觉端侧大脑推进规模化落地",
+      "summary": "复旦大学张天资博士团队创立的上海极目天舒科技获数千万元天使投资，由成为资本领投、德源创投跟投，距公司成立仅70天。本轮资金将用于纯视觉端侧大脑模组量产研发与新一代模型迭代，该技术可降低机器人感知硬件成本并适配多场景运行。",
+      "source": "投资界快讯（投融资 第1页）",
+      "url": "https://www.pedaily.cn/first/199303.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/qeojdf4izvwoe2jylm9t8bhnj",
+      "publishedAt": "2026-12-08T12:16:00.000Z",
+      "gold": "single",
+      "basis": "标题明确公司获天使投资；摘要另有领投和跟投。",
+      "company": "极目天舒"
+    },
+    {
+      "id": "j61d49nrekgkmfwj6sd6vu79g",
+      "title": "光纳芯辰完成数千万天使轮融资，浙大控股、杭钢基金联合领投",
+      "summary": "光纳芯辰完成数千万规模天使轮融资，由浙大控股、杭钢基金联合领投，重基本面参与。该公司2025年成立于杭州，主攻3D共封装光学与光电单片融合集成技术，定位光互连芯片服务提供商。",
+      "source": "Koocool 投融资事件",
+      "url": "https://www.koocool.cn/event/16352",
+      "siteUrl": "https://vchot.jackcheng.tech/items/j61d49nrekgkmfwj6sd6vu79g",
+      "publishedAt": "2026-12-06T16:00:00.000Z",
+      "gold": "single",
+      "basis": "标题同时写公司及两家领投方，仍为单笔交易。",
+      "company": "光纳芯辰"
+    },
+    {
+      "id": "db4h1md1arl1jfpsz9qyfqrzp",
+      "title": "Hoid 获 780 万美元种子轮融资，开发面向 AI 芯片的调优编译器",
+      "summary": "Hoid 宣布获得 780 万美元种子轮融资，由 Inovo 领投，Triatomic Capital、a16z Speedrun 及 OpenAI、NVIDIA、Google DeepMind、Palantir 任职的个人投资者参投。",
+      "source": "太空日报 融资库",
+      "url": "https://www.unite.ai/zh-cn/hoid-ai-inference-tuning-seed-funding/",
+      "siteUrl": "https://vchot.jackcheng.tech/items/db4h1md1arl1jfpsz9qyfqrzp",
+      "publishedAt": "2026-12-06T16:00:00.000Z",
+      "gold": "single",
+      "basis": "单家公司完成种子轮，摘要中的具名主体是投资方。",
+      "company": "Hoid"
+    }
+  ]
+}

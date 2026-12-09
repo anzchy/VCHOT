@@ -1,8 +1,8 @@
 {
-  "status": "已标注（第三回合，2026-12-07）：候选由调度者从公开页面原样采集，标注在任何解析器运行之前完成并单独提交。",
-  "labelledBy": "implementor (issue #18, round 3), 2026-12-07, from title and summary only, before any parser run on these items; pending Codex review and a 15-item spot check by the site owner",
-  "frozenAt": "see docs/funding-rules.md 「冻结」: the parser and the gates are frozen before this file is filled; it is run once with --set holdout-r2 --final",
-  "protocol": "Public list pages the site already reads (pedaily.cn/first/t76/ pages after the eighth, chinaventure.com.cn/flash, Koocool, 太空日报 融资库) dated before 2026-11-25, or anything published after the 2026-12-06 snapshot. Title and list excerpt copied verbatim as title and summary; url and Beijing date recorded. Deduplicate verbatim against snapshot-2026-12-06.json, history.json and rumours.json. Whole real rounds on one side: sibling reports and reprints together. Label before the first run (fields as labels.json). Minimum: 10 real rounds with two or more reports (the merges audited), 20 reports with a company, 20 with a stage, 15 with an amount, 15 with investors.",
+  "status": "第三回合历史样本，现为开发资料。禁止作为独立留出集。",
+  "labelledBy": "Issue #18 第三回合实施者原始标注，Codex 已独立复核，按 #33 更正。使用者抽查 15 条待完成。",
+  "frozenAt": "历史冻结 4c86b80，原始标注 d6fde4a。现有标注仅供开发资料和溯源。",
+  "protocol": "新独立样本只采用站点公开出口形状，逐字核对并排除与所有已见资料同一笔的报道（含转载、传闻及确认）。本文件及 excluded 中的记录都纳入重叠核对。",
   "fields": "id, title, summary, source {id, name}, url, publishedAt (ISO; a date-only source at Beijing midnight), gold {round, kind, company, label, amount, investors} as in labels.json",
   "collection": "公开列表页原样复制：投资界快讯投融资 /first/t76/9-60（标题与列表摘要），太空日报融资库首页表格（标题=公司名，摘要=该行各列原文以 | 连接），Koocool /events 第 2-38 页（标题=公司名，摘要=该行文字）。仅取 2026-09-11 至 2026-11-24（北京时间），早于快照 snapshot-2026-12-06.json 的最早一条；与 snapshot、history、rumours、roundups、labels、parse-cases、order-cases 的标题逐字去重。列表源只有日期，存为北京时间零点。 选样：固定种子 20261207：从 232 个跨源（≥2 个来源）粗略名字簇里随机抽 15 个，整簇放入；再从不在任何跨源簇里的投资界融资快讯里随机抽 10 条单篇。 投资界列表摘要里的“+”在采集时被吃掉（“天使   轮”“Pre-A 轮”），原样保留，标题里的“+”完整。",
   "items": [
@@ -51,7 +51,7 @@
           "华大松禾"
         ]
       },
-      "unsure": "列表行把 B1、B2 两轮的投资方合在一行（华大松禾是 B1 的独家投资方），按本行原文全记"
+      "unsure": "列表合列了两轮投资方。复核指出华大松禾亦跟投 B2，名单维持原标注。"
     },
     {
       "id": "h3-0c2c18f7ef",
@@ -111,7 +111,7 @@
       "gold": {
         "round": "中国电子云|B",
         "kind": "confirmed",
-        "company": "中国电子云",
+        "company": "中国电子云/中电云计算技术有限公司",
         "label": "B",
         "amount": "9.9亿元",
         "investors": [
@@ -162,7 +162,7 @@
         "kind": "confirmed",
         "company": "耀速科技",
         "label": "战略",
-        "amount": "数千万元",
+        "amount": "数千万",
         "investors": [
           "上海国投先导",
           "石药国方基金"
@@ -225,7 +225,7 @@
       "gold": {
         "round": "伊塔动力|种子+",
         "kind": "confirmed",
-        "company": "YITA伊塔动力/伊塔动力",
+        "company": "YITA伊塔动力",
         "label": "种子+",
         "amount": null,
         "investors": []
@@ -583,7 +583,7 @@
         "kind": "confirmed",
         "company": "Genesis AI",
         "label": "A",
-        "amount": "5亿美金",
+        "amount": "5亿美元",
         "investors": [
           "NVIDIA",
           "AMD",
@@ -885,7 +885,7 @@
           "瑞晨股权"
         ]
       },
-      "unsure": "投资方记标题写的瑞晨股权（摘要写的是它旗下的有限合伙基金）"
+      "unsure": "标题写瑞晨股权，摘要写其旗下具体基金；投资方展示口径待使用者确认。"
     },
     {
       "id": "h3-b54d8625c6",
