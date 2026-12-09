@@ -91,6 +91,38 @@ docker compose run --rm api npm run rebuild -w @aihot/funding -- --enqueue
 | 公共旧报告出口 | 已注册的 `/api/v1/{dailies,weeklies,monthlies}` 和 Agent 对应周期路由、`/feed/{daily,weekly,monthly}.xml`、MCP 三个报告工具、OpenAPI。后台旧 `reports` 表、成刊任务、`REPORTS.enabled=false`。 | 本轮融资表的新版公共 REST、RSS、MCP 另行规划。历史对外契约或后台机制的退役由后续票管理。#28 先核对可发现性、保留历史说明与现有客户端兼容，不把旧端点响应悄悄改成融资表。 |
 | 前端和 smoke 测试 | `apps/web/tests/report-ordinals.test.ts` 对 `/daily/archive`、最新及有键的旧刊头和导航断言；`tests/report-ordinals.test.ts` 另外覆盖后端发布层。相关 `apps/web/tests/{navigation-performance,cache,page-width,funding-windows,funding-daily,request-target,report-discovery}.test.ts`、`tests/page-metadata.standalone.test.ts`。 | 旧刊前端删除时替换或删除只依赖其刊头／导航呈现的测试，保留仍有效的发布层断言，新增融资时间窗和已保护 HTML／`.data` 断言。宽度覆盖 320–1280px、手机抽屉焦点和筛选；当前 `scripts/smoke.ts` 将旧存档期望为 200，#28 更新为 301 并加三组窗口及公开缓存检查。 |
 
+### 旧刊出链和 RSS 自动发现
+
+历史成刊的刊发键与融资窗口的首次披露键语义不同，即使日期写法相同也不能直接互换。#28 切换前逐项登记已批准的处理方式、目标地址和实际响应。若沿用某个历史后端出口，其网页出链也需要同步决定。以下是切换清单，兼容入口的设置待 #28 确认。
+
+| 消费者与源处 | 现行旧刊语义 | #28 去留与回归定位 |
+| --- | --- | --- |
+| 文章详情的两处「收录于」。[item.tsx](../apps/web/app/routes/item.tsx) 中的 `daily` 构造 `/daily/${item.daily.key}`，供桌面侧栏 `RailSection` 和手机正文末的首枚标签使用。[detail.ts](../packages/backend/src/publication/detail.ts) 通过 [reports.ts](../packages/backend/src/publication/reports.ts) 的 `firstDaily` 提供刊期及头条标识。 | 链接指向最早实际刊载该文章的成刊，是否头条也来自该刊期。文章可能不属于确认融资轮次，刊发日也可能落在融资窗口之外。 | 两处入口成对处理。保留可点击的刊载关系时，链接须指向经批准的历史成刊兼容入口；没有兼容入口时，移除旧出链，并按确定的文案决定是否保留静态刊载信息。用 [page-links.standalone.test.ts](../tests/page-links.standalone.test.ts) 的 `links-lead`、`links-entry`、`links-none` 核对桌面及手机、头条、无刊载关系，并补切换后目标响应断言。[report-outlets.test.ts](../tests/report-outlets.test.ts) 中 `an article page names the first daily…` 等用例核对后端刊载归属，保留历史后端时继续运行。 |
+| Agent Markdown 使用说明。[agent.ts](../packages/backend/src/publication/agent.ts) 的 `agentGuide`，经 [routes/agent.ts](../apps/api/src/routes/agent.ts) 的 `GET /api/v1/agent` 输出。 | 开场和问答表仍把 `/api/v1/agent/{daily,weekly,monthly}` 及指定期介绍为可获取的最新或指定成刊。这里的地址是历史 Markdown 报告，与 Agent 网页面板列出的 JSON API 分开。 | 与 Agent 面板及 `llms.txt` 一起更新现行能力说明。保留旧 Markdown 端点时明确是历史成刊，并在确定兼容方案后保留历史引导。用 [agent-public.test.ts](../tests/agent-public.test.ts) 的 `Agent discovery uses the configured identity, address and categories` 核对指南 HTTP／ETag；在该用例补日周月最新／指定期文案断言，并核对中文及已启用的英文。对 `/api/v1/agent` 的旧缓存重新验证。 |
+| 旧刊 JSON 的网页出链。[links.ts](../packages/backend/src/publication/links.ts) 的 `dailyUrl`／`periodUrl`，及 [reports.ts](../packages/backend/src/publication/reports.ts) 的 `v1Dailies`、`dailyWithNotes`／`v1Daily`、`v1Periods`／`v1Period`。同族消费者还包括 [publication/agent.ts](../packages/backend/src/publication/agent.ts) 的 `dailyAnswer`／`periodAnswer`，以及 [MCP](../apps/api/src/routes/mcp.ts) 调用的成刊回答。 | JSON 的 `links.aihot` 与 `attribution.url` 指向成刊页面；无条目 ID 的引用可能以同一成刊 URL 作为归属。Agent Markdown 和 MCP 文本也会输出此链接。单篇条目的 `/items/:id` 及原文链接有各自语义。 | 保留旧端点时，核对成刊链接和归属是否都迁至已批准的兼容地址，或按另行批准的契约调整处理。旧刊正文、期号、条目及原文链接继续按旧契约读。用 [report-outlets.test.ts](../tests/report-outlets.test.ts) 的 `dailyOutlets` 与周月对照，核对最新、指定期和列表的 JSON、Markdown，补成刊链接及落点验证；对 MCP 成刊回答做同样核对。不要把这些历史字段当成融资窗口链接。 |
+| 旧刊订阅的频道和条目出链。[feeds.ts](../packages/backend/src/publication/feeds.ts) 的日周月 `FEEDS.homePath`、`channel`、`issueXml`、`reportFeed`，通过 [routes/feeds.ts](../apps/api/src/routes/feeds.ts) 注册。 | 不仅频道 `<link>` 指向旧 `/daily`、`/weekly`、`/monthly`，每一期的 `<item><link>` 和描述内的归属链接也指向旧带键成刊。频道自链接与已有 GUID 供订阅器识别订阅和期号。 | 新融资页不宣传旧刊 RSS；若历史订阅继续服务，分别为频道主页、条目及描述出链落实已批准的历史落点，同时核对订阅 self、GUID 及正文条目链接契约。以 [report-outlets.test.ts](../tests/report-outlets.test.ts) 的虚构成刊夹具补 `GET /feed/{daily,weekly,monthly}.xml` 的频道和期条目断言，[public-cache.test.ts](../tests/public-cache.test.ts) 核对所保留 feed 的 HTTP 缓存，并复查遗留订阅读取旧 ETag 后的可见结果。 |
+| 关于页与旧刊内部导航。[about.tsx](../apps/web/app/routes/about.tsx) 的「读最新日报」直达 `/daily`。同族扫描还确认 [ReportNav.tsx](../apps/web/app/features/report/ReportNav.tsx)、[ReportPaper.tsx](../apps/web/app/features/report/ReportPaper.tsx)、[daily-archive.tsx](../apps/web/app/routes/daily-archive.tsx) 经 `reportPath` 或硬编码链接导向旧期、旧存档，含无脚本存档链接和存档 JSON-LD。 | 关于页承诺最新一期文章式日报；旧刊导航的前后是期号序列，存档的结构化条目也是旧刊。 | 迁移或移除关于页旧刊 CTA 与对应中英文文案。如保留历史前端兼容入口，旧期之间的导航及结构化条目也要指向同一历史入口。用 [page-links.standalone.test.ts](../tests/page-links.standalone.test.ts) 的 SSR 接缝补 `GET /about` 的文案、href、目标断言；用 [Web report-ordinals](../apps/web/tests/report-ordinals.test.ts) 和 [page-metadata.standalone.test.ts](../tests/page-metadata.standalone.test.ts) 的旧刊对照定位要迁移的期号、面包屑及存档断言。 |
+| 旧刊 RSS 自动发现。[format.ts](../apps/web/app/features/report/format.ts) 的 `feedLink` 由 [report-latest.tsx](../apps/web/app/routes/report-latest.tsx) 和 [report-detail.tsx](../apps/web/app/routes/report-detail.tsx) 加入旧刊 RSS alternate。全站 [root.tsx](../apps/web/app/root.tsx) 另有通用 `/feed.xml` alternate。 | 旧最新页和指定期可向订阅器宣告旧成刊订阅。通用 alternate 指向全部动态。HTTP RSS 服务的保留与页面广告是两项核对。 | #28 的日周月新页面（无键、有键、规范尾斜杠落点）不得在 `<head>` 自动发现旧 `/feed/{daily,weekly,monthly}.xml`，继续宣告通用 `/feed.xml`。在 [page-metadata.standalone.test.ts](../tests/page-metadata.standalone.test.ts) 的各期 HTML meta 用例补 RSS selector 的正反断言。另复验 [report-discovery.test.ts](../apps/web/tests/report-discovery.test.ts) 的 Agent 面板，核对显式历史入口与新页面自动发现的区别。 |
+
+同族复查可从仓库根目录运行以下只读扫描。查到动态拼装的 URL 后，继续查看调用方和现有断言，避免仅按绝对路径排查。
+
+```sh
+rg -n '/daily|/weekly|/monthly|feedLink\(|firstDaily\(|dailyUrl\(|periodUrl\(|agentGuide\(' \
+  apps/web/app packages/backend/src/publication apps/api/src/routes site/public/openapi-v1.json
+rg -n '收录于|feed/(daily|weekly|monthly)|/api/v1/agent|/daily/2026-11-07' \
+  tests/page-links.standalone.test.ts tests/page-metadata.standalone.test.ts \
+  tests/agent-public.test.ts tests/report-outlets.test.ts apps/web/tests/report-discovery.test.ts
+```
+
+现行对照可直接运行，切换后按上表更新针对历史兼容和融资语义的断言。第一组使用已构建的 Web 与本机夹具；第二组沿用下文的安全阀和专用本机 `_test` 数据库。
+
+```sh
+node --test tests/page-links.standalone.test.ts tests/page-metadata.standalone.test.ts \
+  apps/web/tests/report-discovery.test.ts
+node --test-global-setup=tests/databases.ts --import ./tests/databases.ts \
+  --test tests/agent-public.test.ts tests/report-outlets.test.ts
+```
+
 ### 切换缓存与符号表
 
 - [ ] 对每个实际使用的代理／CDN，先列出缓存键和 TTL。旧最新／存档 loader 上限 600 秒，旧详情上限 3600 秒（回源或翻译状态可能缩短），旧站内报告 API 上限 60／120 秒，旧报告 OG 图的浏览器／共享缓存分别 300／3600 秒。现场以 `Cache-Control`、`Age` 和代理规则判定，分别查 HTML、`.data`、尾斜杠与错误／重定向缓存。发布前要能精确失效受影响的旧 URL，或关闭重用并等待剩余有效期结束。
