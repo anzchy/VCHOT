@@ -198,13 +198,14 @@ function doneIn(text: string): RegExpExecArray | null {
 const COMPANY_NAME_END = "(?:数据|科技|智能|技术|系统|网络|软件|信息|生物|医药|医疗|光电|材料|半导体|公司|集团|股份)";
 const SHORT_NI_COMPANY = /^拟\p{Script=Han}{1,4}$/u;
 const NI_NAME_ACTION = /拟|于|的|通过|发行|增资|领投|出资|引入|设立|投资|参投|收购|入股|受让/;
-const NI_LEADING_TIME = /^(?:(?:年|月|周)(?:内|底|中)|(?:上|下|本|这|今|明|去)(?:半?年|季度|月|周)|近日|今日|日前|[一二三四]季度)$/;
+const LEADING_NI_NAME_END = new RegExp(`(?:${COMPANY_NAME_END}|能源|机器人|芯片|传媒|电子|动力|航天|健康|制药|汽车)$`);
 const COMPLETION_MODIFIERS = /^[」”"]?\s*(?:(?:近日|今日|日前|已于|已经|已|于|宣布|正式|成功|顺利)\s*)*$/;
 
-function isShortNiCompany(name: string): boolean {
+function isShortNiCompany(name: string, summary: string, cornerQuoted = false): boolean {
   const stem = name.slice(1);
   return SHORT_NI_COMPANY.test(name) && !NI_NAME_ACTION.test(stem)
-    && !stem.includes("股份") && !NI_LEADING_TIME.test(stem);
+    && !stem.includes("股份")
+    && (LEADING_NI_NAME_END.test(stem) || cornerQuoted || summaryNamesCompany(summary, name));
 }
 
 const RECOGNISABLE_NAME_END = new RegExp(`${COMPANY_NAME_END}$`);
@@ -234,13 +235,13 @@ function namedCompletion(text: string, done: RegExpExecArray | null) {
   const name = quote?.[1] ?? quote?.[2] ?? cleanCompanyName(subject);
   if (!name) return null;
   const start = subject.lastIndexOf(name);
-  return start < 0 ? null : { name, start, completionAt: done.index };
+  return start < 0 ? null : { name, start, completionAt: done.index, cornerQuoted: Boolean(quote?.[1]) };
 }
 
 function niIsNameOrDescriptor(text: string, at: number, named: ReturnType<typeof namedCompletion>, summary: string) {
   const first = /^[「“"]?/.exec(text)![0].length;
   if (at === first) {
-    return named?.start === first && isShortNiCompany(named.name)
+    return named?.start === first && isShortNiCompany(named.name, summary, named.cornerQuoted)
       && COMPLETION_MODIFIERS.test(text.slice(first + named.name.length, named.completionAt));
   }
   if (!named) return false;
@@ -373,12 +374,13 @@ function quotedCompletedInvestment(text: string, done: RegExpExecArray | null): 
 
 function dealEvidence(text: string, summary: string) {
   const done = doneIn(text);
-  return { done, inline: INLINE_ATTRIBUTION.exec(text), pending: pendingMatches(text, done, nfkc(summary)) };
+  const normalizedSummary = nfkc(summary);
+  return { done, inline: INLINE_ATTRIBUTION.exec(text), pending: pendingMatches(text, done, normalizedSummary), summary: normalizedSummary };
 }
 
 type DealEvidence = ReturnType<typeof dealEvidence>;
 
-function companyCandidate(text: string, { done, inline, pending: hedges }: DealEvidence): CompanyCandidate {
+function companyCandidate(text: string, { done, inline, pending: hedges, summary }: DealEvidence): CompanyCandidate {
   const completedInvestment = quotedCompletedInvestment(text, done);
   if (completedInvestment) return completedInvestment;
   const pending = hedges[0];
@@ -395,7 +397,7 @@ function companyCandidate(text: string, { done, inline, pending: hedges }: DealE
   if (pending?.index === 0 && pending[0].startsWith("拟") && !DESCRIPTOR.test(text.slice(0, done?.index))) {
     const repeated = hedges[1];
     const name = repeated?.[0] === "拟" ? text.slice(0, repeated.index).trim() : "";
-    return { name: isShortNiCompany(name) ? name : null };
+    return { name: isShortNiCompany(name, summary) ? name : null };
   }
   const quoted = companyQuotation(text, cut);
   if (quoted) {
