@@ -265,7 +265,14 @@ export function readLabel(title: string, summary: string, company?: string, rumo
 const PENDING = /(?:正在|正|或(?=拟))?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟(?:议)?|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近|(?:尚未|未|没有)(?=\s*(?:正式|宣布|成功|顺利)?(?:完成|获)))/;
 /** A source word opening the deal clause. A bare 传 only before a latin name within a few characters (传OpenAI, 传国防科技新贵Anduril; 传音 stays a name). */
 const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透露)?|据报道|报道称|据传|传闻|传(?=[^，,\s完获融轮]{0,8}[A-Za-z]{2}))[，,：:\s]*/;
-const NEGATIVE = /(?:融资|投资|交易|增资|募资|上市|IPO)[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|告吹|终止|叫停|破裂|生变|失败|流产|暂停|拦路虎|难以到位|砍掉|暴雷)|(?:遇阻|受阻|搁浅|告吹|叫停|破裂|生变|推迟)[^，,。；;]{0,4}(?:融资|投资|交易|增资|上市|IPO)|下调[^，,。；;]{0,6}融资(?:目标|规模|额)/;
+const NEGATIVE = /(?:融资|投资|交易|增资|募资|上市|IPO)[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|告吹|泡汤|撤销|取消|终止|叫停|破裂|生变|失败|流产|暂停|拦路虎|难以到位|砍掉|暴雷)|(?:遇阻|受阻|搁浅|告吹|叫停|破裂|生变|推迟)[^，,。；;]{0,4}(?:融资|投资|交易|增资|上市|IPO)|下调[^，,。；;]{0,6}融资(?:目标|规模|额)/;
+const INCOMPLETE_DEAL = /(?:融资|募资|增资|交易)\s*(?:手续|工作|事宜)?\s*(?:尚未|未能|未|没有)\s*(?:正式|成功|顺利)?(?:完成|交割|落地)/;
+const ONGOING_DEAL = /(?:仍在|继续|正在|仍然在)\s*(?:洽谈|谈判|磋商|商谈)/;
+const UNNAMED_SUBJECT = /^(?:(?:后来|随后|目前|近日|此前|其后|之后)\s*)*(?:$|(?:其|他|她|它|公司|该公司|本公司|项目|本轮|该轮)(?:$|[再又也就])|(?:[0-9.一二两三四五六七八九十百千万亿]+)(?:年|月|家|笔|轮|元|融资|$))/;
+
+function negativeProgress(text: string) {
+  return NEGATIVE.test(text) || (INCOMPLETE_DEAL.test(text) && !ONGOING_DEAL.test(text));
+}
 const ROUNDUP = /(?:一周|本周|上周|每周|周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|周刊)[^，,]{0,6}(?:融资|投融|获投|被投)|(?:融资|投融|获投|被投)[^，,]{0,4}(?:周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|榜单)|\d+\s*家(?:公司|企业|机构|初创)?[^，,]{0,6}(?:获投|融资|获得投资)|\d+\s*起(?:投融资|融资)|(?:这些|哪些)(?:企业|公司)|附(?:融资)?名单|战报/;
 /** 「有望超40亿元」「估值预计…」: these hedges then modify the amount or valuation, not the deal. 洽谈、拟、将完成 before an amount stay hedges on the deal. */
 const AMOUNT_HEDGE = /^(?:有望|预计|或将)$/;
@@ -281,7 +288,18 @@ function titleClauses(title: string) {
 function dealClause(title: string): string {
   const clauses = titleClauses(title);
   // A valuation-only clause (估值或超7800亿元！…被曝寻求千亿融资) is a deal clause only when no clause names the deal.
-  return clauses.find((c) => DEAL_WORD.test(c)) ?? clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "";
+  const index = clauses.findIndex((clause) => DEAL_WORD.test(clause));
+  if (index < 0) return clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "";
+  const first = clauses[index]!;
+  if (!negativeProgress(first)) return first;
+  // An old failure can precede a different, explicitly named and completed round in the same headline.
+  return clauses.slice(index + 1).find((clause) => {
+    if (!DEAL_WORD.test(clause) || negativeProgress(clause)) return false;
+    const evidence = dealEvidence(clause, "", title);
+    if (!evidence.done || evidence.pending.some((match) => match.index < evidence.done!.index)) return false;
+    const { name } = readCompany(clause, evidence);
+    return name !== null && !UNNAMED_SUBJECT.test(name);
+  }) ?? first;
 }
 
 const COMPANY_NAME_END = "(?:数据|科技|智能|技术|系统|网络|软件|信息|生物|医药|医疗|光电|材料|半导体|公司|集团|股份)";
@@ -429,7 +447,7 @@ function isDigestReport(title: string, summary: string, composite: boolean) {
 
 function headlineSkipReason(title: string, body: string, attributed: boolean, evidence: DealEvidence): SkipReason | null {
   // Only the deal clause: 「完成A轮融资，上一轮融资失败后重启」 is a confirmed round.
-  if (NEGATIVE.test(body)) return "负面进展";
+  if (negativeProgress(body)) return "负面进展";
   for (const roundup of title.matchAll(new RegExp(ROUNDUP.source, "g"))) {
     const plannedPeriod = /^(?:一周|本周|上周|每周)/.test(roundup[0])
       && /拟(?:于|在)?\s*$/.test(title.slice(0, roundup.index));
