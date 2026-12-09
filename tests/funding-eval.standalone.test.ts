@@ -5,7 +5,7 @@
 // rules keep and drop what the parse cases say, and the frozen sets are not run by accident.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -262,5 +262,23 @@ test("production evaluation follows actual rumour links and scores exclusion con
     const score = await runEngine([wrong], "--suite", suite);
     assert.equal(score.classification[key].verdict, "失败");
     assert.equal(score.detail[0].confirmedRowId, "r3");
+  }
+});
+
+test("production evaluation protects the pinned input and reserved output path", async () => {
+  const item = report("a", "澄岭完成1亿元A轮融资", "a", "澄岭", "A", "1亿元");
+  const temp = await mkdtemp(path.join(os.tmpdir(), "funding-output-"));
+  try {
+    const output = path.join(temp, "report.json");
+    await assert.rejects(runEngine([item], "--suite", "holdout", "--validate-only", "--input-sha256", "0".repeat(64)), /SHA-256 不匹配/);
+    const preflight = await runEngine([item], "--suite", "holdout", "--validate-only");
+    // A final command pointing at existing evidence must stop before attempting to read or score another input.
+    await writeFile(output, "reserved evidence");
+    await assert.rejects(runEngine([item], "--suite", "holdout", "--final", "--output", output,
+      "--input-sha256", preflight.evidence.input.sha256), /报告已存在/);
+    assert.equal(await readFile(output, "utf8"), "reserved evidence");
+    await assert.rejects(runEngine([item], "--suite", "holdout", "--candidate", "0".repeat(40)), /当前工作树的完整 HEAD SHA/);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
   }
 });
