@@ -37,6 +37,13 @@ export interface Sample {
 export const minimum = { merges: 10, company: 20, label: 20, amount: 15, investors: 15, rounds: 10,
   multiRounds: 10, rumours: 20, confusers: 20, negatives: 20, controls: 20, roundups: 20 };
 
+// The original open snapshot and its reviewed transaction labels (docs/funding-rollout.md).
+const historicalAudit = {
+  reports: 122,
+  input: "91e017d221f0aad5f58e2327f83932af5c7ade851a5b23eb5c1966128a84a6af",
+  labels: "13f9d8dc33c8effcf9c56a96d38134afecc48aa4c7b7bc9d7b418486228e164b",
+};
+
 function object(value: unknown, key: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(key + " 必须为对象");
   return value as Record<string, unknown>;
@@ -203,7 +210,11 @@ async function main() {
   const samples = readSamples(input.data, labels?.data, suite);
   const preflight = coverageOf(samples, suite);
   const evidence = { candidate, node: process.version, input: { sha256: input.sha256 }, labels: labels && { sha256: labels.sha256 } };
-  const metadata = { version: 1, suite, evidence, coverage: preflight.coverage, short: preflight.short, preflightVerdict: preflight.verdict };
+  const isHistoricalAudit = samples.length === historicalAudit.reports
+    && input.sha256 === historicalAudit.input && labels?.sha256 === historicalAudit.labels;
+  const auditScope = suite === "audit" ? (isHistoricalAudit ? "historical-122" : "custom") : undefined;
+  const metadata = { version: 1, suite, auditScope, evidence, coverage: preflight.coverage,
+    short: preflight.short, preflightVerdict: preflight.verdict };
   const result = values["validate-only"]
     ? { ...metadata, mode: "preflight", verdict: preflight.verdict }
     : { ...metadata, mode: "evaluation", final: !!values.final,
