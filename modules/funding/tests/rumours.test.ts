@@ -896,6 +896,8 @@ test("coordinated share residuals require a named recipient and new financing ev
     "星河科技未发行新增股份及战略投资",
     "星河科技并未增资及战略投资",
     "「星河科技」尚未发行新增股份及战略投资",
+    "星河科技未实际发行新增股份及战略投资",
+    "星河科技暂未完成现金增资及战略投资",
   ];
   for (const title of negated) await publish(`“南湾资本”完成对${title}`, at);
 
@@ -904,6 +906,73 @@ test("coordinated share residuals require a named recipient and new financing ev
   assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), expected);
   assert.deepEqual(answer.rumours, []);
   assert.equal(skipped["读不出公司"], before + secondary.length + 3 + negated.length);
+});
+
+test("coordinated share deals retain named companies with completed financing", async () => {
+  const day = "2018-03-17";
+  const next = "2018-03-18";
+  const at = next + "T01:00:00Z";
+  const signal = await publish("润宇股份洽谈B轮融资", day + "T01:00:00Z");
+  const confirmed = await publish("“深创投”完成对润宇股份股权及B轮投资", at, 0,
+    "润宇股份，完成4000万元B轮融资，投资方为深创投和中心聚源。");
+  await publish("“工银投资”完成对永祥股份的股权及战略投资", at, 0,
+    "永祥股份，已完成增资扩股，收到本次投资人支付的49.16亿元增资款。");
+  await publish("“南湾资本”完成对独立对照科技的B轮投资", at);
+  await publish("“南湾资本”完成对云湾股份的B轮及战略投资", at, 0,
+    "云湾股份，本次发行新增股份，资金计入公司资本。");
+  await publish("“南湾资本”完成对北川股份的B轮及战略投资", at, 0,
+    "北川股份，原股东未参与本次现金增资，但公司已增资扩股。");
+  await publish("“南湾资本”完成对南麓股份的B轮及战略投资", at, 0,
+    "南麓股份，本次已收增资款。");
+  await publish("“南湾资本”完成对远汀股份的B轮及战略投资", at, 0,
+    "远汀股份，上轮由原股东转让股份，本次公司发行新股。");
+  await publish("“南湾资本”完成对曲溪股份的B轮及战略投资", at, 0,
+    "曲溪股份已完成B轮融资，投资方未参与本次现金增资。");
+  await publish("“南湾资本”完成对江溪股份的B轮及战略投资", at, 0,
+    "江溪股份，投资方未参与而本司已增资。");
+  await rebuildFundingRounds();
+  const first = await window("daily?key=" + day);
+  const second = await window("daily?key=" + next);
+  assert.deepEqual(
+    { rows: second.rows.map(({ company }) => company).sort(),
+      rumours: first.rumours.map(({ id, confirmation }) => ({ id, confirmation })) },
+    { rows: ["润宇股份", "永祥股份", "独立对照科技", "云湾股份", "北川股份",
+        "南麓股份", "远汀股份", "曲溪股份", "江溪股份"].sort(),
+      rumours: [{ id: signal, confirmation: { id: confirmed, disclosedOn: next } }] },
+  );
+});
+
+test("coordinated share deals bind capital to the recipient and its current transaction", async () => {
+  const day = "2018-02-26";
+  const at = day + "T01:00:00Z";
+  await publish("“南湾资本”完成对跨期对照科技的B轮投资", at);
+  const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
+  await publish("“产业联合体”完成对洛轴有限待划拨老股及战略投资", at, 0,
+    "洛轴有限待划拨老股，仍在办理划拨手续。公司上轮发行新股。");
+  await publish("“南湾资本”完成对澜浦股份的B轮及战略投资", at, 0,
+    "澜浦股份，本次仅办理存量股份划拨，价款支付给原股东。投资方旗下另一家公司发行新股。");
+  const unsupported = [
+    ["「青屿股份」", "青屿股份，本次仅办理存量股份划拨。"],
+    ["涌海股份", "涌海股份，尚未发行新增股份。"],
+    ["澄远股份", "澄远股份，上轮发行新股，本轮仅转让存量股权。"],
+    ["朱汀股份", "朱汀股份，上轮完成融资并收到增资款。"],
+    ["山浦股份", "山浦股份，本次发行方为投资方关联企业。投资方关联企业发行新股。"],
+    ["临港股份", "临港股份，去年发行新股，本次完成的只是存量股份划拨。"],
+    ["疏港股份", "疏港股份仅拟发行新增股份，另一家公司完成B轮融资。"],
+    ["沿江股份", "沿江股份已完成A轮融资，发行新股。"],
+    ["松屿股份", "松屿股份，投资方关联企业此前完成融资，并发行新股。"],
+    ["岚湾股份", "岚湾股份，另一家公司完成融资。公司发行新股。"],
+    ["沄海股份", "公司发行新股。沄海股份仅拟新增注册资本。"],
+    ["东屿股份", "东屿股份，本次发行新股的计划仍待批准。"],
+  ] as const;
+  for (const [name, summary] of unsupported) {
+    await publish(`“南湾资本”完成对${name}的B轮及战略投资`, at, 0, summary);
+  }
+  const { skipped } = await rebuildFundingRounds();
+  const result = await window("daily?key=" + day);
+  assert.deepEqual(result.rows.map(({ company }) => company), ["跨期对照科技"]);
+  assert.deepEqual(result.rumours, []);
+  assert.equal(skipped["读不出公司"], before + unsupported.length + 2);
 });
 
 test("a listing after a planned financing does not confirm the financing", async () => {
