@@ -5,7 +5,7 @@ import { sql, type Tx } from "@aihot/backend/db";
 import { publicSourceName } from "@aihot/backend/publication/rules";
 import { compositeCondition, listedCondition } from "@aihot/backend/publication/scope";
 import type { FundingBucket, FundingWindow, FundingWindowRow } from "../contract.ts";
-import { mergeFundingReports, type FundingReport } from "./merge.ts";
+import { fundingReportSubject, mergeFundingReports, type FundingReport } from "./merge.ts";
 import { mergeFundingRumours } from "./rumours.ts";
 import { fundingKey, fundingRange, type FundingWindowKind } from "../windows.ts";
 
@@ -22,8 +22,12 @@ const dateOnly = sql`coalesce(a.published_at = p.published_at AND length(a.publi
  * still qualifies. A row is dated by its source (ADR-0003); a historical import listed without one
  * (publishArticle's releasedAt) has no disclosure day, and its discovery time would put it on the wrong one.
  */
+function fundingSourceCondition(now: Date) {
+  return sql`${listedCondition(now)} AND s.participation_mode = 'editorial' AND p.published_at IS NOT NULL`;
+}
+
 function fundingArticleCondition(now: Date) {
-  return sql`${listedCondition(now)} AND p.category = ${FUNDING} AND s.participation_mode = 'editorial' AND p.published_at IS NOT NULL`;
+  return sql`${fundingSourceCondition(now)} AND p.category = ${FUNDING}`;
 }
 
 /** Whether a source contributes to the current rebuild input. */
@@ -42,17 +46,17 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
     // One rebuild at a time, taken before reading the input: one started meanwhile waits and then reads what
     // the first committed, so neither inserts beside the other's rows nor replaces them with an older input.
     await tx`SELECT pg_advisory_xact_lock(hashtext('funding.rebuild'))`;
-    const snapshot = await tx<Array<({ article_id: null } | FundingReport) & { requested: number; applied: number }>>`
+    const snapshot = await tx<Array<({ article_id: null } | (FundingReport & { category: string })) & { requested: number; applied: number }>>`
       WITH state AS (
         SELECT coalesce(requested, 0) AS requested, coalesce(applied, 0) AS applied
         FROM (VALUES (true)) singleton(id) LEFT JOIN funding_rebuild_state USING (id)
       )
       SELECT state.*, articles.*
       FROM state LEFT JOIN LATERAL (
-        SELECT p.article_id, p.revision, p.title, p.summary, p.published_at, p.discovered_at, p.tags,
+        SELECT p.article_id, p.revision, p.title, p.summary, p.published_at, p.discovered_at, p.tags, p.category,
                ${dateOnly} AS date_only, ${compositeCondition()} AS composite
         FROM publications p JOIN sources s ON s.id = p.source_id JOIN articles a ON a.id = p.article_id
-        WHERE ${fundingArticleCondition(now ?? new Date())} AND (${!pendingOnly} OR state.requested > state.applied)
+        WHERE ${fundingSourceCondition(now ?? new Date())} AND p.category IS NOT NULL AND (${!pendingOnly} OR state.requested > state.applied)
       ) articles ON true
       ORDER BY articles.published_at, articles.article_id`;
     const { requested, applied } = snapshot[0]!;
@@ -62,7 +66,16 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
       await tx`SELECT id FROM funding_rebuild_state FOR SHARE`;
       return { rows: 0, skipped: {} };
     }
-    const input = snapshot.filter((article): article is FundingReport & { requested: number; applied: number } => article.article_id !== null);
+    const input: FundingReport[] = [];
+    let suspectedMissed = 0;
+    for (const article of snapshot) {
+      if (article.article_id === null) continue;
+      if (article.category === FUNDING) input.push(article);
+      else {
+        const { company, reason } = fundingReportSubject(article);
+        if (company && !reason) suspectedMissed++;
+      }
+    }
     const { rounds, skipped } = mergeFundingReports(input);
     await tx`DELETE FROM funding_rounds`;
     for (const { companyKey, company, mergeKey, roundLabel, filterBucket, day, main, members, fields } of rounds) {
@@ -85,8 +98,12 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
           VALUES (${main.article_id}, ${member.article_id}, ${member.revision}, ${member.date_only}, ${member.composite})`;
       }
     }
-    await tx`INSERT INTO funding_rebuild_state (applied) VALUES (${requested})
-      ON CONFLICT (id) DO UPDATE SET applied = excluded.applied`;
+    // Publish the metrics with the table; a failed or no-op job cannot replace them.
+    await tx`INSERT INTO funding_rebuild_state (applied, last_success)
+      VALUES (${requested}, jsonb_build_object('at', clock_timestamp()) ||
+        ${tx.json({ suspectedMissed, roundups: skipped["汇总标题"] ?? 0, skipped })}::jsonb)
+      ON CONFLICT (id) DO UPDATE SET applied = excluded.applied, last_success = excluded.last_success`;
+    await tx`DELETE FROM funding_pending_changes WHERE generation <= ${requested}`;
     return { rows: rounds.length, skipped };
   });
 }

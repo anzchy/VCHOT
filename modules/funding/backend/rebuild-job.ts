@@ -22,9 +22,10 @@ export const fundingRebuild = defineQueue<Record<string, never>>({
   }),
 });
 
-async function requestFundingRebuild(tx: Tx): Promise<boolean> {
+async function requestFundingRebuild(tx: Tx, inputChanged = false): Promise<boolean> {
   const [request] = await tx<{ requested: number }[]>`INSERT INTO funding_rebuild_state (requested) VALUES (1)
     ON CONFLICT (id) DO UPDATE SET requested = funding_rebuild_state.requested + 1 RETURNING requested`;
+  if (inputChanged) await tx`INSERT INTO funding_pending_changes (generation) VALUES (${request!.requested})`;
   try {
     await tx.savepoint((sp) => enqueueOn(fundingRebuild, {}, { singletonKey: REBUILD }, sp));
     // A null pg-boss result under the short policy means a job is already waiting.
@@ -40,12 +41,12 @@ async function requestFundingRebuild(tx: Tx): Promise<boolean> {
 export const enqueueFundingRebuild = () => sql.begin(requestFundingRebuild);
 
 export const fundingArticlePublished: EngineHooks["articlePublished"] = async ({ before, after }, tx) => {
-  if ([before, after].some((state) => state?.listed && state.category === FUNDING)) await requestFundingRebuild(tx);
+  if ([before, after].some((state) => state?.listed && state.category === FUNDING)) await requestFundingRebuild(tx, true);
 };
 
 export const fundingSourceRepublished: EngineHooks["sourceRepublished"] = ({ sourceId, previousCategories }) =>
   sql.begin(async (tx) => {
-    if (previousCategories.includes(FUNDING) || await hasFundingInput(tx, sourceId)) await requestFundingRebuild(tx);
+    if (previousCategories.includes(FUNDING) || await hasFundingInput(tx, sourceId)) await requestFundingRebuild(tx, true);
   });
 
 export async function fundingRebuildAlerts(now: number): Promise<Finding[]> {

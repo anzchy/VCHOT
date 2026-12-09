@@ -5,6 +5,7 @@ import type { AdminRuns, BeforeJson } from "@aihot/contracts/admin";
 import { sql } from "../db.ts";
 import { listHeartbeats } from "../operations/heartbeat.ts";
 import { audit } from "../audit.ts";
+import { serverModules } from "../modules.ts";
 import { failureGroupSql, requeueFailed } from "../jobs/content.ts";
 import { groupingOverview, waitingSelectedNews } from "../operations/grouping.ts";
 import { awaitingRelease } from "../providers/receipts.ts";
@@ -28,6 +29,7 @@ export async function runsOverview(): Promise<Runs> {
     ingest,
     grouping,
     [retrying],
+    fundingHealth,
   ] = await Promise.all([
     listHeartbeats(),
     sql<Runs["jobs"]>`
@@ -77,10 +79,12 @@ export async function runsOverview(): Promise<Runs> {
     // Articles waiting to retry after a passing provider problem (they are not failed).
     sql<{ n: number; next: Date | null }[]>`
       SELECT count(*)::int AS n, min(processing_retry_at) AS next FROM articles WHERE processing_state = 'new' AND processing_attempts > 0`,
+    serverModules().find((module) => module.fundingHealth)?.fundingHealth?.() ?? null,
   ]);
   const now = Date.now();
   return {
     checkedAt: new Date(now).toISOString(),
+    fundingHealth,
     processes: heartbeats.map((h) => ({
       role: h.role,
       ...h.value,

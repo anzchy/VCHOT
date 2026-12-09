@@ -323,8 +323,21 @@ export interface AdminDeliveryIssue {
   updated_at: Timestamp;
 }
 
+export interface AdminFundingHealth {
+  /** Counts from the same committed snapshot as the last successful table rebuild. */
+  lastSuccess: {
+    at: Timestamp;
+    suspectedMissed: number;
+    roundups: number;
+    skipped: Record<string, number>;
+  } | null;
+  /** Oldest recorded change to the funding inputs that the table has not applied. */
+  oldestPendingChangeAt: Timestamp | null;
+}
+
 export interface AdminRuns {
   checkedAt: Timestamp;
+  fundingHealth: AdminFundingHealth | null;
   processes: Array<{ role: string; pid: number; host: string; release: string; startedAt: Timestamp; at: Timestamp; alive: boolean }>;
   jobs: Array<{ job: string; started_at: Timestamp; finished_at: Timestamp | null; status: string; error: string | null; failed_24h: number; runs_24h: number }>;
   timeline: Array<{ id: number; job: string; started_at: Timestamp; finished_at: Timestamp | null; status: string; error: string | null }>;
