@@ -189,9 +189,20 @@ const UNDISCLOSED_AMOUNT = /^(?:本轮|本次|此次)\s*(?:(?:融资|募资|增�
 const HISTORICAL_AMOUNT_NOTE = /^(?:历史(?:融资)?(?:数据|披露)?|(?:上一次|此前)交割)$/;
 const REFERENCE_TO_PRIOR_AMOUNT = /^(?:以上|上述|前述)(?:为|属于)\s*/;
 const HISTORY_FRAME = /^(?:此前|之前|以前|上一轮|上轮|前一轮)/;
+const FINANCING_YEAR = /(?<!\d)((?:19|20)\d{2})\s*年/;
+const RELATIVE_FINANCING_TIME = /^(同年|当年|次年|当时)(?:\s*\d{1,2}\s*月)?\s*/;
 const INDEPENDENT_FUNDING_ACTION = /宣布|又|(?:确认|披露)$/;
 const FUNDING_TOPIC = new RegExp(String.raw`^(?:(?<action>(?:已|又|也|宣布|正式|刚刚|成功)*(?:完成|获(?:得)?|拿下|确认|披露))\s*(?:本轮\s*)?(?:${CANDIDATE.source}\s*)?)?(?<stage>${NAMED_STAGE.source}|新一轮)?\s*(?:融资|投资|募资|增资)`, "i");
-const FUNDING_TOPIC_SUBJECT = new RegExp(String.raw`^(?!\d)[^,。;]{0,32}?${COMPANY_NAME_KIND}\s*(?=${FUNDING_TOPIC.source.slice(1)}|${CURRENT_DISCLOSURE.source.slice(1)}|${HISTORY_FRAME.source.slice(1)})`, "i");
+const FUNDING_TOPIC_SUBJECT = new RegExp(String.raw`^(?!\d)[^,。;]{0,32}?${COMPANY_NAME_KIND}\s*(?=${FUNDING_TOPIC.source.slice(1)}|${CURRENT_DISCLOSURE.source.slice(1)}|${HISTORY_FRAME.source.slice(1)}|${RELATIVE_FINANCING_TIME.source.slice(1)})`, "i");
+
+function financingTimeReference(text: string, issuerPrefix = text.match(FUNDING_TOPIC_SUBJECT)?.[0] ?? "") {
+  const initialTime = text.match(RELATIVE_FINANCING_TIME);
+  if (initialTime) return { reference: initialTime[1], text: text.slice(initialTime[0].length) };
+  const afterIssuer = text.slice(issuerPrefix.length);
+  const relativeTime = afterIssuer.match(RELATIVE_FINANCING_TIME);
+  return relativeTime ? { reference: relativeTime[1], text: issuerPrefix + afterIssuer.slice(relativeTime[0].length) }
+    : { reference: undefined, text };
+}
 
 function fundingTopic(clause: string, company: string) {
   const text = clause.replace(/^(?:今年以来|至此)\s*/, "");
@@ -319,9 +330,10 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       if (aggregate && (POST_DEAL_CONTEXT.test(amountLead) || YEARLY_TOTAL_PERIOD.test(amountLead))) continue;
       const relatedSubject = RELATED_SUBJECT.exec(amountLead);
       if (relatedSubject && !normalized(amountLead.slice(relatedSubject.index + relatedSubject[0].length)).includes(normalized(company))) continue;
-      const completion = DIRECT_COMPLETION.exec(amountLead)?.groups;
+      const transactionLead = financingTimeReference(amountLead.trimStart()).text;
+      const completion = DIRECT_COMPLETION.exec(transactionLead)?.groups;
       const sameSubject = completion && sameFundingSubject(completion.subject!, company);
-      const owner = completion?.subject ?? FINANCING_OWNER.exec(amountLead)?.[1];
+      const owner = completion?.subject ?? FINANCING_OWNER.exec(transactionLead)?.[1];
       if (laterClause && owner && COMPANY_NAME_END.test(owner.trim()) && !sameFundingSubject(owner, company)) continue;
       const completedObject = objectStatus === "completed" || objectStatus === "other-round";
       const directRound = sameSubject && sameNamedRound(namedRound, amountRound) && completedObject;
@@ -353,20 +365,32 @@ function readAmount(title: string, deal: string, summary: string, company: strin
   for (const [source, parts] of [[headline, titleClauses], [body, summaryClauses]] as const) {
     claimedConfirmedRound = false;
     let lookBack: "history" | "year-to-date" | "post-deal" | null = null;
+    let historicalYear: number | undefined;
     let sameIssuer = true;
     let activeStage = confirmedStage;
     for (const [index, part] of parts.entries()) {
       const disclosure = part.text.startsWith(company) ? part.text.slice(company.length).trimStart()
         : part.text.replace(ISSUER_REFERENCE, "");
+      const issuerPrefix = part.text.match(FUNDING_TOPIC_SUBJECT)?.[0] ?? "";
+      const afterIssuer = part.text.slice(issuerPrefix.length);
+      const timing = financingTimeReference(part.text, issuerPrefix);
+      const referencedYear: number | undefined = timing.reference && historicalYear !== undefined
+        ? historicalYear + Number(timing.reference === "次年") : undefined;
+      const statedYear = AMOUNT_CONTEXT.test(part.text) ? part.text.match(FINANCING_YEAR)?.[1] : undefined;
+      const earlierReference = referencedYear !== undefined && referencedYear < reportYear;
       const previous = parts[index - 1];
       const startsSentence = previous && /[。;]/.test(source.text.slice(previous.end, part.start));
       const followsHistoryIntro = previous && previous.text.match(HISTORY_FRAME)?.[0] === previous.text;
       if ((lookBack === "history" || lookBack === "year-to-date") && startsSentence
         && !followsHistoryIntro && previous.text !== "今年以来") lookBack = null;
-      if (HISTORY_FRAME.test(disclosure) || HISTORY_FRAME.test(part.text.replace(FUNDING_TOPIC_SUBJECT, ""))) {
+      // Resolve time before the completion verb can establish a new topic,
+      // including a relative reference at the start of the next sentence.
+      if (earlierReference || HISTORY_FRAME.test(disclosure) || HISTORY_FRAME.test(afterIssuer)) {
+        historicalYear = statedYear ? Number(statedYear) : referencedYear ?? historicalYear;
         lookBack = "history";
         continue;
       } else if (part.text === "今年以来") {
+        historicalYear = undefined;
         lookBack = "year-to-date";
         continue;
       } else if (POST_DEAL_FRAME.test(part.text)) {
@@ -377,13 +401,17 @@ function readAmount(title: string, deal: string, summary: string, company: strin
 
       // A topic can set the referent of 本轮 without disclosing an amount.
       // Observe it before filtering the supplemental sentence or candidates.
-      const topic = source === body && confirmedStage ? fundingTopic(part.text, company) : undefined;
+      const topic = source === body && confirmedStage ? fundingTopic(timing.text, company) : undefined;
       if (lookBack === "history") {
         // The clause governed by a standalone look-back remains historical.
         // A later independent announcement can start a new topic mid-sentence.
-        if (followsHistoryIntro || !topic?.stage || !INDEPENDENT_FUNDING_ACTION.test(topic.action ?? "")) continue;
+        if (followsHistoryIntro || !topic?.stage || !INDEPENDENT_FUNDING_ACTION.test(topic.action ?? "")) {
+          if (statedYear) historicalYear = Number(statedYear);
+          continue;
+        }
         lookBack = null;
       }
+      historicalYear = undefined;
       if (source === body && confirmedStage) {
         if (topic) {
           const nextIssuerMatches: boolean = topic.subject ? sameFundingSubject(topic.subject, company) : sameIssuer;
