@@ -337,3 +337,151 @@ test("publishing identical articles in opposite orders produces the identical gu
 
   assert.deepEqual(await daily(), forward);
 });
+
+test("rule parity keeps round spelling, issuer-owned joint labels and only closed later stages", async () => {
+  const day = "2018-04-01";
+  const at = day + "T01:00:00Z";
+  const cases = [
+    ["澄岭智造完成天使+++轮融资", "", "天使+++"],
+    ["蓝池智能完成种子++++轮融资", "", "种子++++"],
+    ["波湾材料完成天使++轮融资", "", "天使++"],
+    ["澄岳科技完成近亿元B轮系列融资", "澄岳科技宣布完成B1、B2轮合计近亿元融资。", "B2"],
+    ["清屿光学完成新一轮融资", "清屿光学先后完成B1轮及B2轮融资，合计2亿元，远山科技完成C轮融资。", "B2"],
+    ["彤岭完成新一轮融资", "北京彤岭传感器有限公司（以下简称“彤岭”）近日连续完成B1轮、B2轮融资。", "B2"],
+    ["鸣沙完成新一轮融资", "专注工业AI的鸣沙近日连续完成B1轮、B2轮融资。", "B2"],
+    ["芦屿科技完成新一轮融资", "据悉，公司近期已连续完成B1轮及B2轮融资。", "B2"],
+    ["湛峰科技完成新一轮融资", "今年上半年连续完成A轮和A+轮融资，A+轮由星湾资本领投。", "A+"],
+    ["岚屿科技完成新一轮融资", "2026年12月初连续完成A轮、A+轮融资。", "A+"],
+    ["西岬智造完成新一轮融资", "36氪获悉，具身智能公司西岬智造（Xijia）近日连续完成B1轮、B2轮两轮融资。", "B2"],
+    ["镜海科技完成新一轮融资", "江苏镜海科技连续完成B1轮及B2轮融资。", "B2"],
+    ["枫朔科技完成新一轮融资", "枫朔科技完成A轮、B轮合计5亿元融资，最新一轮为C轮，C轮融资3亿元。", "C"],
+    ["枫湾科技完成新一轮融资", "枫湾科技完成A轮、B轮合计5亿元融资，最新一轮C轮预计下周交割。", "B"],
+    ["通源（THYX）完成新一轮融资", "通源控股有限公司连续完成种子轮和天使轮融资。", "天使"],
+    ["启桥智能完成天使轮融资", "启桥智能近半年连续完成三轮融资。", "未标注"],
+    ["澄湾科技已完成F轮融资", "投资方云杉科技连续完成G轮及H轮融资，最新一轮为H轮。", "F"],
+    ["海浦科技完成首轮融资", "云峰科技公告参与海浦科技的A1轮融资。", "A1"],
+    ["长屿科技完成F轮融资 G轮或下周关闭", "", "F"],
+    ["青屿光学连续完成D轮及F轮融资 最新一轮G轮预计下周关闭", "", "F"],
+    ["远岬科技完成F轮融资 将完成G轮融资", "", "F"],
+    ["澜岳光学连续完成D轮及F轮融资 最新一轮G轮已交割", "", "G"],
+  ] as const;
+  const expected = new Map<string, string>();
+  for (const [title, summary, round] of cases) expected.set(await publish({ at, title, summary: summary || undefined }), round);
+  const signal = await publish({ at, title: "南岬科技拟完成B轮融资" });
+  await publish({ at: "2018-04-02T01:00:00Z", title: "南岬科技完成A轮融资" });
+  await rebuildFundingRounds();
+  const response = await app.inject({ url: `/api/funding/daily?key=${day}`, headers: { cookie: COOKIE } });
+  assert.equal(response.statusCode, 200);
+  const answer = response.json<FundingWindow>();
+  assert.deepEqual(new Map(answer.rows.map(({ id, roundKey }) => [id, roundKey])), expected);
+  assert.equal(answer.rumours.find(({ id }) => id === signal)?.confirmation, null);
+});
+
+test("rule parity preserves legal-name parentheses and does not merge unrelated full-name declarations", async () => {
+  const day = "2018-04-03";
+  const at = (hour: string) => day + "T" + hour + ":00:00Z";
+  const first = await publish({ title: "棱湾（北京）科技有限公司（棱湾科技）完成B轮融资", at: at("01") });
+  const second = await publish({ title: "棱湾（上海）科技有限公司（棱湾科技）完成B轮融资", at: at("02") });
+  await publish({ title: "棱湾（北京）科技有限公司完成B轮融资", at: at("03"), source: 2 });
+  const investor = await publish({ title: "苏州澄芯科技有限公司完成C轮融资", at: at("04") });
+  const investee = await publish({
+    title: "舟芯材料完成C轮融资", at: at("05"), source: 2,
+    summary: "该公司的投资方为澄芯。澄芯全称为苏州澄芯科技有限公司。",
+  });
+  const legal = await publish({ title: "江门浦岬仪器有限公司完成A轮融资", at: at("06") });
+  await publish({
+    title: "浦岬完成A轮融资", at: at("07"), source: 2,
+    summary: "浦岬工商全称为江门浦岬仪器有限公司。",
+  });
+  await rebuildFundingRounds();
+  const response = await app.inject({ url: `/api/funding/daily?key=${day}`, headers: { cookie: COOKIE } });
+  assert.equal(response.statusCode, 200);
+  const rows = new Map(response.json<FundingWindow>().rows.map(({ id, publishers }) => [id, publishers]));
+  assert.deepEqual(rows, new Map([
+    [first, ["虚构创投报", "虚构商业报"]], [second, ["虚构创投报"]],
+    [investor, ["虚构创投报"]], [investee, ["虚构商业报"]], [legal, ["虚构创投报", "虚构商业报"]],
+  ]));
+});
+
+test("rule parity reads an unquoted directed investee and keeps evidenced 拟 names", async () => {
+  const day = "2018-04-05";
+  const at = day + "T01:00:00Z";
+  const cases = [
+    ["广盈基金旗下瑞晨股权完成对铂岬电子C轮投资", undefined, "铂岬电子", "C", null],
+    ["“南湾资本”完成对星浦材料B轮投资", undefined, "星浦材料", "B", null],
+    ["华拟投资完成B轮融资", "华拟投资有限公司宣布完成B轮融资。", "华拟投资", "B", null],
+    ["拟态科技完成亿元A轮融资", undefined, "拟态科技", "A", "亿元"],
+  ] as const;
+  const expected = new Map<string, [string, string, string | null]>();
+  for (const [title, summary, company, round, amount] of cases) {
+    expected.set(await publish({ at, title, summary }), [company, round, amount]);
+  }
+  const proposed = await publish({ at, title: "云峰基金拟投资澄岬B轮融资" });
+  await publish({ at, title: "星湾资本完成对某机器人公司C轮投资" });
+  await rebuildFundingRounds();
+  const response = await app.inject({ url: `/api/funding/daily?key=${day}`, headers: { cookie: COOKIE } });
+  assert.equal(response.statusCode, 200);
+  const answer = response.json<FundingWindow>();
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount }) => [id, [company, roundKey, amount]])), expected);
+  assert.equal(answer.rumours.find(({ id }) => id === proposed)?.confirmation, null);
+});
+
+test("dated lead financing changes confirmation links only when the issuer completed the round", async () => {
+  const day = "2018-05-02";
+  const at = day + "T02:00:00Z";
+  const prior = "2018-05-01T02:00:00Z";
+  const cases = [
+    ["杉澄科技", "B轮系列融资", "杉澄科技完成B1、B2轮合计2亿元融资。", "B2", null],
+    ["海澄科技", "B轮系列融资", "海澄科技完成近亿元B轮融资，云峰科技拟于12月启动B1、B2轮合计2亿元融资。", "B", "近亿元"],
+    ["石澄科技", "B轮系列融资", "石澄科技完成近亿元B轮融资，拟于12月启动B1、B2轮合计2亿元融资。", "B", "近亿元"],
+    ["岑澄光学", "B轮系列融资", "岑澄光学完成近亿元B轮融资，云峰科技完成B1、B2轮合计2亿元融资。", "B", "近亿元"],
+    ["青澄科技", "新一轮融资", "青澄科技连续完成A轮及A+轮融资，最新一轮B轮已于12月交割。", "B", null],
+    ["芦澄科技", "新一轮融资", "芦澄科技连续完成A轮及A+轮融资，最新一轮B轮计划于12月交割。", "A+", null],
+    ["雾澄科技", "新一轮融资", "雾澄科技连续完成A轮及A+轮融资，最新一轮B轮仍待12月交割。", "A+", null],
+    ["霁澄科技", "新一轮融资", "霁澄科技连续完成A轮及A+轮融资，最新一轮B轮尚待明年1月完成交割。", "A+", null],
+    ["雪澄科技", "新一轮融资", "雪澄科技连续完成A轮及A+轮融资，云峰科技最新一轮B轮已于12月交割。", "A+", null],
+  ] as const;
+  const stages = ["A+", "B", "B2"];
+  const expected = [];
+  for (const [company, title, summary, round, amount] of cases) {
+    const id = await publish({ at, title: company + "完成" + title, summary });
+    const signals = await Promise.all(stages.map((stage) =>
+      publish({ at: prior, title: company + "拟完成" + stage + "轮融资" })));
+    expected.push({ id, round, amount, links: signals.map((signal, index) => ({
+      signal, target: stages[index] === round ? id : null,
+    })) });
+  }
+  await rebuildFundingRounds();
+  const get = async (key: string) => {
+    const response = await app.inject({ url: "/api/funding/daily?key=" + key, headers: { cookie: COOKIE } });
+    assert.equal(response.statusCode, 200);
+    return response.json<FundingWindow>();
+  };
+  const rows = new Map((await get(day)).rows.map((row) => [row.id, row]));
+  const rumours = new Map((await get("2018-05-01")).rumours.map((entry) => [entry.id, entry]));
+  assert.deepEqual(expected.map(({ id, links }) => ({
+    id, round: rows.get(id)?.roundKey, amount: rows.get(id)?.amount,
+    links: links.map(({ signal }) => ({ signal, target: rumours.get(signal)?.confirmation?.id ?? (rumours.has(signal) ? null : "missing") })),
+  })), expected);
+});
+
+test("a comma-delimited legal name belongs to the immediately named company", async () => {
+  const day = "2018-05-04";
+  const cases = [
+    ["澜澄科技", "杭州澜澄传感器有限公司", "澜澄科技，工商全称为杭州澜澄传感器有限公司，宣布完成B轮融资。", true],
+    ["岬湾科技", "杭州岬湾传感器有限公司", "岬湾科技工商全称为杭州岬湾传感器有限公司。", true],
+    ["沧湾科技", "杭州远湾传感器有限公司", "远湾科技，工商全称为杭州远湾传感器有限公司，参与本轮投资。", false],
+    ["浦湾科技", "杭州云湾传感器有限公司", "浦湾科技。工商全称为杭州云湾传感器有限公司。", false],
+  ] as const;
+  const expected = new Map<string, string[]>();
+  for (const [name, legal, summary, merged] of cases) {
+    const id = await publish({ at: day + "T01:00:00Z", title: name + "完成B轮融资", summary });
+    const full = await publish({ at: day + "T02:00:00Z", title: legal + "完成B轮融资", source: 2 });
+    expected.set(id, merged ? ["虚构创投报", "虚构商业报"] : ["虚构创投报"]);
+    if (!merged) expected.set(full, ["虚构商业报"]);
+  }
+  await rebuildFundingRounds();
+  const response = await app.inject({ url: "/api/funding/daily?key=" + day, headers: { cookie: COOKIE } });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(new Map(response.json<FundingWindow>().rows.map(({ id, publishers }) => [id, publishers])), expected);
+});

@@ -1902,3 +1902,122 @@ test("a funding event date takes precedence over a date describing the issuer", 
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("parity fields require last-round evidence and distinguish cumulative amounts and named investors", async () => {
+  const cases = [
+    { title: "澄岭科技完成A轮及A+轮融资", summary: "本轮融资3亿元。A+轮融资2亿元。", amount: "2亿元", investors: [] },
+    { title: "沧屿科技完成A轮及A+轮融资", summary: "本次由云峰基金投资，A+轮由星湾资本领投。", amount: null, investors: ["星湾资本"] },
+    { title: "松屿科技完成A轮及A+轮融资", summary: "本次融资3亿元，本轮由云峰基金投资。", amount: null, investors: [] },
+    { title: "雪屿科技完成A轮及A+轮融资", summary: "最新一轮融资2亿元，最新一轮由星湾资本领投。", amount: "2亿元", investors: ["星湾资本"] },
+    { title: "霁屿科技完成A轮及A+轮融资", summary: "最新一轮B轮将完成5亿元融资。", amount: null, investors: [] },
+    { title: "绿岬科技完成F轮融资", summary: "绿岬科技完成F轮融资，远山科技、云峰科技分别完成G轮、H轮融资，H轮由红杉中国领投。", amount: null, investors: [] },
+    { title: "云峰科技完成H轮融资", summary: "H轮由红杉中国领投。", amount: null, investors: ["红杉中国"] },
+    { title: "暮岬科技完成A轮及A+轮融资", summary: "最新产业投资方为星湾资本出资2亿元。", amount: null, investors: [] },
+    { title: "鹭屿科技完成C轮融资", summary: "鹭屿科技完成2亿元C轮融资，累计融资2亿元。", amount: "2亿元", investors: [] },
+    { title: "云岬科技完成1亿美金B轮融资", summary: "B轮融资2千万元，B轮系列融资合计1亿美元。", amount: "2千万元", investors: [] },
+    { title: "鲸湾科技完成1亿美金B轮融资", summary: "B轮系列融资合计1亿美元。", amount: null, investors: [] },
+    { title: "杉湾科技完成A轮融资", summary: "本轮由粤科联合产业基金、云峰资本联合创投基金和联合资本投资。", amount: null, investors: ["粤科联合产业基金", "云峰资本联合创投基金", "联合资本"] },
+    { title: "白榆科技完成A轮融资", summary: "本轮由星湾资本联合云峰基金领投，江北区三级基金和省市区三级基金跟投。", amount: null, investors: ["星湾资本", "云峰基金", "江北区三级基金"] },
+  ];
+  for (const { title, summary } of cases) await publish({ at: "2018-04-07T02:00:00Z", title, summary });
+  await rebuildFundingRounds();
+  const rows = new Map((await daily("2018-04-07")).rows.map((row) => [row.company, row]));
+  assert.deepEqual(cases.flatMap(({ title, amount, investors }) => {
+    const row = rows.get(title.slice(0, 4));
+    const actual = row && { amount: row.amount, investors: [...row.investors] };
+    return actual?.amount === amount && JSON.stringify(actual.investors) === JSON.stringify(investors)
+      ? [] : [{ title, amount, investors, actual }];
+  }), []);
+});
+
+test("joint disclosures distinguish named final rounds from an earlier investor topic", async () => {
+  const cases = [
+    ["枫澄科技", "本次A+轮融资2亿元，本次A+轮由星湾资本领投。", "2亿元", ["星湾资本"]],
+    ["桦澄科技", "本轮A+轮融资2亿元，本轮A+轮由星湾资本领投。", "2亿元", ["星湾资本"]],
+    ["柏澄科技", "本次融资2亿元，本次由星湾资本领投。", null, []],
+    ["桂澄科技", "A+轮融资2亿元，A+轮由星湾资本领投。", "2亿元", ["星湾资本"]],
+    ["桃澄科技", "A轮投资方名单刚披露，最新投资方为星湾资本。", null, []],
+    ["榆澄科技", "A轮投资方名单刚披露，最新一轮投资方为星湾资本。", null, ["星湾资本"]],
+    ["松澄科技", "A轮投资方名单刚披露。A+轮融资2亿元，最新投资方为星湾资本。", "2亿元", ["星湾资本"]],
+    ["岬澄科技", "岬澄科技完成A轮及A+轮融资，最新产业投资方为星湾资本。", null, ["星湾资本"]],
+    ["榕澄科技", "A轮投资方名单刚披露，12月A+轮宣布完成融资，最新投资方为星湾资本。", null, ["星湾资本"]],
+    ["杉澄器件", "A轮投资方名单刚披露，2025年12月15日A+轮成功完成融资，最新投资方为星湾资本。", null, ["星湾资本"]],
+    ["藻澄科技", "A轮投资方名单刚披露，12月A轮宣布完成融资，最新投资方为星湾资本。", null, []],
+    ["汀澄科技", "A轮投资方名单刚披露，12月公司宣布完成融资，最新投资方为星湾资本。", null, []],
+    ["梧澄科技", "A轮投资方名单刚披露，12月A+轮仍待交割，最新投资方为星湾资本。", null, []],
+  ] as const;
+  const expected = new Map<string, [string | null, readonly string[]]>();
+  for (const [company, summary, amount, investors] of cases) {
+    const id = await publish({ at: "2018-05-06T02:00:00Z", title: company + "完成A轮及A+轮融资", summary });
+    expected.set(id, [amount, investors]);
+  }
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily("2018-05-06")).rows.map(({ id, amount, investors }) => [id, [amount, investors]])), expected);
+});
+
+test("a dated disclosure switches investor rounds only with a completed financing", async () => {
+  const day = "2018-07-04";
+  const cases = [
+    ["松汀科技", "12月A+轮披露融资计划", []],
+    ["稷汀科技", "12月A+轮披露融资计划且仍待交割", []],
+    ["松枫科技", "12月A+轮宣布完成融资计划", []],
+    ["绛汀科技", "12月A+轮宣布完成融资", ["星湾资本"]],
+    ["乾汀科技", "12月A+轮已完成融资2亿元", ["星湾资本"]],
+    ["望汀科技", "12月A轮宣布完成融资", []],
+    ["棠汀科技", "12月公司宣布完成融资", []],
+    ["槐汀科技", "12月A+轮仍待交割", []],
+  ] as const;
+  const expected = new Map<string, { round: string; investors: readonly string[] }>();
+  for (const [company, disclosure, investors] of cases) {
+    const id = await publish({
+      at: day + "T02:00:00Z", title: company + "完成A轮及A+轮融资",
+      summary: "A轮投资方名单刚披露，" + disclosure + "，最新投资方为星湾资本。",
+    });
+    expected.set(id, { round: "A+", investors });
+  }
+  await rebuildFundingRounds();
+  const rows = (await daily(day)).rows;
+  assert.deepEqual(new Map(rows.map(({ id, roundKey, investors }) => [id, { round: roundKey, investors }])), expected);
+});
+
+test("a dated settlement switches investors only for the round actually closed", async () => {
+  const day = "2018-07-06";
+  const prior = "2018-07-05";
+  const cases = [
+    ["柏汀科技", "12月A+轮已完成交割", ["星湾资本"]],
+    ["芹汀科技", "12月A+轮正式完成交割", ["星湾资本"]],
+    ["青榆科技", "12月A+轮已正式完成交割", ["星湾资本"]],
+    ["青芷科技", "12月A+轮已正式交割", ["星湾资本"]],
+    ["桐芷科技", "12月A+轮已经正式交割", ["星湾资本"]],
+    ["杉芷科技", "2026年12月8日A+轮已经正式完成交割", ["星湾资本"]],
+    ["木芷科技", "12月A+轮正式交割", []],
+    ["柏芷科技", "12月A轮已正式交割", []],
+    ["竹榆科技", "12月A+轮已经完成交割", ["星湾资本"]],
+    ["莲榆科技", "12月A+轮计划正式完成交割", []],
+    ["棠榆科技", "12月A+轮尚未正式交割", []],
+    ["樟榆科技", "12月A+轮正式披露融资计划", []],
+    ["柏榆科技", "12月A轮正式完成交割", []],
+    ["沐汀科技", "2026年12月8日A+轮已交割", ["星湾资本"]],
+    ["桂汀科技", "12月A+轮尚未完成交割", []],
+    ["青汀科技", "12月A+轮计划完成交割", []],
+    ["橙汀科技", "12月A轮已完成交割", []],
+  ] as const;
+  const expected = new Map<string, { round: string; investors: readonly string[] }>();
+  const expectedLinks = new Map<string, string | null>();
+  for (const [company, settlement, investors] of cases) {
+    const early = await publish({ at: prior + "T01:00:00Z", title: company + "拟完成A轮融资" });
+    const final = await publish({ at: prior + "T02:00:00Z", title: company + "拟完成A+轮融资" });
+    const id = await publish({
+      at: day + "T02:00:00Z", title: company + "完成A轮及A+轮融资",
+      summary: "A轮投资方名单刚披露，" + settlement + "，最新投资方为星湾资本。",
+    });
+    expected.set(id, { round: "A+", investors });
+    expectedLinks.set(early, null);
+    expectedLinks.set(final, id);
+  }
+  await rebuildFundingRounds();
+  const rumours = (await daily(prior)).rumours;
+  assert.deepEqual(new Map(rumours.map(({ id, confirmation }) => [id, confirmation?.id ?? null])), expectedLinks);
+  const rows = (await daily(day)).rows;
+  assert.deepEqual(new Map(rows.map(({ id, roundKey, investors }) => [id, { round: roundKey, investors }])), expected);
+});
