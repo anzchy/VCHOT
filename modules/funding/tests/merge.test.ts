@@ -391,3 +391,26 @@ test("rule parity preserves legal-name parentheses and does not merge unrelated 
     [investor, ["虚构创投报"]], [investee, ["虚构商业报"]], [legal, ["虚构创投报", "虚构商业报"]],
   ]));
 });
+
+test("rule parity reads an unquoted directed investee and keeps evidenced 拟 names", async () => {
+  const day = "2018-04-05";
+  const at = day + "T01:00:00Z";
+  const cases = [
+    ["广盈基金旗下瑞晨股权完成对铂岬电子C轮投资", undefined, "铂岬电子", "C", null],
+    ["“南湾资本”完成对星浦材料B轮投资", undefined, "星浦材料", "B", null],
+    ["华拟投资完成B轮融资", "华拟投资有限公司宣布完成B轮融资。", "华拟投资", "B", null],
+    ["拟态科技完成亿元A轮融资", undefined, "拟态科技", "A", "亿元"],
+  ] as const;
+  const expected = new Map<string, [string, string, string | null]>();
+  for (const [title, summary, company, round, amount] of cases) {
+    expected.set(await publish({ at, title, summary }), [company, round, amount]);
+  }
+  const proposed = await publish({ at, title: "云峰基金拟投资澄岬B轮融资" });
+  await publish({ at, title: "星湾资本完成对某机器人公司C轮投资" });
+  await rebuildFundingRounds();
+  const response = await app.inject({ url: `/api/funding/daily?key=${day}`, headers: { cookie: COOKIE } });
+  assert.equal(response.statusCode, 200);
+  const answer = response.json<FundingWindow>();
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount }) => [id, [company, roundKey, amount]])), expected);
+  assert.equal(answer.rumours.find(({ id }) => id === proposed)?.confirmation, null);
+});
