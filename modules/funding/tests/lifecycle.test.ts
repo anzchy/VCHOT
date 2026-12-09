@@ -7,6 +7,8 @@ import { pollFor } from "../../../tests/poll.ts";
 import { correctPublicationDate, overrideFields, previewPublicationDateCorrection, setSeoIndexed, setVisibility } from "@aihot/backend/admin/content";
 import { updateSource } from "@aihot/backend/admin/sources";
 import { closeDb, sql } from "@aihot/backend/db";
+import { config } from "@aihot/backend/config";
+import type { AdminFundingHealth } from "@aihot/contracts/admin";
 import { defineServerModule, installModules } from "@aihot/backend/modules";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { getBoss, QUEUES, stopBoss, workModuleQueues } from "@aihot/backend/jobs/queue";
@@ -16,6 +18,7 @@ import { collectFindings } from "@aihot/backend/operations/alerts";
 import { publishArticle, publishArticleTx, republishTx } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import funding from "../server.ts";
+import { rebuildFundingRounds } from "../backend/rounds.ts";
 import type { FundingWindow } from "../contract.ts";
 
 const QUEUE = "funding.rebuild";
@@ -45,8 +48,7 @@ async function readDaily(): Promise<FundingWindow> {
   return response.json<FundingWindow>();
 }
 
-async function prepareArticle(key: string, date = "2025-07-01", category = "funding", sourceId = "test-funding-lifecycle", publicationTime?: string) {
-  const title = `虚构样本${key}完成天使轮融资`;
+async function prepareArticle(key: string, date = "2025-07-01", category = "funding", sourceId = "test-funding-lifecycle", publicationTime?: string, title = `虚构样本${key}完成天使轮融资`) {
   const at = new Date(`${date}T01:00:00Z`);
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
             VALUES (${sourceId}, '虚构融资信源', 'rss', 'T2', 'editorial', '2100-01-01') ON CONFLICT (id) DO NOTHING`;
@@ -76,6 +78,35 @@ async function runNextRebuild(message: string) {
   await runRebuild();
   await boss.complete(QUEUE, job.id);
 }
+
+let adminCookie: string | undefined;
+async function readFundingHealth(): Promise<AdminFundingHealth> {
+  await getBoss(); // The runs overview already reads pg-boss tables.
+  if (!adminCookie) {
+    const password = "funding-metrics-test-only";
+    config.adminPassword = password;
+    const login = await app.inject({
+      method: "POST", url: "/api/auth/password",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: new URLSearchParams({ password, return: "/admin/runs" }).toString(),
+    });
+    assert.equal(login.statusCode, 303, login.body);
+    adminCookie = String(login.headers["set-cookie"]).split(";", 1)[0]!;
+  }
+  const response = await app.inject({ url: "/api/admin/runs", headers: { cookie: adminCookie } });
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(response.headers["cache-control"], "no-store");
+  return response.json().fundingHealth;
+}
+
+test("funding health starts empty and requires an admin rather than preview access", async () => {
+  for (const cookie of ["", PREVIEWER]) {
+    const response = await app.inject({ url: "/api/admin/runs", headers: { cookie } });
+    assert.equal(response.statusCode, 401);
+    assert.doesNotMatch(response.body, /fundingHealth/);
+  }
+  assert.deepEqual(await readFundingHealth(), { lastSuccess: null, oldestPendingChangeAt: null });
+});
 
 test("the first publication schedules a rebuild that appears in the funding preview", async (t) => {
   const { articleId, title } = await fixture("first");
@@ -344,6 +375,7 @@ test("a failed rebuild keeps the prior API result and raises an operational aler
   const [job] = await boss.fetch(QUEUE);
   assert.ok(job);
   const before = await generations();
+  const health = await readFundingHealth();
   await sql.unsafe(`CREATE FUNCTION reject_funding_insert() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'fixture cannot replace the rounds'; END $$`);
   await sql.unsafe(`CREATE TRIGGER reject_funding_insert BEFORE INSERT ON funding_round_articles
@@ -351,6 +383,7 @@ test("a failed rebuild keeps the prior API result and raises an operational aler
   try {
     await assert.rejects(runRebuild(), /fixture cannot replace the rounds/);
     assert.deepEqual(await generations(), before, "the applied generation rolls back with the table");
+    assert.deepEqual(await readFundingHealth(), health, "a failed attempt preserves the successful snapshot and pending change");
     assert.deepEqual((await readDaily()).rows.map(({ id }) => id), [previous.articleId]);
     assert.ok((await collectFindings()).some(({ key }) => key === QUEUE), "the existing incident collector sees the failed rebuild");
   } finally {
@@ -572,4 +605,33 @@ test("a new analysis with changed scope refreshes funding at the same publicatio
   assert.equal(event?.before?.revision, event?.after.revision);
   assert.notEqual(event?.before?.analysisId, event?.after.analysisId);
   assert.deepEqual(await readDaily(), previous, "the explicit single deal in the composite report still qualifies");
+});
+
+test("funding health counts only the last successful snapshot and tracks the oldest unapplied publication", async () => {
+  await rebuildFundingRounds();
+  const previous = (await readFundingHealth()).lastSuccess!;
+  const suspect = await fixture("health-other-category", "2025-07-03", "policy");
+  await fixture("health-policy-only", "2025-07-03", "policy", undefined, undefined, "虚构机构发布行业政策");
+  await fixture("health-unconfirmed", "2025-07-03", "policy", undefined, undefined, "晓浦科技洽谈B轮融资");
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
+  const afterChange = Date.now();
+  await fixture("health-roundup", "2025-07-03", "funding", undefined, undefined, "本周融资汇总：两家企业获得投资");
+  const waiting = await readFundingHealth();
+  assert.deepEqual(waiting.lastSuccess, previous, "pending changes do not replace the published metrics");
+  assert.ok(waiting.oldestPendingChangeAt);
+  assert.ok(Date.parse(waiting.oldestPendingChangeAt) >= afterChange - 1);
+  await fixture("health-negative", "2025-07-03", "funding", undefined, undefined, "岩汀科技B轮融资告吹");
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, waiting.oldestPendingChangeAt);
+  await rebuildFundingRounds();
+  const complete = await readFundingHealth();
+  assert.equal(complete.oldestPendingChangeAt, null);
+  assert.ok(Date.parse(complete.lastSuccess!.at) >= Date.parse(waiting.oldestPendingChangeAt));
+  assert.equal(complete.lastSuccess!.suspectedMissed, previous.suspectedMissed + 1);
+  assert.equal(complete.lastSuccess!.roundups, previous.roundups + 1);
+  assert.equal(complete.lastSuccess!.skipped["汇总标题"], (previous.skipped["汇总标题"] ?? 0) + 1);
+  assert.equal(complete.lastSuccess!.skipped["负面进展"], (previous.skipped["负面进展"] ?? 0) + 1);
+  const fundingResponse = await app.inject({ url: "/api/funding/daily?key=2025-07-03", headers: { cookie: PREVIEWER } });
+  assert.equal(fundingResponse.statusCode, 200);
+  assert.ok(!fundingResponse.json<FundingWindow>().rows.some(row => row.id === suspect.articleId));
+  assert.doesNotMatch(fundingResponse.body, /suspectedMissed|oldestPendingChangeAt/);
 });
