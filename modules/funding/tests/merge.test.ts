@@ -864,3 +864,25 @@ test("object investor lists split named investors without splitting their intern
   assert.deepEqual(new Map((await daily()).rows.map(({ id, company, roundKey, amount, investors }) =>
     [id, { company, roundKey, amount, investors }])), expected);
 });
+
+test("an ambiguous bare investor never consumes either distinct bilingual investor", async () => {
+  const day = "2026-01-02";
+  const expected = new Map();
+  for (const [company, order] of [
+    ["霜丘材料", ["short", "green", "tall"]],
+    ["青坞材料", ["green", "tall", "short"]],
+    ["雨汀材料", ["green", "short", "tall"]],
+  ] as const) {
+    let first = "";
+    for (const [index, kind] of order.entries()) {
+      const summary = kind === "short" ? "本轮由河杉创投领投。"
+        : `${company}完成由河杉创投（${kind === "green" ? "GREEN RIVER" : "TALL RIVER"}）领投的1亿元B轮融资。`;
+      const id = await publish({ at: `${day}T0${index + 1}:00:00Z`, source: index, title: company + "完成B轮融资", summary });
+      if (index === 0) first = id;
+    }
+    expected.set(first, { company, investors: ["河杉创投", "河杉创投(GREEN RIVER)", "河杉创投(TALL RIVER)"].sort() });
+  }
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily()).rows.map(({ id, company, investors }) =>
+    [id, { company, investors: [...investors].sort() }])), expected);
+});
