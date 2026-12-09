@@ -690,7 +690,28 @@ const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新
 const TIME_LIKE_PREFIX = /^(?:今日|刚刚|最新|突发)(?=[^|｜:：丨\s])/;
 
 const AFFILIATION_DENIAL = /互不关联|不存在关联|(?:并)?(?:无|没有|不存在|不具备)\s*(?:任何|直接|间接|股权|业务|投资|控制|隶属|或|、|\s)*(?:关联|关系)/;
-const SEPARATE_FINANCINGS = /(?:两|二|2)\s*(?:笔|次)\s*(?:融资|交易)[^。；;,，]{0,10}(?:各自|分别|相互|独立)/;
+const SEPARATE_FINANCINGS = new RegExp(String.raw`(?:两|二|2)\s*(?:笔|次)\s*(?:${ONE_LABEL}\s*轮\s*)?(?:融资|交易)[^。；;,，]{0,12}(?:各自|分别|相互|互相|独立|并非同一|不是同一)`, "i");
+const CURRENT_EVENT_DETAIL = /^(?:本轮|本次|该轮|该笔|此次|这轮|这笔)(?:融资|募集|资金|交易|金额|投资方|由|将|用于)/;
+const AMOUNT_CONTINUATION = /^(?:(?:本轮|本次|该轮|该笔|此次|其)\s*)?(?:(?:融资|募资|增资|募集资金)\s*)?(?:总?金额|总额|规模|融资额|募资额)\s*(?:为|达|达到|约为|是|:)?/;
+
+function sameEventSummaryAmounts(summary: string, lead: string, stages: readonly string[]) {
+  const parts = nfkc(summary).split(/([，,。；;!！|｜])/);
+  const first = parts.findIndex((part, index) => index % 2 === 0 && part.trim().replace(ATTRIBUTION, "") === lead);
+  const amounts: string[] = [];
+  for (let index = first + 2; first >= 0 && index < parts.length; index += 2) {
+    const clause = parts[index]!.trim();
+    if (!clause) continue;
+    const named = labelRuns(clause).flatMap(({ keys }) => keys);
+    if (named.some((key) => !stages.includes(key))) break;
+    if (DISTINCT_SUBJECT.test(clause) || AFFILIATION_DENIAL.test(clause) || SEPARATE_FINANCINGS.test(clause)) return null;
+    const currentDetail = CURRENT_EVENT_DETAIL.test(clause);
+    if (AMOUNT_CONTINUATION.test(clause) && (currentDetail || /^[，,]$/.test(parts[index - 1]!))) {
+      const amount = exactFinancingAmount(clause);
+      if (amount) amounts.push(amount);
+    } else if (!currentDetail) break;
+  }
+  return amounts;
+}
 
 function trimHeadlinePrefix(text: string, summary: string, title: string, day: string) {
   const stripped = text.replace(LEADING_NOISE, "");
@@ -706,10 +727,6 @@ function trimHeadlinePrefix(text: string, summary: string, title: string, day: s
   // cannot authorize changing its key, even if the side mention has a stage.
   const lead = passages.find((part) => !LEAD_SOURCE.test(part));
   if (!shorter || !lead?.startsWith(shorter)) return text;
-  // A statement about separate parties or transactions defeats corroboration.
-  const contradicts = passages.some((part) => DISTINCT_SUBJECT.test(part)
-    || AFFILIATION_DENIAL.test(part) || SEPARATE_FINANCINGS.test(part));
-  if (contradicts) return text;
   const titleEvent = independentFinancing(text, summary, day);
   if (!titleEvent) return text;
   const titleStages = labelRuns(titleEvent.stageText).flatMap(({ keys }) => keys);
@@ -718,12 +735,15 @@ function trimHeadlinePrefix(text: string, summary: string, title: string, day: s
   const summaryStages = labelRuns(event?.stageText ?? disclosure).flatMap(({ keys }) => keys);
   const titleAmount = exactFinancingAmount(titleEvent.financingObject);
   const summaryAmount = exactFinancingAmount(event?.financingObject ?? disclosure);
-  if (titleAmount && summaryAmount && titleAmount !== summaryAmount) return text;
+  const continuations = sameEventSummaryAmounts(summary, lead, titleStages);
+  if (!continuations) return text;
+  const summaryAmounts = new Set(summaryAmount ? [summaryAmount, ...continuations] : continuations);
+  if (summaryAmounts.size > 1 || (titleAmount && summaryAmounts.size && !summaryAmounts.has(titleAmount))) return text;
   const sameStage = titleStages.length === 1 && summaryStages.length === 1 && titleStages[0] === summaryStages[0];
   if (/^(?:公布|披露|宣布|确认|完成)\s*(?:本轮|本次|该轮)\s*(?:融资|募资|增资)/.test(disclosure)) {
     return !summaryStages.length || sameStage ? stripped : text;
   }
-  return event && nameKey(event.subject) === nameKey(shorter) && sameStage && titleAmount && titleAmount === summaryAmount
+  return event && nameKey(event.subject) === nameKey(shorter) && sameStage && titleAmount && summaryAmounts.has(titleAmount)
     ? stripped : text;
 }
 
