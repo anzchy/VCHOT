@@ -210,5 +210,5 @@ test("production evaluation preflight checks gold denominators and refuses inval
   await assert.rejects(runEngine([item, item], "--suite", "holdout", "--validate-only"), /重复 ID/);
   await assert.rejects(runEngine([{ ...item, source: { id: "x" } }], "--suite", "holdout", "--validate-only"), /source.name/);
   await assert.rejects(runEngine([{ ...item, gold: { ...item.gold, investors: "北沐资本" } }], "--suite", "holdout", "--validate-only"), /gold.investors/);
-  await assert.rejects(runEngine([item], "--suite", "rumours", "--validate-only"), /样本类型/);
+  await assert.rejects(runEngine([{ ...item, gold: { kind: "roundup" } }], "--suite", "rumours", "--validate-only"), /样本类型/);
 });
