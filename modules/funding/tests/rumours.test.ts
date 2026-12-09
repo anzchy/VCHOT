@@ -533,6 +533,38 @@ test("ordinary quotes do not make a generic investor or tentative phrase a compa
   assert.equal(skipped["读不出公司"], before + 3);
 });
 
+test("a quoted investor needs a completed investment and an identified recipient", async () => {
+  const day = "2024-12-21";
+  const at = day + "T01:00:00Z";
+  const accepted = [
+    ["“国资”完成对星河光学的战略投资，资金用于研发", "星河光学"],
+    ["“青湾资本”完成对云岬科技的B轮融资", "云岬科技"],
+    ["“红杉中国”完成对岚海科技的入股", "岚海科技"],
+    ["“青湾资本”完成对明汐科技的投资", "明汐科技"],
+  ] as const;
+  const expectedRows = new Map<string, string>();
+  for (const [title, company] of accepted) expectedRows.set(await publish(title, at), company);
+  const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
+  const rejected = [
+    "“红杉中国和高瓴资本”完成对星河科技战略投资的尽调",
+    "“红杉中国和高瓴资本”完成对星河科技B轮投资的评估",
+    "“红杉中国”完成对星河科技战略投资的尽调",
+    "“红杉中国和高瓴资本”完成对机器人企业的战略投资",
+    "“青湾资本”完成对旗下子公司的战略投资",
+    "“青湾资本”完成对目标公司的投资",
+    "“青湾资本”完成对标的公司的投资",
+    "“青湾资本”完成对未命名科技公司的投资",
+    "“青湾资本”完成对某机器人企业的B轮投资",
+  ];
+  for (const title of rejected) await publish(title, at);
+  const { skipped } = await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), expectedRows);
+  assert.deepEqual(answer.rumours, []);
+  assert.equal(skipped["读不出公司"], before + rejected.length);
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
