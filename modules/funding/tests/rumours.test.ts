@@ -1102,6 +1102,40 @@ test("coordinated round status follows funding actions and leaves planned procee
   }, { rows, links });
 });
 
+
+test("coordinated financing respects stated company relationships before inferring names", async () => {
+  const day = "2019-04-09";
+  const next = "2019-04-10";
+  const at = next + "T01:00:00Z";
+  const rows = new Map<string, string>();
+  const links = new Map<string, { id: string; disclosedOn: string } | null>();
+  const cases = [
+    ["润宇股份", "润宇股份专注于传感器研发。广东润宇传感器股份有限公司位于江门。公司完成4000万元B轮融资。", true],
+    ["远岬股份", "江门远望科技股份有限公司（以下简称远岬股份）位于江门。该公司完成B轮融资。", true],
+    ["景湾股份", "景湾股份专注于传感器研发。广东景湾传感器股份有限公司位于江门，与景湾股份无关。该公司完成4000万元B轮融资。", false],
+    ["渚湾股份", "渚湾股份专注于传感器研发。广东渚湾传感器股份有限公司位于江门。两者是不同公司。该公司完成B轮融资。", false],
+    ["杉湾股份", "杉湾股份专注于传感器研发。广东杉湾传感器股份有限公司位于江门，与杉湾股份各自独立。该公司完成B轮融资。", false],
+    ["浦湾股份", "浦湾股份专注于传感器研发。广东浦湾传感器股份有限公司位于江门，是浦湾股份的控股子公司。该公司完成B轮融资。", false],
+    ["岬浦股份", "岬浦股份专注于传感器研发。广东岬浦传感器股份有限公司位于江门且与岬浦股份无关。该公司完成B轮融资。", false],
+    ["禾岭股份", "禾岭股份成立于2016年。广东禾岭传感器股份有限公司位于江门。该公司完成B轮融资。", false],
+    ["新浦股份", "新浦股份专注于传感器研发。广东新浦传感器股份有限公司位于江门。其子公司云海科技成立于2022年。广东新浦传感器股份有限公司完成B轮融资。", false],
+    ["青渚股份", "青渚股份专注于传感器研发的是其子公司。广东青渚传感器股份有限公司位于江门。该公司完成B轮融资。", false],
+  ] as const;
+  for (const [company, summary, confirmed] of cases) {
+    const rumour = await publish(`${company}洽谈B轮融资`, day + "T01:00:00Z");
+    const id = await publish(`“南湾资本”完成对${company}股权及B轮投资`, at, 0, summary);
+    if (confirmed) rows.set(id, company);
+    links.set(rumour, confirmed ? { id, disclosedOn: next } : null);
+  }
+  await rebuildFundingRounds();
+  const first = await window(`daily?key=${day}`);
+  const second = await window(`daily?key=${next}`);
+  assert.deepEqual({
+    rows: new Map(second.rows.map(({ id, company }) => [id, company])),
+    links: new Map(first.rumours.map(({ id, confirmation }) => [id, confirmation])),
+  }, { rows, links });
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
