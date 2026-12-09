@@ -237,8 +237,8 @@ function summaryLead(summary: string, company?: string): string {
  * the listed labels, else 未标注 — this outranks the title's single label. Otherwise the title's own label wins; 新一轮
  * is 未标注; a title with no stage reads the summary's lead sentence. The display keeps the source's wording.
  */
-export function readLabel(title: string, summary: string, company?: string, rumour = false): RoundLabel {
-  const deal = dealClause(nfkc(title), summary);
+export function readLabel(title: string, summary: string, company?: string, rumour = false, day?: string): RoundLabel {
+  const deal = dealClause(nfkc(title), summary, day);
   const lead = summaryLead(summary, company);
   const leadAnnounces = !LOOKING_BACK.test(lead);
   const titleRuns = labelRuns(deal, !rumour);
@@ -290,17 +290,34 @@ const FINANCE_COLUMN = /^(?:融资|投融资|融资(?:快讯|动态|速递|观�
 const FUNDING_COUNT_LEAD = /^(?:近|过去)?\s*[0-9一二两三四五六七八九十]+\s*(?:年|个月|月|周)(?:内|间)?\s*(?:连|已|完成|拿下|融|获)/;
 const ANONYMOUS_DESCRIPTION = /(?:一家|的)([\p{Script=Han}]{2,12}?)(?:公司|企业|初创)/u;
 
-// Match time modifiers in the predicate lead. A time word inside a company name is not a historical cue.
-const PAST_FINANCING_LEAD = /^(?:此前|先前|早前|(?:在|于)?(?:去年|前年|往年))|(?:此前|先前|早前|去年|前年|往年|曾经|曾)(?:\s*(?:已(?:经)?|于|宣布|正式|成功|顺利))*\s*$/;
+const LOOK_BACK_OPENER = /^(?:此前|先前|早前)/;
+const PAST_RELATIVE = /^(?:在|于)?(?:去年|前年|往年|上(?:一|个)?(?:月|周|季度))|(?:此前|先前|早前|去年|前年|往年|上(?:一|个)?(?:月|周|季度)|曾经|曾)(?:\s*(?:已(?:经)?|于|宣布|正式|成功|顺利))*\s*$/;
+const FINANCING_DATE = String.raw`(?:[在于]\s*)?((?:19|20)\d{2})\s*年(?:\s*(\d{1,2})\s*月(?:\s*(\d{1,2})\s*[日号])?)?`;
+const DATE_AT_LEAD_START = new RegExp("^" + FINANCING_DATE);
+const DATE_AT_LEAD_END = new RegExp(FINANCING_DATE + String.raw`(?:\s*(?:已(?:经)?|宣布|正式|成功|顺利))*\s*$`);
 
-function independentFinancing(clause: string) {
+function historicalFinancingLead(lead: string, subject: string, summary: string, day?: string) {
+  if (PAST_RELATIVE.test(lead)) return true;
+  const date = DATE_AT_LEAD_END.exec(lead) ?? DATE_AT_LEAD_START.exec(lead);
+  if (date && day) {
+    const [, year, month, dateOfMonth] = date;
+    const dateKey = [year, month?.padStart(2, "0"), dateOfMonth?.padStart(2, "0")].filter(Boolean).join("-");
+    if (dateKey < day.slice(0, dateKey.length)) return true;
+  }
+  if (!LOOK_BACK_OPENER.test(lead)) return false;
+  // The article can independently repeat a legal name that begins with a time word.
+  return !titleLegalName(subject) || !titleClauses(nfkc(summary)).some((part) =>
+    part.startsWith(subject) && /^\s*(?:公布|披露|宣布|表示|获|完成|\(|:|$)/.test(part.slice(subject.length)));
+}
+
+function independentFinancing(clause: string, summary = "", day?: string) {
   if (negativeProgress(clause)) return null;
   const done = doneIn(clause);
   if (!done || done.index === 0 || pendingMatches(clause, done, "").some((match) => match.index < done.index)) return null;
   if (!DIRECT_FINANCING_OBJECT.test(clause.slice(done.index + done[0].length))) return null;
   const lead = clause.slice(0, done.index);
-  if (PAST_FINANCING_LEAD.test(lead)) return null;
   const subject = leadSubjectName(lead);
+  if (historicalFinancingLead(lead, subject, summary, day)) return null;
   return subject.length >= 2 && !UNNAMED_SUBJECT.test(subject) ? { subject, done } : null;
 }
 
@@ -325,11 +342,11 @@ function jointReferencedFinancing(clauses: readonly string[]) {
   return new Set(labelRuns(disclosed).flatMap(({ keys }) => keys)).size > 1 ? disclosed : null;
 }
 
-function namedSummaryDeal(title: string, summary: string) {
+function namedSummaryDeal(title: string, summary: string, day?: string) {
   const description = ANONYMOUS_DESCRIPTION.exec(title)?.[1];
   const lead = titleClauses(nfkc(summary))[0]?.replace(ATTRIBUTION, "");
   if (!description || !lead || /^(?:另一|另有|投资方)/.test(lead)) return null;
-  const confirmation = independentFinancing(lead);
+  const confirmation = independentFinancing(lead, summary, day);
   if (!confirmation || !lead.slice(0, confirmation.done.index).includes(description)) return null;
   // This synopsis gives a Chinese display name and an English parenthetical alias.
   const name = confirmation.subject.replace(/(?<=\p{Script=Han})\([A-Za-z][A-Za-z0-9 .&-]*\)$/u, "");
@@ -338,7 +355,7 @@ function namedSummaryDeal(title: string, summary: string) {
 }
 
 /** Select the transaction clause before reading the company, stage and amount. */
-function dealClause(title: string, summary = ""): string {
+function dealClause(title: string, summary = "", day?: string): string {
   const text = title.replace(FINANCE_COLUMN, "");
   const clauses = titleClauses(text);
   // A valuation-only clause is a deal clause only when no clause names a deal.
@@ -360,9 +377,9 @@ function dealClause(title: string, summary = ""): string {
   const closed = unfinished && next && FINANCING_STATUS.test(next) && NEGATIVE.test(next);
   const ongoing = unfinished && next && ONGOING_DEAL.exec(next)?.index === 0;
   if (negativeProgress(first) || closed || ongoing || FUNDING_COUNT_LEAD.test(first)) {
-    const named = clauses.slice(index + 1).find((clause) => independentFinancing(clause));
+    const named = clauses.slice(index + 1).find((clause) => independentFinancing(clause, summary, day));
     if (named) return named;
-    if (FUNDING_COUNT_LEAD.test(first)) return namedSummaryDeal(text, summary) ?? first;
+    if (FUNDING_COUNT_LEAD.test(first)) return namedSummaryDeal(text, summary, day) ?? first;
     if (closed || (ongoing && !NEGATIVE.test(first))) return first + " " + next;
   }
   return first;
@@ -914,7 +931,7 @@ function isPendingInvestor(rest: string) {
 const PUBLICATION_ACTION_TAIL = /\s*:?\s*(?:(?:已(?:经)?|正式|近日)\s*)*公布\s*:?\s*$/;
 
 function cleanCompanyName(candidate: string) {
-  return candidate.replace(PUBLICATION_ACTION_TAIL, "").replace(/^[“"]([^”"]{1,12})[”"]/, "")
+  return candidate.replace(PUBLICATION_ACTION_TAIL, "").replace(DATE_AT_LEAD_END, "").replace(/^[“"]([^”"]{1,12})[”"]/, "")
     .replace(DESCRIPTOR, "").replace(TRAILING_NOISE, "").trim().replace(/[·•‧]$/, "").trimEnd()
     .replace(/^[“"「『]|[”"」』]$/g, "").trim();
 }
@@ -972,7 +989,7 @@ export function orderedFundingReports(input: readonly FundingReport[]) {
 
 export function fundingReportSubject(report: FundingReport) {
   const title = nfkc(report.title);
-  const clause = dealClause(title, report.summary ?? "");
+  const clause = dealClause(title, report.summary ?? "", beijingDate(report.published_at));
   const withoutAttribution = clause.replace(ATTRIBUTION, "");
   const withoutPrefix = withoutAttribution.replace(LEADING_NOISE, "");
   const deal = withoutPrefix.replace(ATTRIBUTION, "");
@@ -1017,12 +1034,12 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     // Only the first report's names can attract another report. An ambiguous report stands alone.
     const companyKey = matches.length === 1 ? matches[0]! : report.article_id;
     if (matches.length === 0) anchors.set(companyKey, candidate);
-    const { key: mergeKey, display: roundLabel, multi } = readLabel(report.title, report.summary ?? "", company);
+    const { key: mergeKey, display: roundLabel, multi } = readLabel(report.title, report.summary ?? "", company, false, day);
     const round = rounds.find((r) => r.companyKey === companyKey && r.mergeKey === mergeKey && day <= addDays(r.day, MERGE_DAYS));
     const fields: FundingFields = round?.fields ?? {
       amount: null, amountReports: [], amountConflict: false, investors: [], supplementedOn: null, sectors: [],
     };
-    addFundingFields(fields, report, dealClause(nfkc(report.title), report.summary ?? ""), company, { key: mergeKey, multi }, day, round?.day ?? day, hasStageList);
+    addFundingFields(fields, report, dealClause(nfkc(report.title), report.summary ?? "", day), company, { key: mergeKey, multi }, day, round?.day ?? day, hasStageList);
     if (round) round.members.push(report);
     else rounds.push({
       companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),
