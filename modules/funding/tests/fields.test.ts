@@ -1764,3 +1764,47 @@ test("relative years use the date of the financing event within a historical cla
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("historical financing dates use the same calendar grammar before and after the event", async () => {
+  const dated = "2025年12月A轮融资金额为3亿元";
+  const current = "本轮融资金额为1亿元";
+  const withheld = "本轮融资金额未披露";
+  const cases: [string, string | null][] = [
+    ...["2024年", "2024年6月", "2024年6月15日", "2024年底"].flatMap((date) =>
+      [`此前公司于${date}完成种子轮融资`, `此前种子轮融资发生于${date}`].flatMap((history) =>
+        ["同年", "次年"].flatMap((relative): [string, string | null][] => [
+          [`${dated}。${history}，${relative}公司又完成Pre-A轮融资，${current}。`, "1亿元"],
+          [`${dated}。${history}，${relative}公司又完成Pre-A轮融资，${withheld}。`, null],
+        ]))),
+    ...[
+      "此前公司于2022年6月15日成立并于2025年12月31日完成种子轮融资",
+      "此前公司完成种子轮融资发生于2025年12月31日并于2024年6月15日启动研发",
+      "此前公司于2025年底完成种子轮融资",
+      "此前种子轮融资发生于2025年底",
+    ].flatMap((history): [string, string | null][] => [
+      [`2025年12月A轮融资金额为1亿元。${history}，次年公司又完成B轮融资，本轮融资金额为3亿元。`, "1亿元"],
+      [`2025年12月A轮融资金额为1亿元。${history}，次年北湾科技宣布完成B轮融资，${withheld}。`, "1亿元"],
+    ]),
+    [`${dated}。此前公司于2022年成立并于2024年6月15日完成种子轮融资并于2025年12月31日启动研发，次年公司又完成Pre-A轮融资，${current}。`, "1亿元"],
+    [`${dated}。此前种子轮融资发生于2024年6月15日并于2025年12月31日启动研发，次年公司又完成Pre-A轮融资，${withheld}。`, null],
+    [`${dated}。此前2024年6月15日北湾科技完成种子轮融资，同年北湾科技又完成Pre-A轮融资，${current}。`, "1亿元"],
+    [`${dated}。此前2024年北湾科技完成种子轮融资，次年北湾科技又完成Pre-A轮融资，${withheld}。`, null],
+    [`公司完成A轮融资，此前公司于2024年6月15日完成种子轮融资，同年公司又完成Pre-A轮融资，${current}。`, "1亿元"],
+    ["2025年12月A轮融资金额为1亿元。此前公司于2024年6月15日成立并完成种子轮融资，次年公司又完成B轮融资，本轮融资金额为3亿元。", "1亿元"],
+    ["公司完成A轮融资，此前公司完成种子轮融资并于2024年6月15日启动研发，次年公司又完成B轮融资，本轮融资金额为3亿元。", null],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    ids.push(await publish({
+      at: "2026-01-03T02:00:00Z",
+      title: `柚屿${i}科技完成A轮融资`,
+      summary,
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily("2026-01-03")).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
