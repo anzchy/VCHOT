@@ -701,6 +701,64 @@ test("directed investment reads transaction modifiers outside investor and recip
   assert.equal(skipped["读不出公司"], before + rejected.length);
 });
 
+test("directed-investment suffixes keep acquisition actions out of company names", async () => {
+  const day = "2019-06-06";
+  const at = day + "T01:00:00Z";
+  const expected = new Map([
+    [await publish("“某机构”完成对岸岬控股的投资", at), "岸岬控股"],
+    [await publish("“中国信达控股有限公司”完成对岬湾芯片的战略投资", at), "岬湾芯片"],
+    [await publish("“青湾资本”完成对拟赴港上市的星河科技的B轮投资", at), "星河科技"],
+  ]);
+  const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
+  const rejected = [
+    "“青湾资本”完成对星河科技控股权收购及战略投资",
+    "“青湾资本”完成对星河科技的控股权收购及战略投资",
+    "“青湾资本”完成对星河科技控股权的投资",
+    "“青湾资本”完成对星河科技收购的投资",
+    "“青湾资本”完成对星河科技等数个项目的投资",
+    "“青湾资本”完成对机器人等产业的投资",
+    "“青湾资本”完成对星河并购基金（有限合伙）的投资",
+  ];
+  for (const title of rejected) await publish(title, at);
+  const { skipped } = await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), expected);
+  assert.deepEqual(answer.rumours, []);
+  assert.equal(skipped["读不出公司"], before + rejected.length);
+});
+
+test("equity and round suffixes share a company key and link only the matching confirmation", async () => {
+  const day = "2019-07-01";
+  const nextDay = "2019-07-02";
+  const pending = await publish("星河科技洽谈B轮融资", day + "T01:00:00Z");
+  // These are constructed reports of a new equity issue, rather than a stake acquisition.
+  const summary = "星河科技发行新增股份，资金用于研发。";
+  const main = await publish("“青湾资本”完成对星河科技股权的B轮投资", nextDay + "T01:00:00Z", 0, summary);
+  await rebuildFundingRounds();
+
+  const checkLink = async () => {
+    const earlier = await window(`daily?key=${day}`);
+    assert.deepEqual(earlier.rumours.map(({ id, confirmation }) => ({ id, confirmation })), [
+      { id: pending, confirmation: { id: main, disclosedOn: nextDay } },
+    ]);
+  };
+  await checkLink();
+  await publish("“青湾资本”完成对星河科技B轮投资", nextDay + "T02:00:00Z", 2, summary);
+  await publish("“青湾资本”完成对星河科技B轮的投资", nextDay + "T03:00:00Z", 1, summary);
+  const unspecified = await publish("“青湾资本”完成对星河科技股权投资", nextDay + "T04:00:00Z", 0, summary);
+  await publish("“青湾资本”完成对星河科技股权的投资", nextDay + "T05:00:00Z", 2, summary);
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${nextDay}`);
+  const expectedPublishers = ["虚构创投报", "虚构商业报"];
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, publishers }) => [id, { company, roundKey, publishers }])), new Map([
+    [main, { company: "星河科技", roundKey: "B", publishers: expectedPublishers }],
+    [unspecified, { company: "星河科技", roundKey: "未标注", publishers: expectedPublishers }],
+  ]));
+  await checkLink();
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
