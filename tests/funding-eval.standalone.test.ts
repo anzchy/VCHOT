@@ -184,3 +184,31 @@ test("the archived rumours include the proposed DeepSeek raise", async () => {
   assert.equal(out.rumourRecall.n, 33);
   assert.equal(out.rumourRecall.d, 33);
 });
+
+const engine = path.join(path.dirname(script), "eval-funding-engine.ts");
+
+async function runEngine(items: object[], ...args: string[]) {
+  const temp = await mkdtemp(path.join(os.tmpdir(), "funding-engine-"));
+  try {
+    const input = path.join(temp, "input.json");
+    const { stdout: head } = await exec("git", ["rev-parse", "HEAD"], { cwd: path.dirname(script) });
+    await writeFile(input, JSON.stringify({ items }));
+    return JSON.parse((await exec(process.execPath, [engine, "--candidate", head.trim(), "--input", input, ...args])).stdout);
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+test("production evaluation preflight checks gold denominators and refuses invalid evidence", async () => {
+  const item = report("a", "澄岭完成1亿元A轮融资", "a", "澄岭", "A", "1亿元");
+  const result = await runEngine([item], "--suite", "holdout", "--validate-only");
+  assert.match(result.evidence.input.sha256, /^[a-f0-9]{64}$/);
+  assert.equal(result.coverage.amount, 1);
+  assert.equal(result.coverage.investors, 0);
+  assert.equal(result.verdict, "样本不足");
+  assert.equal(result.detail, undefined);
+  await assert.rejects(runEngine([item, item], "--suite", "holdout", "--validate-only"), /重复 ID/);
+  await assert.rejects(runEngine([{ ...item, source: { id: "x" } }], "--suite", "holdout", "--validate-only"), /source.name/);
+  await assert.rejects(runEngine([{ ...item, gold: { ...item.gold, investors: "北沐资本" } }], "--suite", "holdout", "--validate-only"), /gold.investors/);
+  await assert.rejects(runEngine([item], "--suite", "rumours", "--validate-only"), /样本类型/);
+});
