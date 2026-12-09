@@ -31,7 +31,9 @@ const HAN_DIGIT: Readonly<Record<string, number>> = { 零: 0, 〇: 0, 一: 1, �
 const FORMAL_DIGIT: Readonly<Record<string, string>> = { 壹: "一", 贰: "二", 叁: "三", 肆: "四", 伍: "五", 陆: "六", 柒: "七", 捌: "八", 玖: "九", 拾: "十", 佰: "百", 仟: "千" };
 const CUMULATIVE = /(?:累计|合计|共计|总计|累积|共(?!同|享))[^,。;]{0,8}$/;
 const OTHER_AMOUNT = /(?:估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟|注册资本|授信)[^,。;]{0,8}$/;
-const HISTORICAL_AMOUNT = /此前|曾(?:经)?(?:先后|累计)?(?:完成|获得?|融资)|去年[^,。;]{0,10}(?:完成|获得?|融资)|成立[^,。;]{0,10}(?:以来|年来)|^\s*(?:至此|今年以来)/;
+const HISTORICAL_AMOUNT = /此前|曾(?:经)?(?:先后|累计)?(?:完成|获得?|融资)|去年[^,。;]{0,10}(?:完成|获得?|融资)|成立[^,。;]{0,10}(?:以来|年来)/;
+const PERIOD_MARKER = /(?:^|,)\s*(?:至此|今年以来)/;
+const PERIOD_TOTAL = /累计|共计|总计|总额/;
 const RANGE_LINK = "(?:至|到|[-–—−~、]|或者?)";
 const RANGE_LEFT = new RegExp(String.raw`[${NUMERAL}]\s*(?:(?:${CURRENCY})\s*)?(?:人民币\s*)?[,]?\s*${RANGE_LINK}\s*$`);
 const RANGE_RIGHT = new RegExp(String.raw`^\s*[,]?\s*${RANGE_LINK}\s*(?:(?:${CURRENCY})\s*)?(?:(?:${QUALIFIER})\s*)?[\d零〇${DIGITS}十百千万亿数几半]`);
@@ -163,6 +165,11 @@ function lastRoundPrefix(clause: string, lastRound: string): string | undefined 
   return undefined;
 }
 
+function isPeriodTotal(left: string, right: string): boolean {
+  const before = left.split(/[。;!]/).at(-1)!;
+  return PERIOD_MARKER.test(before) && (PERIOD_TOTAL.test(before) || PERIOD_TOTAL.test(right.split(/[。;!]/, 1)[0]!));
+}
+
 function readAmount(title: string, deal: string, summary: string, lastRound: string | null, hasStageList: (text: string) => boolean): Amount | null {
   const headline = amountsIn(title);
   const body = amountsIn(summary);
@@ -172,6 +179,7 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
       if (amount.index < start || amount.end > end || !hasAmountBoundary(source.text, amount)) continue;
       const left = source.text.slice(0, amount.index);
       if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(left.slice(start))) continue;
+      if (isPeriodTotal(left, source.text.slice(amount.end))) continue;
       if (TRANCHE_BEFORE.test(left) || TRANCHE_AFTER.test(source.text.slice(amount.end, end).trimStart())) continue;
       if (totals.some((total) => total.currency === amount.currency && (amount.value === null
         ? normalized(total.text) === normalized(amount.text) : total.value === amount.value))) return null;
