@@ -975,6 +975,34 @@ test("coordinated share deals bind capital to the recipient and its current tran
   assert.equal(skipped["读不出公司"], before + unsupported.length + 2);
 });
 
+
+test("coordinated capital evidence follows company introductions and explicit returns", async () => {
+  const day = "2018-01-11";
+  const at = day + "T01:00:00Z";
+  for (const [name, summary] of [
+    ["青岬股份", "青岬股份成立于2016年。该公司总部位于杭州。该公司发行新增股份，本轮完成B轮融资。"],
+    ["岚浦股份", "岚浦股份成立于2016年。其子公司云泽科技成立于2019年。岚浦股份完成4000万元B轮融资。"],
+    ["南浦股份", "云泽科技成立于2019年。南浦股份成立于2016年。该公司完成4000万元B轮融资。"],
+  ]) {
+    await publish(`“南湾资本”完成对${name}的股权及B轮投资`, at, 0, summary);
+  }
+  const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
+  const rejected = [
+    ["澜浦股份", "澜浦股份成立于2016年。其子公司云泽科技成立于2019年。该公司完成4000万元B轮融资。"],
+    ["湾汀股份", "湾汀股份位于杭州。云泽科技总部位于南京。该公司完成4000万元B轮融资。"],
+    ["渚海股份", "渚海股份成立于2016年。其关联公司「云泽科技」，该公司本轮完成B轮融资。"],
+    ["江岛股份", "江岛股份成立于2016年。东澜医疗是一家创新企业。该公司完成B轮融资。"],
+  ] as const;
+  for (const [name, summary] of rejected) {
+    await publish(`“南湾资本”完成对${name}的股权及B轮投资`, at, 0, summary);
+  }
+  const { skipped } = await rebuildFundingRounds();
+  const result = await window(`daily?key=${day}`);
+  assert.deepEqual(result.rows.map(({ company }) => company).sort(), ["南浦股份", "岚浦股份", "青岬股份"].sort());
+  assert.deepEqual(result.rumours, []);
+  assert.equal(skipped["读不出公司"], before + rejected.length);
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
