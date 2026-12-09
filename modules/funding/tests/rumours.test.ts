@@ -1329,6 +1329,53 @@ test("coordinated round plans read the same dated actions with 在, 于 or no pr
   }, { rows, links });
 });
 
+test("coordinated round plans allow 的 after a time introducer before a dated action", async () => {
+  const day = "2019-09-11";
+  const next = "2019-09-12";
+  const at = next + "T01:00:00Z";
+  const rows = new Map<string, { company: string; roundKey: string }>();
+  const links = new Map<string, { id: string; disclosedOn: string } | null>();
+  const schedules = [
+    ["临河", "拟", "未来", "一周之内"],
+    ["云河", "计划", "接下来", "两周内"],
+    ["晴谷", "拟", "未来", "两个月内"],
+    ["远岬", "计划", "今后", "半年以内"],
+  ] as const;
+  const actions = [
+    { wording: "完成融资", completed: false, companySuffix: "股份" },
+    { wording: "交割", completed: false, companySuffix: "科技" },
+    { wording: "用于研发", completed: true, companySuffix: "材料" },
+  ] as const;
+  for (const [stem, plan, introducer, date] of schedules) {
+    for (const [preposition, namePart] of [["在", "明"], ["于", "新"], ["", "远"]]) {
+      for (const [particle, nameEnding] of [["的", "华"], ["", "光"]]) {
+        for (const { wording, completed, companySuffix } of actions) {
+          const company = stem + namePart + nameEnding + companySuffix;
+          const prior = completed ? "完成B轮融资" : "成立于2016年";
+          const summary = `${company}${prior}。B轮${plan}${preposition}${introducer}${particle}${date}${wording}。`;
+          const rumour = await publish(`${company}洽谈B轮融资`, day + "T01:00:00Z");
+          const id = await publish(`“南湾资本”完成对「${company}」的股权及B轮投资`, at, 0, summary);
+          if (completed) rows.set(id, { company, roundKey: "B" });
+          links.set(rumour, completed ? { id, disclosedOn: next } : null);
+        }
+      }
+    }
+  }
+  const company = "浦湾科技";
+  const rumour = await publish(`${company}洽谈B轮融资`, day + "T01:00:00Z");
+  const id = await publish(`“南湾资本”完成对「${company}」的股权及B轮投资`, at, 0,
+    `${company}完成B轮融资。B轮拟用于在项目规定的两周内完成融资模拟测试。`);
+  rows.set(id, { company, roundKey: "B" });
+  links.set(rumour, { id, disclosedOn: next });
+  await rebuildFundingRounds();
+  const first = await window(`daily?key=${day}`);
+  const second = await window(`daily?key=${next}`);
+  assert.deepEqual({
+    rows: new Map(second.rows.map(({ id, company, roundKey }) => [id, { company, roundKey }])),
+    links: new Map(first.rumours.map(({ id, confirmation }) => [id, confirmation])),
+  }, { rows, links });
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
