@@ -34,12 +34,12 @@ const OTHER_AMOUNT = /(?:估值|营收|收入|销售额|利润|投前|投后|此
 const HISTORICAL_AMOUNT = /此前|曾(?:经)?(?:先后|累计)?(?:完成|获得?|融资)|去年[^,。;]{0,10}(?:完成|获得?|融资)|成立[^,。;]{0,10}(?:以来|年来)/;
 const HISTORICAL_PERIOD = /至此|今年以来(?!\s*(?:首笔|本轮|此次))/;
 const HISTORICAL_FUNDING = /(?:历史|以往|往年)融资/;
-const DATED_FUNDING = /^(?:(?:公司|该公司|其)\s*)?((?:19|20)\d{2})\s*年(?:度|内)?\s*(?:的\s*|(?:公司|该公司|其)\s*)?(?=融资|募资|增资)/;
 const POST_DEAL_CONTEXT = /(?:交易|融资)\s*(?:(?:落地|完成|交割|到账|发生)\s*)?(?:之)?后/;
 const POST_DEAL_FRAME = new RegExp(`${POST_DEAL_CONTEXT.source}\\s*$`);
 const AGGREGATE_AMOUNT = /累计|共计|总计|总额|规模/;
 const COMPLETED_FINANCING = /完成|获得?|拿下/;
 const NAMED_STAGE = /(?:(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?|(?:天使|种子)\+{0,2})\s*轮/i;
+const DATED_FUNDING = new RegExp(String.raw`^(?:(?:公司|该公司|其)\s*)?((?:19|20)\d{2})\s*年(?:度|内|\s*(?:0?[1-9]|1[0-2])\s*月)?\s*(?:的\s*|(?:公司|该公司|其)\s*)?(?:${NAMED_STAGE.source}\s*)?(?=融资|募资|增资)`, "i");
 const NAMED_ROUND_CUE = new RegExp(`${NAMED_STAGE.source}(?:融资|投资)`, "i");
 const STAGE_AT_START = new RegExp(`^${NAMED_STAGE.source}`, "i");
 const ROUND_AFTER_AMOUNT = new RegExp(`^\\s*${NAMED_ROUND_CUE.source}`, "i");
