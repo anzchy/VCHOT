@@ -10,7 +10,7 @@ import { defineServerModule, installModules } from "@aihot/backend/modules";
 import { publishArticle } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import { rebuildFundingRounds } from "../backend/rounds.ts";
-import type { FundingWindow } from "../contract.ts";
+import type { FilteredFundingWindow, FundingWindow } from "../contract.ts";
 import funding from "../server.ts";
 
 const cookie = "funding-rumours-preview=yes";
@@ -33,14 +33,14 @@ after(async () => {
 });
 
 let nextId = 0;
-async function publish(title: string, at: string, source = 0, summary = "虚构摘要", publicationTime?: string) {
+async function publish(title: string, at: string, source = 0, summary = "虚构摘要", publicationTime?: string, tags: string[] = []) {
   const { articleId } = await upsertMaterial({
     sourceId: `funding-rumours-${source}`, url: `https://example.com/funding-rumours/${nextId++}`,
     title, bodyText: "正文", bodyHtml: "<p>正文</p>", bodyStatus: "ok", via: "fetch",
     publishedAt: new Date(at), discoveredAt: new Date(at), publicationTime,
   });
-  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected)
-            VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, ${summary}, '理由', 60, false)`;
+  await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected, tags)
+            VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, ${summary}, '理由', 60, false, ${tags})`;
   await publishArticle(articleId);
   return articleId;
 }
@@ -1537,7 +1537,8 @@ test("the server renders guarded rumours below confirmed rounds", {
   await publish(title, day + "T01:00:00Z");
   await publish("潮湾光学正在洽谈A轮融资", day + "T02:00:00Z", 2);
   await publish("云洲光学募资有望超40亿元", day + "T03:00:00Z");
-  const target = await publish("潮湾光学完成2亿元A轮融资", "2025-08-03T01:00:00Z", 0, "本轮由云杉资本领投。");
+  const target = await publish("潮湾光学完成2亿元A轮融资", "2025-08-03T01:00:00Z", 0, "本轮由云杉资本领投。", undefined, ["半导体"]);
+  const supplement = await publish("潮湾光学完成3亿元A轮融资", "2025-08-03T02:00:00Z", 2, "本轮由暮湾创投跟投。", undefined, ["人工智能"]);
   await publish("汐汀光学洽谈A轮融资", "2025-08-04T01:00:00Z");
   await rebuildFundingRounds();
 
@@ -1567,6 +1568,54 @@ test("the server renders guarded rumours below confirmed rounds", {
   const confirmedRow = confirmedPage(`main table a[href="/items/${target}"]`).closest("tr");
   assert.match(confirmedRow.text(), /2亿元/);
   assert.match(confirmedRow.text(), /云杉资本/);
+
+  const weeklyKey = "2025-W31";
+  const filter = new URLSearchParams({ round: "A轮", sector: "半导体" });
+  const filteredApi = `weekly?key=${weeklyKey}&${filter}`;
+  const filteredPage = `/preview/weekly/${weeklyKey}?${filter}`;
+  const opened = await get(filteredApi);
+  assert.equal(opened.statusCode, 200);
+  const full = (await get(`weekly?key=${weeklyKey}`)).json<FilteredFundingWindow>();
+  const filtered = opened.json<FilteredFundingWindow>();
+  assert.equal(filtered.count, 2);
+  assert.equal(filtered.filteredCount, 1);
+  assert.deepEqual(filtered.rows.map(({ id }) => id), [target]);
+  assert.deepEqual(filtered.rumours, full.rumours);
+  assert.deepEqual(filtered.availableKeys, full.availableKeys);
+  const matching = await render(filteredPage);
+  assert.match(matching("main").text(), /筛选后 1 笔/);
+  assert.equal(matching('main button[aria-haspopup="dialog"]').filter((_, button) => matching(button).text() === "潮湾光学").length, 1);
+  assert.match(matching(`main details a[href="/items/${target}"]`).text(), /已于.*确认/);
+  const snapshotPath = process.env.FUNDING_TEST_SNAPSHOT_PATH;
+  if (snapshotPath) {
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(snapshotPath, JSON.stringify(filtered));
+  }
+  const etag = String(opened.headers.etag);
+  assert.equal((await get(filteredApi, etag)).statusCode, 304);
+  assert.equal((await app.inject({ url: `/api/funding/${filteredApi}`, headers: { "if-none-match": etag } })).statusCode, 401);
+  assert.equal((await fetch(web.origin + filteredPage)).status, 404);
+
+  const unmatched = await render(`/preview/weekly/${weeklyKey}?${new URLSearchParams({ round: "B轮" })}`);
+  assert.match(unmatched("main").text(), /没有符合筛选的融资轮次/);
+  assert.doesNotMatch(unmatched("main").text(), /所选时段仅有传闻/);
+  assert.match(unmatched(`main a[href="/items/${target}"]`).text(), /已于.*确认/);
+
+  await setVisibility(supplement, { visibility: "withdrawn", reason: "撤回补充披露", version: 0 }, "test");
+  const guarded = await get(filteredApi, etag);
+  assert.equal(guarded.statusCode, 200);
+  const hidden = guarded.json<FilteredFundingWindow>();
+  assert.equal(hidden.filteredCount, 0);
+  assert.equal(hidden.rumours[0]?.confirmation, null);
+  const hiddenPage = await render(filteredPage);
+  assert.equal(hiddenPage(`main a[href="/items/${target}"]`).length, 0);
+  assert.doesNotMatch(hiddenPage("main").text(), /暮湾创投|3亿元/);
+  await rebuildFundingRounds();
+  const rebuilt = (await get(filteredApi)).json<FilteredFundingWindow>();
+  assert.equal(rebuilt.filteredCount, 1);
+  assert.deepEqual(rebuilt.rows[0]?.investors, ["云杉资本"]);
+  assert.equal(rebuilt.rumours[0]?.confirmation?.id, target);
+  assert.match((await render(filteredPage))(`main details a[href="/items/${target}"]`).text(), /已于.*确认/);
 
   await setVisibility(target, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
   const after = await render();
