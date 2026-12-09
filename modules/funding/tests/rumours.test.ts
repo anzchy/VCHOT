@@ -1640,3 +1640,26 @@ test("r019 stays a rumour unless the title explicitly confirms the round", async
   assert.deepEqual(answer.rows.map(({ id }) => id), [confirmed]);
   assert.deepEqual(answer.rumours.map(({ id, title }) => ({ id, title })), [{ id, title }]);
 });
+
+test("failed funding stays out of both previews without hiding a named independent deal", async () => {
+  const day = "2025-12-18";
+  const at = day + "T01:00:00Z";
+  for (const title of [
+    "鹭原智造出了什么事？B轮融资未完成 半年后仍无资金",
+    "首发｜千万融资泡汤 他再融7400万做生鲜",
+    "晚芦智造B轮融资泡汤，后来再获融资",
+    "泉柏智造A轮融资终止，霜苇智造拟完成B轮融资",
+  ]) await publish(title, at);
+  const confirmed = await publish("白汀科技完成B轮融资", at);
+  const recovered = await publish("旧笔千万融资泡汤，雪石精密获1亿元C轮融资", at, 1,
+    "本轮融资由青涧资本领投。");
+  const pending = await publish("澄岗医疗正在洽谈B轮融资", at);
+  await rebuildFundingRounds();
+
+  const answer = await window("daily?key=" + day);
+  assert.deepEqual(answer.rumours.map(({ id }) => id), [pending]);
+  assert.deepEqual(answer.rows.map(({ id }) => id).sort(), [confirmed, recovered].sort());
+  const row = answer.rows.find(({ id }) => id === recovered);
+  assert.deepEqual(row && { company: row.company, round: row.roundKey, amount: row.amount, investors: row.investors },
+    { company: "雪石精密", round: "C", amount: "1亿元", investors: ["青涧资本"] });
+});
