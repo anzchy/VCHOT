@@ -1633,3 +1633,46 @@ test("historical financing does not change the active transaction of a later dis
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("an independent financing announcement ends a historical aside within the same sentence", async () => {
+  const dated = "2025年12月A轮融资金额为1亿元";
+  const confirmed = "公司完成A轮融资";
+  const cases: [string, string | null][] = [
+    ...[true, false].flatMap((hasDate) => ["，", "。"].flatMap((boundary) =>
+      ["公司又完成B轮融资", "北湾科技宣布完成B轮融资"].flatMap((event): [string, string | null][] => {
+        const first = hasDate ? dated : confirmed;
+        const fallback = hasDate ? "1亿元" : null;
+        const lead = `${first}，公司此前完成种子轮融资${boundary}${event}`;
+        return [
+          [`${lead}，本轮融资金额为3亿元。`, fallback],
+          [`${lead}，本轮融资金额未披露。`, fallback],
+        ];
+      }))),
+    [`${dated}。公司此前完成Pre-A轮融资，公司又完成B轮融资，本轮融资金额为3亿元。`, "1亿元"],
+    [`${dated}。此前，公司完成种子轮融资，北湾科技宣布完成B轮融资，本轮融资金额为3亿元。`, "1亿元"],
+    [`${dated}。此前，公司宣布完成种子轮融资，本轮融资金额为2亿元。`, "2亿元"],
+    [`${dated}。此前，公司又完成Pre-A轮融资，本轮融资金额未披露。`, null],
+    [`${dated}，此前，公司完成种子轮融资，公司完成Pre-A轮融资，本轮融资金额为2亿元。`, "2亿元"],
+    [`${dated}。公司此前完成种子轮融资，公司又完成交付，本轮融资金额为2亿元。`, "2亿元"],
+    [`${confirmed}，公司此前完成种子轮融资，本轮融资金额为1亿元。`, "1亿元"],
+    [`${dated}。公司此前完成种子轮融资，本轮融资金额未披露。`, null],
+    [`${dated}。公司此前完成种子轮融资，北湾科技宣布完成B轮融资，云湾科技确认A轮融资，本轮融资金额为2亿元。`, "2亿元"],
+    [`${dated}，公司此前完成种子轮融资，公司又完成B轮融资，公司确认A轮融资，本轮融资金额未披露。`, null],
+    [`${confirmed}，公司此前完成种子轮融资，北湾科技宣布完成B轮融资，云湾科技确认A轮融资，本轮融资金额为1亿元。`, "1亿元"],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    const company = `榆屿${i}科技`;
+    ids.push(await publish({
+      at: "2026-01-03T02:00:00Z",
+      title: `${company}完成A轮融资`,
+      summary: summary.replaceAll("云湾科技", company),
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily("2026-01-03")).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
