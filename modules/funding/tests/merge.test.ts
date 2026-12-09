@@ -572,3 +572,22 @@ test("digest evidence resolves same-company references before counting independe
     [single, { company: "苇湾软件", roundKey: "C", amount: null, investors: ["青麓资本", "雪湾创投"] }],
   ]));
 });
+
+test("action-boundary colons fold source reports while internal punctuation stays in issuer names", async () => {
+  const at = (hour: string) => `2025-12-22T${hour}:00:00Z`;
+  const earliest = await publish({ at: at("01"), title: "云岭:Atlas（苏州）科技有限公司完成A轮融资" });
+  await publish({ at: at("02"), title: "融资丨云岭:Atlas（苏州）科技有限公司：公布完成A轮融资",
+    source: 2, summary: "本轮金额为3亿元，由青麓资本领投。" });
+  const other = await publish({ at: at("03"), title: "云岭:Atlas（杭州）科技有限公司完成A轮融资" });
+  const distinct = await publish({ at: at("04"), title: "云岭Atlas（苏州）科技有限公司完成A轮融资" });
+  await rebuildFundingRounds();
+
+  const rows = new Map((await daily()).rows.map(({ id, company, publishers, amount, investors }) =>
+    [id, { company, publishers, amount, investors }]));
+  assert.deepEqual(rows, new Map([
+    [earliest, { company: "云岭:Atlas(苏州)科技有限公司", publishers: ["虚构创投报", "虚构商业报"],
+      amount: "3亿元", investors: ["青麓资本"] }],
+    [other, { company: "云岭:Atlas(杭州)科技有限公司", publishers: ["虚构创投报"], amount: null, investors: [] }],
+    [distinct, { company: "云岭Atlas(苏州)科技有限公司", publishers: ["虚构创投报"], amount: null, investors: [] }],
+  ]));
+});
