@@ -304,6 +304,27 @@ function independentFinancing(clause: string) {
   return subject.length >= 2 && !UNNAMED_SUBJECT.test(subject) ? { subject, done } : null;
 }
 
+const PRECEDING_ISSUER = /^该公司\s*(?:(?:随后|接着|又|再|也|同日)\s*)*/;
+
+function resolveFinancingClauses(clauses: readonly string[]) {
+  let previous: ReturnType<typeof independentFinancing> = null;
+  return clauses.map((clause) => {
+    const reference = previous && PRECEDING_ISSUER.exec(clause);
+    const resolved = reference ? previous!.subject + " " + clause.slice(reference[0].length) : clause;
+    const financing = independentFinancing(resolved);
+    previous = financing;
+    return { clause: resolved, financing, referenced: !!reference };
+  });
+}
+
+function jointReferencedFinancing(clauses: readonly string[]) {
+  const completed = resolveFinancingClauses(clauses).filter((item) => item.financing !== null);
+  if (!completed.some((item) => item.referenced)
+      || new Set(completed.map(({ financing }) => nameKey(financing!.subject))).size !== 1) return null;
+  const disclosed = completed.map(({ clause }) => clause).join("，");
+  return new Set(labelRuns(disclosed).flatMap(({ keys }) => keys)).size > 1 ? disclosed : null;
+}
+
 function namedSummaryDeal(title: string, summary: string) {
   const description = ANONYMOUS_DESCRIPTION.exec(title)?.[1];
   const lead = titleClauses(nfkc(summary))[0]?.replace(ATTRIBUTION, "");
@@ -324,6 +345,10 @@ function dealClause(title: string, summary = ""): string {
   const index = clauses.findIndex((clause) => DEAL_WORD.test(clause));
   if (index < 0) return clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "";
   const first = clauses[index]!;
+  if (doneIn(first) && !negativeProgress(first) && clauses.some((clause) => PRECEDING_ISSUER.test(clause))) {
+    const joint = jointReferencedFinancing(clauses.slice(index));
+    if (joint) return joint;
+  }
   const previous = clauses[index - 1];
   if (previous && /[,，]$/.test(text.slice(0, text.indexOf(first)).trimEnd())
       && (doneIn(first)?.index === 0 || /^公布/.test(first))
@@ -469,19 +494,38 @@ const MARKET_TOTAL = /(?:发生|共计|合计|统计|披露)\s*(?:股权)?(?:投
 const MARKET_DIGEST_LEAD = /^(?:本周|上周|本月|上月|本季度|上季度)[，,\s]*(?:共|累计)?(?:披露|发生|统计)\s*(?:(?:股权)?投?融资(?:事件)?\s*(?:\d+|多|数)\s*(?:起|笔|宗|件|个)|(?:\d+|多|数)\s*(?:起|笔|宗|件)\s*(?:股权)?(?:投?融资|交易))/;
 const DIGEST_EVENT = /(?:完成|获得|获|拿下)[^，,；;。|｜丨/]{0,28}(?:融资|募资)|(?:收购|并购)[^，,；;。|｜丨/]{2,}|(?:拟设|设立)[^，,；;。|｜丨/]*基金/;
 
+function digestClauses(text: string) {
+  return titleClauses(text.replace(/\s*[/丨]\s*/g, "｜"));
+}
+
 function distinctDigestEvents(text: string) {
   const subjects = new Set<string>();
-  for (const part of titleClauses(text.replace(/\s*[\/丨]\s*/g, "｜"))) {
-    const event = DIGEST_EVENT.exec(part);
-    if (event && event.index > 0) subjects.add(nameKey(part.slice(0, event.index)));
+  for (const { clause, financing } of resolveFinancingClauses(digestClauses(text))) {
+    const event = DIGEST_EVENT.exec(clause);
+    if (event && event.index > 0) subjects.add(nameKey(financing?.subject ?? leadSubjectName(clause.slice(0, event.index))));
   }
   return subjects.size;
 }
 
+function financingSubjects(text: string) {
+  return new Set(resolveFinancingClauses(digestClauses(text)).flatMap(({ financing }) =>
+    financing ? [nameKey(financing.subject)] : []));
+}
+
+const MULTIPLE_FINANCINGS = /(?:两|二|多|数|[2-9]\d*|\d{2,})\s*(?:笔|起|宗)\s*(?:股权)?(?:融资|交易)/;
+
 function isDigestReport(title: string, summary: string, composite: boolean) {
   if (MARKET_TOTAL.test(title) || (MARKET_DIGEST_LEAD.test(summary) && distinctDigestEvents(summary) >= 2)) return true;
   const heading = DIGEST_HEADING.test(title);
-  if (distinctDigestEvents(title) >= 2 && (heading || composite || title.includes("/"))) return true;
+  if (distinctDigestEvents(title) >= 2) {
+    if (heading || composite || title.includes("/")) return true;
+    const subjects = financingSubjects(title);
+    if (subjects.size >= 2) {
+      if (MULTIPLE_FINANCINGS.test(summary)) return true;
+      const corroborated = financingSubjects(summary);
+      if ([...subjects].filter((subject) => corroborated.has(subject)).length >= 2) return true;
+    }
+  }
   if (heading && !DIGEST_EVENT.test(title)) return true;
   return (composite || heading || DIGEST_HEADING.test(summary))
     && (MARKET_TOTAL.test(summary) || distinctDigestEvents(summary) >= 2);
