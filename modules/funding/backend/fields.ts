@@ -188,6 +188,21 @@ const CURRENT_DISCLOSURE = /^(?:本轮|本次|此次)\s*(?:(?:融资|募资|增�
 const UNDISCLOSED_AMOUNT = /^(?:本轮|本次|此次)\s*(?:(?:融资|募资|增资)\s*)?(?:金额|额|规模)\s*(?:尚|暂)?未(?:予)?披露(?:$|[。;])/;
 const HISTORICAL_AMOUNT_NOTE = /^(?:历史(?:融资)?(?:数据|披露)?|(?:上一次|此前)交割)$/;
 const REFERENCE_TO_PRIOR_AMOUNT = /^(?:以上|上述|前述)(?:为|属于)\s*/;
+const FUNDING_TOPIC_SUBJECT = new RegExp(String.raw`^[^\d,。;]{0,32}?${COMPANY_NAME_KIND}\s*`);
+const FUNDING_TOPIC = new RegExp(String.raw`^(?:(?<action>(?:已|又|也|宣布|正式|刚刚|成功)*(?:完成|获(?:得)?|拿下|确认|披露))\s*(?:本轮\s*)?(?:${CANDIDATE.source}\s*)?)?(?<stage>${NAMED_STAGE.source}|新一轮)?\s*(?:融资|投资|募资|增资)`, "i");
+
+function fundingTopic(clause: string, company: string) {
+  const text = clause.replace(/^(?:今年以来|至此)\s*/, "");
+  const subject = text.startsWith(company) ? company : text.match(FUNDING_TOPIC_SUBJECT)?.[0].trim();
+  const rest = subject ? text.slice(subject.length).trimStart() : text.replace(ISSUER_REFERENCE, "");
+  const event = FUNDING_TOPIC.exec(rest)?.groups;
+  const namedSubject = subject && subject.match(ISSUER_REFERENCE)?.[0] !== subject ? subject : undefined;
+  if (event?.stage || event?.action || (namedSubject && CURRENT_DISCLOSURE.test(rest))) {
+    return { subject: namedSubject, stage: event?.stage };
+  }
+  const unqualifiedStage = FUNDING_TOPIC.exec(text)?.groups?.stage;
+  return unqualifiedStage ? { stage: unqualifiedStage } : undefined;
+}
 
 function clauses(text: string, separator: RegExp) {
   const found: { text: string; start: number; end: number }[] = [];
@@ -336,7 +351,22 @@ function readAmount(title: string, deal: string, summary: string, company: strin
   for (const [source, parts] of [[headline, titleClauses], [body, summaryClauses]] as const) {
     claimedConfirmedRound = false;
     let lookBack: "history" | "post-deal" | null = null;
+    let sameIssuer = true;
+    let activeStage = confirmedStage;
     for (const [index, part] of parts.entries()) {
+      // A topic can set the referent of 本轮 without disclosing an amount.
+      // Observe it before filtering the supplemental sentence or candidates.
+      if (source === body && confirmedStage) {
+        const topic = fundingTopic(part.text, company);
+        if (topic) {
+          const nextIssuerMatches = topic.subject ? sameFundingSubject(topic.subject, company) : sameIssuer;
+          activeStage = topic.stage ?? (nextIssuerMatches === sameIssuer ? activeStage : undefined);
+          sameIssuer = nextIssuerMatches;
+        }
+        // Explicit stage candidates still use the existing stage and company
+        // checks in pick. A reference without a stage inherits the topic.
+        if (!topic?.stage && (!sameIssuer || !sameNamedRound(confirmedStage, activeStage))) continue;
+      }
       const disclosure = part.text.startsWith(company) ? part.text.slice(company.length).trimStart()
         : part.text.replace(ISSUER_REFERENCE, "");
       const currentDisclosure = CURRENT_DISCLOSURE.test(disclosure);
