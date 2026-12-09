@@ -374,25 +374,94 @@ const DIRECTED_MODIFIER_END = new RegExp(String.raw`\s*(${DIRECTED_MODIFIER})$`,
 const RESIDUAL_DIRECTED_ACTION = /收购|并购|控股权|受让|转让\s*交割|认缴|出资承诺/;
 const SHARE_ASSET = /股权|股份|老股/;
 const TRANSFER_METHOD = /协议/;
-const TRANSFER_ACTION = /转让|受让|出让|出售/;
+const TRANSFER_ACTION = /转让|受让|出让|出售|划拨/;
 const NEW_EQUITY_ISSUE = String.raw`(?:发行|认购)(?:新增股份|新增股权|新股)`;
 const CAPITAL_INCREASE = String.raw`(?:${NEW_EQUITY_ISSUE}|现金增资|新增注册资本)`;
-const CAPITAL_INCREASE_EVIDENCE = new RegExp(CAPITAL_INCREASE);
-const UNCONFIRMED_CAPITAL_INCREASE = new RegExp(String.raw`(?:拟|计划|没有|未|无|并非|不)[^，,。；;]{0,6}(?:${CAPITAL_INCREASE}|增资)`);
 const DIRECTED_NEW_CAPITAL_END = new RegExp(String.raw`\s*(${CAPITAL_INCREASE}|增资)$`);
+const NEGATED_CAPITAL_PREFIX = /(?:未能|未|没有|并非|无|不)\s*(?:(?:实际|完成|正式)\s*)*$/;
+const CURRENT_CAPITAL_DEAL = /^(?:本轮|本次|此轮|此次)\s*/;
+const EARLIER_CAPITAL_DEAL = /^(?:上(?:一)?轮|前(?:一)?轮|此前|先前|去年|曾(?:经)?)/;
+const CAPITAL_SUBJECT = /^(?:受资公司|本公司|本司|该公司|公司)\s*/;
+const CAPITAL_CLAUSES = /[，,。；;！？!?]|(?=(?:而|但)(?:受资公司|本公司|本司|该公司|公司))/;
+const COMPLETED_FUNDRAISE = String.raw`(?:完成|获得|获)(?:[约近]?[\d.数一二三四五六七八九十百千万亿]+\s*(?:元|美元)\s*)?(?:${ROUND_NOUN})?(?:融资|募资)`;
+const CAPITAL_COMPLETION = new RegExp(String.raw`^(?:已(?:经)?(?:完成)?增资|(?:已(?:经)?|正式|成功)?\s*(?:(?:完成)?(?:${CAPITAL_INCREASE}|增资扩股)|完成增资|收(?:到)?[^，,。；;]{0,24}增资款|${COMPLETED_FUNDRAISE}))`, "i");
+const CAPITAL_PROPOSAL = /^\s*(?:的)?(?:计划|方案|意向|协议|申请)/;
+const CAPITAL_TOPIC = /融资|募资|增资|发(?:行)?新股|新增股份|新增股权|划拨|转让|投资|原股东|关联(?:方|公司|企业)/;
+const NON_PARTICIPANT = /^(?:投资方|原股东)(?:未|没有|不)参与/;
+const SECONDARY_CAPITAL = /^(?:完成的)?(?:(仅|只(?:是)?)(?:为)?)?(?:办理|完成)?(?:(?:存量(?:股份|股权)|老股)(?:划拨|转让|受让|出让|出售)|(?:划拨|转让|受让|出让|出售)(?:存量(?:股份|股权)|老股))/;
 
-function hasResidualDirectedAction(candidate: string, summary: string): boolean {
+function directedCapitalEvidence(summary: string, recipient: string, modifiers: readonly string[], bounded: boolean) {
+  const rounds = labelRuns(modifiers.join(" ")).flatMap(({ keys }) => keys);
+  let named = false;
+  let own = bounded;
+  let current = true;
+  let completed = false;
+  let secondary = false;
+  let secondaryOnly = false;
+  for (const part of summary.split(CAPITAL_CLAUSES)) {
+    let clause = part.trim().replace(/^(?:并|且|但|而)\s*/, "");
+    const quote = COMPANY_QUOTE.exec(clause);
+    const statedName = quote?.index === 0 && (quote[1] ?? quote[2]) === recipient ? quote[0] : recipient;
+    if (clause.startsWith(statedName)) {
+      const afterName = clause.slice(statedName.length).trim();
+      if (!afterName || /^(?:[（(:：]|成立|总部|位于|是一家|专注)/.test(afterName)
+          || CURRENT_CAPITAL_DEAL.test(afterName) || CAPITAL_COMPLETION.test(afterName) || SECONDARY_CAPITAL.test(afterName)) {
+        named = own = true;
+        clause = afterName;
+      }
+    }
+    if (!clause || NON_PARTICIPANT.test(clause)) continue;
+    // A generic 公司 inherits the active subject instead of switching back after another issuer.
+    if (CURRENT_CAPITAL_DEAL.test(clause)) {
+      current = true;
+      clause = clause.replace(CURRENT_CAPITAL_DEAL, "");
+    }
+    clause = clause.replace(CAPITAL_SUBJECT, "");
+    if (CURRENT_CAPITAL_DEAL.test(clause)) {
+      current = true;
+      clause = clause.replace(CURRENT_CAPITAL_DEAL, "");
+    }
+    if (EARLIER_CAPITAL_DEAL.test(clause)) {
+      current = false;
+      continue;
+    }
+    const disposal = SECONDARY_CAPITAL.exec(clause);
+    const action = CAPITAL_COMPLETION.exec(clause);
+    const completion = action && !CAPITAL_PROPOSAL.test(clause.slice(action[0].length)) ? action : null;
+    if (!disposal && !completion) {
+      if (CAPITAL_TOPIC.test(clause)) own = false;
+      continue;
+    }
+    if (!own || !current) continue;
+    const reportedRounds = completion ? labelRuns(completion[0]).flatMap(({ keys }) => keys) : [];
+    if (reportedRounds.length && rounds.length && !reportedRounds.some((round) => rounds.includes(round))) {
+      current = false;
+      continue;
+    }
+    if (completion) completed = true;
+    if (disposal) {
+      secondary = true;
+      secondaryOnly ||= Boolean(disposal[1]);
+    }
+  }
+  return { named, completed, secondaryOnly: secondaryOnly || (secondary && !completed) };
+}
+
+function hasResidualDirectedAction(candidate: string, summary: string, modifiers: readonly string[]): boolean {
   const quote = COMPANY_QUOTE.exec(candidate);
   // Words inside a quoted or registered name are not transaction evidence.
-  if (quote?.index !== 0 && LEGAL_SUFFIX.test(candidate)) return false;
+  const quotedName = quote?.[0] === candidate ? quote[1] ?? quote[2] : undefined;
+  const legal = quote?.index !== 0 && LEGAL_SUFFIX.test(candidate);
+  if (quotedName || legal) return directedCapitalEvidence(summary, quotedName ?? candidate, modifiers, true).secondaryOnly;
   const outsideName = quote?.index === 0 ? candidate.slice(quote[0].length) : candidate;
   // The object and method can occur on either side of the transfer verb.
   if (RESIDUAL_DIRECTED_ACTION.test(outsideName)
       || (TRANSFER_ACTION.test(outsideName) && (SHARE_ASSET.test(outsideName) || TRANSFER_METHOD.test(outsideName)))) return true;
-  if (!SHARE_ASSET.test(outsideName)) return false;
-  // An unresolved share phrase needs both an independent name and affirmative new-capital evidence.
-  return quote?.index === 0 || !summaryNamesCompany(summary, candidate)
-    || !CAPITAL_INCREASE_EVIDENCE.test(summary) || UNCONFIRMED_CAPITAL_INCREASE.test(summary);
+  if (!SHARE_ASSET.test(outsideName)) return directedCapitalEvidence(summary, candidate, modifiers, true).secondaryOnly;
+  // A short share company name needs an independent mention and a completed deal for that recipient.
+  if (quote?.index === 0 || !RECOGNISABLE_NAME_END.test(candidate)) return true;
+  const { named, completed, secondaryOnly } = directedCapitalEvidence(summary, candidate, modifiers, false);
+  return !named || !completed || secondaryOnly;
 }
 
 function directedInvestmentParts(target: string, summary: string) {
@@ -409,7 +478,7 @@ function directedInvestmentParts(target: string, summary: string) {
     if (connector) sawConnector = true;
     const before = connector ? name.slice(0, connector.index).trimEnd() : name;
     const newCapital = sawConnector ? DIRECTED_NEW_CAPITAL_END.exec(before) : null;
-    if (newCapital && /(?:未能|未|没有|并非|无|不)$/.test(before.slice(0, newCapital.index))) {
+    if (newCapital && NEGATED_CAPITAL_PREFIX.test(before.slice(0, newCapital.index))) {
       return { name: "", modifiers: modifiers.join("") };
     }
     const suffix = newCapital ?? DIRECTED_MODIFIER_END.exec(before);
@@ -418,7 +487,7 @@ function directedInvestmentParts(target: string, summary: string) {
     if (!suffix || (hasRelation && suffix[1] === "控股")) {
       // Check residual actions even after peeling a recognized modifier to the
       // left of a connector.
-      if (sawConnector && hasResidualDirectedAction(before, summary)) return { name: "", modifiers: modifiers.join("") };
+      if (sawConnector && hasResidualDirectedAction(before, summary, modifiers)) return { name: "", modifiers: modifiers.join("") };
       return { name, modifiers: modifiers.join("") };
     }
     modifiers.unshift(suffix[1]!);
