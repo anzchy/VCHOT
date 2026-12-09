@@ -351,6 +351,44 @@ test("leading 拟 cannot turn an announcement or a long subject into a confirmed
   assert.deepEqual(new Set(answer.rumours.map(({ title }) => title)), new Set(titles));
 });
 
+test("a clause-opening 拟 needs positive company-name evidence", async () => {
+  const day = "2024-06-10";
+  const at = day + "T01:00:00Z";
+  const planned = [
+    ["星河科技公告，拟近期完成B轮融资", "星河科技公告，拟近期完成B轮融资，募集资金用于研发。"],
+    ["据悉，拟尽快完成新一轮融资", ""],
+    ["独家｜拟本月底完成B轮融资", ""],
+    ["星河科技公告，拟本月内完成B轮融资", ""],
+    ["星河科技公告，拟六月完成B轮融资", ""],
+    ["星河科技公告，拟三月完成B轮融资", ""],
+    ["快讯：拟两周内完成新一轮融资", ""],
+    ["星河科技公告，拟争取完成B轮融资", ""],
+    ["岩谷股份公告，拟募资完成10亿元定增", ""],
+    ["拟定增完成B轮融资", ""],
+  ] as const;
+  for (const [title, summary] of planned) await publish(title, at, 0, summary || "报告描述拟议融资。");
+  const repeated = await publish("拟募资拟完成A轮融资", at);
+  await publish("拟募资完成A轮融资", "2024-06-11T01:00:00Z", 0, "拟募资成立于2019年。");
+
+  const named = [
+    ["拟合数据完成A轮融资", "拟合数据", "虚构摘要"],
+    ["拟境科技获得B轮融资", "拟境科技", "虚构摘要"],
+    ["拟云动力完成A轮融资", "拟云动力", "虚构摘要"],
+    ["「拟白鹭」完成A轮融资", "拟白鹭", "虚构摘要"],
+    ["拟蓝星完成A轮融资", "拟蓝星", "拟蓝星成立于2019年。"],
+  ] as const;
+  const expectedRows = new Map<string, string>();
+  for (const [title, company, summary] of named) expectedRows.set(await publish(title, at, 0, summary), company);
+  await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), expectedRows);
+  assert.deepEqual(new Set(answer.rumours.map(({ title }) => title)), new Set([
+    ...planned.map(([title]) => title), "拟募资拟完成A轮融资",
+  ]));
+  assert.equal(answer.rumours.find(({ id }) => id === repeated)?.confirmation, null);
+});
+
 test("a middle 拟 needs independent full-name evidence in the summary", async () => {
   const day = "2022-11-04";
   const reports = [
