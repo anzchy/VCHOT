@@ -772,6 +772,8 @@ test("investment connectors preserve trade-name endings and do not hide acquisit
   await publish("“太平人寿”完成对「圆和」的战略投资", nextDay + "T05:00:00Z", 2);
   const yu = await publish("“南湾资本”完成对岬与的战略投资", nextDay + "T06:00:00Z");
   const ji = await publish("“南湾资本”完成对青及的战略投资", nextDay + "T07:00:00Z");
+  const legal = await publish("“南湾资本”完成对北京居然之家投资控股集团有限公司的战略投资", nextDay + "T07:10:00Z");
+  const combined = await publish("“中国信达控股有限公司”完成对独立对照科技的B轮和战略投资", nextDay + "T07:20:00Z");
   const before = (await rebuildFundingRounds()).skipped;
 
   const rejected = [
@@ -779,6 +781,14 @@ test("investment connectors preserve trade-name endings and do not hide acquisit
     "“南湾资本”完成对星河科技控股权收购以及战略投资",
     "“南湾资本”完成对星河科技控股权收购及战略投资",
     "“南湾资本”完成对星河科技的收购及战略投资",
+    "“南湾资本”完成对星河科技控股权收购交割及战略投资",
+    "“南湾资本”完成对「星河科技」的控股权收购交割及战略投资",
+    "“南湾资本”完成对星河科技股份受让和战略投资",
+    "“南湾资本”完成对「星河科技」的股份受让和战略投资",
+    "“南湾资本”完成对星河科技并购整合与战略投资",
+    "“南湾资本”完成对「星河科技」的并购整合与战略投资",
+    "“南湾资本”完成对新基金认缴出资及财务投资",
+    "“南湾资本”完成对「新基金」的认缴出资及财务投资",
     "“南湾资本”完成对等数个项目的投资",
     "“南湾资本”完成对某机器人公司的战略投资",
   ];
@@ -798,6 +808,8 @@ test("investment connectors preserve trade-name endings and do not hide acquisit
       [yuanhe, { company: "圆和", roundKey: "战略", publishers: twoPublishers }],
       [yu, { company: "岬与", roundKey: "战略", publishers: ["虚构创投报"] }],
       [ji, { company: "青及", roundKey: "战略", publishers: ["虚构创投报"] }],
+      [legal, { company: "北京居然之家投资控股集团有限公司", roundKey: "战略", publishers: ["虚构创投报"] }],
+      [combined, { company: "独立对照科技", roundKey: "战略", publishers: ["虚构创投报"] }],
     ]),
     links: [{ id: pending, confirmation: { id: main, disclosedOn: nextDay } }],
   });
