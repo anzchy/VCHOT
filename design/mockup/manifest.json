@@ -145,6 +145,18 @@
       ]
     },
     {
+      "id": "admin-runs",
+      "file": "admin-runs.html",
+      "title": "后台 · 运行与融资解析健康",
+      "route": "/admin/runs",
+      "role": "admin",
+      "status": "live",
+      "ledger": [
+        "ADMIN-09",
+        "ADMIN-15"
+      ]
+    },
+    {
       "id": "admin-sources",
       "file": "admin-sources.html",
       "title": "后台 · 信源列表",

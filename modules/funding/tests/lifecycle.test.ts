@@ -7,6 +7,8 @@ import { pollFor } from "../../../tests/poll.ts";
 import { correctPublicationDate, overrideFields, previewPublicationDateCorrection, setSeoIndexed, setVisibility } from "@aihot/backend/admin/content";
 import { updateSource } from "@aihot/backend/admin/sources";
 import { closeDb, sql } from "@aihot/backend/db";
+import { config } from "@aihot/backend/config";
+import type { AdminFundingHealth } from "@aihot/contracts/admin";
 import { defineServerModule, installModules } from "@aihot/backend/modules";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { getBoss, QUEUES, stopBoss, workModuleQueues } from "@aihot/backend/jobs/queue";
@@ -16,6 +18,7 @@ import { collectFindings } from "@aihot/backend/operations/alerts";
 import { publishArticle, publishArticleTx, republishTx } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import funding from "../server.ts";
+import { rebuildFundingRounds } from "../backend/rounds.ts";
 import type { FundingWindow } from "../contract.ts";
 
 const QUEUE = "funding.rebuild";
@@ -45,8 +48,7 @@ async function readDaily(): Promise<FundingWindow> {
   return response.json<FundingWindow>();
 }
 
-async function prepareArticle(key: string, date = "2025-07-01", category = "funding", sourceId = "test-funding-lifecycle", publicationTime?: string) {
-  const title = `虚构样本${key}完成天使轮融资`;
+async function prepareArticle(key: string, date = "2025-07-01", category = "funding", sourceId = "test-funding-lifecycle", publicationTime?: string, title = `虚构样本${key}完成天使轮融资`) {
   const at = new Date(`${date}T01:00:00Z`);
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
             VALUES (${sourceId}, '虚构融资信源', 'rss', 'T2', 'editorial', '2100-01-01') ON CONFLICT (id) DO NOTHING`;
@@ -76,6 +78,35 @@ async function runNextRebuild(message: string) {
   await runRebuild();
   await boss.complete(QUEUE, job.id);
 }
+
+let adminCookie: string | undefined;
+async function readFundingHealth(): Promise<AdminFundingHealth> {
+  await getBoss(); // The runs overview already reads pg-boss tables.
+  if (!adminCookie) {
+    const password = "funding-metrics-test-only";
+    config.adminPassword = password;
+    const login = await app.inject({
+      method: "POST", url: "/api/auth/password",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: new URLSearchParams({ password, return: "/admin/runs" }).toString(),
+    });
+    assert.equal(login.statusCode, 303, login.body);
+    adminCookie = String(login.headers["set-cookie"]).split(";", 1)[0]!;
+  }
+  const response = await app.inject({ url: "/api/admin/runs", headers: { cookie: adminCookie } });
+  assert.equal(response.statusCode, 200, response.body);
+  assert.equal(response.headers["cache-control"], "no-store");
+  return response.json().fundingHealth;
+}
+
+test("funding health starts empty and requires an admin rather than preview access", async () => {
+  for (const cookie of ["", PREVIEWER]) {
+    const response = await app.inject({ url: "/api/admin/runs", headers: { cookie } });
+    assert.equal(response.statusCode, 401);
+    assert.doesNotMatch(response.body, /fundingHealth/);
+  }
+  assert.deepEqual(await readFundingHealth(), { lastSuccess: null, oldestPendingChangeAt: null });
+});
 
 test("the first publication schedules a rebuild that appears in the funding preview", async (t) => {
   const { articleId, title } = await fixture("first");
@@ -344,6 +375,7 @@ test("a failed rebuild keeps the prior API result and raises an operational aler
   const [job] = await boss.fetch(QUEUE);
   assert.ok(job);
   const before = await generations();
+  const health = await readFundingHealth();
   await sql.unsafe(`CREATE FUNCTION reject_funding_insert() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'fixture cannot replace the rounds'; END $$`);
   await sql.unsafe(`CREATE TRIGGER reject_funding_insert BEFORE INSERT ON funding_round_articles
@@ -351,6 +383,7 @@ test("a failed rebuild keeps the prior API result and raises an operational aler
   try {
     await assert.rejects(runRebuild(), /fixture cannot replace the rounds/);
     assert.deepEqual(await generations(), before, "the applied generation rolls back with the table");
+    assert.deepEqual(await readFundingHealth(), health, "a failed attempt preserves the successful snapshot and pending change");
     assert.deepEqual((await readDaily()).rows.map(({ id }) => id), [previous.articleId]);
     assert.ok((await collectFindings()).some(({ key }) => key === QUEUE), "the existing incident collector sees the failed rebuild");
   } finally {
@@ -572,4 +605,247 @@ test("a new analysis with changed scope refreshes funding at the same publicatio
   assert.equal(event?.before?.revision, event?.after.revision);
   assert.notEqual(event?.before?.analysisId, event?.after.analysisId);
   assert.deepEqual(await readDaily(), previous, "the explicit single deal in the composite report still qualifies");
+});
+
+test("funding health counts only the last successful snapshot and tracks the oldest unapplied publication", async () => {
+  await rebuildFundingRounds();
+  const previous = (await readFundingHealth()).lastSuccess!;
+  const suspect = await fixture("health-other-category", "2025-07-03", "policy");
+  await fixture("health-policy-only", "2025-07-03", "policy", undefined, undefined, "虚构机构发布行业政策");
+  await fixture("health-unconfirmed", "2025-07-03", "policy", undefined, undefined, "晓浦科技洽谈B轮融资");
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
+  const afterChange = Date.now();
+  await fixture("health-roundup", "2025-07-03", "funding", undefined, undefined, "本周融资汇总：两家企业获得投资");
+  const waiting = await readFundingHealth();
+  assert.deepEqual(waiting.lastSuccess, previous, "pending changes do not replace the published metrics");
+  assert.ok(waiting.oldestPendingChangeAt);
+  assert.ok(Date.parse(waiting.oldestPendingChangeAt) >= afterChange - 1);
+  await fixture("health-negative", "2025-07-03", "funding", undefined, undefined, "岩汀科技B轮融资告吹");
+  const confirmed = await fixture("health-confirmed", "2025-07-03");
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, waiting.oldestPendingChangeAt);
+  await rebuildFundingRounds();
+  const complete = await readFundingHealth();
+  assert.equal(complete.oldestPendingChangeAt, null);
+  assert.ok(Date.parse(complete.lastSuccess!.at) >= Date.parse(waiting.oldestPendingChangeAt));
+  assert.equal(complete.lastSuccess!.suspectedMissed, previous.suspectedMissed + 1);
+  assert.equal(complete.lastSuccess!.roundups, previous.roundups + 1);
+  assert.equal(complete.lastSuccess!.skipped["汇总标题"], (previous.skipped["汇总标题"] ?? 0) + 1);
+  assert.equal(complete.lastSuccess!.skipped["负面进展"], (previous.skipped["负面进展"] ?? 0) + 1);
+  const fundingResponse = await app.inject({ url: "/api/funding/daily?key=2025-07-03", headers: { cookie: PREVIEWER } });
+  assert.equal(fundingResponse.statusCode, 200);
+  const preview = fundingResponse.json<FundingWindow>();
+  assert.ok(preview.rows.some(row => row.id === confirmed.articleId));
+  assert.ok(!preview.rows.some(row => row.id === suspect.articleId));
+  assert.doesNotMatch(fundingResponse.body, /suspectedMissed|oldestPendingChangeAt/);
+});
+
+test("funding health preserves the timestamp of a publication newer than the applied snapshot", async (t) => {
+  await rebuildFundingRounds();
+  await fixture("health-earlier-generation", "2025-07-03");
+  const earlier = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(earlier);
+  await sql.unsafe(`CREATE FUNCTION pause_funding_health_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_advisory_xact_lock(hashtext('funding-health.pause-insert')); RETURN NEW; END $$`);
+  await sql.unsafe(`CREATE TRIGGER pause_funding_health_insert BEFORE INSERT ON funding_rounds
+    FOR EACH STATEMENT EXECUTE FUNCTION pause_funding_health_insert()`);
+  t.after(async () => {
+    await sql`DROP TRIGGER pause_funding_health_insert ON funding_rounds`;
+    await sql`DROP FUNCTION pause_funding_health_insert()`;
+  });
+
+  const unlock = await holdAdvisoryLock("funding-health.pause-insert");
+  const running = rebuildFundingRounds();
+  void running.catch(() => {});
+  try {
+    await pollFor(async () => (await lockWaiters("funding-health.pause-insert")) === 1, "the rebuild has captured its input");
+    await pollFor(() => Date.now() > Date.parse(earlier) + 1, "a distinct publication time");
+    await fixture("health-later-generation", "2025-07-03");
+    assert.equal((await readFundingHealth()).oldestPendingChangeAt, earlier);
+  } finally {
+    await unlock();
+    await running;
+  }
+  const later = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(later && Date.parse(later) > Date.parse(earlier), "only the earlier generation was applied");
+  await rebuildFundingRounds();
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
+});
+
+test("funding health follows the source change from isolation commit through retry and rebuild", async (t) => {
+  const sourceId = "test-funding-health-isolation";
+  const day = "2025-08-27";
+  const { articleId } = await fixture("health-isolation", day, "funding", sourceId);
+  const unrelated = await fixture("health-policy-isolation", day, "policy", "health-policy-isolation");
+  await rebuildFundingRounds();
+
+  async function changeSource(id: string, participation_mode: "editorial" | "isolated") {
+    const [source] = await sql<{ updated_at: Date }[]>`SELECT updated_at FROM sources WHERE id = ${id}`;
+    await updateSource(id, { patch: { participation_mode }, version: source!.updated_at.toISOString() }, "test");
+  }
+
+  await changeSource(unrelated.sourceId, "isolated");
+  await changeSource(sourceId, "editorial");
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, null, "unrelated and unchanged inputs leave the time empty");
+  const before = Date.now();
+  await changeSource(sourceId, "isolated");
+  const after = Date.now();
+  const [queued] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+  assert.equal(queued?.status, "queued");
+  assert.ok(!(await readDaily()).rows.some(row => row.id === articleId), "the source commit already changed what readers can see");
+  const oldest = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(oldest, "the source commit is pending before the worker starts");
+  assert.ok(Date.parse(oldest) >= before - 1 && Date.parse(oldest) <= after);
+
+  let renderOldest: (() => Promise<string | undefined>) | undefined;
+  if (process.env.FUNDING_TEST_SSR) {
+    const { startWebServer } = await import("../../../apps/web/tests/web-server.ts");
+    const { load } = await import("cheerio");
+    await app.ready();
+    const web = await startWebServer(app.server);
+    t.after(() => web.stop());
+    renderOldest = async () => {
+      const response = await fetch(`${web.origin}/admin/runs`, { headers: { cookie: adminCookie! } });
+      assert.equal(response.status, 200, web.logs());
+      const $ = load(await response.text());
+      return $("dt").filter((_, el) => $(el).text() === "最旧未处理变化").next().find("time").attr("datetime");
+    };
+    assert.equal(await renderOldest(), oldest);
+  }
+
+  await rebuildFundingRounds();
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, oldest, "a separate rebuild cannot consume an unprojected source");
+
+  const boss = await getBoss();
+  await sql.unsafe(`CREATE FUNCTION fail_funding_source_projection() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.source_id = 'test-funding-health-isolation' THEN RAISE EXCEPTION 'fixture source projection failure'; END IF;
+    RETURN NEW; END $$`);
+  await sql.unsafe(`CREATE TRIGGER fail_funding_source_projection BEFORE UPDATE ON publications
+    FOR EACH ROW EXECUTE FUNCTION fail_funding_source_projection()`);
+  await registerPublicationJobs(boss);
+  let worker = true;
+  t.after(async () => { if (worker) await boss.offWork(QUEUES.republishSource, { wait: true }); });
+  try {
+    await pollFor(async () => {
+      const [job] = await sql`SELECT id FROM pgboss.job
+        WHERE name = ${QUEUES.republishSource} AND data->>'sourceId' = ${sourceId} AND state = 'retry'`;
+      return job;
+    }, "the source batch to fail and be held for retry", 12_000);
+    await rebuildFundingRounds();
+    assert.equal((await readFundingHealth()).oldestPendingChangeAt, oldest);
+  } finally {
+    await sql`DROP TRIGGER fail_funding_source_projection ON publications`;
+    await sql`DROP FUNCTION fail_funding_source_projection()`;
+  }
+  await sql`UPDATE pgboss.job SET start_after = '2000-01-01T00:00:00Z' WHERE name = ${QUEUES.republishSource}
+    AND data->>'sourceId' = ${sourceId} AND state = 'retry'`;
+  await pollFor(async () => {
+    const [row] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+    return row?.status === "done";
+  }, "the successful source projection retry", 12_000);
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, oldest, "the projection hands off the original timestamp");
+  if (renderOldest) assert.equal(await renderOldest(), oldest);
+  await boss.offWork(QUEUES.republishSource, { wait: true });
+  worker = false;
+
+  await changeSource(sourceId, "editorial");
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, oldest);
+  await rebuildFundingRounds();
+  const later = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(later && Date.parse(later) > Date.parse(oldest), "only the projected source request is cleared");
+  await registerPublicationJobs(boss);
+  worker = true;
+  await pollFor(async () => {
+    const [row] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+    return row?.status === "done";
+  }, "the later restoration to finish projecting", 12_000);
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, later);
+  await rebuildFundingRounds();
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
+  assert.ok((await readDaily()).rows.some(row => row.id === articleId));
+  if (renderOldest) assert.equal(await renderOldest(), undefined);
+
+  // A fully applied isolation leaves no listed projection to mark on the later restore.
+  // The job still reports real funding work when that restoration actually publishes it.
+  for (const next of ["isolated", "editorial"] as const) {
+    await changeSource(sourceId, next);
+    await pollFor(async () => {
+      const [row] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+      return row?.status === "done";
+    }, `the later ${next} projection to complete`, 12_000);
+    assert.ok((await readFundingHealth()).oldestPendingChangeAt, "a real restored projection still needs funding rebuild");
+    await rebuildFundingRounds();
+    assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
+  }
+});
+
+test("a rolled-back source edit leaves no health change and a later queued edit survives the older batch", async (t) => {
+  const sourceId = "test-funding-health-source-generation";
+  await fixture("health-source-generation", "2025-08-28", "funding", sourceId);
+  await rebuildFundingRounds();
+  const boss = await getBoss();
+  const mode = async () => (await sql<{ participation_mode: string; updated_at: Date }[]>`
+    SELECT participation_mode, updated_at FROM sources WHERE id = ${sourceId}`)[0]!;
+  async function edit(next: "isolated" | "editorial") {
+    await updateSource(sourceId, {
+      patch: { participation_mode: next }, version: (await mode()).updated_at.toISOString(),
+    }, "test");
+  }
+
+  await sql.unsafe(`CREATE FUNCTION reject_funding_source_metric() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'fixture pending source write failure'; END $$`);
+  await sql.unsafe(`CREATE TRIGGER reject_funding_source_metric BEFORE INSERT ON funding_pending_source_changes
+    FOR EACH ROW EXECUTE FUNCTION reject_funding_source_metric()`);
+  try {
+    await assert.rejects(edit("isolated"), /fixture pending source write failure/);
+    assert.equal((await mode()).participation_mode, "editorial");
+    assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
+    assert.equal((await sql`SELECT 1 FROM settings WHERE key = ${republishKey(sourceId)}`).length, 0);
+  } finally {
+    await sql`DROP TRIGGER reject_funding_source_metric ON funding_pending_source_changes`;
+    await sql`DROP FUNCTION reject_funding_source_metric()`;
+  }
+
+  await edit("isolated");
+  const first = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(first);
+  await sql.unsafe(`CREATE FUNCTION pause_funding_source_generation() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.source_id = 'test-funding-health-source-generation' THEN
+      PERFORM pg_advisory_xact_lock(hashtext('funding-health.source-generation'));
+    END IF; RETURN NEW; END $$`);
+  await sql.unsafe(`CREATE TRIGGER pause_funding_source_generation BEFORE UPDATE ON publications
+    FOR EACH ROW EXECUTE FUNCTION pause_funding_source_generation()`);
+  t.after(async () => {
+    await boss.offWork(QUEUES.republishSource, { wait: true });
+    await sql`DROP TRIGGER pause_funding_source_generation ON publications`;
+    await sql`DROP FUNCTION pause_funding_source_generation()`;
+  });
+
+  const before = await generations();
+  const unlock = await holdAdvisoryLock("funding-health.source-generation");
+  try {
+    await registerPublicationJobs(boss);
+    await pollFor(async () => (await lockWaiters("funding-health.source-generation")) === 1,
+      "isolation worker to capture the first generation");
+    await edit("editorial");
+    // Keep the successor queued so only the first worker can report completion.
+    await sql`UPDATE pgboss.job SET start_after = now() + interval '1 hour' WHERE name = ${QUEUES.republishSource}
+      AND data->>'sourceId' = ${sourceId} AND state = 'created'`;
+  } finally {
+    await unlock();
+  }
+  await pollFor(async () => (await generations()).requested === before.requested + 1, "only the earlier source request to finish");
+  await rebuildFundingRounds();
+  const later = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(later && Date.parse(later) > Date.parse(first), "a worker must not transfer a source generation queued after it started");
+  const [queued] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+  assert.equal(queued?.status, "queued", "older progress must not replace the successor status");
+  await sql`UPDATE pgboss.job SET start_after = '2000-01-01T00:00:00Z' WHERE name = ${QUEUES.republishSource}
+    AND data->>'sourceId' = ${sourceId} AND state = 'created'`;
+  await pollFor(async () => {
+    const [row] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+    return row?.status === "done";
+  }, "the successor to complete");
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, later);
+  await rebuildFundingRounds();
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
 });

@@ -181,6 +181,7 @@
 | ADMIN-07 | 重新评估、重新抽取正文、重新归组（`POST /api/admin/content/:id/rerun`，需 `Idempotency-Key`） | Partial | 代码 | `packages/backend/src/admin/content.ts` | 在内容诊断详情页点“重新评估”。限制：线上未验；重新评估和重新归组会产生模型调用费用。 |
 | ADMIN-08 | 反馈管理：处理状态、封禁、删除提交者资料 | Partial | 线上 | `apps/web/app/routes/admin/feedback.tsx` | 打开 `/admin/feedback`，返回 200。限制：操作未点过。 |
 | ADMIN-09 | 运行：worker 心跳、队列积压、失败任务、重新处理失败文章 | Partial | 线上 | `apps/web/app/routes/admin/runs.tsx` | 打开 `/admin/runs`，返回 200。限制：“重新处理”会产生模型调用，未点过。 |
+| ADMIN-15 | 运行：融资解析健康 | Partial | 代码 | `apps/web/app/routes/admin/runs.tsx`、`modules/funding/backend/health.ts` | 管理员在运行页读取最近一次成功重建的疑似漏收、汇总稿、按原因跳过的记录数，以及仍未应用的最早融资输入变化。疑似漏收只统计同一规则会确认的非融资类别公开文章。日期为北京时间，成功计数与融资表在同一事务提交。无已记录的待处理变化时留空。 |
 | ADMIN-10 | 模型：每项能力当前模型、成功率、费用，切换模型 | Partial | 线上 | `apps/web/app/routes/admin/models.tsx` | 打开 `/admin/models`，返回 200。限制：切换未操作。 |
 | ADMIN-11 | 设置：付费服务请求上限、通知目的地、二维码 | Partial | 线上 | `apps/web/app/routes/admin/settings.tsx` | 打开 `/admin/settings`，返回 200。限制：页面里的修改未点过；二维码在关于页不显示（`ABOUT.maker` 为空）。 |
 | ADMIN-12 | 审计记录：谁、何时、改了什么、前后 JSON | Partial | 线上 | `apps/web/app/routes/admin/audit.tsx` | 打开 `/admin/audit`，返回 200。限制：过滤未点过。 |

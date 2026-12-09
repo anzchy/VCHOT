@@ -5,6 +5,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { WorkOptions } from "pg-boss";
 import type { z } from "zod";
+import type { AdminFundingHealth, BeforeJson } from "@aihot/contracts/admin";
 import type { MentionTarget } from "@aihot/contracts/mentions";
 import type { Brand } from "@aihot/contracts/site";
 import type { Db, Tx } from "./db.ts";
@@ -131,8 +132,10 @@ export interface EngineHooks {
   articleChanged: (change: { id: string; kind: "detail" | "body" | "content"; reduced?: boolean; reason: string; previousStoryIds?: number[] }, tx: Db) => Promise<void>;
   /** A single article was projected with a new state, including its first publication. */
   articlePublished: (change: { id: string; before: ArticlePublication | null; after: ArticlePublication }, tx: Tx) => Promise<void>;
-  /** A source's articles were published again. Previous categories include already withdrawn projections. */
-  sourceRepublished: (change: { sourceId: string; previousCategories: readonly string[] }) => Promise<void>;
+  /** A source's mode changed and its projection was queued, in the source write transaction. */
+  sourceParticipationChanged: (change: { sourceId: string; before: string; after: string; generation: number }, tx: Tx) => Promise<void>;
+  /** The batch finished projecting at least the source-request generation it captured. */
+  sourceRepublished: (change: { sourceId: string; previousCategories: readonly string[]; changedPublicCategories: readonly string[]; generation: number }) => Promise<void>;
   /** A report was published, or what one shows changed. */
   reportsChanged: (change: { reason: string }, tx: Db) => Promise<void>;
   /** The api answered a request. Never awaited and must not throw. */
@@ -206,6 +209,8 @@ export interface ServerModule {
   providers?: Record<string, { name: string; where: string; stops: string }>;
   /** Cron schedules (the worker). */
   schedules?: Scheduled[];
+  /** Funding rebuild diagnostics for the authenticated Runs page (admin/runs.ts). */
+  fundingHealth?: () => Promise<BeforeJson<AdminFundingHealth>>;
   /** What is wrong now, for the owner's alerts (operations/alerts.ts), after the engine's problems. */
   alerts?: (now: number) => Promise<Finding[]>;
   /** Its share of the daily retention run (operations/retention.ts): what it deleted or aggregated. */
