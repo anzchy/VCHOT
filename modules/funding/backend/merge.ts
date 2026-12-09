@@ -323,19 +323,19 @@ function independentFinancing(clause: string, summary = "", day?: string) {
 
 const PRECEDING_ISSUER = /^该公司\s*(?:(?:随后|接着|又|再|也|同日)\s*)*/;
 
-function resolveFinancingClauses(clauses: readonly string[]) {
+function resolveFinancingClauses(clauses: readonly string[], summary: string, day?: string) {
   let previous: ReturnType<typeof independentFinancing> = null;
   return clauses.map((clause) => {
     const reference = previous && PRECEDING_ISSUER.exec(clause);
     const resolved = reference ? previous!.subject + " " + clause.slice(reference[0].length) : clause;
-    const financing = independentFinancing(resolved);
+    const financing = independentFinancing(resolved, summary, day);
     previous = financing;
     return { clause: resolved, financing, referenced: !!reference };
   });
 }
 
-function jointReferencedFinancing(clauses: readonly string[]) {
-  const completed = resolveFinancingClauses(clauses).filter((item) => item.financing !== null);
+function jointReferencedFinancing(clauses: readonly string[], summary: string, day?: string) {
+  const completed = resolveFinancingClauses(clauses, summary, day).filter((item) => item.financing !== null);
   if (!completed.some((item) => item.referenced)
       || new Set(completed.map(({ financing }) => nameKey(financing!.subject))).size !== 1) return null;
   const disclosed = completed.map(({ clause }) => clause).join("，");
@@ -363,7 +363,7 @@ function dealClause(title: string, summary = "", day?: string): string {
   if (index < 0) return clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "";
   const first = clauses[index]!;
   if (doneIn(first) && !negativeProgress(first) && clauses.some((clause) => PRECEDING_ISSUER.test(clause))) {
-    const joint = jointReferencedFinancing(clauses.slice(index));
+    const joint = jointReferencedFinancing(clauses.slice(index), summary, day);
     if (joint) return joint;
   }
   const previous = clauses[index - 1];
@@ -509,43 +509,53 @@ function isListingPlan(title: string, body: string): boolean {
 const DIGEST_HEADING = /(?:周报|月报|周刊|投融资报告)(?=\s*(?:vol\.?\s*\d+|第\d+[周期]|[\]】〕〗|｜丨:：]|$))/i;
 const MARKET_TOTAL = /(?:发生|共计|合计|统计|披露)\s*(?:股权)?(?:投?融资(?:事件)?\s*\d+\s*(?:起|笔|宗|件|个)|\d+\s*(?:起|笔|宗|件)\s*(?:股权)?(?:投?融资|交易))|(?:多|数|\d+)\s*(?:起|笔|宗)[^，,；;。|｜丨/]{0,18}(?:投?融资事件|交易)/;
 const MARKET_DIGEST_LEAD = /^(?:本周|上周|本月|上月|本季度|上季度)[，,\s]*(?:共|累计)?(?:披露|发生|统计)\s*(?:(?:股权)?投?融资(?:事件)?\s*(?:\d+|多|数)\s*(?:起|笔|宗|件|个)|(?:\d+|多|数)\s*(?:起|笔|宗|件)\s*(?:股权)?(?:投?融资|交易))/;
-const DIGEST_EVENT = /(?:完成|获得|获|拿下)[^，,；;。|｜丨/]{0,28}(?:融资|募资)|(?:收购|并购)[^，,；;。|｜丨/]{2,}|(?:拟设|设立)[^，,；;。|｜丨/]*基金/;
+const DIGEST_FINANCING_MENTION = /(?:完成|获得|获|拿下)[^，,；;。|｜丨/]{0,28}(?:融资|募资)/;
+const OTHER_DIGEST_EVENT = /(?:收购|并购)[^，,；;。|｜丨/]{2,}|(?:拟设|设立)[^，,；;。|｜丨/]*基金/;
 
 function digestClauses(text: string) {
   return titleClauses(text.replace(/\s*[/丨]\s*/g, "｜"));
 }
 
-function distinctDigestEvents(text: string) {
+function distinctDigestEvents(text: string, summary: string, day: string) {
   const subjects = new Set<string>();
-  for (const { clause, financing } of resolveFinancingClauses(digestClauses(text))) {
-    const event = DIGEST_EVENT.exec(clause);
-    if (event && event.index > 0) subjects.add(nameKey(financing?.subject ?? leadSubjectName(clause.slice(0, event.index))));
+  for (const { clause, financing } of resolveFinancingClauses(digestClauses(text), summary, day)) {
+    if (financing) {
+      subjects.add(nameKey(financing.subject));
+    } else {
+      // A digest may include acquisitions and fund formation. General funding
+      // words cannot bypass the completed-current-financing test above.
+      const event = OTHER_DIGEST_EVENT.exec(clause);
+      if (!event || event.index === 0) continue;
+      const subject = leadSubjectName(clause.slice(0, event.index));
+      if (subject && !UNNAMED_SUBJECT.test(subject)) subjects.add(nameKey(subject));
+    }
   }
   return subjects.size;
 }
 
-function financingSubjects(text: string) {
-  return new Set(resolveFinancingClauses(digestClauses(text)).flatMap(({ financing }) =>
+function financingSubjects(text: string, summary: string, day: string) {
+  return new Set(resolveFinancingClauses(digestClauses(text), summary, day).flatMap(({ financing }) =>
     financing ? [nameKey(financing.subject)] : []));
 }
 
 const MULTIPLE_FINANCINGS = /(?:两|二|多|数|[2-9]\d*|\d{2,})\s*(?:笔|起|宗)\s*(?:股权)?(?:融资|交易)/;
 
-function isDigestReport(title: string, summary: string, composite: boolean) {
-  if (MARKET_TOTAL.test(title) || (MARKET_DIGEST_LEAD.test(summary) && distinctDigestEvents(summary) >= 2)) return true;
+function isDigestReport(title: string, summary: string, composite: boolean, day: string) {
+  const digestCount = () => distinctDigestEvents(summary, summary, day);
+  if (MARKET_TOTAL.test(title) || (MARKET_DIGEST_LEAD.test(summary) && digestCount() >= 2)) return true;
   const heading = DIGEST_HEADING.test(title);
-  if (distinctDigestEvents(title) >= 2) {
+  if (distinctDigestEvents(title, summary, day) >= 2) {
     if (heading || composite || title.includes("/")) return true;
-    const subjects = financingSubjects(title);
+    const subjects = financingSubjects(title, summary, day);
     if (subjects.size >= 2) {
       if (MULTIPLE_FINANCINGS.test(summary)) return true;
-      const corroborated = financingSubjects(summary);
+      const corroborated = financingSubjects(summary, summary, day);
       if ([...subjects].filter((subject) => corroborated.has(subject)).length >= 2) return true;
     }
   }
-  if (heading && !DIGEST_EVENT.test(title)) return true;
+  if (heading && !DIGEST_FINANCING_MENTION.test(title) && !OTHER_DIGEST_EVENT.test(title)) return true;
   return (composite || heading || DIGEST_HEADING.test(summary))
-    && (MARKET_TOTAL.test(summary) || distinctDigestEvents(summary) >= 2);
+    && (MARKET_TOTAL.test(summary) || digestCount() >= 2);
 }
 
 function headlineSkipReason(title: string, body: string, attributed: boolean, evidence: DealEvidence): SkipReason | null {
@@ -989,14 +999,15 @@ export function orderedFundingReports(input: readonly FundingReport[]) {
 
 export function fundingReportSubject(report: FundingReport) {
   const title = nfkc(report.title);
-  const clause = dealClause(title, report.summary ?? "", beijingDate(report.published_at));
+  const day = beijingDate(report.published_at);
+  const clause = dealClause(title, report.summary ?? "", day);
   const withoutAttribution = clause.replace(ATTRIBUTION, "");
   const withoutPrefix = withoutAttribution.replace(LEADING_NOISE, "");
   const deal = withoutPrefix.replace(ATTRIBUTION, "");
   const attributed = withoutAttribution !== clause || deal !== withoutPrefix;
   const evidence = dealEvidence(deal, report.summary ?? "", title);
   const { name: company, several, unnamedInvestee, tentativeInvestment, completedDirectedInvestment } = readCompany(deal, evidence);
-  const headline = isDigestReport(title, evidence.summary, report.composite)
+  const headline = isDigestReport(title, evidence.summary, report.composite, day)
     ? "汇总标题"
     : headlineSkipReason(title, deal, attributed, evidence);
   const reason = headline === "负面进展" || headline === "汇总标题" ? headline
