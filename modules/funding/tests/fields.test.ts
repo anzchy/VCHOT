@@ -1808,3 +1808,44 @@ test("historical financing dates use the same calendar grammar before and after 
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("a funding event date takes precedence over a date describing the issuer", async () => {
+  const cases: [string, string | null][] = [
+    ...["云湾科技", "北湾科技"].flatMap((issuer) =>
+      [
+        `成立于2022年的${issuer}种子轮融资完成于2025年12月31日`,
+        `成立于2022年6月15日的${issuer}种子轮融资发生于2025年底`,
+        `成立于2022年的${issuer}于2025年12月31日完成种子轮融资`,
+        `${issuer}成立于2022年，种子轮融资完成于2025年12月31日`,
+      ].flatMap((history) => [true, false].flatMap((hasAmount): [string, string | null][] => {
+        const opening = hasAmount ? "2025年12月A轮融资金额为1亿元。" : "公司完成A轮融资，";
+        const expected = hasAmount ? "1亿元" : null;
+        const nextIssuer = issuer === "云湾科技" ? "公司" : issuer;
+        const lead = `${opening}此前${history}，次年${nextIssuer}又完成B轮融资，`;
+        return [
+          [lead + "本轮融资金额为3亿元。", expected],
+          [lead + "本轮融资金额未披露。", expected],
+        ];
+      }))),
+    ["2025年12月A轮融资金额为1亿元。此前成立于2022年的北湾科技完成种子轮融资，次年北湾科技又完成B轮融资，本轮融资金额为3亿元。", "1亿元"],
+    ["公司完成A轮融资，此前成立于2022年的云湾科技完成种子轮融资，次年公司又完成B轮融资，本轮融资金额为3亿元。", null],
+    ["2025年12月A轮融资金额为3亿元。此前成立于2022年的北湾科技种子轮融资完成于2024年12月31日，次年北湾科技又完成Pre-A轮融资，本轮融资金额为1亿元。", "1亿元"],
+    ["2025年12月A轮融资金额为3亿元。此前2024年12月31日的北湾科技完成种子轮融资，次年北湾科技又完成Pre-A轮融资，本轮融资金额未披露。", null],
+  ];
+  const ids: string[] = [];
+  const suffixes = "甲乙丙丁戊己";
+  for (const [i, [summary]] of cases.entries()) {
+    const company = `青屿${suffixes[Math.floor(i / suffixes.length)]}${suffixes[i % suffixes.length]}科技`;
+    ids.push(await publish({
+      at: "2026-01-03T02:00:00Z",
+      title: `${company}完成A轮融资`,
+      summary: summary.replaceAll("云湾科技", company),
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily("2026-01-03")).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
