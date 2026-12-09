@@ -368,20 +368,29 @@ function leadingInvestee(text: string): CompanyCandidate | undefined {
 }
 
 const DIRECTED_INVESTMENT = /^对\s*(.{2,40}?)(?:投资|融资|入股)$/i;
-const DIRECTED_MODIFIER = String.raw`(?:${ROUND_NOUN}|天使|种子|财务|追加|二次|战略|Pre-IPO|股权|拟议?|收购与?|并购与?|控股(?:权)?|认缴|出资承诺)`;
-const DIRECTED_MODIFIERS = new RegExp(String.raw`(?:\s*${DIRECTED_MODIFIER})+$`, "i");
-const DIRECTED_ROUND_SUFFIX = new RegExp(String.raw`\s*${ROUND_NOUN}$`, "i");
+const DIRECTED_MODIFIER = String.raw`(?:${ROUND_NOUN}|天使|种子|财务|追加|二次|战略|Pre-IPO|股权|拟议?|收购|并购|控股(?:权)?|认缴|出资承诺)`;
+const DIRECTED_MODIFIER_END = new RegExp(String.raw`\s*(${DIRECTED_MODIFIER})$`, "i");
 
 function directedInvestmentParts(target: string) {
-  const relation = target.lastIndexOf("的");
-  if (relation > 0) {
-    const modifiers = target.slice(relation + 1).trim();
-    if (!modifiers || DIRECTED_MODIFIERS.exec(modifiers)?.index === 0) {
-      return { name: target.slice(0, relation).trim().replace(DIRECTED_ROUND_SUFFIX, "").trim(), modifiers };
+  let name = target;
+  let hasRelation = false;
+  const modifiers: string[] = [];
+  while (name) {
+    if (name.endsWith("的")) {
+      hasRelation = true;
+      name = name.slice(0, -1).trimEnd();
     }
+    const connector = modifiers.length ? /(?:以及|及|与|和)$/.exec(name) : null;
+    const before = connector ? name.slice(0, connector.index).trimEnd() : name;
+    const suffix = DIRECTED_MODIFIER_END.exec(before);
+    // An explicit relation can bound a trade name such as 岸岬控股. 控股权 is a transaction term.
+    if (!suffix || (hasRelation && suffix[1] === "控股")) {
+      return { name: connector ? "" : name, modifiers: modifiers.join("") };
+    }
+    modifiers.unshift(suffix[1]!);
+    name = before.slice(0, suffix.index).trimEnd();
   }
-  const suffix = DIRECTED_MODIFIERS.exec(target);
-  return { name: target.slice(0, suffix?.index).trim(), modifiers: suffix?.[0] ?? "" };
+  return { name, modifiers: modifiers.join("") };
 }
 
 const TARGET_COUNT = String.raw`(?:\d+|[零一二两三四五六七八九十百千万几数多]+)\s*家`;
@@ -389,12 +398,13 @@ const COUNTED_TARGET = new RegExp(`^${TARGET_COUNT}|等\\s*(?:${TARGET_COUNT}|�
 const REFERENCED_TARGET = /^(?:(?:其|该)(?:公司|企业|基金|机构|项目)?|本轮|此次)$/;
 
 function isCleanDirectedName(name: string, quoted: boolean): boolean {
-  if (GENERIC_INVESTEE.test(name) || COUNTED_TARGET.test(name) || REFERENCED_TARGET.test(name) || /^未命名/.test(name)) return false;
+  if (GENERIC_INVESTEE.test(name) || COUNTED_TARGET.test(name) || REFERENCED_TARGET.test(name)
+      || /^未命名|等(?:[零一二两三四五六七八九十百千万几数多\d]+个项目|产业)$/.test(name)) return false;
   const legal = LEGAL_SUFFIX.test(name);
   // A trailing relation is not part of a plain name. An initial 的 (的卢深视) and
   // characters inside a bounded trade name are not grammatical markers.
   if (name.slice(1).includes("的") && !quoted && !legal && !RECOGNISABLE_NAME_END.test(name)) return false;
-  return !/(?:公司|企业|基金|机构)$/.test(name) || legal;
+  return !/(?:公司|企业|基金|机构)(?:\s*\((?:有限|普通)合伙\))?$/.test(name) || legal;
 }
 
 function quotedCompletedInvestment(text: string, done: RegExpExecArray | null): CompanyCandidate | undefined {
@@ -406,7 +416,7 @@ function quotedCompletedInvestment(text: string, done: RegExpExecArray | null): 
   const target = DIRECTED_INVESTMENT.exec(rest)?.[1]?.trim();
   if (!target) return { name: null, investee: true };
   // An intended listing describes the recipient, rather than proposing this investment.
-  const { name: recipient, modifiers } = directedInvestmentParts(target.replace(/^拟上市(?:公司|企业)(?=[\p{Script=Han}A-Za-z])/u, ""));
+  const { name: recipient, modifiers } = directedInvestmentParts(target.replace(/^拟(?:赴[\p{Script=Han}]{1,4})?上市(?:公司|企业|的)(?=[\p{Script=Han}A-Za-z])/u, ""));
   if (/拟/.test(modifiers)) return { name: null, tentativeInvestment: true };
   if (/收购|并购|控股|认缴|出资承诺/.test(modifiers)) return { name: null, investee: true };
 

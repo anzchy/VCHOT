@@ -729,8 +729,9 @@ test("directed-investment suffixes keep acquisition actions out of company names
 });
 
 test("equity and round suffixes share a company key and link only the matching confirmation", async () => {
-  const day = "2019-07-01";
-  const nextDay = "2019-07-02";
+  // Keep this set outside the preceding test’s 30-day grouping window.
+  const day = "2019-07-10";
+  const nextDay = "2019-07-11";
   const pending = await publish("星河科技洽谈B轮融资", day + "T01:00:00Z");
   // These are constructed reports of a new equity issue, rather than a stake acquisition.
   const summary = "星河科技发行新增股份，资金用于研发。";
