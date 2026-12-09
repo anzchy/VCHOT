@@ -385,7 +385,8 @@ const CAPITAL_SUBJECT = /^(?:受资公司|本公司|本司|该公司|公司)\s*/
 const COMPANY_BACKGROUND = /^(?:成立|总部|位于|是一家|专注|致力|注册于)/;
 const NAMED_SUBJECT_INTRO = new RegExp(String.raw`^["“「]?[\p{Script=Han}A-Za-z0-9]{2,30}?${COMPANY_NAME_END}["”」]?\s*${COMPANY_BACKGROUND.source.slice(1)}`, "u");
 const RELATED_SUBJECT_INTRO = /^(?:其|该公司|受资方)?(?:旗下|关联(?:公司|企业)|子公司|母公司)|^(?:另一家|另外一家)(?:公司|企业)/;
-const DISTINCT_SUBJECT = /^(?:该公司|它|其|二者|两者|双方)?(?:(?:与|和|同)[^，,。；;]{2,30}?(?:无关|互不关联|没有关联|不存在关联|各自独立|相互独立|并非同一|不是同一|为不同)|(?:并非|不是)同一(?:家)?(?:公司|企业|主体)|(?:是|为|系)?(?:不同的?(?:公司|企业|主体)|独立(?:于|的?(?:公司|法人|企业|主体))|(?:[^，,。；;]{1,24}的)?(?:全资|控股|参股)?(?:子公司|母公司|关联公司)))/;
+const DISTINCT_RELATION = "(?:无关|互不关联|没有关联|不存在关联|各自独立|相互独立|并非同一|不是同一|为不同)";
+const DISTINCT_SUBJECT = new RegExp(String.raw`^(?:且|但|并(?=与|同|和))?(?:该公司|这家公司|它|其|二者|两者|两家公司|双方)?(?:(?:与|和|同)(?:其|它|之|[^，,。；;]{2,30}?)${DISTINCT_RELATION}|(?:各自|相互)独立|互不关联|(?:并非|不是|非)同一(?:家)?(?:公司|企业|主体)|(?:是|为|系)?(?:不同的?(?:公司|企业|主体)|独立(?:于|的?(?:公司|法人|企业|主体))|(?:[^，,。；;]{1,24}的)?(?:全资|控股|参股)?(?:子公司|母公司|关联公司)))`);
 const CAPITAL_LEGAL_SUBJECT = new RegExp(String.raw`^["“「]?(${LEGAL_NAME})["”」]?`);
 const FULL_NAME_DECLARATION = /^(?:的)?(?:工商)?全称(?:为|是)/;
 const LEGAL_REGION_PREFIX = new RegExp(`^(?:${REGIONS})(?:省|市)?`);
@@ -430,9 +431,8 @@ function directedCapitalEvidence(summary: string, recipient: string, roundKey: s
     const quote = COMPANY_QUOTE.exec(clause);
     const legal = CAPITAL_LEGAL_SUBJECT.exec(clause);
     const afterLegal = legal ? clause.slice(legal[0].length).trim() : "";
-    const relationContinues = [afterLegal, clauses[index + 1] ?? ""]
-      .some((description) => description.split(/(?:且|但|并)(?=与|同|和|为|系|是|并非)/).some((part) => DISTINCT_SUBJECT.test(part)));
-    if (legal && relationContinues) {
+    if (legal && [afterLegal, clauses[index + 1] ?? ""]
+      .some((description) => description.split(/(?:且|但|并)(?=与|同|和|为|系|是|并?非)/).some((part) => DISTINCT_SUBJECT.test(part)))) {
       own = false;
       continue;
     }
