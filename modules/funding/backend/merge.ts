@@ -291,7 +291,7 @@ const FUNDING_COUNT_LEAD = /^(?:近|过去)?\s*[0-9一二两三四五六七八�
 const ANONYMOUS_DESCRIPTION = /(?:一家|的)([\p{Script=Han}]{2,12}?)(?:公司|企业|初创)/u;
 
 // Match time modifiers in the predicate lead. A time word inside a company name is not a historical cue.
-const PAST_FINANCING_LEAD = /(?:^|[」”")\s])(?:此前|先前|早前|此前曾|曾经|曾)(?=\s*(?:已|于|宣布|正式|$))|(?:此前|先前|早前|去年|前年|往年|曾经|曾)(?:\s*(?:已(?:经)?|于|宣布|正式|成功|顺利))*\s*$/;
+const PAST_FINANCING_LEAD = /^(?:此前|先前|早前|(?:在|于)?(?:去年|前年|往年))|(?:此前|先前|早前|去年|前年|往年|曾经|曾)(?:\s*(?:已(?:经)?|于|宣布|正式|成功|顺利))*\s*$/;
 
 function independentFinancing(clause: string) {
   if (negativeProgress(clause)) return null;
