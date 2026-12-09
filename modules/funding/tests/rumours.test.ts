@@ -1713,3 +1713,30 @@ test("financing time attaches to the transaction after resolving the named issue
       [datedToday, { company: "稜荫软件", roundKey: "D", amount: null }],
     ]));
 });
+
+test("historical time and issuer share the same pre-action punctuation boundary", async (t) => {
+  const boundaries = ["", ":", " ： ", "公布", "公布：", ":公布:", " ： 正式公布 ： "];
+  for (const [index, boundary] of boundaries.entries()) {
+    await t.test(JSON.stringify(boundary), async () => {
+      const day = `2025-10-${String(10 + index)}`;
+      const at = day + "T05:00:00Z";
+      for (const [name, timing] of [
+        [`琅汀${index}生物`, "于2024年6月"], [`远浦${index}材料`, "上月"],
+        [`棠谷${index}技术`, "去年"], [`浦江${index}科技`, "于2025年9月30日"],
+      ]) {
+        await publish(`旧轮融资取消；${name}${timing}${boundary}完成3亿元B轮融资`, at);
+      }
+      const name = `白芦${index}科技`;
+      const fresh = await publish(`旧轮融资取消；${name}于2025年10月${10 + index}日${boundary}完成3亿元B轮融资`, at);
+      const legal = `先前科技${index}有限公司`;
+      const affirmed = await publish(`旧轮融资终止；${legal}${boundary}完成1亿元C轮融资`, at, 1,
+        `${legal}披露本轮融资。`);
+      await rebuildFundingRounds();
+      const answer = await window("daily?key=" + day);
+      assert.deepEqual(answer.rumours, []);
+      assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount }) => [id, { company, roundKey, amount }])),
+        new Map([[fresh, { company: name, roundKey: "B", amount: "3亿元" }],
+          [affirmed, { company: legal, roundKey: "C", amount: "1亿元" }]]));
+    });
+  }
+});
