@@ -341,7 +341,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const matchesConfirmedStage = sameNamedRound(confirmedStage, amountStage);
       if (confirmedStage && amountStage && !matchesConfirmedStage) continue;
       const issuerLead = amountLead.trimStart();
-      const amountContext = issuerLead.startsWith(company) ? issuerLead.slice(company.length) : left;
+      const amountContext = company.includes("拟") && issuerLead.startsWith(company) ? issuerLead.slice(company.length) : left;
       if (OTHER_AMOUNT.test(amountContext) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
         || HISTORICAL_FUNDING.test(amountLead) || LONGER_AMOUNT_PERIOD.test(amountLead)) continue;
       const datedOwner = DATED_OWNER.exec(amountLead.trimStart());

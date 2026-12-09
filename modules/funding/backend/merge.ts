@@ -131,7 +131,7 @@ function labelRuns(raw: string, closedOnly = false) {
     if (!latin && !tail && parts.length === 1 && !/\+/.test(run)) continue;
     if (/^(?:天使|种子)/.test(run) && !tail && /^(?:基石|投资|基金|湾)/.test(after)) continue;
     runs.push({ at: m.index!, display: `${run.replace(/\s+/g, "")}${tail === "系列" ? "轮系列" : "轮"}`, keys: parts.map(keyOf),
-      latest: parts.length === 1 && /(?:最新一轮|最后一轮)(?:为|是)?\s*$/.test(before),
+      latest: new Set(parts.map(keyOf)).size === 1 && /(?:最新一轮|最后一轮)(?:为|是)?\s*$/.test(before),
       jointTotal: parts.length > 1 && /^(?:融资\s*)?(?:合计|累计|共(?!同|享))/.test(after),
     });
   }
@@ -153,24 +153,51 @@ function pendingStage(before: string, after: string): boolean {
   return !!plan && doneIn(before.slice(0, plan.index)) !== null;
 }
 
+const LEAD_SOURCE = /^(?:(?:36氪|投资界|媒体)?(?:获悉|消息)|据了解|据悉)\s*$/;
+const LEAD_DESCRIPTION = /^(?:(?:成立于)?\d{4}年(?:成立)?的|专注[^，,。；;]{2,16}?的)/;
+const LEAD_TIMING = /(?:(?:已?于)?(?:近期|近日|今日|日前)|(?:近|过去|最近)(?:[一二两三四五六七八九十\d]+|半)(?:年|个月|月|周)|\d{1,2}月(?:\d{1,2}日)?)$/;
+const LEAD_ALIAS_NOTE = /\((?:以下简称|下称|简称)[^()]+\)$/;
+
+function leadSubjectName(raw: string) {
+  const subject = cleanCompanyName(raw.trim().replace(LEAD_DESCRIPTION, ""));
+  return subject.replace(ROUND_DATE, "").replace(LEAD_TIMING, "").replace(LEAD_ALIAS_NOTE, "");
+}
+
+function leadBrand(name: string) {
+  return nameKey(name.replace(LEGAL_REGION_PREFIX, ""))
+    .replace(/\(([^()]+)\)/g, (note, content: string) => REGION_NOTE.test(content) ? "" : note)
+    .replace(/^(?:[a-z]+)(?=[一-鿿])/, "")
+    .replace(/(?:科技|控股)$/, "");
+}
+
 function summaryLead(summary: string, company?: string): string {
   const lead = nfkc(summary).split(/[。；;]/)[0] ?? "";
   if (!company) return lead;
-  const names = new Set(namesOf(company, ""));
+  const names = new Set(namesOf(company, summary));
+  const localBrands = new Set(namesOf(company, "").map(leadBrand));
+  const shortTitle = !titleLegalName(company);
   let own = true;
   const clauses: string[] = [];
   for (const part of lead.split(/[，,]/)) {
     const clause = part.trim();
+    if (LEAD_SOURCE.test(clause)) continue;
     const participation = /(?:参与|领投|跟投|参投)/.exec(clause);
     const recipient = participation && investeeAfterVerb(clause.slice(participation.index + participation[0].length));
     if (recipient) {
-      own = names.has(nameKey(recipient));
+      own = names.has(nameKey(cleanCompanyName(recipient)));
     } else {
       const done = doneIn(clause);
-      if (done && !clause.slice(done.index + done[0].length).startsWith("悉")) {
-        const subject = cleanCompanyName(clause.slice(0, done.index).replace(ROUND_DATE, "")
-          .replace(/(?:近|过去|最近)(?:[一二两三四五六七八九十\d]+|半)(?:年|个月|月|周)\s*$/, ""));
-        if (subject && !/^(?:其|该公司|公司|本公司)$/.test(subject)) own = names.has(nameKey(subject));
+      if (done) {
+        const subject = leadSubjectName(clause.slice(0, done.index));
+        if (subject && !/^(?:其|该公司|公司|本公司)$/.test(subject)) {
+          // Report-local forms can introduce a region prefix or spell out the title's brand.
+          // They never become merge aliases or override explicit legal names.
+          const subjectNames = namesOf(subject, "");
+          own = names.has(nameKey(subject)) || (!titleLegalName(subject)
+            && subjectNames.some((name) => names.has(name))) || (shortTitle
+            && subjectNames.map(leadBrand).some((brand) => brand.length >= 2 && localBrands.has(brand))
+            && !/投资方|子公司|关联公司/.test(clause.slice(0, done.index)));
+        }
       }
     }
     if (own && !/^另有/.test(clause)) clauses.push(clause);
@@ -195,13 +222,13 @@ export function readLabel(title: string, summary: string, company?: string, rumo
   const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || (leadAnnounces && SEVERAL_ROUNDS.test(lead));
   const jointTotal = titleRuns.length === 0 || /轮\s*系列/.test(deal) ? leadRuns.find((run) => run.jointTotal) : undefined;
   const latest = titleRuns.find((run) => run.latest) ?? leadRuns.find((run) => run.latest);
-  if ((joint || jointTotal) && latest) return { display: latest.display, key: latest.keys[0]!, multi: true };
+  if ((joint || jointTotal) && latest) return { display: latest.keys.length === 1 ? latest.display : latest.keys[0]! + "轮", key: latest.keys[0]!, multi: true };
+  if (jointTotal && titleKeys.length < 2) return { display: jointTotal.display, key: jointTotal.keys.at(-1)!, multi: true };
   if (joint) {
     if (titleKeys.length > 1) return { display: titleRuns.map((r) => r.display).join("、"), key: titleKeys[titleKeys.length - 1]!, multi: true };
     if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
     return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
   }
-  if (jointTotal) return { display: jointTotal.display, key: jointTotal.keys.at(-1)!, multi: true };
   if (titleRuns.length) return { display: titleRuns[0]!.display, key: titleKeys[0]! };
   // 新一轮 in the title says the source does not know the stage; the summary is not asked.
   if (/新一?轮/.test(deal)) return { display: "新一轮", key: "未标注" };
