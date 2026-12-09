@@ -631,6 +631,47 @@ test("quoted investment clauses exclude non-deals and keep modifiers out of the 
   }
 });
 
+test("directed investment preserves bounded trade names and rejects anonymous targets", async () => {
+  const day = "2024-12-27";
+  const at = day + "T01:00:00Z";
+  // Public headlines and audit rewrites are kept separate from the constructed boundary controls.
+  const publicHeadline = await publish("的卢深视完成A+轮融资，如何护航港珠澳大桥安防建设？", at);
+  const rewrites = [
+    ["“阿里巴巴”完成对居然之家的战略投资", "居然之家"],
+    ["“创东方”完成对的卢深视的A轮投资", "的卢深视"],
+    ["“深创投”完成对其域创新的A轮投资", "其域创新"],
+    ["“复星锐正”完成对广东金晟新能源股份有限公司的B轮投资", "广东金晟新能源股份有限公司"],
+  ] as const;
+  const expected = new Map([[publicHeadline, "的卢深视"]]);
+  for (const [title, company] of rewrites) expected.set(await publish(title, at), company);
+  // The registered name is real; this investor and financing statement are a constructed pair.
+  const legalName = "湖南同创等离子科技有限公司";
+  expected.set(await publish(`“某机构”完成对${legalName}的战略投资`, at), legalName);
+  await publish("“创东方”完成对「的卢深视」的A轮投资", day + "T02:00:00Z", 2);
+
+  const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
+  const rejected = [
+    "“红杉中国”完成对两家机器人公司的投资",
+    "“红杉中国”完成对星河科技等三家公司的投资",
+    "“红杉中国”完成对该公司的投资",
+    "“红杉中国”完成对其的投资",
+    "“红杉中国”完成对本轮的投资",
+    "“红杉中国”完成对初创公司的投资",
+    "“红杉中国”完成对某某科技有限公司的投资",
+  ];
+  for (const title of rejected) await publish(title, at);
+  const signal = await publish("的卢深视洽谈B轮融资", at);
+  const confirmed = await publish("“创东方”完成对的卢深视B轮的投资", "2024-12-28T01:00:00Z");
+  const { skipped } = await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), expected);
+  assert.deepEqual(answer.rumours.map(({ id, confirmation }) => ({ id, confirmation })), [
+    { id: signal, confirmation: { id: confirmed, disclosedOn: "2024-12-28" } },
+  ]);
+  assert.equal(skipped["读不出公司"], before + rejected.length);
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
