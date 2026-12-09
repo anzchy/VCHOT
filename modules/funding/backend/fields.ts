@@ -284,12 +284,15 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const dateLead = amountLead.trimStart().slice(datedOwner?.[0].length ?? 0);
       const statedYear = DATED_FUNDING.exec(dateLead)?.[1];
       const priorYear = LAST_YEAR_FUNDING.test(amountLead) || (!!statedYear && Number(statedYear) < reportYear);
+      const datedCandidate = matchesConfirmedStage && (priorYear || !!statedYear);
+      const annotation = datedCandidate ? amountTail.slice(amountRound?.length ?? 0).trimStart().match(/^\(([^()]*)\)/)?.[1] : undefined;
+      const explicitlyHistorical = datedCandidate && (historicalNote || HISTORICAL_AMOUNT_NOTE.test(annotation?.trim() ?? ""));
       // A year boundary does not change an explicitly named round. An older
       // same-label figure cannot replace a preceding claim for the current
       // transaction that failed the completion checks below.
       if (priorYear && (!matchesConfirmedStage || claimedConfirmedRound)) continue;
-      if (priorYear && datedOwner && !sameFundingSubject(datedOwner[1]!, company)) continue;
-      if (matchesConfirmedStage) claimedConfirmedRound = true;
+      if (datedCandidate && datedOwner && !sameFundingSubject(datedOwner[1]!, company)) continue;
+      if (matchesConfirmedStage && !explicitlyHistorical) claimedConfirmedRound = true;
       const objectStatus = roundObjectStatus(roundEnd, amountRound, company);
       if (DENIED_AMOUNT_LEAD.test(amountLead) || objectStatus === "excluded") continue;
       // A separately negated later round does not turn the completed round
@@ -314,10 +317,9 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       if (TRANCHE_BEFORE.test(left) || TRANCHE_AFTER.test(amountTail.trimStart())) continue;
       if (totals.some((total) => total.currency === amount.currency && (amount.value === null
         ? normalized(total.text) === normalized(amount.text) : total.value === amount.value))) return null;
-      if (priorYear) {
+      if (datedCandidate) {
         sawDatedDisclosure = true;
-        const annotation = amountTail.slice(amountRound?.length ?? 0).trimStart().match(/^\(([^()]*)\)/)?.[1];
-        if (!historicalNote && !HISTORICAL_AMOUNT_NOTE.test(annotation?.trim() ?? "")) datedFallback ??= amount;
+        if (!explicitlyHistorical) datedFallback ??= amount;
         continue;
       }
       if (datedFallback && !currentDisclosure && !matchesConfirmedStage) continue;
