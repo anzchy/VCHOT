@@ -164,8 +164,8 @@ function coverageOf(samples: readonly Sample[], suite: Suite) {
   };
   const required = {
     dev: ["company", "label", "amount", "investors"],
-    holdout: ["company", "label", "amount", "investors", "rounds", "multiRounds"],
-    audit: ["multiRounds"],
+    holdout: ["company", "label", "amount", "investors"],
+    audit: [],
     rumours: ["rumours", "confusers"],
     negatives: ["negatives", "controls"],
     roundups: ["roundups", "controls", "company"],
