@@ -363,8 +363,10 @@ function readAmount(title: string, deal: string, summary: string, company: strin
           activeStage = topic.stage ?? (nextIssuerMatches === sameIssuer ? activeStage : undefined);
           sameIssuer = nextIssuerMatches;
         }
-        // Explicit stage candidates still use the existing stage and company
-        // checks in pick. A reference without a stage inherits the topic.
+        // In a later clause a stage label alone cannot restore the issuer.
+        if (!sameIssuer && index > 0) continue;
+        // The initial named-stage disclosure still goes through pick's
+        // existing checks, including source-specific issuer aliases.
         if (!topic?.stage && (!sameIssuer || !sameNamedRound(confirmedStage, activeStage))) continue;
       }
       const disclosure = part.text.startsWith(company) ? part.text.slice(company.length).trimStart()
