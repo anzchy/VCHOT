@@ -1425,3 +1425,34 @@ test("a financing reference distinguishes the last named round from the current 
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("historical financing with a month or stage cannot replace an unsupported round amount", async () => {
+  const completed = "今年以来公司完成总额1亿元A轮融资但否认完成B轮融资且该轮融资资金尚未到账";
+  const disputed = "今年以来公司完成总额2亿元A轮融资但否认完成B轮融资且本轮融资资金尚未到账";
+  const cases: [string, string | null][] = [
+    [completed + "。", "1亿元"],
+    [disputed + "。", null],
+    [disputed + "，本轮融资1亿元。", "1亿元"],
+    ...["2022年种子轮融资", "2022年6月融资", "该公司2022年6月的A轮融资"].flatMap((historical): [string, string | null][] => [
+      [`${completed}，${historical}规模达到3亿元。`, "1亿元"],
+      [`${disputed}，${historical}规模达到3亿元。`, null],
+      [`${disputed}，${historical}规模达到3亿元，本轮融资1亿元。`, "1亿元"],
+    ]),
+    ["2026年6月A轮融资金额为1亿元。", "1亿元"],
+    ["2026年A轮融资金额为1亿元。", "1亿元"],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    ids.push(await publish({
+      at: "2026-06-11T02:00:00Z",
+      title: `澄屿${i}科技完成A轮融资`,
+      summary,
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
