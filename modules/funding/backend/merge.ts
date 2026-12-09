@@ -369,10 +369,17 @@ function leadingInvestee(text: string): CompanyCandidate | undefined {
 const DIRECTED_INVESTMENT = /^对\s*(.{2,40}?)(?:投资|融资|入股)$/i;
 const INVESTMENT_MODIFIERS = new RegExp(String.raw`(?:\s*(?:的|${ROUND_NOUN}|天使|种子|财务|追加|二次|战略|Pre-IPO|股权))+$`, "i");
 
-function isCleanDirectedName(name: string): boolean {
-  if (GENERIC_INVESTEE.test(name) || /[的家等其该]|本轮|^未命名/.test(name)) return false;
-  // A bare descriptor before 公司/企业/基金/机构 does not establish a named recipient.
-  return !/(?:公司|企业|基金|机构)$/.test(name) || LEGAL_SUFFIX.test(name);
+const TARGET_COUNT = String.raw`(?:\d+|[零一二两三四五六七八九十百千万几数多]+)\s*家`;
+const COUNTED_TARGET = new RegExp(`^${TARGET_COUNT}|等\\s*(?:${TARGET_COUNT}|公司|企业|基金|机构|$)`);
+const REFERENCED_TARGET = /^(?:(?:其|该)(?:公司|企业|基金|机构|项目)?|本轮|此次)$/;
+
+function isCleanDirectedName(name: string, quoted: boolean): boolean {
+  if (GENERIC_INVESTEE.test(name) || COUNTED_TARGET.test(name) || REFERENCED_TARGET.test(name) || /^未命名/.test(name)) return false;
+  const legal = LEGAL_SUFFIX.test(name);
+  // A trailing relation is not part of a plain name. An initial 的 (的卢深视) and
+  // characters inside a bounded trade name are not grammatical markers.
+  if (name.slice(1).includes("的") && !quoted && !legal && !RECOGNISABLE_NAME_END.test(name)) return false;
+  return !/(?:公司|企业|基金|机构)$/.test(name) || legal;
 }
 
 function quotedCompletedInvestment(text: string, done: RegExpExecArray | null): CompanyCandidate | undefined {
@@ -385,9 +392,11 @@ function quotedCompletedInvestment(text: string, done: RegExpExecArray | null): 
   const action = rest.replace(/^对\s*拟上市公司(?=[\p{Script=Han}A-Za-z])/u, "对");
   if (/拟/.test(text.slice(0, done.index) + action)) return { name: null, tentativeInvestment: true };
   if (/收购|并购|控股|认缴|出资承诺/.test(text)) return { name: null, investee: true };
-  const name = DIRECTED_INVESTMENT.exec(action)?.[1]?.trim()
-    .replace(INVESTMENT_MODIFIERS, "").trim().replace(/^[「“"]|[」”"]$/g, "");
-  return { name: name && isCleanDirectedName(name) ? name : null, investee: true };
+  const target = DIRECTED_INVESTMENT.exec(action)?.[1]?.trim().replace(INVESTMENT_MODIFIERS, "").trim();
+  const nameQuote = target ? COMPANY_QUOTE.exec(target) : null;
+  const quoted = nameQuote?.[0] === target && Boolean(nameQuote);
+  const name = quoted ? nameQuote![1] ?? nameQuote![2] : target;
+  return { name: name && isCleanDirectedName(name, quoted) ? name : null, investee: true };
 }
 
 function dealEvidence(text: string, summary: string) {
