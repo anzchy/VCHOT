@@ -1940,6 +1940,11 @@ test("joint disclosures distinguish named final rounds from an earlier investor 
     ["榆澄科技", "A轮投资方名单刚披露，最新一轮投资方为星湾资本。", null, ["星湾资本"]],
     ["松澄科技", "A轮投资方名单刚披露。A+轮融资2亿元，最新投资方为星湾资本。", "2亿元", ["星湾资本"]],
     ["岬澄科技", "岬澄科技完成A轮及A+轮融资，最新产业投资方为星湾资本。", null, ["星湾资本"]],
+    ["榕澄科技", "A轮投资方名单刚披露，12月A+轮宣布完成融资，最新投资方为星湾资本。", null, ["星湾资本"]],
+    ["杉澄器件", "A轮投资方名单刚披露，2025年12月15日A+轮成功完成融资，最新投资方为星湾资本。", null, ["星湾资本"]],
+    ["藻澄科技", "A轮投资方名单刚披露，12月A轮宣布完成融资，最新投资方为星湾资本。", null, []],
+    ["汀澄科技", "A轮投资方名单刚披露，12月公司宣布完成融资，最新投资方为星湾资本。", null, []],
+    ["梧澄科技", "A轮投资方名单刚披露，12月A+轮仍待交割，最新投资方为星湾资本。", null, []],
   ] as const;
   const expected = new Map<string, [string | null, readonly string[]]>();
   for (const [company, summary, amount, investors] of cases) {

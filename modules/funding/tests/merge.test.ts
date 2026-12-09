@@ -437,15 +437,18 @@ test("dated lead financing changes confirmation links only when the issuer compl
     ["岑澄光学", "B轮系列融资", "岑澄光学完成近亿元B轮融资，云峰科技完成B1、B2轮合计2亿元融资。", "B", "近亿元"],
     ["青澄科技", "新一轮融资", "青澄科技连续完成A轮及A+轮融资，最新一轮B轮已于12月交割。", "B", null],
     ["芦澄科技", "新一轮融资", "芦澄科技连续完成A轮及A+轮融资，最新一轮B轮计划于12月交割。", "A+", null],
+    ["雾澄科技", "新一轮融资", "雾澄科技连续完成A轮及A+轮融资，最新一轮B轮仍待12月交割。", "A+", null],
+    ["霁澄科技", "新一轮融资", "霁澄科技连续完成A轮及A+轮融资，最新一轮B轮尚待明年1月完成交割。", "A+", null],
     ["雪澄科技", "新一轮融资", "雪澄科技连续完成A轮及A+轮融资，云峰科技最新一轮B轮已于12月交割。", "A+", null],
   ] as const;
+  const stages = ["A+", "B", "B2"];
   const expected = [];
   for (const [company, title, summary, round, amount] of cases) {
     const id = await publish({ at, title: company + "完成" + title, summary });
-    const signals = await Promise.all(["B", "B2"].map((stage) =>
+    const signals = await Promise.all(stages.map((stage) =>
       publish({ at: prior, title: company + "拟完成" + stage + "轮融资" })));
     expected.push({ id, round, amount, links: signals.map((signal, index) => ({
-      signal, target: ["B", "B2"][index] === round ? id : null,
+      signal, target: stages[index] === round ? id : null,
     })) });
   }
   await rebuildFundingRounds();
