@@ -1003,6 +1003,42 @@ test("coordinated capital evidence follows company introductions and explicit re
   assert.equal(skipped["读不出公司"], before + rejected.length);
 });
 
+
+test("coordinated capital evidence must confirm the round shown in the table and rumour link", async () => {
+  const day = "2018-01-12";
+  const next = "2018-01-13";
+  const at = next + "T01:00:00Z";
+  const rows = new Map<string, { company: string; roundKey: string }>();
+  const links = new Map<string, { id: string; disclosedOn: string } | null>();
+  const cases = [
+    ["嘉汀股份", "A轮及B轮", "嘉汀股份，完成4000万元A轮融资。B轮仍在洽谈。", null],
+    ["泉岸股份", "A轮及B轮", "泉岸股份，B轮仍在洽谈。A轮已完成。", null],
+    ["南洲股份", "A轮及B轮", "南洲股份完成A轮融资。公司发行新增股份。", null],
+    ["「澜涌股份」", "A轮及B轮", "澜涌股份，完成A轮融资。B轮尚未完成。", null],
+    ["「岬汀股份」", "A轮及B轮", "岬汀股份仅完成A轮。", null],
+    ["长汀股份", "A轮及B轮", "长汀股份发行新增股份，仍在洽谈B轮融资。", null],
+    ["临岸股份", "A轮及B轮", "临岸股份完成A轮融资。接连完成B轮融资。", "B"],
+    ["雨岬股份", "A轮及B轮", "雨岬股份先后完成A轮与B轮融资。", "B"],
+    ["晴岬股份", "A轮及B轮", "晴岬股份完成A轮融资并完成B轮融资。", "B"],
+    ["星浦股份", "A轮及B轮", "星浦股份，B轮已完成，A轮此前已完成。", "B"],
+    ["远汀股份", "B轮及A轮", "远汀股份完成B轮融资，最新一轮为B轮。", "B"],
+    ["曲汀股份", "B轮及A轮", "曲汀股份完成A轮融资。B轮仍在洽谈。", "A"],
+  ] as const;
+  for (const [target, rounds, summary, roundKey] of cases) {
+    const company = target.replace(/[「」]/g, "");
+    const rumour = await publish(`${company}洽谈B轮融资`, day + "T01:00:00Z");
+    const disclosure = await publish(`“南湾资本”完成对${target}的${rounds}投资`, at, 0, summary);
+    if (roundKey) rows.set(disclosure, { company, roundKey });
+    links.set(rumour, roundKey === "B" ? { id: disclosure, disclosedOn: next } : null);
+  }
+
+  await rebuildFundingRounds();
+  const yesterday = await window(`daily?key=${day}`);
+  const today = await window(`daily?key=${next}`);
+  assert.deepEqual(new Map(today.rows.map(({ id, company, roundKey }) => [id, { company, roundKey }])), rows);
+  assert.deepEqual(new Map(yesterday.rumours.map(({ id, confirmation }) => [id, confirmation])), links);
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
