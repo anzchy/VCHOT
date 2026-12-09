@@ -62,8 +62,8 @@ async function publish(input: Fixture) {
   return articleId;
 }
 
-async function daily(): Promise<FundingWindow> {
-  const response = await app.inject({ url: "/api/funding/daily", headers: { cookie: COOKIE } });
+async function daily(day?: string): Promise<FundingWindow> {
+  const response = await app.inject({ url: "/api/funding/daily" + (day ? "?key=" + day : ""), headers: { cookie: COOKIE } });
   assert.equal(response.statusCode, 200);
   return response.json();
 }
@@ -1004,7 +1004,7 @@ test("shortening an undelimited time-like issuer requires evidence of the same r
   const members = await sql<{ primary: string; article: string }[]>`
     SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
     JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
-  assert.deepEqual(new Map((await daily()).rows.map(({ id, company, amount, investors }) => [id, {
+  assert.deepEqual(new Map((await daily(day)).rows.map(({ id, company, amount, investors }) => [id, {
     company, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
   }])), expected);
 });
