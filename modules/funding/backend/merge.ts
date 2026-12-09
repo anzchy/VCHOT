@@ -363,13 +363,18 @@ function leadingInvestee(text: string): CompanyCandidate | undefined {
   return verb ? { name: investeeAfterVerb(text.slice(verb.length)), investee: true } : undefined;
 }
 
+const DIRECTED_INVESTMENT = new RegExp(String.raw`^对\s*(.{2,30}?)(?:的)?\s*(?:${ROUND_NOUN}\s*)?(?:战略投资|投资|融资|入股)$`, "i");
+const GENERIC_DIRECTED_TARGET = /^(?:未命名|多家|这家|机器人(?:企业|公司)$|(?:旗下)?子公司$|(?:目标|标的)公司$)/;
+
 function quotedCompletedInvestment(text: string, done: RegExpExecArray | null): CompanyCandidate | undefined {
   const quote = COMPANY_QUOTE.exec(text);
   if (!quote?.[2] || quote.index !== 0 || !done || !/完成$/.test(done[0])) return undefined;
-  if (text.slice(quote[0].length, done.index).trim()) return undefined;
-  const rest = text.slice(done.index + done[0].length).trimStart();
-  if (!rest.startsWith("对") || !/投资/.test(rest)) return undefined;
-  return { name: investeeAfterVerb(rest.slice(1)), investee: true };
+  if (done.index < quote[0].length || text.slice(quote[0].length, done.index).trim()) return undefined;
+  const rest = text.slice(done.index + done[0].length).trim();
+  if (!rest.startsWith("对") || !/投资|融资|入股/.test(rest)) return undefined;
+  // Keep the quoted actor out of the company slot, even if the rest is only diligence or has no named recipient.
+  const name = DIRECTED_INVESTMENT.exec(rest)?.[1]?.trim().replace(/^[「“"]|[」”"]$/g, "");
+  return { name: name && !GENERIC_INVESTEE.test(name) && !GENERIC_DIRECTED_TARGET.test(name) ? name : null, investee: true };
 }
 
 function dealEvidence(text: string, summary: string) {
