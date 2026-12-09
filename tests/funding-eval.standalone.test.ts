@@ -282,3 +282,15 @@ test("production evaluation protects the pinned input and reserved output path",
     await rm(temp, { recursive: true, force: true });
   }
 });
+
+test("production evaluation compares equivalent amount spelling and keeps the last disclosed round", async () => {
+  const item = { ...report("multi", "澄岭科技连续完成A轮及B轮融资", "b", "澄岭科技", "B", "1亿元"),
+    summary: "两轮合计3亿元。B轮融资金额为1亿元人民币，由北沐资本领投。" };
+  const foreign = report("foreign", "石湾科技完成1亿美元B轮融资", "usd", "石湾科技", "B", "1亿欧元");
+  const result = await runEngine([item, foreign], "--suite", "holdout");
+  assert.deepEqual([result.precision.amount.n, result.precision.amount.d], [1, 2]);
+  assert.equal(result.confirmedRows[0].mergeKey, "B");
+  assert.equal(result.confirmedRows[0].amount.currency, "人民币");
+  assert.equal(result.detail[0].called.label, "B");
+  assert.equal(result.detail[0].called.amount, "1亿元人民币");
+});
