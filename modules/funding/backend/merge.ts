@@ -359,6 +359,7 @@ interface CompanyCandidate {
   name: string | null;
   investee?: true;
   tentativeInvestment?: true;
+  completedDirectedInvestment?: true;
 }
 
 function leadingInvestee(text: string): CompanyCandidate | undefined {
@@ -367,7 +368,21 @@ function leadingInvestee(text: string): CompanyCandidate | undefined {
 }
 
 const DIRECTED_INVESTMENT = /^对\s*(.{2,40}?)(?:投资|融资|入股)$/i;
-const INVESTMENT_MODIFIERS = new RegExp(String.raw`(?:\s*(?:的|${ROUND_NOUN}|天使|种子|财务|追加|二次|战略|Pre-IPO|股权))+$`, "i");
+const DIRECTED_MODIFIER = String.raw`(?:${ROUND_NOUN}|天使|种子|财务|追加|二次|战略|Pre-IPO|股权|拟议?|收购与?|并购与?|控股(?:权)?|认缴|出资承诺)`;
+const DIRECTED_MODIFIERS = new RegExp(String.raw`(?:\s*${DIRECTED_MODIFIER})+$`, "i");
+const DIRECTED_ROUND_SUFFIX = new RegExp(String.raw`\s*${ROUND_NOUN}$`, "i");
+
+function directedInvestmentParts(target: string) {
+  const relation = target.lastIndexOf("的");
+  if (relation > 0) {
+    const modifiers = target.slice(relation + 1).trim();
+    if (!modifiers || DIRECTED_MODIFIERS.exec(modifiers)?.index === 0) {
+      return { name: target.slice(0, relation).trim().replace(DIRECTED_ROUND_SUFFIX, "").trim(), modifiers };
+    }
+  }
+  const suffix = DIRECTED_MODIFIERS.exec(target);
+  return { name: target.slice(0, suffix?.index).trim(), modifiers: suffix?.[0] ?? "" };
+}
 
 const TARGET_COUNT = String.raw`(?:\d+|[零一二两三四五六七八九十百千万几数多]+)\s*家`;
 const COUNTED_TARGET = new RegExp(`^${TARGET_COUNT}|等\\s*(?:${TARGET_COUNT}|公司|企业|基金|机构|$)`);
@@ -388,15 +403,19 @@ function quotedCompletedInvestment(text: string, done: RegExpExecArray | null): 
   if (done.index < quote[0].length || text.slice(quote[0].length, done.index).trim()) return undefined;
   const rest = text.slice(done.index + done[0].length).trim();
   if (!rest.startsWith("对") || !/投资|融资|入股/.test(rest)) return undefined;
-  // The listing description names an existing recipient, rather than proposing this investment.
-  const action = rest.replace(/^对\s*拟上市公司(?=[\p{Script=Han}A-Za-z])/u, "对");
-  if (/拟/.test(text.slice(0, done.index) + action)) return { name: null, tentativeInvestment: true };
-  if (/收购|并购|控股|认缴|出资承诺/.test(text)) return { name: null, investee: true };
-  const target = DIRECTED_INVESTMENT.exec(action)?.[1]?.trim().replace(INVESTMENT_MODIFIERS, "").trim();
-  const nameQuote = target ? COMPANY_QUOTE.exec(target) : null;
-  const quoted = nameQuote?.[0] === target && Boolean(nameQuote);
-  const name = quoted ? nameQuote![1] ?? nameQuote![2] : target;
-  return { name: name && isCleanDirectedName(name, quoted) ? name : null, investee: true };
+  const target = DIRECTED_INVESTMENT.exec(rest)?.[1]?.trim();
+  if (!target) return { name: null, investee: true };
+  // An intended listing describes the recipient, rather than proposing this investment.
+  const { name: recipient, modifiers } = directedInvestmentParts(target.replace(/^拟上市(?:公司|企业)(?=[\p{Script=Han}A-Za-z])/u, ""));
+  if (/拟/.test(modifiers)) return { name: null, tentativeInvestment: true };
+  if (/收购|并购|控股|认缴|出资承诺/.test(modifiers)) return { name: null, investee: true };
+
+  const quoteOfName = COMPANY_QUOTE.exec(recipient);
+  const quotedName = quoteOfName?.[0] === recipient ? quoteOfName?.[1] ?? quoteOfName?.[2] : undefined;
+  const name = quotedName ?? recipient;
+  return name && isCleanDirectedName(name, quotedName !== undefined)
+    ? { name, investee: true, completedDirectedInvestment: true }
+    : { name: null, investee: true };
 }
 
 function dealEvidence(text: string, summary: string) {
@@ -453,14 +472,14 @@ function cleanCompanyName(candidate: string) {
     .replace(/^[“"「『]|[”"」』]$/g, "").trim();
 }
 
-function readCompany(text: string, evidence: DealEvidence): { name: string | null; several?: boolean; unnamedInvestee?: boolean; tentativeInvestment?: boolean } {
-  const { name: candidate, investee, tentativeInvestment } = companyCandidate(text, evidence);
+function readCompany(text: string, evidence: DealEvidence): { name: string | null; several?: boolean; unnamedInvestee?: boolean; tentativeInvestment?: boolean; completedDirectedInvestment?: boolean } {
+  const { name: candidate, investee, tentativeInvestment, completedDirectedInvestment } = companyCandidate(text, evidence);
   if (!candidate) return { name: null, unnamedInvestee: investee, tentativeInvestment };
   const name = cleanCompanyName(candidate);
   // Two organisations joined by 、和与 in the subject: a roundup or a co-subject, never guessed.
   if (/[、]|(?<=[一-鿿]{2})[和与及](?=[一-鿿]{2})/.test(name)) return { name: null, several: true };
   if (name.length < 2 || name.length > 30 || /融资|\d+亿|\d+万/.test(name)) return { name: null, unnamedInvestee: investee };
-  return { name };
+  return { name, completedDirectedInvestment };
 }
 
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
@@ -511,13 +530,14 @@ export function fundingReportSubject(report: FundingReport) {
   const deal = withoutPrefix.replace(ATTRIBUTION, "");
   const attributed = withoutAttribution !== clause || deal !== withoutPrefix;
   const evidence = dealEvidence(deal, report.summary ?? "");
-  const { name: company, several, unnamedInvestee, tentativeInvestment } = readCompany(deal, evidence);
+  const { name: company, several, unnamedInvestee, tentativeInvestment, completedDirectedInvestment } = readCompany(deal, evidence);
   const headline = headlineSkipReason(title, deal, attributed, evidence);
   const reason = headline === "负面进展" || headline === "汇总标题" ? headline
     : tentativeInvestment ? "传闻"
     : unnamedInvestee ? "读不出公司"
     : several ? "标题列出多家公司"
     : report.composite && !(company && (labelRuns(deal).length || hasAmount(deal))) ? "复合范围且标题没有单笔交易的证据"
+    : completedDirectedInvestment ? null
     : headline ?? (company ? null : "读不出公司");
   return { company, reason };
 }
