@@ -1289,6 +1289,46 @@ test("coordinated rounds distinguish future-dated financing from future-dated pr
   }, { rows, links });
 });
 
+test("coordinated round plans read the same dated actions with 在, 于 or no preposition", async () => {
+  const day = "2019-09-09";
+  const next = "2019-09-10";
+  const at = next + "T01:00:00Z";
+  const rows = new Map<string, { company: string; roundKey: string }>();
+  const links = new Map<string, { id: string; disclosedOn: string } | null>();
+  const schedules = [
+    ["桥屿", "拟", "未来一周之内"],
+    ["澄岸", "计划", "两周以内"],
+    ["望江", "拟", "半年内"],
+    ["临舟", "计划", "本月15日之前"],
+    ["南岬", "拟", "下周三之后"],
+  ] as const;
+  const actions = [
+    { wording: "完成融资", completed: false, companySuffix: "股份" },
+    { wording: "交割", completed: false, companySuffix: "科技" },
+    { wording: "用于研发", completed: true, companySuffix: "材料" },
+  ] as const;
+  for (const [stem, plan, date] of schedules) {
+    for (const [preposition, namePart] of [["在", "明"], ["于", "新"], ["", "远"]]) {
+      for (const { wording, completed, companySuffix } of actions) {
+        const company = stem + namePart + companySuffix;
+        const prior = completed ? "完成B轮融资" : "成立于2016年";
+        const summary = `${company}${prior}。B轮${plan}${preposition}${date}${wording}。`;
+        const rumour = await publish(`${company}洽谈B轮融资`, day + "T01:00:00Z");
+        const id = await publish(`“南湾资本”完成对「${company}」的股权及B轮投资`, at, 0, summary);
+        if (completed) rows.set(id, { company, roundKey: "B" });
+        links.set(rumour, completed ? { id, disclosedOn: next } : null);
+      }
+    }
+  }
+  await rebuildFundingRounds();
+  const first = await window(`daily?key=${day}`);
+  const second = await window(`daily?key=${next}`);
+  assert.deepEqual({
+    rows: new Map(second.rows.map(({ id, company, roundKey }) => [id, { company, roundKey }])),
+    links: new Map(first.rumours.map(({ id, confirmation }) => [id, confirmation])),
+  }, { rows, links });
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
