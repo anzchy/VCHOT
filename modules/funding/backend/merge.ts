@@ -371,13 +371,19 @@ const DIRECTED_INVESTMENT = /^对\s*(.{2,40}?)(?:投资|融资|入股)$/i;
 const NON_FUNDING_ACTION = String.raw`(?:收购|并购|控股(?:权)?|认缴|出资承诺)`;
 const DIRECTED_MODIFIER = String.raw`(?:${ROUND_NOUN}|天使|种子|财务|追加|二次|战略|Pre-IPO|股权|拟议?|${NON_FUNDING_ACTION})`;
 const DIRECTED_MODIFIER_END = new RegExp(String.raw`\s*(${DIRECTED_MODIFIER})$`, "i");
-const RESIDUAL_DIRECTED_ACTION = /收购|并购|控股权|受让|(?:股权|股份)\s*转让|转让\s*交割|认缴|出资承诺/;
+const RESIDUAL_DIRECTED_ACTION = /收购|并购|控股权|受让|转让\s*交割|认缴|出资承诺/;
+const SHARE_ASSET = /股权|股份|老股/;
+const TRANSFER_METHOD = /协议/;
+const TRANSFER_ACTION = /转让|受让/;
 
 function hasResidualDirectedAction(candidate: string): boolean {
   const quote = COMPANY_QUOTE.exec(candidate);
   // Words inside a quoted or registered name are not transaction evidence.
-  if (quote?.index === 0) return RESIDUAL_DIRECTED_ACTION.test(candidate.slice(quote[0].length));
-  return !LEGAL_SUFFIX.test(candidate) && RESIDUAL_DIRECTED_ACTION.test(candidate);
+  if (quote?.index !== 0 && LEGAL_SUFFIX.test(candidate)) return false;
+  const outsideName = quote?.index === 0 ? candidate.slice(quote[0].length) : candidate;
+  // The object and method can occur on either side of the transfer verb.
+  return RESIDUAL_DIRECTED_ACTION.test(outsideName)
+    || (TRANSFER_ACTION.test(outsideName) && (SHARE_ASSET.test(outsideName) || TRANSFER_METHOD.test(outsideName)));
 }
 
 function directedInvestmentParts(target: string) {
