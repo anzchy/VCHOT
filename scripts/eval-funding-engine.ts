@@ -15,7 +15,7 @@ const suiteKinds = {
   negatives: ["negative", "confirmed"],
   roundups: ["roundup", "confirmed"],
 } satisfies Record<string, readonly Kind[]>;
-type Suite = keyof typeof suiteKinds;
+export type Suite = keyof typeof suiteKinds;
 
 interface Gold {
   kind: Kind;
@@ -27,14 +27,14 @@ interface Gold {
   pair?: string;
   trap?: string;
 }
-interface Sample {
+export interface Sample {
   report: FundingReport;
   source: { id: string; name: string };
   gold?: Gold;
 }
 
 // Keep the documented minimums in docs/funding-rules.md in sync with the legacy evaluator.
-const minimum = { merges: 10, company: 20, label: 20, amount: 15, investors: 15, rounds: 10,
+export const minimum = { merges: 10, company: 20, label: 20, amount: 15, investors: 15, rounds: 10,
   multiRounds: 10, rumours: 20, confusers: 20, negatives: 20, controls: 20, roundups: 20 };
 
 function object(value: unknown, key: string): Record<string, unknown> {
@@ -199,8 +199,11 @@ async function main() {
   const samples = readSamples(input.data, labels?.data, suite);
   const preflight = coverageOf(samples, suite);
   const evidence = { candidate, node: process.version, input: { sha256: input.sha256 }, labels: labels && { sha256: labels.sha256 } };
-  if (!values["validate-only"]) throw new Error("需要 --validate-only");
-  const result = { version: 1, mode: "preflight", suite, evidence, ...preflight };
+  const metadata = { version: 1, suite, evidence, coverage: preflight.coverage, short: preflight.short };
+  const result = values["validate-only"]
+    ? { ...metadata, mode: "preflight", verdict: preflight.verdict }
+    : { ...metadata, mode: "evaluation", final: !!values.final,
+      ...(await import("./funding-engine-score.ts")).evaluate(samples, suite, minimum) };
   const json = JSON.stringify(result, null, 2) + "\n";
   if (values.output) writeFileSync(values.output, json, { flag: "wx" });
   else process.stdout.write(json);
