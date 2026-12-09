@@ -327,7 +327,7 @@ function roundObjectStatus(tail: string, amountRound: string | undefined, compan
   return status;
 }
 
-function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
+function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, headlineAmountClause: string | undefined, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
   const headline = amountsIn(title);
   const body = amountsIn(summary);
   const totals = body.amounts.filter((amount) => CUMULATIVE.test(body.text.slice(0, amount.index)) && hasAmountBoundary(body.text, amount));
@@ -483,7 +483,8 @@ function readAmount(title: string, deal: string, summary: string, company: strin
         amountUndisclosed = true;
         continue;
       }
-      const relevant = lastRound !== null ? !!lastRoundPrefix(part.text, lastRound)
+      const relevant = lastRound !== null
+        ? !!lastRoundPrefix(part.text, lastRound) || (source === headline && part.text === headlineAmountClause)
         : source === headline ? part.text === deal || /^(?:本轮)?金额/.test(part.text)
         : AMOUNT_CONTEXT.test(part.text);
       if (!relevant) continue;
@@ -787,11 +788,11 @@ export function fundingSectors(members: readonly { tags: string[] }[], roundTags
 export function addFundingFields(
   fields: FundingFields,
   report: { article_id: string; title: string; summary: string | null },
-  deal: string, company: string, round: { key: string; multi?: true }, day: string, firstDay: string,
+  deal: string, company: string, round: { key: string; multi?: true; headlineAmountClause?: string }, day: string, firstDay: string,
   hasStageList: (text: string) => boolean,
 ) {
   const summary = report.summary ?? "";
-  const amount = readAmount(report.title, deal, summary, company, round.multi ? round.key : null, Number(day.slice(0, 4)), hasStageList);
+  const amount = readAmount(report.title, deal, summary, company, round.multi ? round.key : null, round.headlineAmountClause, Number(day.slice(0, 4)), hasStageList);
   const improvedAmount = addAmount(fields, report.article_id, amount);
   const before = fields.investors.length;
   for (const investor of readInvestors(summary, company, round.key, !!round.multi)) {
