@@ -861,7 +861,7 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     const fields: FundingFields = round?.fields ?? {
       amount: null, amountReports: [], amountConflict: false, investors: [], supplementedOn: null, sectors: [],
     };
-    addFundingFields(fields, report, dealClause(nfkc(report.title)), company, multi ? mergeKey : null, day, round?.day ?? day, hasStageList);
+    addFundingFields(fields, report, dealClause(nfkc(report.title)), company, { key: mergeKey, multi }, day, round?.day ?? day, hasStageList);
     if (round) round.members.push(report);
     else rounds.push({
       companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),

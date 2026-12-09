@@ -259,7 +259,7 @@ function clauses(text: string, separator: RegExp) {
 function lastRoundPrefix(clause: string, lastRound: string): string | undefined {
   const text = clause.normalize("NFKC");
   const stage = lastRound === "战略" ? "战略(?:轮|融资|投资)" : escapeRegex(lastRound).replace(/^Pre-/, "Pre[- ]?") + "\\s*轮";
-  const latest = /^(?:其中[：:]?)?(?:(?:最新一轮|最后一轮)(?:是|为)?|最新(?=(?:产业)?投资方(?:为|包括)|由|获|引入))/.exec(text)?.[0] ?? "";
+  const latest = /^(?:其中[：:]?)?(?:最新一轮|最后一轮)(?:是|为)?/.exec(text)?.[0] ?? "";
   const unscoped = text.slice(latest.length).replace(/^(?:其中[：:]?)?/, "");
   const named = STAGE_AT_START.exec(unscoped)?.[0];
   const explicit = lastRound !== "未标注" && new RegExp("^" + stage, "i").exec(unscoped)?.[0];
@@ -727,7 +727,7 @@ function* clauseInvestors(text: string, company: string) {
   }
 }
 
-function* readInvestors(summary: string, company: string, lastRound: string | null) {
+function* readInvestors(summary: string, company: string, roundKey: string, multi: boolean) {
   for (const sentence of investorChunks(summary, /[。；;]/).slice(0, 2)) {
     let lookingBack = false;
     for (const raw of investorChunks(sentence, /[，,]/)) {
@@ -735,7 +735,9 @@ function* readInvestors(summary: string, company: string, lastRound: string | nu
       if (/^(?:本轮|本次)/.test(clause)) lookingBack = false;
       if (/此前|上一轮|前一轮|曾获|曾参与|之前|上轮|前轮/.test(clause)) lookingBack = true;
       if (lookingBack) continue;
-      const prefix = lastRound === null ? "" : lastRoundPrefix(clause, lastRound);
+      const latestInvestor = /^(?:其中[：:]?)?最新(?=(?:产业)?投资方(?:为|包括)|由|获|引入)/.exec(clause)?.[0];
+      const prefix = multi || STAGE_AT_START.test(clause.normalize("NFKC"))
+        ? latestInvestor ?? lastRoundPrefix(clause, roundKey) : "";
       if (prefix !== undefined) yield* clauseInvestors(clause.slice(prefix.length).trim().replace(/^[:：]\s*/, ""), company);
     }
   }
@@ -749,14 +751,14 @@ export function fundingSectors(members: readonly { tags: string[] }[], roundTags
 export function addFundingFields(
   fields: FundingFields,
   report: { article_id: string; title: string; summary: string | null },
-  deal: string, company: string, lastRound: string | null, day: string, firstDay: string,
+  deal: string, company: string, round: { key: string; multi?: true }, day: string, firstDay: string,
   hasStageList: (text: string) => boolean,
 ) {
   const summary = report.summary ?? "";
-  const amount = readAmount(report.title, deal, summary, company, lastRound, Number(day.slice(0, 4)), hasStageList);
+  const amount = readAmount(report.title, deal, summary, company, round.multi ? round.key : null, Number(day.slice(0, 4)), hasStageList);
   const improvedAmount = addAmount(fields, report.article_id, amount);
   const before = fields.investors.length;
-  for (const investor of readInvestors(summary, company, lastRound)) {
+  for (const investor of readInvestors(summary, company, round.key, !!round.multi)) {
     if (!fields.investors.some((current) => investorKey(current) === investorKey(investor))) fields.investors.push(investor);
   }
   if (day > firstDay && (improvedAmount || fields.investors.length > before)) fields.supplementedOn = day;
