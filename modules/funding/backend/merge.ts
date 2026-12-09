@@ -50,6 +50,14 @@ function nameKey(s: string): string {
  * brackets (not a place note), and a full name the summary explicitly ties to it (「全称为…」「…（以下简称“X”）」
  * 「…（X）」). A legal name that is merely mentioned in the summary is not added.
  */
+function titleLegalName(company: string): string | null {
+  const plain = nfkc(company);
+  if (LEGAL_SUFFIX.test(plain)) return plain;
+  const alias = /\(([^)]+)\)$/.exec(plain);
+  const base = alias && plain.slice(0, alias.index).trim();
+  return base && LEGAL_SUFFIX.test(base) ? base : null;
+}
+
 export function namesOf(company: string, summary: string): string[] {
   const out = new Set<string>();
   const add = (s: string | undefined) => {
@@ -57,9 +65,10 @@ export function namesOf(company: string, summary: string): string[] {
     if (n.length >= 2) out.add(n);
   };
   const plain = nfkc(company);
-  const legal = LEGAL_SUFFIX.test(plain);
-  add(plain.replace(/\(([^)]+)\)/g, (note, name: string) => legal && REGION_NOTE.test(name.trim()) ? note : ""));
-  for (const m of plain.matchAll(/\(([^)]+)\)/g)) {
+  const legal = titleLegalName(plain);
+  add(legal ?? plain.replace(/\([^)]*\)/g, ""));
+  const notes = legal ? plain.slice(legal.length) : plain;
+  for (const m of notes.matchAll(/\(([^)]+)\)/g)) {
     if (!REGION_NOTE.test(m[1]!.trim())) add(m[1]);
   }
   const own = new Set(out);
@@ -73,8 +82,15 @@ export function namesOf(company: string, summary: string): string[] {
   for (const m of text.matchAll(new RegExp(String.raw`([^，,。；;（(]{2,20})[（(](${LEGAL_NAME})[）)]`, "g"))) {
     if (own.has(nameKey(trimLead(m[1]!)))) add(m[2]);
   }
-  // 「某某…公司全称为上海某某科技有限公司」: the full name of the report's subject.
-  for (const m of text.matchAll(new RegExp(String.raw`(?:公司|其|该公司)?(?:工商)?全称(?:为|是)?[：:]?["“「]?(${LEGAL_NAME})`, "g"))) add(trimLead(m[1]!));
+  // Unnamed self-references are safe at the opening; later declarations need the title subject.
+  const fullName = new RegExp(String.raw`^(.*?)\s*(?:工商)?全称(?:为|是)?[：:]?["“「"]?(${LEGAL_NAME})`);
+  for (const [index, clause] of text.split(/[，,。；;]/).entries()) {
+    const match = fullName.exec(clause.trim());
+    if (!match) continue;
+    const subject = match[1]!.trim().replace(/的$/, "");
+    if (own.has(nameKey(subject)) || own.has(nameKey(subject.replace(/(?:的)?公司$/, "")))
+        || (index === 0 && /^(?:公司|其|该公司|的)?$/.test(subject))) add(match[2]);
+  }
   return [...out].sort();
 }
 
@@ -784,23 +800,31 @@ export function fundingReportSubject(report: FundingReport) {
   return { company, reason };
 }
 
-export function matchingCompanyKeys(anchors: ReadonlyMap<string, ReadonlySet<string>>, names: readonly string[]) {
-  return [...anchors].filter(([, anchorNames]) => names.some((name) => anchorNames.has(name))).map(([key]) => key);
+export function companyAnchor(company: string | null, summary: string) {
+  const legal = company && titleLegalName(company);
+  return { names: new Set(company ? namesOf(company, summary) : []), legal: legal ? nameKey(legal) : null };
+}
+
+export function matchingCompanyKeys(anchors: ReadonlyMap<string, ReturnType<typeof companyAnchor>>, candidate: ReturnType<typeof companyAnchor>) {
+  return [...anchors].filter(([, anchor]) => {
+    if (candidate.legal && anchor.legal && candidate.legal !== anchor.legal) return false;
+    return [...candidate.names].some((name) => anchor.names.has(name));
+  }).map(([key]) => key);
 }
 
 export function mergeFundingReports(input: readonly FundingReport[]): { rounds: Round[]; skipped: Skipped } {
   const rounds: Round[] = [];
   const skipped: Skipped = {};
-  const anchors = new Map<string, Set<string>>();
+  const anchors = new Map<string, ReturnType<typeof companyAnchor>>();
   for (const { report, day } of orderedFundingReports(input)) {
     const { company, reason } = fundingReportSubject(report);
     if (reason) skipped[reason] = (skipped[reason] ?? 0) + 1;
     if (reason || !company) continue;
-    const names = namesOf(company, report.summary ?? "");
-    const matches = matchingCompanyKeys(anchors, names);
+    const candidate = companyAnchor(company, report.summary ?? "");
+    const matches = matchingCompanyKeys(anchors, candidate);
     // Only the first report's names can attract another report. An ambiguous report stands alone.
     const companyKey = matches.length === 1 ? matches[0]! : report.article_id;
-    if (matches.length === 0) anchors.set(companyKey, new Set(names));
+    if (matches.length === 0) anchors.set(companyKey, candidate);
     const { key: mergeKey, display: roundLabel, multi } = readLabel(report.title, report.summary ?? "", company);
     const round = rounds.find((r) => r.companyKey === companyKey && r.mergeKey === mergeKey && day <= addDays(r.day, MERGE_DAYS));
     const fields: FundingFields = round?.fields ?? {

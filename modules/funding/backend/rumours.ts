@@ -1,5 +1,5 @@
 import { addDays } from "@aihot/contracts/time";
-import { fundingReportSubject, matchingCompanyKeys, mergeFundingReports, namesOf, orderedFundingReports, readLabel, type FundingReport } from "./merge.ts";
+import { companyAnchor, fundingReportSubject, matchingCompanyKeys, mergeFundingReports, orderedFundingReports, readLabel, type FundingReport } from "./merge.ts";
 
 interface Rumour {
   day: string;
@@ -16,12 +16,12 @@ type ConfirmedRound = ReturnType<typeof mergeFundingReports>["rounds"][number];
 const CONFIRMATION_DAYS = 60;
 
 function confirmedAnchors(rounds: readonly ConfirmedRound[]) {
-  const anchors = new Map<string, Set<string>>();
+  const anchors = new Map<string, ReturnType<typeof companyAnchor>>();
   for (const round of rounds) {
     if (round.companyKey !== round.main.article_id) continue;
-    const names = namesOf(round.company, round.main.summary ?? "");
+    const candidate = companyAnchor(round.company, round.main.summary ?? "");
     // An ambiguous round also has its own key, but already matches existing anchors.
-    if (matchingCompanyKeys(anchors, names).length === 0) anchors.set(round.companyKey, new Set(names));
+    if (matchingCompanyKeys(anchors, candidate).length === 0) anchors.set(round.companyKey, candidate);
   }
   return anchors;
 }
@@ -41,7 +41,7 @@ export function mergeFundingRumours(input: readonly FundingReport[], rounds: rea
   const rumours: Rumour[] = [];
   const confirmed = confirmedAnchors(rounds);
   let currentDay = "";
-  const anchors = new Map<string, Set<string>>();
+  const anchors = new Map<string, ReturnType<typeof companyAnchor>>();
   for (const { report, day } of orderedFundingReports(input)) {
     const { company, reason } = fundingReportSubject(report);
     if (reason !== "传闻") continue;
@@ -49,16 +49,16 @@ export function mergeFundingRumours(input: readonly FundingReport[], rounds: rea
       currentDay = day;
       anchors.clear();
     }
-    const names = company ? namesOf(company, report.summary ?? "") : [];
-    const matches = matchingCompanyKeys(anchors, names);
+    const candidate = companyAnchor(company, report.summary ?? "");
+    const matches = matchingCompanyKeys(anchors, candidate);
     const companyKey = matches.length === 1 ? matches[0]! : report.article_id;
-    if (matches.length === 0 && names.length) anchors.set(companyKey, new Set(names));
+    if (matches.length === 0 && candidate.names.size) anchors.set(companyKey, candidate);
     const { key: mergeKey } = readLabel(report.title, report.summary ?? "", company ?? undefined, true);
     const existing = rumours.find((rumour) =>
       rumour.day === day && rumour.companyKey === companyKey && rumour.mergeKey === mergeKey);
     if (existing) existing.members.push(report);
     else {
-      const keys = matchingCompanyKeys(confirmed, names);
+      const keys = matchingCompanyKeys(confirmed, candidate);
       const cutoff = addDays(day, CONFIRMATION_DAYS);
       const first = keys.length === 1 ? rounds.find((round) =>
         round.companyKey === keys[0] && isLater(round, day, report) && round.day <= cutoff) : undefined;
