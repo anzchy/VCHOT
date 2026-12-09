@@ -31,14 +31,15 @@ const HAN_DIGIT: Readonly<Record<string, number>> = { 零: 0, 〇: 0, 一: 1, �
 const FORMAL_DIGIT: Readonly<Record<string, string>> = { 壹: "一", 贰: "二", 叁: "三", 肆: "四", 伍: "五", 陆: "六", 柒: "七", 捌: "八", 玖: "九", 拾: "十", 佰: "百", 仟: "千" };
 const CUMULATIVE = /(?:累计|合计|共计|总计|累积|共(?!同|享))[^,。;]{0,8}$/;
 const OTHER_AMOUNT = /(?:估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟|注册资本|授信)[^,。;]{0,8}$/;
-const HISTORICAL_AMOUNT = /此前|曾(?:经)?(?:先后|累计)?(?:完成|获得?|融资)|去年[^,。;]{0,10}(?:完成|获得?|融资)|成立[^,。;]{0,10}(?:以来|年来)/;
+const HISTORICAL_AMOUNT = /此前|曾(?:经)?(?:先后|累计)?(?:完成|获得?|融资)|成立[^,。;]{0,10}(?:以来|年来)/;
+const LAST_YEAR_FUNDING = /去年[^,。;]{0,10}(?:完成|获得?|融资)/;
 const HISTORICAL_PERIOD = /至此|今年以来(?!\s*(?:首笔|本轮|此次))/;
-const HISTORICAL_FUNDING = /(?:历史|以往|往年)融资/;
 const POST_DEAL_CONTEXT = /(?:交易|融资)\s*(?:(?:落地|完成|交割|到账|发生)\s*)?(?:之)?后/;
 const POST_DEAL_FRAME = new RegExp(`${POST_DEAL_CONTEXT.source}\\s*$`);
 const AGGREGATE_AMOUNT = /累计|共计|总计|总额|规模/;
 const COMPLETED_FINANCING = /完成|获得?|拿下/;
 const NAMED_STAGE = /(?:(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?|(?:天使|种子)\+{0,2})\s*轮/i;
+const HISTORICAL_FUNDING = new RegExp(String.raw`(?:历史|以往|往年|上轮|上一轮|前一轮)\s*(?:${NAMED_STAGE.source}\s*)?融资`, "i");
 const DATED_FUNDING = new RegExp(String.raw`^(?:(?:公司|该公司|其)\s*)?((?:19|20)\d{2})\s*年(?:度|内|\s*(?:0?[1-9]|1[0-2])\s*月)?\s*(?:的\s*|(?:公司|该公司|其)\s*)?(?:${NAMED_STAGE.source}\s*)?(?=融资|募资|增资)`, "i");
 const NAMED_ROUND_CUE = new RegExp(`${NAMED_STAGE.source}(?:融资|投资)`, "i");
 const STAGE_AT_START = new RegExp(`^${NAMED_STAGE.source}`, "i");
@@ -254,6 +255,8 @@ function readAmount(title: string, deal: string, summary: string, company: strin
   const body = amountsIn(summary);
   const totals = body.amounts.filter((amount) => CUMULATIVE.test(body.text.slice(0, amount.index)) && hasAmountBoundary(body.text, amount));
   const namedRound = deal.match(NAMED_ROUND_CUE)?.[0];
+  const confirmedStage = lastRound === null ? namedRound?.match(STAGE_AT_START)?.[0] : undefined;
+  let claimedConfirmedRound = false;
   const pick = (source: typeof body, part: { text: string; start: number; end: number }, contrastedRound: boolean, postDeal: boolean, laterClause: boolean) => {
     const { start, end } = part;
     const historicalPeriod = HISTORICAL_PERIOD.test(part.text);
@@ -265,10 +268,18 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const amountTail = source.text.slice(amount.end, end);
       const amountRound = amountTail.match(ROUND_AFTER_AMOUNT)?.[0];
       const roundEnd = amountRound ? amountTail.slice(amountRound.length).trimStart() : "";
-      const historicalYear = DATED_FUNDING.exec(amountLead.trimStart())?.[1];
+      const amountStage = (amountLead.match(NAMED_ROUND_CUE)?.[0] ?? amountRound)?.match(STAGE_AT_START)?.[0];
+      const matchesConfirmedStage = sameNamedRound(confirmedStage, amountStage);
+      if (confirmedStage && amountStage && !matchesConfirmedStage) continue;
       if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
-        || HISTORICAL_FUNDING.test(amountLead) || LONGER_AMOUNT_PERIOD.test(amountLead)
-        || (historicalYear && Number(historicalYear) < reportYear)) continue;
+        || HISTORICAL_FUNDING.test(amountLead) || LONGER_AMOUNT_PERIOD.test(amountLead)) continue;
+      const statedYear = DATED_FUNDING.exec(amountLead.trimStart())?.[1];
+      const priorYear = LAST_YEAR_FUNDING.test(amountLead) || (!!statedYear && Number(statedYear) < reportYear);
+      // A year boundary does not change an explicitly named round. An older
+      // same-label figure cannot replace a preceding claim for the current
+      // transaction that failed the completion checks below.
+      if (priorYear && (!matchesConfirmedStage || claimedConfirmedRound)) continue;
+      if (matchesConfirmedStage) claimedConfirmedRound = true;
       const objectStatus = roundObjectStatus(roundEnd, amountRound, company);
       if (DENIED_AMOUNT_LEAD.test(amountLead) || objectStatus === "excluded") continue;
       // A separately negated later round does not turn the completed round
@@ -302,6 +313,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
   const summaryEnd = [...body.text.matchAll(/[。;]/g)][lastRound === null ? 0 : 1]?.index ?? body.text.length;
   const summaryClauses = clauses(body.text.slice(0, summaryEnd), lastRound === null ? SUMMARY_CLAUSE : /[,。;]/g);
   for (const [source, parts] of [[headline, titleClauses], [body, summaryClauses]] as const) {
+    claimedConfirmedRound = false;
     let lookBack: "history" | "post-deal" | null = null;
     for (const [index, part] of parts.entries()) {
       const previous = parts[index - 1]?.text;
