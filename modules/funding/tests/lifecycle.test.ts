@@ -621,6 +621,7 @@ test("funding health counts only the last successful snapshot and tracks the old
   assert.ok(waiting.oldestPendingChangeAt);
   assert.ok(Date.parse(waiting.oldestPendingChangeAt) >= afterChange - 1);
   await fixture("health-negative", "2025-07-03", "funding", undefined, undefined, "岩汀科技B轮融资告吹");
+  const confirmed = await fixture("health-confirmed", "2025-07-03");
   assert.equal((await readFundingHealth()).oldestPendingChangeAt, waiting.oldestPendingChangeAt);
   await rebuildFundingRounds();
   const complete = await readFundingHealth();
@@ -632,6 +633,40 @@ test("funding health counts only the last successful snapshot and tracks the old
   assert.equal(complete.lastSuccess!.skipped["负面进展"], (previous.skipped["负面进展"] ?? 0) + 1);
   const fundingResponse = await app.inject({ url: "/api/funding/daily?key=2025-07-03", headers: { cookie: PREVIEWER } });
   assert.equal(fundingResponse.statusCode, 200);
-  assert.ok(!fundingResponse.json<FundingWindow>().rows.some(row => row.id === suspect.articleId));
+  const preview = fundingResponse.json<FundingWindow>();
+  assert.ok(preview.rows.some(row => row.id === confirmed.articleId));
+  assert.ok(!preview.rows.some(row => row.id === suspect.articleId));
   assert.doesNotMatch(fundingResponse.body, /suspectedMissed|oldestPendingChangeAt/);
+});
+
+test("funding health preserves the timestamp of a publication newer than the applied snapshot", async (t) => {
+  await rebuildFundingRounds();
+  await fixture("health-earlier-generation", "2025-07-03");
+  const earlier = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(earlier);
+  await sql.unsafe(`CREATE FUNCTION pause_funding_health_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN PERFORM pg_advisory_xact_lock(hashtext('funding-health.pause-insert')); RETURN NEW; END $$`);
+  await sql.unsafe(`CREATE TRIGGER pause_funding_health_insert BEFORE INSERT ON funding_rounds
+    FOR EACH STATEMENT EXECUTE FUNCTION pause_funding_health_insert()`);
+  t.after(async () => {
+    await sql`DROP TRIGGER pause_funding_health_insert ON funding_rounds`;
+    await sql`DROP FUNCTION pause_funding_health_insert()`;
+  });
+
+  const unlock = await holdAdvisoryLock("funding-health.pause-insert");
+  const running = rebuildFundingRounds();
+  void running.catch(() => {});
+  try {
+    await pollFor(async () => (await lockWaiters("funding-health.pause-insert")) === 1, "the rebuild has captured its input");
+    await pollFor(() => Date.now() > Date.parse(earlier) + 1, "a distinct publication time");
+    await fixture("health-later-generation", "2025-07-03");
+    assert.equal((await readFundingHealth()).oldestPendingChangeAt, earlier);
+  } finally {
+    await unlock();
+    await running;
+  }
+  const later = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(later && Date.parse(later) > Date.parse(earlier), "only the earlier generation was applied");
+  await rebuildFundingRounds();
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
 });
