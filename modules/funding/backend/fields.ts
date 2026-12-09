@@ -14,7 +14,8 @@ export interface FundingFields {
   sectors: string[];
 }
 
-export interface HeadlineInvestorObject {
+export interface InvestorObjectEvidence {
+  source: "title" | "summary";
   clause: string;
   objectStart: number;
   investor: string;
@@ -333,7 +334,7 @@ function roundObjectStatus(tail: string, amountRound: string | undefined, compan
   return status;
 }
 
-function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, headlineAmountClause: string | undefined, headlineInvestorObject: HeadlineInvestorObject | undefined, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
+function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, headlineAmountClause: string | undefined, investorObject: InvestorObjectEvidence | undefined, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
   const headline = amountsIn(title);
   const body = amountsIn(summary);
   const totals = body.amounts.filter((amount) => CUMULATIVE.test(body.text.slice(0, amount.index)) && hasAmountBoundary(body.text, amount));
@@ -399,7 +400,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       if (TRANCHE_BEFORE.test(left) || TRANCHE_AFTER.test(amountTail.trimStart())) continue;
       const matchesTotal = totals.some((total) => total.currency === amount.currency && (amount.value === null
         ? normalized(total.text) === normalized(amount.text) : total.value === amount.value));
-      const statedForRound = source === body && (currentDisclosure || directRound
+      const statedForRound = objectOnly || source === body && (currentDisclosure || directRound
         || (lastRound !== null && lastRoundPrefix(part.text, lastRound)));
       if (matchesTotal && !statedForRound) continue;
       if (datedCandidate) {
@@ -425,12 +426,12 @@ function readAmount(title: string, deal: string, summary: string, company: strin
     let sameIssuer = true;
     let activeStage = confirmedStage;
     for (const [index, originalPart] of parts.entries()) {
-      const headlineObject = source === headline && originalPart.text === headlineInvestorObject?.clause
-        ? headlineInvestorObject : undefined;
-      const part = headlineObject ? {
+      const selectedObject = originalPart.text === investorObject?.clause
+        && source === (investorObject.source === "title" ? headline : body) ? investorObject : undefined;
+      const part = selectedObject ? {
         ...originalPart,
-        text: originalPart.text.slice(headlineObject.objectStart),
-        start: source.text.indexOf(originalPart.text, originalPart.start) + headlineObject.objectStart,
+        text: originalPart.text.slice(selectedObject.objectStart),
+        start: source.text.indexOf(originalPart.text, originalPart.start) + selectedObject.objectStart,
       } : originalPart;
       const disclosure = part.text.startsWith(company) ? part.text.slice(company.length).trimStart()
         : part.text.replace(ISSUER_REFERENCE, "");
@@ -496,7 +497,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
         amountUndisclosed = true;
         continue;
       }
-      const relevant = headlineObject || (lastRound !== null
+      const relevant = selectedObject || (lastRound !== null
         ? !!lastRoundPrefix(part.text, lastRound) || (source === headline && part.text === headlineAmountClause)
         : source === headline ? part.text === deal || /^(?:本轮)?金额/.test(part.text)
         : AMOUNT_CONTEXT.test(part.text));
@@ -505,7 +506,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const mentionedRound = next && source.text.slice(part.end, next.start) === "," && HISTORICAL_FUNDING.test(next.text)
         ? part.text.match(NAMED_ROUND_CUE)?.[0] : undefined;
       const historicalNote = !!next && HISTORICAL_AMOUNT_NOTE.test(next.text.replace(REFERENCE_TO_PRIOR_AMOUNT, ""));
-      const amount = pick(source, part, sameNamedRound(namedRound, mentionedRound), lookBack === "post-deal", index > 0, historicalNote, currentDisclosure, !!headlineObject);
+      const amount = pick(source, part, sameNamedRound(namedRound, mentionedRound), lookBack === "post-deal", index > 0, historicalNote, currentDisclosure, !!selectedObject);
       if (amount !== undefined) return amount;
     }
   }
@@ -813,15 +814,15 @@ function* headlineInvestors(name: string) {
 export function addFundingFields(
   fields: FundingFields,
   report: { article_id: string; title: string; summary: string | null },
-  deal: string, company: string, round: { key: string; multi?: true; headlineAmountClause?: string; headlineInvestorObject?: HeadlineInvestorObject }, day: string, firstDay: string,
+  deal: string, company: string, round: { key: string; multi?: true; headlineAmountClause?: string; investorObject?: InvestorObjectEvidence }, day: string, firstDay: string,
   hasStageList: (text: string) => boolean,
 ) {
   const summary = report.summary ?? "";
-  const amount = readAmount(report.title, deal, summary, company, round.multi ? round.key : null, round.headlineAmountClause, round.headlineInvestorObject, Number(day.slice(0, 4)), hasStageList);
+  const amount = readAmount(report.title, deal, summary, company, round.multi ? round.key : null, round.headlineAmountClause, round.investorObject, Number(day.slice(0, 4)), hasStageList);
   const improvedAmount = addAmount(fields, report.article_id, amount);
   const before = fields.investors.length;
   const stated = [...readInvestors(summary, company, round.key, !!round.multi)];
-  const investors = stated.length || !round.headlineInvestorObject ? stated : headlineInvestors(round.headlineInvestorObject.investor);
+  const investors = stated.length || !round.investorObject ? stated : headlineInvestors(round.investorObject.investor);
   for (const investor of investors) {
     if (!fields.investors.some((current) => investorKey(current) === investorKey(investor))) fields.investors.push(investor);
   }

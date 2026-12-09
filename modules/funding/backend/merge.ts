@@ -2,7 +2,7 @@
 // The rule text and baseline live in docs/funding-rules.md and scripts/funding-prototype.ts.
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
-import { addFundingFields, fundingSectors, type FundingFields, type HeadlineInvestorObject } from "./fields.ts";
+import { addFundingFields, fundingSectors, type FundingFields, type InvestorObjectEvidence } from "./fields.ts";
 import { doneIn, REGIONS, REGION_NOTE } from "./report-text.ts";
 
 export interface FundingReport {
@@ -29,9 +29,9 @@ interface Round {
   fields: FundingFields;
 }
 
-type HeadlineRoundClause = { text: string; key: string; investorObject?: HeadlineInvestorObject };
+type HeadlineRoundClause = { text: string; key: string; investorObject?: InvestorObjectEvidence };
 type DealSelection = { text: string; stageText?: string; lastHeadline?: HeadlineRoundClause };
-type RoundLabel = { display: string; key: string; multi?: true; headlineAmountClause?: string; headlineInvestorObject?: HeadlineInvestorObject };
+type RoundLabel = { display: string; key: string; multi?: true; headlineAmountClause?: string; investorObject?: InvestorObjectEvidence };
 const nfkc = (s: string) => s.normalize("NFKC");
 const LEGAL_SUFFIX = /(?:股份有限公司|有限责任公司|有限公司)$/;
 const LEGAL_NAME = String.raw`[一-鿿A-Za-z0-9()（）·&.\- ]{2,40}?(?:股份有限公司|有限责任公司|有限公司)`;
@@ -190,7 +190,7 @@ function leadBrand(name: string) {
     .replace(/(?:科技|控股)$/, "");
 }
 
-function summaryLead(summary: string, company?: string): string {
+function summaryLead(summary: string, company?: string, day?: string): string {
   const lead = nfkc(summary).split(/[。；;]/)[0] ?? "";
   if (!company) return lead;
   const names = new Set(namesOf(company, summary));
@@ -208,7 +208,8 @@ function summaryLead(summary: string, company?: string): string {
       own = false;
       continue;
     }
-    const participation = /(?:参与|领投|跟投|参投)/.exec(disclosed);
+    const financing = independentFinancing(disclosed, summary, day);
+    const participation = financing?.investorObject ? null : /(?:参与|领投|跟投|参投)/.exec(disclosed);
     const recipient = participation && investeeAfterVerb(disclosed.slice(participation.index + participation[0].length));
     if (recipient) {
       own = names.has(nameKey(cleanCompanyName(recipient)));
@@ -242,8 +243,9 @@ function summaryLead(summary: string, company?: string): string {
 export function readLabel(title: string, summary: string, company?: string, rumour = false, day?: string): RoundLabel {
   const { text, stageText = text, lastHeadline } = selectDeal(nfkc(title), summary, day);
   const deal = stageText;
-  const lead = summaryLead(summary, company).split(/[，,]/).map((clause) =>
-    independentFinancing(clause, summary, day)?.stageText ?? clause).join("，");
+  const summaryClauses = summaryLead(summary, company, day).split(/[，,]/).map((clause) =>
+    ({ clause, event: independentFinancing(clause, summary, day) }));
+  const lead = summaryClauses.map(({ clause, event }) => event?.stageText ?? clause).join("，");
   const leadAnnounces = !LOOKING_BACK.test(lead);
   const titleRuns = labelRuns(deal, !rumour);
   const titleKeys = titleRuns.flatMap((r) => r.keys);
@@ -252,24 +254,33 @@ export function readLabel(title: string, summary: string, company?: string, rumo
   const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || (leadAnnounces && SEVERAL_ROUNDS.test(lead));
   const jointTotal = titleRuns.length === 0 || /轮\s*系列/.test(deal) ? leadRuns.find((run) => run.jointTotal) : undefined;
   const latest = titleRuns.find((run) => run.latest) ?? leadRuns.find((run) => run.latest);
-  const headlineFields = (key: string) => lastHeadline?.key === key
-    ? { headlineAmountClause: lastHeadline.text, headlineInvestorObject: lastHeadline.investorObject } : {};
+  const objectFields = (key: string) => {
+    if (lastHeadline?.key === key && lastHeadline.investorObject) {
+      return { headlineAmountClause: lastHeadline.text, investorObject: lastHeadline.investorObject };
+    }
+    const summaryEvent = company && summaryClauses.find(({ event }) =>
+      event?.investorObject && nameKey(event.subject) === nameKey(company)
+      && labelRuns(event.stageText).flatMap(({ keys }) => keys).join() === key);
+    const object = summaryEvent ? summaryEvent.event?.investorObject : undefined;
+    return { headlineAmountClause: lastHeadline?.key === key ? lastHeadline.text : undefined,
+      investorObject: object ? { ...object, source: "summary" as const } : undefined };
+  };
   if ((joint || jointTotal) && latest) {
     const key = latest.keys[0]!;
-    return { display: latest.keys.length === 1 ? latest.display : key + "轮", key, multi: true, ...headlineFields(key) };
+    return { display: latest.keys.length === 1 ? latest.display : key + "轮", key, multi: true, ...objectFields(key) };
   }
   if (jointTotal && titleKeys.length < 2) return { display: jointTotal.display, key: jointTotal.keys.at(-1)!, multi: true };
   if (joint) {
     if (titleKeys.length > 1) {
       const key = titleKeys.at(-1)!;
-      return { display: titleRuns.map((r) => r.display).join("、"), key, multi: true, ...headlineFields(key) };
+      return { display: titleRuns.map((r) => r.display).join("、"), key, multi: true, ...objectFields(key) };
     }
     if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
     return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
   }
   if (titleRuns.length) {
     const key = titleKeys[0]!;
-    return { display: titleRuns[0]!.display, key, ...headlineFields(key) };
+    return { display: titleRuns[0]!.display, key, ...objectFields(key) };
   }
   // 新一轮 in the title says the source does not know the stage; the summary is not asked.
   if (/新一?轮/.test(deal)) return { display: "新一轮", key: "未标注" };
@@ -338,7 +349,8 @@ function independentFinancing(clause: string, summary = "", day?: string) {
   const subject = leadSubjectName(lead);
   if (historicalFinancingLead(lead, subject, summary, day)) return null;
   if (subject.length < 2 || UNNAMED_SUBJECT.test(subject)) return null;
-  const investorObject = modifier ? {
+  const investorObject: InvestorObjectEvidence | undefined = modifier ? {
+    source: "title",
     clause,
     objectStart: objectAt + modifier[0].length,
     investor: modifier.groups!.investor!.replace(INVESTOR_STAGE_DESCRIPTION, "").trim(),
