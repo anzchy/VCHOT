@@ -330,14 +330,15 @@ function resolveFinancingClauses(clauses: readonly string[], summary: string, da
     const resolved = reference ? previous!.subject + " " + clause.slice(reference[0].length) : clause;
     const financing = independentFinancing(resolved, summary, day);
     previous = financing;
-    return { clause: resolved, financing, referenced: !!reference };
+    return { clause: resolved, financing };
   });
 }
 
-function jointReferencedFinancing(clauses: readonly string[], summary: string, day?: string) {
-  const completed = resolveFinancingClauses(clauses, summary, day).filter((item) => item.financing !== null);
-  if (!completed.some((item) => item.referenced)
-      || new Set(completed.map(({ financing }) => nameKey(financing!.subject))).size !== 1) return null;
+function jointConfirmedFinancing(clauses: readonly string[], summary: string, day?: string) {
+  const events = resolveFinancingClauses(clauses, summary, day);
+  if (!events[0]?.financing) return null;
+  const completed = events.flatMap(({ clause, financing }) => financing ? [{ clause, issuer: nameKey(financing.subject) }] : []);
+  if (completed.length < 2 || new Set(completed.map(({ issuer }) => issuer)).size !== 1) return null;
   const disclosed = completed.map(({ clause }) => clause).join("，");
   return new Set(labelRuns(disclosed).flatMap(({ keys }) => keys)).size > 1 ? disclosed : null;
 }
@@ -362,8 +363,8 @@ function dealClause(title: string, summary = "", day?: string): string {
   const index = clauses.findIndex((clause) => DEAL_WORD.test(clause));
   if (index < 0) return clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "";
   const first = clauses[index]!;
-  if (doneIn(first) && !negativeProgress(first) && clauses.some((clause) => PRECEDING_ISSUER.test(clause))) {
-    const joint = jointReferencedFinancing(clauses.slice(index), summary, day);
+  if (doneIn(first) && !negativeProgress(first) && clauses.length > index + 1) {
+    const joint = jointConfirmedFinancing(clauses.slice(index), summary, day);
     if (joint) return joint;
   }
   const previous = clauses[index - 1];
