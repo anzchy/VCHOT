@@ -21,6 +21,8 @@ function zero(n: number, d: number, min: number, complete = true) {
   return measure(n, d, "= 0", min, n ? "失败" : d < min || !complete ? "样本不足" : "通过");
 }
 
+// Remove a trailing RMB marker before the legacy comparison strips a redundant unit 元.
+const comparableAmount = (text: string) => amountText(text.replace(/人民币\s*$/, ""));
 const aliases = (gold: string) => new Set(gold.split("/").map(nameKey));
 const companyMatches = (called: string, gold: string) => aliases(gold).has(nameKey(called));
 const byMember = <T extends { members: FundingReport[] }>(rows: readonly T[]) =>
@@ -53,7 +55,7 @@ function fieldScores(detail: readonly Detail[], minimum: Minimum) {
     const fields = {
       company: [!!called.company, gold?.company, !!(called.company && gold?.company && companyMatches(called.company, gold.company))],
       label: [!!called.label && called.label !== "未标注", gold?.label === "未标注" ? null : gold?.label, called.label === gold?.label],
-      amount: [!!called.amount, gold?.amount, !!(called.amount && gold?.amount && amountText(called.amount) === amountText(gold.amount))],
+      amount: [!!called.amount, gold?.amount, !!(called.amount && gold?.amount && comparableAmount(called.amount) === comparableAmount(gold.amount))],
       investors: [!!readNames.length, names && (names.length || null), readNames.every((name) => names?.includes(name))],
     } as const;
     for (const key of Object.keys(counts) as (keyof typeof counts)[]) {

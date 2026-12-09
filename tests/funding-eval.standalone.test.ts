@@ -289,8 +289,9 @@ test("production evaluation compares equivalent amount spelling and keeps the la
   const foreign = report("foreign", "石湾科技完成1亿美元B轮融资", "usd", "石湾科技", "B", "1亿欧元");
   const result = await runEngine([item, foreign], "--suite", "holdout");
   assert.deepEqual([result.precision.amount.n, result.precision.amount.d], [1, 2]);
-  assert.equal(result.confirmedRows[0].mergeKey, "B");
-  assert.equal(result.confirmedRows[0].amount.currency, "人民币");
+  const row = result.confirmedRows.find((entry: { id: string }) => entry.id === "multi");
+  assert.equal(row.mergeKey, "B");
+  assert.equal(row.amount.currency, "人民币");
   assert.equal(result.detail[0].called.label, "B");
   assert.equal(result.detail[0].called.amount, "1亿元人民币");
 });
