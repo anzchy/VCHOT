@@ -514,10 +514,10 @@ test("report digests cannot publish the first deal as a standalone financing", a
 
 test("headline boundaries recover a named issuer without altering its company key", async () => {
   const at = (hour: string) => `2025-12-19T${hour}:00:00Z`;
-  const plain = await publish({ title: "青苇光电完成A轮融资", at: at("01") });
-  const comma = await publish({ title: "青苇光电，完成A轮融资", at: at("02"), source: 2,
+  const plain = await publish({ title: "青苇能源完成A轮融资", at: at("01") });
+  const comma = await publish({ title: "青苇能源，完成A轮融资", at: at("02"), source: 2,
     summary: "本轮金额为1亿元，由北沐资本领投。" });
-  await publish({ title: "融资丨青苇光电公布A轮融资", at: at("03"), source: 1 });
+  await publish({ title: "融资丨青苇能源公布A轮融资", at: at("03"), source: 1 });
   const other = await publish({ title: "青苇生物完成A轮融资", at: at("04") });
   const punctuated = await publish({ title: "产业动态｜云岫·Atlas（苏州）科技有限公司·完成B轮融资", at: at("05") });
   const next = await publish({ title: "一年融六轮，星屿航空完成数亿元Pre-B轮融资", at: at("06") });
@@ -533,7 +533,7 @@ test("headline boundaries recover a named issuer without altering its company ke
   assert.deepEqual(new Set(result.rows.map(({ id }) => id)), new Set([plain, other, punctuated, next, fallBack]));
   const byId = new Map(result.rows.map((row) => [row.id, row]));
   assert.deepEqual(result.rows.map(({ company }) => company).sort(),
-    ["青苇光电", "青苇生物", "云岫·Atlas(苏州)科技有限公司", "星屿航空", "璃川智造"].sort());
+    ["青苇能源", "青苇生物", "云岫·Atlas(苏州)科技有限公司", "星屿航空", "璃川智造"].sort());
   assert.equal(byId.get(next)?.roundKey, "Pre-B");
   assert.equal(byId.get(fallBack)?.roundKey, "Pre-A+");
   assert.equal(byId.get(plain)?.amount, "1亿元");
