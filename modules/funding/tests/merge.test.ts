@@ -337,3 +337,31 @@ test("publishing identical articles in opposite orders produces the identical gu
 
   assert.deepEqual(await daily(), forward);
 });
+
+test("rule parity keeps round spelling, issuer-owned joint labels and only closed later stages", async () => {
+  const day = "2018-04-01";
+  const at = day + "T01:00:00Z";
+  const cases = [
+    ["澄岭智造完成天使+++轮融资", "", "天使+++"],
+    ["蓝池智能完成种子++++轮融资", "", "种子++++"],
+    ["波湾材料完成天使++轮融资", "", "天使++"],
+    ["澄岳科技完成近亿元B轮系列融资", "澄岳科技宣布完成B1、B2轮合计近亿元融资。", "B2"],
+    ["清屿光学完成新一轮融资", "清屿光学先后完成B1轮及B2轮融资，合计2亿元，远山科技完成C轮融资。", "B2"],
+    ["澄湾科技已完成F轮融资", "投资方云杉科技连续完成G轮及H轮融资，最新一轮为H轮。", "F"],
+    ["海浦科技完成首轮融资", "云峰科技公告参与海浦科技的A1轮融资。", "A1"],
+    ["长屿科技完成F轮融资 G轮或下周关闭", "", "F"],
+    ["青屿光学连续完成D轮及F轮融资 最新一轮G轮预计下周关闭", "", "F"],
+    ["远岬科技完成F轮融资 将完成G轮融资", "", "F"],
+    ["澜岳光学连续完成D轮及F轮融资 最新一轮G轮已交割", "", "G"],
+  ] as const;
+  const expected = new Map<string, string>();
+  for (const [title, summary, round] of cases) expected.set(await publish({ at, title, summary: summary || undefined }), round);
+  const signal = await publish({ at, title: "南岬科技拟完成B轮融资" });
+  await publish({ at: "2018-04-02T01:00:00Z", title: "南岬科技完成A轮融资" });
+  await rebuildFundingRounds();
+  const response = await app.inject({ url: `/api/funding/daily?key=${day}`, headers: { cookie: COOKIE } });
+  assert.equal(response.statusCode, 200);
+  const answer = response.json<FundingWindow>();
+  assert.deepEqual(new Map(answer.rows.map(({ id, roundKey }) => [id, roundKey])), expected);
+  assert.equal(answer.rumours.find(({ id }) => id === signal)?.confirmation, null);
+});
