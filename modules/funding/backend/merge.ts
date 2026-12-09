@@ -351,6 +351,12 @@ function historicalFinancingLead(lead: string, subject: string, summary: string,
     part.startsWith(subject) && /^\s*(?:公布|披露|宣布|表示|获|完成|\(|:|$)/.test(part.slice(subject.length)));
 }
 
+// Remove timing at the completed-action boundary before an issuer's legal
+// suffix can be mistaken for a descriptive prefix followed by that timing.
+function issuerBeforeCompletion(lead: string) {
+  return lead.replace(DATE_AT_LEAD_END, "").replace(LEAD_TIMING, "").trimEnd();
+}
+
 function independentFinancing(clause: string, summary = "", day?: string, referenceIssuer?: string) {
   if (negativeProgress(clause)) return null;
   const done = doneIn(clause);
@@ -362,7 +368,7 @@ function independentFinancing(clause: string, summary = "", day?: string, refere
   const financingObject = DIRECT_FINANCING_OBJECT.exec(object)?.[0];
   if (!financingObject) return null;
   const lead = clause.slice(0, done.index).replace(COMPLETED_ACTION_TAIL, "");
-  const named = leadSubjectName(lead);
+  const named = leadSubjectName(issuerBeforeCompletion(lead));
   const subject = modifier && named === "该公司" && referenceIssuer ? referenceIssuer : named;
   if (historicalFinancingLead(lead, subject, summary, day)) return null;
   if (subject.length < 2 || UNNAMED_SUBJECT.test(subject)) return null;
@@ -1056,7 +1062,7 @@ function companyCandidate(text: string, { done, inline, pending: hedges, summary
   if (Number.isFinite(cut)) {
     const lead = text.slice(0, cut);
     const name = lead.split(DEAL_NOUN, 1)[0] ?? null;
-    return { name: name === lead && done?.index === cut ? name.replace(COMPLETED_ACTION_TAIL, "") : name };
+    return { name: name === lead && done?.index === cut ? issuerBeforeCompletion(name.replace(COMPLETED_ACTION_TAIL, "")) : name };
   }
 
   const noun = DEAL_NOUN.exec(text);
