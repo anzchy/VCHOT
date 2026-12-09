@@ -382,6 +382,9 @@ const NEGATED_CAPITAL_PREFIX = /(?:未能|未|没有|并非|无|不)\s*(?:(?:实
 const CURRENT_CAPITAL_DEAL = /^(?:本轮|本次|此轮|此次)\s*/;
 const EARLIER_CAPITAL_DEAL = /^(?:上(?:一)?轮|前(?:一)?轮|此前|先前|去年|曾(?:经)?)/;
 const CAPITAL_SUBJECT = /^(?:受资公司|本公司|本司|该公司|公司)\s*/;
+const COMPANY_BACKGROUND = /^(?:成立|总部|位于|是一家|专注|致力|注册于)/;
+const NAMED_SUBJECT_INTRO = new RegExp(String.raw`^["“「]?[\p{Script=Han}A-Za-z0-9]{2,30}?${COMPANY_NAME_END}["”」]?\s*${COMPANY_BACKGROUND.source.slice(1)}`, "u");
+const RELATED_SUBJECT_INTRO = /^(?:其|该公司|受资方)?(?:旗下|关联(?:公司|企业)|子公司|母公司)|^(?:另一家|另外一家)(?:公司|企业)/;
 const CAPITAL_CLAUSES = /[，,。；;！？!?]|(?=(?:而|但)(?:受资公司|本公司|本司|该公司|公司))/;
 const COMPLETED_FUNDRAISE = String.raw`(?:完成|获得|获)(?:[约近]?[\d.数一二三四五六七八九十百千万亿]+\s*(?:元|美元)\s*)?(?:${ROUND_NOUN})?(?:融资|募资)`;
 const CAPITAL_COMPLETION = new RegExp(String.raw`^(?:已(?:经)?(?:完成)?增资|(?:已(?:经)?|正式|成功)?\s*(?:(?:完成)?(?:${CAPITAL_INCREASE}|增资扩股)|完成增资|收(?:到)?[^，,。；;]{0,24}增资款|${COMPLETED_FUNDRAISE}))`, "i");
@@ -402,13 +405,15 @@ function directedCapitalEvidence(summary: string, recipient: string, modifiers: 
     let clause = part.trim().replace(/^(?:并|且|但|而)\s*/, "");
     const quote = COMPANY_QUOTE.exec(clause);
     const statedName = quote?.index === 0 && (quote[1] ?? quote[2]) === recipient ? quote[0] : recipient;
-    if (clause.startsWith(statedName)) {
-      const afterName = clause.slice(statedName.length).trim();
-      if (!afterName || /^(?:[（(:：]|成立|总部|位于|是一家|专注)/.test(afterName)
-          || CURRENT_CAPITAL_DEAL.test(afterName) || CAPITAL_COMPLETION.test(afterName) || SECONDARY_CAPITAL.test(afterName)) {
-        named = own = true;
-        clause = afterName;
-      }
+    const afterName = clause.startsWith(statedName) ? clause.slice(statedName.length).trim() : undefined;
+    if (afterName !== undefined && (!afterName || /^[（(:：]/.test(afterName) || COMPANY_BACKGROUND.test(afterName)
+        || CURRENT_CAPITAL_DEAL.test(afterName) || CAPITAL_COMPLETION.test(afterName) || SECONDARY_CAPITAL.test(afterName))) {
+      named = own = true;
+      clause = afterName;
+    } else if (RELATED_SUBJECT_INTRO.test(clause) || (!CAPITAL_SUBJECT.test(clause) && NAMED_SUBJECT_INTRO.test(clause))) {
+      // Even a background-only introduction changes the referent of a later 该公司.
+      own = false;
+      continue;
     }
     if (!clause || NON_PARTICIPANT.test(clause)) continue;
     // A generic 公司 inherits the active subject instead of switching back after another issuer.
