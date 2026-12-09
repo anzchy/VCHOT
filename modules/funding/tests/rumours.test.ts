@@ -824,6 +824,33 @@ test("investment connectors preserve trade-name endings and do not hide acquisit
   assert.equal(skipped["标题列出多家公司"], (before["标题列出多家公司"] ?? 0) + 1);
 });
 
+test("coordinated secondary transfers stay out of the confirmation table in either direction", async () => {
+  const day = "2018-11-16";
+  const at = day + "T01:00:00Z";
+  const addedCapital = "本轮认购公司新增股份，资金用于研发。";
+  const expected = new Map([
+    [await publish("“南湾资本”完成对星河科技股权的B轮及战略投资", at, 0, addedCapital), "星河科技"],
+    [await publish("“南湾资本”完成对「长湾股权转让服务」的B轮及战略投资", at, 0, addedCapital), "长湾股权转让服务"],
+    [await publish("“南湾资本”完成对远洋股权转让服务有限公司B轮及战略投资", at, 0, addedCapital), "远洋股权转让服务有限公司"],
+  ]);
+  const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
+  const rejected = [
+    "“南湾资本”完成对星河科技股权转让及战略投资",
+    "“南湾资本”完成对「星河科技」股权转让及战略投资",
+    "“南湾资本”完成对星河科技股权转让交割战略及财务投资",
+    "“南湾资本”完成对「星河科技」转让交割和战略投资",
+    "“南湾资本”完成对星河科技股权受让及战略投资",
+    "“南湾资本”完成对「星河科技」股权受让交割战略及财务投资",
+  ];
+  for (const title of rejected) await publish(title, day + "T02:00:00Z", 0, "原股东转让存量股权，价款支付给原股东，公司未增资。");
+  const { skipped } = await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), expected);
+  assert.deepEqual(answer.rumours, []);
+  assert.equal(skipped["读不出公司"], before + rejected.length);
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
