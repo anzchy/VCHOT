@@ -189,7 +189,8 @@ const UNDISCLOSED_AMOUNT = /^(?:本轮|本次|此次)\s*(?:(?:融资|募资|增�
 const HISTORICAL_AMOUNT_NOTE = /^(?:历史(?:融资)?(?:数据|披露)?|(?:上一次|此前)交割)$/;
 const REFERENCE_TO_PRIOR_AMOUNT = /^(?:以上|上述|前述)(?:为|属于)\s*/;
 const HISTORY_FRAME = /^(?:此前|之前|以前|上一轮|上轮|前一轮)/;
-const FINANCING_DATE = String.raw`(?<!\d)((?:19|20)\d{2})\s*年(?:\s*(?:底|(?:0?[1-9]|1[0-2])\s*月(?:\s*(?:0?[1-9]|[12]\d|3[01])\s*日)?))?(?!\s*(?:底|\d+\s*[月日]))`;
+const FINANCING_MONTH = String.raw`(?:0?[1-9]|1[0-2])\s*月(?:\s*(?:0?[1-9]|[12]\d|3[01])\s*日)?`;
+const FINANCING_DATE = String.raw`(?<!\d)((?:19|20)\d{2})\s*年(?:\s*(?:底|${FINANCING_MONTH}))?(?!\s*(?:底|\d+\s*[月日]))`;
 const RELATIVE_FINANCING_TIME = /^(同年|当年|次年|当时)(?:\s*\d{1,2}\s*月)?\s*/;
 const INDEPENDENT_FUNDING_ACTION = /宣布|又|(?:确认|披露)$/;
 const FUNDING_TOPIC = new RegExp(String.raw`^(?:(?<action>(?:已|又|也|宣布|正式|刚刚|成功)*(?:完成|获(?:得)?|拿下|确认|披露))\s*(?:本轮\s*)?(?:${CANDIDATE.source}\s*)?)?(?<stage>${NAMED_STAGE.source}|新一轮)?\s*(?:融资|投资|募资|增资)`, "i");
@@ -737,6 +738,14 @@ function* clauseInvestors(text: string, company: string) {
   }
 }
 
+const DATED_ROUND_TOPIC = new RegExp(String.raw`^(?:(?:19|20)\d{2}\s*年\s*)?${FINANCING_MONTH}\s*(${NAMED_STAGE.source})\s*`, "i");
+
+function datedInvestorRound(clause: string): string | undefined {
+  const topic = DATED_ROUND_TOPIC.exec(clause);
+  if (topic && FUNDING_TOPIC.exec(clause.slice(topic[0].length))?.groups?.action) return topic[1];
+  return undefined;
+}
+
 function* readInvestors(summary: string, company: string, roundKey: string, multi: boolean) {
   let earlierRound = false;
   for (const sentence of investorChunks(summary, /[。；;]/).slice(0, 2)) {
@@ -747,7 +756,7 @@ function* readInvestors(summary: string, company: string, roundKey: string, mult
       if (/此前|上一轮|前一轮|曾获|曾参与|之前|上轮|前轮/.test(clause)) lookingBack = true;
       if (lookingBack) continue;
       const { stage, latest } = roundDisclosure(clause);
-      const namedStage = stage ?? (multi ? fundingTopic(clause, company)?.stage : undefined);
+      const namedStage = stage ?? (multi ? datedInvestorRound(clause) ?? fundingTopic(clause, company)?.stage : undefined);
       const prefixForRound = lastRoundPrefix(clause, roundKey);
       if (namedStage && STAGE_AT_START.test(namedStage)) earlierRound = prefixForRound === undefined
         && !sameNamedRound(namedStage, roundKey + "轮");

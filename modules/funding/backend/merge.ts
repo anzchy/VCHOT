@@ -168,6 +168,10 @@ function leadSubjectName(raw: string) {
 }
 
 function leadPlanAt(clause: string): number | undefined {
+  for (const stage of clause.matchAll(new RegExp(LEAD_ROUND_TOPIC.source, "gi"))) {
+    const predicate = clause.slice(stage.index + stage[0].length).replace(/^\s*(?:融资|募资)?\s*/, "");
+    if (isPendingRoundPredicate(predicate)) return stage.index;
+  }
   for (const marker of pendingMatches(clause, doneIn(clause), clause)) {
     const predicate = clause.slice(marker.index + marker[0].length).trimStart().replace(ROUND_DATE, "");
     if (PLANNED_ROUND_ACTION.test(predicate)) return marker.index;
@@ -504,7 +508,7 @@ const NEXT_CAPITAL_COMPLETION = "(?:已|正式|成功)?(?:完成|获得|获)";
 const CAPITAL_CLAUSE_TOKENS = new RegExp(String.raw`(?<date>${ROUND_DATE_SPAN})|[，,。；;！？!?]|(?=(?:而|但)(?:受资公司|本公司|本司|该公司|公司))|(?=(?:并且?|且|(?<![先随之以])[之以]?后)${NEXT_CAPITAL_COMPLETION})`, "g");
 const CAPITAL_CLAUSE_CONNECTOR = new RegExp(String.raw`^(?:并且?|且|但|而|[之以]?后(?=${NEXT_CAPITAL_COMPLETION}))\s*`);
 const ROUND_STATUS_PREFIX = /^(?:(?:仍|尚|还|目前|在|正|处于)\s*)*/;
-const ROUND_PENDING = new RegExp(String.raw`^(?:洽谈|商谈|谈判|筹备(?:阶段|中)?(?=$|${ROUND_ACTION})|(?:未(?:能)?|待)\s*${ROUND_ACTION})`, "i");
+const ROUND_PENDING = new RegExp(String.raw`^(?:洽谈|商谈|谈判|筹备(?:阶段|中)?(?=$|${ROUND_ACTION})|未(?:能)?\s*${ROUND_ACTION})`, "i");
 const PLANNED_ROUND_ACTION = new RegExp(String.raw`^${ROUND_ACTION}`, "i");
 
 function capitalClauses(summary: string): string[] {
@@ -522,7 +526,7 @@ function capitalClauses(summary: string): string[] {
 
 function isPendingRoundPredicate(predicate: string): boolean {
   const status = predicate.replace(ROUND_STATUS_PREFIX, "");
-  const plan = /^(?:拟|计划)\s*/.exec(status);
+  const plan = /^(?:拟|计划|待)\s*/.exec(status);
   if (!plan) return ROUND_PENDING.test(status);
   // The date can qualify the action, but it cannot turn an intended use of proceeds into fundraising.
   return PLANNED_ROUND_ACTION.test(status.slice(plan[0].length).replace(ROUND_DATE, ""));
