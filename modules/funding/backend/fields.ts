@@ -189,6 +189,7 @@ const UNDISCLOSED_AMOUNT = /^(?:本轮|本次|此次)\s*(?:(?:融资|募资|增�
 const HISTORICAL_AMOUNT_NOTE = /^(?:历史(?:融资)?(?:数据|披露)?|(?:上一次|此前)交割)$/;
 const REFERENCE_TO_PRIOR_AMOUNT = /^(?:以上|上述|前述)(?:为|属于)\s*/;
 const HISTORY_FRAME = /^(?:此前|之前|以前|上一轮|上轮|前一轮)/;
+const INDEPENDENT_FUNDING_ACTION = /宣布|又|(?:确认|披露)$/;
 const FUNDING_TOPIC = new RegExp(String.raw`^(?:(?<action>(?:已|又|也|宣布|正式|刚刚|成功)*(?:完成|获(?:得)?|拿下|确认|披露))\s*(?:本轮\s*)?(?:${CANDIDATE.source}\s*)?)?(?<stage>${NAMED_STAGE.source}|新一轮)?\s*(?:融资|投资|募资|增资)`, "i");
 const FUNDING_TOPIC_SUBJECT = new RegExp(String.raw`^(?!\d)[^,。;]{0,32}?${COMPANY_NAME_KIND}\s*(?=${FUNDING_TOPIC.source.slice(1)}|${CURRENT_DISCLOSURE.source.slice(1)}|${HISTORY_FRAME.source.slice(1)})`, "i");
 
@@ -199,7 +200,7 @@ function fundingTopic(clause: string, company: string) {
   const event = FUNDING_TOPIC.exec(rest)?.groups;
   const namedSubject = subject && subject.match(ISSUER_REFERENCE)?.[0] !== subject ? subject : undefined;
   if (event?.stage || event?.action || (namedSubject && CURRENT_DISCLOSURE.test(rest))) {
-    return { subject: namedSubject, stage: event?.stage };
+    return { subject: namedSubject, stage: event?.stage, action: event?.action };
   }
   const unqualifiedStage = FUNDING_TOPIC.exec(text)?.groups?.stage;
   return unqualifiedStage ? { stage: unqualifiedStage } : undefined;
@@ -351,7 +352,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
   const summaryClauses = clauses(body.text.slice(0, summaryContextEnd), /[,。;]/g);
   for (const [source, parts] of [[headline, titleClauses], [body, summaryClauses]] as const) {
     claimedConfirmedRound = false;
-    let lookBack: "history" | "post-deal" | null = null;
+    let lookBack: "history" | "year-to-date" | "post-deal" | null = null;
     let sameIssuer = true;
     let activeStage = confirmedStage;
     for (const [index, part] of parts.entries()) {
@@ -359,21 +360,31 @@ function readAmount(title: string, deal: string, summary: string, company: strin
         : part.text.replace(ISSUER_REFERENCE, "");
       const previous = parts[index - 1];
       const startsSentence = previous && /[。;]/.test(source.text.slice(previous.end, part.start));
-      if (lookBack === "history" && startsSentence && previous.text !== "今年以来"
-        && previous.text.match(HISTORY_FRAME)?.[0] !== previous.text) lookBack = null;
-      if (HISTORY_FRAME.test(disclosure) || HISTORY_FRAME.test(part.text.replace(FUNDING_TOPIC_SUBJECT, "")) || part.text === "今年以来") {
+      const followsHistoryIntro = previous && previous.text.match(HISTORY_FRAME)?.[0] === previous.text;
+      if ((lookBack === "history" || lookBack === "year-to-date") && startsSentence
+        && !followsHistoryIntro && previous.text !== "今年以来") lookBack = null;
+      if (HISTORY_FRAME.test(disclosure) || HISTORY_FRAME.test(part.text.replace(FUNDING_TOPIC_SUBJECT, ""))) {
         lookBack = "history";
+        continue;
+      } else if (part.text === "今年以来") {
+        lookBack = "year-to-date";
+        continue;
       } else if (POST_DEAL_FRAME.test(part.text)) {
-        if (lookBack !== "history" || previous?.text === "今年以来") lookBack = "post-deal";
+        if (!lookBack || lookBack === "post-deal" || previous?.text === "今年以来") lookBack = "post-deal";
       } else if (/^(?:本轮|本次|此次)/.test(disclosure)
         || (previous?.text === "今年以来" && part.text.startsWith("首笔"))) lookBack = null;
-      // Resolve the reach of a look-back before updating the live deal.
-      if (lookBack === "history") continue;
+      if (lookBack === "year-to-date") continue;
 
       // A topic can set the referent of 本轮 without disclosing an amount.
       // Observe it before filtering the supplemental sentence or candidates.
+      const topic = source === body && confirmedStage ? fundingTopic(part.text, company) : undefined;
+      if (lookBack === "history") {
+        // The clause governed by a standalone look-back remains historical.
+        // A later independent announcement can start a new topic mid-sentence.
+        if (followsHistoryIntro || !topic?.stage || !INDEPENDENT_FUNDING_ACTION.test(topic.action ?? "")) continue;
+        lookBack = null;
+      }
       if (source === body && confirmedStage) {
-        const topic = fundingTopic(part.text, company);
         if (topic) {
           const nextIssuerMatches: boolean = topic.subject ? sameFundingSubject(topic.subject, company) : sameIssuer;
           activeStage = topic.stage ?? (nextIssuerMatches === sameIssuer ? activeStage : undefined);
