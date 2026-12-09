@@ -1665,3 +1665,22 @@ test("failed funding stays out of both previews without hiding a named independe
   assert.deepEqual(row && { company: row.company, round: row.roundKey, amount: row.amount, investors: row.investors },
     { company: "雪石精密", round: "C", amount: "1亿元", investors: ["青涧资本"] });
 });
+
+test("failed rounds never borrow completion from historical clauses or closed talks", async () => {
+  const day = "2025-12-20";
+  const at = day + "T01:00:00Z";
+  for (const title of [
+    "桐湾科技A轮融资未完成，此前曾宣布完成B轮融资",
+    "本轮融资失败，石榴生物去年完成了B轮融资",
+    "岚泽科技未能完成A轮融资，融资谈判已经终止",
+    "泉麓精密A轮融资未完成，融资谈判已经终止，仍在洽谈",
+  ]) await publish(title, at);
+  const active = await publish("锦芦材料未能完成A轮融资，仍在洽谈", at);
+  const confirmed = await publish("旧笔融资泡汤，梧岫科技近日完成1亿元C轮融资", at);
+  await rebuildFundingRounds();
+
+  const answer = await window("daily?key=" + day);
+  assert.deepEqual(answer.rows.map(({ id, company, roundKey, amount }) => ({ id, company, roundKey, amount })),
+    [{ id: confirmed, company: "梧岫科技", roundKey: "C", amount: "1亿元" }]);
+  assert.deepEqual(answer.rumours.map(({ id }) => id), [active]);
+});
