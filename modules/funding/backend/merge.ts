@@ -663,18 +663,28 @@ function headlineSkipReason(title: string, body: string, attributed: boolean, ev
 const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新|突发|今日|刚刚)[|｜:：丨\s]*/;
 const TIME_LIKE_PREFIX = /^(?:今日|刚刚|最新|突发)(?=[^|｜:：丨\s])/;
 
-function trimHeadlinePrefix(text: string, summary: string, title: string) {
+function trimHeadlinePrefix(text: string, summary: string, title: string, day: string) {
   const stripped = text.replace(LEADING_NOISE, "");
   if (!TIME_LIKE_PREFIX.test(text) || stripped === text) return stripped;
 
   const whole = readCompany(text, dealEvidence(text, summary, title)).name;
   const shorter = readCompany(stripped, dealEvidence(stripped, summary, title)).name;
-  const lead = titleClauses(nfkc(summary));
-  const corroborates = (issuer: string | null) => issuer !== null && lead.some((clause) =>
-    clause.startsWith(issuer) && /^\s*(?:公布|披露|宣布|表示|获|完成|本轮|本次|融资|[，,。；;：(]|$)/.test(clause.slice(issuer.length)));
-  // An undelimited time-like word can be the first characters of the issuer.
-  // Only independent evidence of the shorter name can authorize dropping it.
-  return !corroborates(whole) && corroborates(shorter) ? stripped : text;
+  const passages = titleClauses(nfkc(summary)).map((part) => part.replace(ATTRIBUTION, ""));
+  if (whole && passages.some((part) => part.startsWith(whole)
+    && /^(?:\s*(?:公布|披露|宣布|表示|获|完成|本轮|本次|融资|专注|致力|成立|总部|是一家|[，,。；;：(]|$))/.test(part.slice(whole.length)))) return text;
+
+  // An undelimited time-like word can belong to the issuer. A side mention
+  // cannot authorize changing its key, even if the side mention has a stage.
+  const lead = passages.find((part) => !LEAD_SOURCE.test(part));
+  if (!shorter || !lead?.startsWith(shorter)) return text;
+  const disclosure = lead.slice(shorter.length).trimStart();
+  if (/^(?:公布|披露|宣布|确认|完成)\s*(?:本轮|本次|该轮)\s*(?:融资|募资|增资)/.test(disclosure)) return stripped;
+  const event = independentFinancing(lead, summary, day);
+  if (!event || nameKey(event.subject) !== nameKey(shorter)) return text;
+  const titleEvent = independentFinancing(text, summary, day);
+  const titleStages = labelRuns(titleEvent?.stageText ?? text).flatMap(({ keys }) => keys);
+  const summaryStages = labelRuns(event.stageText).flatMap(({ keys }) => keys);
+  return titleStages.length === 1 && summaryStages.length === 1 && titleStages[0] === summaryStages[0] ? stripped : text;
 }
 
 const DESCRIPTOR = /^.*(?:旗下|子公司|孙公司|控股的|分拆的|孵化的|(?<=[一-鿿A-Za-z])(?:企业|品牌|公司|供应商|厂商|开发商|独角兽|服务商|平台|初创|新锐|明星))(?=[一-鿿A-Za-z「“"])/;
@@ -1101,7 +1111,7 @@ export function fundingReportSubject(report: FundingReport) {
   const day = beijingDate(report.published_at);
   const { text: clause } = selectDeal(title, report.summary ?? "", day);
   const withoutAttribution = clause.replace(ATTRIBUTION, "");
-  const withoutPrefix = trimHeadlinePrefix(withoutAttribution, report.summary ?? "", title);
+  const withoutPrefix = trimHeadlinePrefix(withoutAttribution, report.summary ?? "", title, day);
   const deal = withoutPrefix.replace(ATTRIBUTION, "");
   const attributed = withoutAttribution !== clause || deal !== withoutPrefix;
   const evidence = dealEvidence(deal, report.summary ?? "", title);
