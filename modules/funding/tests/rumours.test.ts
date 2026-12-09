@@ -1715,7 +1715,10 @@ test("financing time attaches to the transaction after resolving the named issue
 });
 
 test("historical time and issuer share the same pre-action punctuation boundary", async (t) => {
-  const boundaries = ["", ":", " ： ", "公布", "公布：", ":公布:", " ： 正式公布 ： "];
+  const boundaries = ["", ":", " ： ",
+    ...["公布", "宣布", "披露"].flatMap((verb) => [verb, verb + "：", " : " + verb + " ： "]),
+    " ： 正式公布 ： ",
+  ];
   for (const [index, boundary] of boundaries.entries()) {
     await t.test(JSON.stringify(boundary), async () => {
       const day = `2025-10-${String(10 + index)}`;
