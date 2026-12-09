@@ -385,29 +385,35 @@ const CAPITAL_SUBJECT = /^(?:受资公司|本公司|本司|该公司|公司)\s*/
 const COMPANY_BACKGROUND = /^(?:成立|总部|位于|是一家|专注|致力|注册于)/;
 const NAMED_SUBJECT_INTRO = new RegExp(String.raw`^["“「]?[\p{Script=Han}A-Za-z0-9]{2,30}?${COMPANY_NAME_END}["”」]?\s*${COMPANY_BACKGROUND.source.slice(1)}`, "u");
 const RELATED_SUBJECT_INTRO = /^(?:其|该公司|受资方)?(?:旗下|关联(?:公司|企业)|子公司|母公司)|^(?:另一家|另外一家)(?:公司|企业)/;
-const CAPITAL_CLAUSES = /[，,。；;！？!?]|(?=(?:而|但)(?:受资公司|本公司|本司|该公司|公司))/;
-const COMPLETED_FUNDRAISE = String.raw`(?:完成|获得|获)(?:[约近]?[\d.数一二三四五六七八九十百千万亿]+\s*(?:元|美元)\s*)?(?:${ROUND_NOUN})?(?:融资|募资)`;
-const CAPITAL_COMPLETION = new RegExp(String.raw`^(?:已(?:经)?(?:完成)?增资|(?:已(?:经)?|正式|成功)?\s*(?:(?:完成)?(?:${CAPITAL_INCREASE}|增资扩股)|完成增资|收(?:到)?[^，,。；;]{0,24}增资款|${COMPLETED_FUNDRAISE}))`, "i");
+const CAPITAL_CLAUSES = /[，,。；;！？!?]|(?=(?:而|但)(?:受资公司|本公司|本司|该公司|公司))|(?=(?:并且?|且|(?<![先随])后)(?:已|正式|成功)?(?:完成|获得|获))/;
+const CAPITAL_ROUNDS = String.raw`${ROUND_NOUN}(?:${SEP}${ROUND_NOUN})*`;
+const CAPITAL_ROUND_SUBJECT = new RegExp(`^${CAPITAL_ROUNDS}\\s*`, "i");
+const COMPLETED_FUNDRAISE = String.raw`(?:完成|获得|获)(?:[约近]?[\d.数一二三四五六七八九十百千万亿]+\s*(?:元|美元)\s*)?(?:${CAPITAL_ROUNDS}(?:融资|募资|$)|融资|募资)`;
+const CAPITAL_COMPLETION = new RegExp(String.raw`^(?:先后|先|接连|随后|仅|只)?\s*(?:已(?:经)?(?:完成)?增资|(?:已(?:经)?|正式|成功)?\s*(?:(?:完成)?(?:${CAPITAL_INCREASE}|增资扩股)|完成增资|收(?:到)?[^，,。；;]{0,24}增资款|${COMPLETED_FUNDRAISE}))`, "i");
+const ROUND_COMPLETED = /^(?:已(?:经)?|正式|成功)?\s*(?:完成(?:融资|募资|交割)?|交割|落地)$/;
+const ROUND_PENDING = /^(?:(?:仍|尚|还|目前|在|正|处于)\s*)*(?:洽谈|谈判|筹备|拟|计划|未(?:能)?完成|待(?:完成|交割))/;
 const CAPITAL_PROPOSAL = /^\s*(?:的)?(?:计划|方案|意向|协议|申请)/;
 const CAPITAL_TOPIC = /融资|募资|增资|发(?:行)?新股|新增股份|新增股权|划拨|转让|投资|原股东|关联(?:方|公司|企业)/;
 const NON_PARTICIPANT = /^(?:投资方|原股东)(?:未|没有|不)参与/;
 const SECONDARY_CAPITAL = /^(?:完成的)?(?:(仅|只(?:是)?)(?:为)?)?(?:办理|完成)?(?:(?:存量(?:股份|股权)|老股)(?:划拨|转让|受让|出让|出售)|(?:划拨|转让|受让|出让|出售)(?:存量(?:股份|股权)|老股))/;
 
-function directedCapitalEvidence(summary: string, recipient: string, modifiers: readonly string[], bounded: boolean) {
-  const rounds = labelRuns(modifiers.join(" ")).flatMap(({ keys }) => keys);
+function directedCapitalEvidence(summary: string, recipient: string, roundKey: string, bounded: boolean) {
   let named = false;
   let own = bounded;
   let current = true;
-  let completed = false;
+  let completionWithoutRound = false;
+  let otherRoundCompleted = false;
+  let finalRoundStatus: "completed" | "pending" | undefined;
   let secondary = false;
   let secondaryOnly = false;
   for (const part of summary.split(CAPITAL_CLAUSES)) {
-    let clause = part.trim().replace(/^(?:并|且|但|而)\s*/, "");
+    let clause = part.trim().replace(/^(?:并且?|且|但|而|后(?=(?:已|正式|成功)?(?:完成|获得|获)))\s*/, "");
     const quote = COMPANY_QUOTE.exec(clause);
     const statedName = quote?.index === 0 && (quote[1] ?? quote[2]) === recipient ? quote[0] : recipient;
     const afterName = clause.startsWith(statedName) ? clause.slice(statedName.length).trim() : undefined;
     if (afterName !== undefined && (!afterName || /^[（(:：]/.test(afterName) || COMPANY_BACKGROUND.test(afterName)
-        || CURRENT_CAPITAL_DEAL.test(afterName) || CAPITAL_COMPLETION.test(afterName) || SECONDARY_CAPITAL.test(afterName))) {
+        || CURRENT_CAPITAL_DEAL.test(afterName) || CAPITAL_ROUND_SUBJECT.test(afterName)
+        || CAPITAL_COMPLETION.test(afterName) || SECONDARY_CAPITAL.test(afterName))) {
       named = own = true;
       clause = afterName;
     } else if (RELATED_SUBJECT_INTRO.test(clause) || (!CAPITAL_SUBJECT.test(clause) && NAMED_SUBJECT_INTRO.test(clause))) {
@@ -431,45 +437,52 @@ function directedCapitalEvidence(summary: string, recipient: string, modifiers: 
       continue;
     }
     const disposal = SECONDARY_CAPITAL.exec(clause);
-    const action = CAPITAL_COMPLETION.exec(clause);
-    const completion = action && !CAPITAL_PROPOSAL.test(clause.slice(action[0].length)) ? action : null;
-    if (!disposal && !completion) {
+    const roundSubject = CAPITAL_ROUND_SUBJECT.exec(clause);
+    const predicate = roundSubject ? clause.slice(roundSubject[0].length) : clause;
+    const action = CAPITAL_COMPLETION.exec(predicate);
+    const completion = (action && !CAPITAL_PROPOSAL.test(predicate.slice(action[0].length)))
+      || (roundSubject && ROUND_COMPLETED.test(predicate));
+    const pending = ROUND_PENDING.test(predicate);
+    if (!disposal && !completion && !pending) {
       if (CAPITAL_TOPIC.test(clause)) own = false;
       continue;
     }
     if (!own || !current) continue;
-    const reportedRounds = completion ? labelRuns(completion[0]).flatMap(({ keys }) => keys) : [];
-    if (reportedRounds.length && rounds.length && !reportedRounds.some((round) => rounds.includes(round))) {
-      current = false;
-      continue;
+    const reportedRounds = labelRuns(roundSubject?.[0] ?? action?.[0] ?? (pending ? clause : "")).flatMap(({ keys }) => keys);
+    if (reportedRounds.length && roundKey !== "未标注") {
+      if (reportedRounds.includes(roundKey)) finalRoundStatus = pending ? "pending" : "completed";
+      else if (completion) otherRoundCompleted = true;
+    } else if (completion) {
+      completionWithoutRound = true;
     }
-    if (completion) completed = true;
     if (disposal) {
       secondary = true;
       secondaryOnly ||= Boolean(disposal[1]);
     }
   }
-  return { named, completed, secondaryOnly: secondaryOnly || (secondary && !completed) };
+  const wrongRound = finalRoundStatus === "pending" || (!finalRoundStatus && otherRoundCompleted);
+  const completed = finalRoundStatus === "completed" || (!wrongRound && completionWithoutRound);
+  return { named, completed, excluded: wrongRound || secondaryOnly || (secondary && !completed) };
 }
 
-function hasResidualDirectedAction(candidate: string, summary: string, modifiers: readonly string[]): boolean {
+function hasResidualDirectedAction(candidate: string, summary: string, roundKey: string): boolean {
   const quote = COMPANY_QUOTE.exec(candidate);
   // Words inside a quoted or registered name are not transaction evidence.
   const quotedName = quote?.[0] === candidate ? quote[1] ?? quote[2] : undefined;
   const legal = quote?.index !== 0 && LEGAL_SUFFIX.test(candidate);
-  if (quotedName || legal) return directedCapitalEvidence(summary, quotedName ?? candidate, modifiers, true).secondaryOnly;
+  if (quotedName || legal) return directedCapitalEvidence(summary, quotedName ?? candidate, roundKey, true).excluded;
   const outsideName = quote?.index === 0 ? candidate.slice(quote[0].length) : candidate;
   // The object and method can occur on either side of the transfer verb.
   if (RESIDUAL_DIRECTED_ACTION.test(outsideName)
       || (TRANSFER_ACTION.test(outsideName) && (SHARE_ASSET.test(outsideName) || TRANSFER_METHOD.test(outsideName)))) return true;
-  if (!SHARE_ASSET.test(outsideName)) return directedCapitalEvidence(summary, candidate, modifiers, true).secondaryOnly;
+  if (!SHARE_ASSET.test(outsideName)) return directedCapitalEvidence(summary, candidate, roundKey, true).excluded;
   // A short share company name needs an independent mention and a completed deal for that recipient.
   if (quote?.index === 0 || !RECOGNISABLE_NAME_END.test(candidate)) return true;
-  const { named, completed, secondaryOnly } = directedCapitalEvidence(summary, candidate, modifiers, false);
-  return !named || !completed || secondaryOnly;
+  const { named, completed, excluded } = directedCapitalEvidence(summary, candidate, roundKey, false);
+  return !named || !completed || excluded;
 }
 
-function directedInvestmentParts(target: string, summary: string) {
+function directedInvestmentParts(target: string, summary: string, title: string) {
   let name = target;
   let hasRelation = false;
   let sawConnector = false;
@@ -492,7 +505,12 @@ function directedInvestmentParts(target: string, summary: string) {
     if (!suffix || (hasRelation && suffix[1] === "控股")) {
       // Check residual actions even after peeling a recognized modifier to the
       // left of a connector.
-      if (sawConnector && hasResidualDirectedAction(before, summary, modifiers)) return { name: "", modifiers: modifiers.join("") };
+      if (sawConnector) {
+        const { key } = readLabel(title, summary);
+        // A strategic investment can still name a financing stage in its title.
+        const roundKey = key === "战略" ? labelRuns(modifiers.join(" ")).at(-1)?.keys.at(-1) ?? "未标注" : key;
+        if (hasResidualDirectedAction(before, summary, roundKey)) return { name: "", modifiers: modifiers.join("") };
+      }
       return { name, modifiers: modifiers.join("") };
     }
     modifiers.unshift(suffix[1]!);
@@ -515,7 +533,7 @@ function isCleanDirectedName(name: string, quoted: boolean): boolean {
   return !/(?:公司|企业|基金|机构)(?:\s*\((?:有限|普通)合伙\))?$/.test(name) || legal;
 }
 
-function quotedCompletedInvestment(text: string, done: RegExpExecArray | null, summary: string): CompanyCandidate | undefined {
+function quotedCompletedInvestment(text: string, done: RegExpExecArray | null, summary: string, title: string): CompanyCandidate | undefined {
   const quote = COMPANY_QUOTE.exec(text);
   if (!quote?.[2] || quote.index !== 0 || !done || !/完成$/.test(done[0])) return undefined;
   if (done.index < quote[0].length || text.slice(quote[0].length, done.index).trim()) return undefined;
@@ -524,7 +542,7 @@ function quotedCompletedInvestment(text: string, done: RegExpExecArray | null, s
   const target = DIRECTED_INVESTMENT.exec(rest)?.[1]?.trim();
   if (!target) return { name: null, investee: true };
   // An intended listing describes the recipient, rather than proposing this investment.
-  const { name: recipient, modifiers } = directedInvestmentParts(target.replace(/^拟(?:赴[\p{Script=Han}]{1,4})?上市(?:公司|企业|的)(?=[\p{Script=Han}A-Za-z])/u, ""), summary);
+  const { name: recipient, modifiers } = directedInvestmentParts(target.replace(/^拟(?:赴[\p{Script=Han}]{1,4})?上市(?:公司|企业|的)(?=[\p{Script=Han}A-Za-z])/u, ""), summary, title);
   if (/拟/.test(modifiers)) return { name: null, tentativeInvestment: true };
   if (/收购|并购|控股|认缴|出资承诺/.test(modifiers)) return { name: null, investee: true };
 
@@ -536,16 +554,16 @@ function quotedCompletedInvestment(text: string, done: RegExpExecArray | null, s
     : { name: null, investee: true };
 }
 
-function dealEvidence(text: string, summary: string) {
+function dealEvidence(text: string, summary: string, title: string) {
   const done = doneIn(text);
   const normalizedSummary = nfkc(summary);
-  return { done, inline: INLINE_ATTRIBUTION.exec(text), pending: pendingMatches(text, done, normalizedSummary), summary: normalizedSummary };
+  return { done, inline: INLINE_ATTRIBUTION.exec(text), pending: pendingMatches(text, done, normalizedSummary), summary: normalizedSummary, title };
 }
 
 type DealEvidence = ReturnType<typeof dealEvidence>;
 
-function companyCandidate(text: string, { done, inline, pending: hedges, summary }: DealEvidence): CompanyCandidate {
-  const completedInvestment = quotedCompletedInvestment(text, done, summary);
+function companyCandidate(text: string, { done, inline, pending: hedges, summary, title }: DealEvidence): CompanyCandidate {
+  const completedInvestment = quotedCompletedInvestment(text, done, summary, title);
   if (completedInvestment) return completedInvestment;
   const pending = hedges[0];
   const cut = Math.min(...[done?.index, pending?.index, inline?.index]
@@ -647,7 +665,7 @@ export function fundingReportSubject(report: FundingReport) {
   const withoutPrefix = withoutAttribution.replace(LEADING_NOISE, "");
   const deal = withoutPrefix.replace(ATTRIBUTION, "");
   const attributed = withoutAttribution !== clause || deal !== withoutPrefix;
-  const evidence = dealEvidence(deal, report.summary ?? "");
+  const evidence = dealEvidence(deal, report.summary ?? "", title);
   const { name: company, several, unnamedInvestee, tentativeInvestment, completedDirectedInvestment } = readCompany(deal, evidence);
   const headline = headlineSkipReason(title, deal, attributed, evidence);
   const reason = headline === "负面进展" || headline === "汇总标题" ? headline
