@@ -465,7 +465,7 @@ test("dated lead financing changes confirmation links only when the issuer compl
 test("a comma-delimited legal name belongs to the immediately named company", async () => {
   const day = "2018-05-04";
   const cases = [
-    ["澄湾科技", "杭州澄湾传感器有限公司", "澄湾科技，工商全称为杭州澄湾传感器有限公司，宣布完成B轮融资。", true],
+    ["澜澄科技", "杭州澜澄传感器有限公司", "澜澄科技，工商全称为杭州澜澄传感器有限公司，宣布完成B轮融资。", true],
     ["岬湾科技", "杭州岬湾传感器有限公司", "岬湾科技工商全称为杭州岬湾传感器有限公司。", true],
     ["沧湾科技", "杭州远湾传感器有限公司", "远湾科技，工商全称为杭州远湾传感器有限公司，参与本轮投资。", false],
     ["浦湾科技", "杭州云湾传感器有限公司", "浦湾科技。工商全称为杭州云湾传感器有限公司。", false],

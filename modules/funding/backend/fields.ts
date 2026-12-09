@@ -256,16 +256,26 @@ function clauses(text: string, separator: RegExp) {
   return found;
 }
 
-function lastRoundPrefix(clause: string, lastRound: string): string | undefined {
+const DISCLOSURE_OPENER = /^(?:其中[：:]?)?\s*/;
+const RELATIVE_ROUND_OPENER = /^(?:最新一轮|最后一轮)(?:是|为)?\s*/;
+const CURRENT_ROUND_OPENER = /^(?:本轮|本次)\s*/;
+
+function roundDisclosure(clause: string) {
   const text = clause.normalize("NFKC");
+  const opening = DISCLOSURE_OPENER.exec(text)![0].length;
+  const latest = RELATIVE_ROUND_OPENER.exec(text.slice(opening));
+  const scope = latest ?? CURRENT_ROUND_OPENER.exec(text.slice(opening));
+  const stageAt = opening + (scope?.[0].length ?? 0);
+  const stage = STAGE_AT_START.exec(text.slice(stageAt))?.[0];
+  return { text, latest: !!latest, stageAt, stage };
+}
+
+function lastRoundPrefix(clause: string, lastRound: string): string | undefined {
+  const { text, latest, stageAt, stage: named } = roundDisclosure(clause);
   const stage = lastRound === "战略" ? "战略(?:轮|融资|投资)" : escapeRegex(lastRound).replace(/^Pre-/, "Pre[- ]?") + "\\s*轮";
-  const latest = /^(?:其中[：:]?)?(?:最新一轮|最后一轮)(?:是|为)?/.exec(text)?.[0] ?? "";
-  const unscoped = text.slice(latest.length).replace(/^(?:其中[：:]?)?/, "");
-  const named = STAGE_AT_START.exec(unscoped)?.[0];
-  const explicit = lastRound !== "未标注" && new RegExp("^" + stage, "i").exec(unscoped)?.[0];
-  if (named && !explicit) return undefined;
-  if (!latest && !explicit) return undefined;
-  const prefix = text.slice(0, text.length - unscoped.length + (explicit ? explicit.length : 0));
+  const explicit = lastRound !== "未标注" && new RegExp("^" + stage, "i").exec(text.slice(stageAt))?.[0];
+  if ((named || !latest) && !explicit) return undefined;
+  const prefix = text.slice(0, stageAt + (explicit ? explicit.length : 0));
   const rest = text.slice(prefix.length);
   if (/^[\s:：]*(?:[两二三四五多0-9]轮|合计|共计|总计|累计|共(?!同|享)|拟|计划|预计|将完成|将于|尚未|仍在)/.test(rest)) return undefined;
   return prefix;
@@ -728,6 +738,7 @@ function* clauseInvestors(text: string, company: string) {
 }
 
 function* readInvestors(summary: string, company: string, roundKey: string, multi: boolean) {
+  let earlierRound = false;
   for (const sentence of investorChunks(summary, /[。；;]/).slice(0, 2)) {
     let lookingBack = false;
     for (const raw of investorChunks(sentence, /[，,]/)) {
@@ -735,9 +746,15 @@ function* readInvestors(summary: string, company: string, roundKey: string, mult
       if (/^(?:本轮|本次)/.test(clause)) lookingBack = false;
       if (/此前|上一轮|前一轮|曾获|曾参与|之前|上轮|前轮/.test(clause)) lookingBack = true;
       if (lookingBack) continue;
-      const latestInvestor = /^(?:其中[：:]?)?最新(?=(?:产业)?投资方(?:为|包括)|由|获|引入)/.exec(clause)?.[0];
-      const prefix = multi || STAGE_AT_START.test(clause.normalize("NFKC"))
-        ? latestInvestor ?? lastRoundPrefix(clause, roundKey) : "";
+      const { stage, latest } = roundDisclosure(clause);
+      const namedStage = stage ?? (multi ? fundingTopic(clause, company)?.stage : undefined);
+      const prefixForRound = lastRoundPrefix(clause, roundKey);
+      if (namedStage && STAGE_AT_START.test(namedStage)) earlierRound = prefixForRound === undefined
+        && !sameNamedRound(namedStage, roundKey + "轮");
+      else if (latest) earlierRound = false;
+      const latestInvestor = !earlierRound
+        ? /^(?:其中[：:]?)?最新(?=(?:产业)?投资方(?:为|包括)|由|获|引入)/.exec(clause)?.[0] : undefined;
+      const prefix = multi || stage ? latestInvestor ?? prefixForRound : "";
       if (prefix !== undefined) yield* clauseInvestors(clause.slice(prefix.length).trim().replace(/^[:：]\s*/, ""), company);
     }
   }

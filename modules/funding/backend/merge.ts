@@ -82,14 +82,16 @@ export function namesOf(company: string, summary: string): string[] {
   for (const m of text.matchAll(new RegExp(String.raw`([^，,。；;（(]{2,20})[（(](${LEGAL_NAME})[）)]`, "g"))) {
     if (own.has(nameKey(trimLead(m[1]!)))) add(m[2]);
   }
-  // Unnamed self-references are safe at the opening; later declarations need the title subject.
+  // An unqualified declaration can follow the title subject across a comma within the same sentence.
   const fullName = new RegExp(String.raw`^(.*?)\s*(?:工商)?全称(?:为|是)?[：:]?["“「"]?(${LEGAL_NAME})`);
-  for (const [index, clause] of text.split(/[，,。；;]/).entries()) {
-    const match = fullName.exec(clause.trim());
+  const parts = text.split(/([，,。；;])/);
+  for (let index = 0; index < parts.length; index += 2) {
+    const match = fullName.exec(parts[index]!.trim());
     if (!match) continue;
     const subject = match[1]!.trim().replace(/的$/, "");
+    const adjacent = index >= 2 && /^[，,]$/.test(parts[index - 1]!) && own.has(nameKey(parts[index - 2]!));
     if (own.has(nameKey(subject)) || own.has(nameKey(subject.replace(/(?:的)?公司$/, "")))
-        || (index === 0 && /^(?:公司|其|该公司|的)?$/.test(subject))) add(match[2]);
+        || ((index === 0 || adjacent) && /^(?:公司|其|该公司|的)?$/.test(subject))) add(match[2]);
   }
   return [...out].sort();
 }
@@ -159,8 +161,20 @@ const LEAD_TIMING = /(?:(?:已?于)?(?:近期|近日|今日|日前)|(?:近|过�
 const LEAD_ALIAS_NOTE = /\((?:以下简称|下称|简称)[^()]+\)$/;
 
 function leadSubjectName(raw: string) {
-  const subject = cleanCompanyName(raw.trim().replace(LEAD_DESCRIPTION, ""));
-  return subject.replace(ROUND_DATE, "").replace(LEAD_TIMING, "").replace(LEAD_ALIAS_NOTE, "");
+  // A stage before its predicate (B轮已于12月交割) is the transaction topic, not a company.
+  const stage = LEAD_ROUND_TOPIC.exec(raw);
+  const subject = cleanCompanyName(raw.slice(0, stage?.index ?? raw.length).trim().replace(LEAD_DESCRIPTION, ""));
+  return subject.replace(ROUND_DATE, "").replace(LEAD_TIMING, "").replace(LEAD_ALIAS_NOTE, "").trim();
+}
+
+function leadPlanAt(clause: string): number | undefined {
+  for (const marker of pendingMatches(clause, doneIn(clause), clause)) {
+    const predicate = clause.slice(marker.index + marker[0].length).trimStart().replace(ROUND_DATE, "");
+    if (PLANNED_ROUND_ACTION.test(predicate)) return marker.index;
+    const action = /^(?:启动|完成|推进|开展|展开)\s*/.exec(predicate);
+    if (action && LEAD_ROUND_TOPIC.exec(predicate.slice(action[0].length))?.index === 0) return marker.index;
+  }
+  return undefined;
 }
 
 function leadBrand(name: string) {
@@ -181,14 +195,21 @@ function summaryLead(summary: string, company?: string): string {
   for (const part of lead.split(/[，,]/)) {
     const clause = part.trim();
     if (LEAD_SOURCE.test(clause)) continue;
-    const participation = /(?:参与|领投|跟投|参投)/.exec(clause);
-    const recipient = participation && investeeAfterVerb(clause.slice(participation.index + participation[0].length));
+    const plan = leadPlanAt(clause);
+    const disclosed = clause.slice(0, plan ?? clause.length).trimEnd();
+    // A planned clause cannot lend its subject or labels to the next clause.
+    if (plan !== undefined && !doneIn(disclosed)) {
+      own = false;
+      continue;
+    }
+    const participation = /(?:参与|领投|跟投|参投)/.exec(disclosed);
+    const recipient = participation && investeeAfterVerb(disclosed.slice(participation.index + participation[0].length));
     if (recipient) {
       own = names.has(nameKey(cleanCompanyName(recipient)));
     } else {
-      const done = doneIn(clause);
+      const done = doneIn(disclosed);
       if (done) {
-        const subject = leadSubjectName(clause.slice(0, done.index));
+        const subject = leadSubjectName(disclosed.slice(0, done.index));
         if (subject && !/^(?:其|该公司|公司|本公司)$/.test(subject)) {
           // Report-local forms can introduce a region prefix or spell out the title's brand.
           // They never become merge aliases or override explicit legal names.
@@ -200,7 +221,8 @@ function summaryLead(summary: string, company?: string): string {
         }
       }
     }
-    if (own && !/^另有/.test(clause)) clauses.push(clause);
+    if (own && !/^另有/.test(disclosed)) clauses.push(disclosed);
+    if (plan !== undefined) own = false;
   }
   return clauses.join("，");
 }
@@ -328,6 +350,8 @@ const INLINE_ATTRIBUTION = /据悉(?=[^，,；;]*(?:融资|募资|增资|投资)
 const INVESTOR_HEDGE = /^(?:领投|投资|注资|入股|增持|收购|向|对)/;
 
 const ROUND_NOUN = String.raw`(?:首|新一?|${ONE_LABEL}|\d+)\s*轮`;
+const LEAD_ROUND_TOPIC = new RegExp("(?:(?:最新一轮|最后一轮)(?:为|是)?\\s*)?(?:" + ONE_LABEL
+  + "(?=\\s*(?:轮|[、/]|及|和|与)))(?:" + SEP + ONE_LABEL + ")*\\s*轮", "i");
 const DEAL_NOUN = new RegExp(`(?:${ROUND_NOUN}|融资)`, "i");
 const INVESTEE = new RegExp(String.raw`^(.{2,20}?)(?:的)?(?:${ROUND_NOUN}|融资|战略)`, "i");
 
