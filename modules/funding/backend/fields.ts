@@ -39,6 +39,14 @@ const POST_DEAL_FRAME = new RegExp(`${POST_DEAL_CONTEXT.source}\\s*$`);
 const AGGREGATE_AMOUNT = /累计|共计|总计|总额|规模/;
 const COMPLETED_FINANCING = /完成|获得?|拿下/;
 const NAMED_ROUND_CUE = /(?:(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?|(?:天使|种子)\+{0,2})\s*轮(?:融资|投资)/i;
+const ROUND_AFTER_AMOUNT = new RegExp(`^\\s*${NAMED_ROUND_CUE.source}`, "i");
+const DIRECT_COMPLETION = /^(?:今年以来\s*)?(?<subject>.*?)(?:\s|已|又|也|宣布|正式|刚刚|成功)*(?:完成|获得?|拿下)\s*(?:(?<measure>(?:融资)?(?:总额|总金额|总规模|规模|金额))\s*为?\s*)?$/;
+const COMPANY_NAME_KIND = "(?:公司|集团|科技|股份|资本|银行|企业)";
+const COMPANY_NAME_END = new RegExp(`${COMPANY_NAME_KIND}$`);
+const FINANCING_OWNER = new RegExp(`^(.*?${COMPANY_NAME_KIND})(?:的|本轮|本次|此次)?\\s*(?:融资|募资|增资)`);
+const RELATED_SUBJECT = /旗下|子公司|母公司|关联公司|(?:其他|另一家)公司/;
+const LONGER_AMOUNT_PERIOD = /历年|早期融资/;
+const YEARLY_TOTAL_PERIOD = /年内|年初以来|本年度/;
 const RANGE_LINK = "(?:至|到|[-–—−~、]|或者?)";
 const RANGE_LEFT = new RegExp(String.raw`[${NUMERAL}]\s*(?:(?:${CURRENCY})\s*)?(?:人民币\s*)?[,]?\s*${RANGE_LINK}\s*$`);
 const RANGE_RIGHT = new RegExp(String.raw`^\s*[,]?\s*${RANGE_LINK}\s*(?:(?:${CURRENCY})\s*)?(?:(?:${QUALIFIER})\s*)?[\d零〇${DIGITS}十百千万亿数几半]`);
@@ -170,24 +178,48 @@ function lastRoundPrefix(clause: string, lastRound: string): string | undefined 
   return undefined;
 }
 
-function readAmount(title: string, deal: string, summary: string, lastRound: string | null, hasStageList: (text: string) => boolean): Amount | null {
+function sameFundingSubject(subject: string, company: string): boolean {
+  const name = normalized(subject);
+  const issuer = normalized(company);
+  return !name || /^(?:(?:该|这家|本)(?:公司|企业|集团)|公司)$/.test(name) || name === issuer
+    || name.replace(/(?:股份有限公司|有限责任公司|有限公司|公司)$/, "") === issuer;
+}
+
+function sameNamedRound(expected: string | undefined, found: string | undefined): boolean {
+  return !!expected && !!found && normalized(expected).toLowerCase() === normalized(found).toLowerCase();
+}
+
+function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, hasStageList: (text: string) => boolean): Amount | null {
   const headline = amountsIn(title);
   const body = amountsIn(summary);
   const totals = body.amounts.filter((amount) => CUMULATIVE.test(body.text.slice(0, amount.index)) && hasAmountBoundary(body.text, amount));
-  const pick = (source: typeof body, part: { text: string; start: number; end: number }, contrastedRound: boolean) => {
+  const namedRound = deal.match(NAMED_ROUND_CUE)?.[0];
+  const pick = (source: typeof body, part: { text: string; start: number; end: number }, contrastedRound: boolean, postDeal: boolean, laterClause: boolean) => {
     const { start, end } = part;
     const historicalPeriod = HISTORICAL_PERIOD.test(part.text);
     for (const amount of source.amounts) {
       if (amount.index < start || amount.end > end || !hasAmountBoundary(source.text, amount)) continue;
       const left = source.text.slice(0, amount.index);
       const amountLead = left.slice(start);
+      const amountTail = source.text.slice(amount.end, end);
       if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
-        || HISTORICAL_FUNDING.test(amountLead)) continue;
+        || HISTORICAL_FUNDING.test(amountLead) || LONGER_AMOUNT_PERIOD.test(amountLead)) continue;
       const aggregate = AGGREGATE_AMOUNT.test(amountLead);
-      if (aggregate && POST_DEAL_CONTEXT.test(amountLead)) continue;
-      if (historicalPeriod && !(contrastedRound && part.text.startsWith("今年以来") && !part.text.includes("至此")
-        && COMPLETED_FINANCING.test(amountLead) && !aggregate)) continue;
-      if (TRANCHE_BEFORE.test(left) || TRANCHE_AFTER.test(source.text.slice(amount.end, end).trimStart())) continue;
+      if (aggregate && (POST_DEAL_CONTEXT.test(amountLead) || YEARLY_TOTAL_PERIOD.test(amountLead))) continue;
+      const relatedSubject = RELATED_SUBJECT.exec(amountLead);
+      if (relatedSubject && !normalized(amountLead.slice(relatedSubject.index + relatedSubject[0].length)).includes(normalized(company))) continue;
+      const completion = DIRECT_COMPLETION.exec(amountLead)?.groups;
+      const sameSubject = completion && sameFundingSubject(completion.subject!, company);
+      const owner = completion?.subject ?? FINANCING_OWNER.exec(amountLead)?.[1];
+      if (laterClause && owner && COMPANY_NAME_END.test(owner.trim()) && !sameFundingSubject(owner, company)) continue;
+      const directRound = sameSubject && sameNamedRound(namedRound, amountTail.match(ROUND_AFTER_AMOUNT)?.[0]);
+      if (postDeal && !directRound) continue;
+      if (historicalPeriod) {
+        const currentAmount = (directRound && !!completion?.measure)
+          || (contrastedRound && COMPLETED_FINANCING.test(amountLead) && !aggregate);
+        if (!part.text.startsWith("今年以来") || part.text.includes("至此") || !currentAmount) continue;
+      }
+      if (TRANCHE_BEFORE.test(left) || TRANCHE_AFTER.test(amountTail.trimStart())) continue;
       if (totals.some((total) => total.currency === amount.currency && (amount.value === null
         ? normalized(total.text) === normalized(amount.text) : total.value === amount.value))) return null;
       return amount;
@@ -198,14 +230,16 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
   const titleClauses = clauses(headline.text, CLAUSE);
   const summaryEnd = [...body.text.matchAll(/[。;]/g)][lastRound === null ? 0 : 1]?.index ?? body.text.length;
   const summaryClauses = clauses(body.text.slice(0, summaryEnd), lastRound === null ? SUMMARY_CLAUSE : /[,。;]/g);
-  const namedRound = deal.match(NAMED_ROUND_CUE)?.[0];
   for (const [source, parts] of [[headline, titleClauses], [body, summaryClauses]] as const) {
-    let lookingBack = false;
+    let lookBack: "history" | "post-deal" | null = null;
     for (const [index, part] of parts.entries()) {
-      if (/^(?:此前|之前|上一轮|前一轮)/.test(part.text) || part.text === "今年以来" || POST_DEAL_FRAME.test(part.text)) lookingBack = true;
-      else if (/^(?:本轮|本次|此次)/.test(part.text)
-        || (parts[index - 1]?.text === "今年以来" && part.text.startsWith("首笔"))) lookingBack = false;
-      if (lookingBack || hasStageList(part.text)) continue;
+      const previous = parts[index - 1]?.text;
+      if (/^(?:此前|之前|上一轮|前一轮)/.test(part.text) || part.text === "今年以来") lookBack = "history";
+      else if (POST_DEAL_FRAME.test(part.text)) {
+        if (lookBack !== "history" || previous === "今年以来") lookBack = "post-deal";
+      } else if (/^(?:本轮|本次|此次)/.test(part.text)
+        || (previous === "今年以来" && part.text.startsWith("首笔"))) lookBack = null;
+      if (lookBack === "history" || hasStageList(part.text)) continue;
       const relevant = lastRound !== null ? !!lastRoundPrefix(part.text, lastRound)
         : source === headline ? part.text === deal || /^(?:本轮)?金额/.test(part.text)
         : AMOUNT_CONTEXT.test(part.text);
@@ -213,9 +247,7 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
       const next = parts[index + 1];
       const mentionedRound = next && source.text.slice(part.end, next.start) === "," && HISTORICAL_FUNDING.test(next.text)
         ? part.text.match(NAMED_ROUND_CUE)?.[0] : undefined;
-      const contrastedRound = !!namedRound && !!mentionedRound
-        && normalized(namedRound).toLowerCase() === normalized(mentionedRound).toLowerCase();
-      const amount = pick(source, part, contrastedRound);
+      const amount = pick(source, part, sameNamedRound(namedRound, mentionedRound), lookBack === "post-deal", index > 0);
       if (amount !== undefined) return amount;
     }
   }
@@ -479,7 +511,7 @@ export function addFundingFields(
   hasStageList: (text: string) => boolean,
 ) {
   const summary = report.summary ?? "";
-  const amount = readAmount(report.title, deal, summary, lastRound, hasStageList);
+  const amount = readAmount(report.title, deal, summary, company, lastRound, hasStageList);
   const improvedAmount = addAmount(fields, report.article_id, amount);
   const before = fields.investors.length;
   for (const investor of readInvestors(summary, company, lastRound)) {

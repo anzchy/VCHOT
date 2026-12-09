@@ -1183,3 +1183,39 @@ test("a financing amount must belong to the current round rather than a year-to-
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("a completed round keeps its own amount when later clauses describe other amounts", async () => {
+  const cases: [string, string | null][] = [
+    ["今年以来公司完成总额1亿元A轮融资，历史融资明细未公开，公司历年融资规模达到3亿元。", "1亿元"],
+    ["今年以来公司完成总额1亿元A轮融资。", "1亿元"],
+    ["今年以来公司完成规模超1亿元A轮融资，历史融资明细未公开，旗下子公司融资规模达到3亿元。", "超1亿元"],
+    ["今年以来公司完成规模超1亿元A轮融资。", "超1亿元"],
+    ["今年以来公司完成总额1亿元B轮融资，历史融资明细未公开，公司历年融资规模达到3亿元。", null],
+    ["今年以来公司完成累计总额1亿元A轮融资，本轮融资5000万元。", "5000万元"],
+    ["今年以来公司已完成A轮融资总额3亿元，历史融资明细未公开，公司历年融资规模达到5亿元。", null],
+    ["今年以来A轮融资规模达到3亿元，历史融资明细未公开，本轮融资5000万元。", "5000万元"],
+    ["首笔融资完成后，公司又完成1亿元A轮融资。", "1亿元"],
+    ["今年以来，首笔融资到账后，公司又完成1亿元A轮融资。", "1亿元"],
+    ["首笔融资完成后，公司又完成1亿元B轮融资。", null],
+    ["首笔融资完成后，公司融资总额达到3亿元。", null],
+    ["首笔融资完成后，旗下子公司又完成3亿元A轮融资。", null],
+    ["公司完成A轮融资，公司历年融资规模达到3亿元。", null],
+    ["公司完成A轮融资，旗下子公司融资规模达到3亿元。", null],
+    ["公司完成A轮融资，北湾科技又完成3亿元A轮融资。", null],
+    ["公司完成A轮融资，北湾科技融资规模达到3亿元。", null],
+    ["今年以来旗下子公司完成总额3亿元A轮融资，本轮融资1亿元。", "1亿元"],
+    ["公司完成A轮融资，融资金额为1亿元。", "1亿元"],
+    ["公司完成A轮融资，公司融资规模为1亿元。", "1亿元"],
+    ["公司完成A轮融资，年内融资总额达到3亿元。", null],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    ids.push(await publish({ at: "2026-06-05T02:00:00Z", title: `直接披露测试公司${i}完成A轮融资`, summary }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
