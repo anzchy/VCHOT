@@ -67,8 +67,8 @@ async function publish(input: Fixture) {
   return articleId;
 }
 
-async function daily(): Promise<FundingWindow> {
-  const response = await app.inject({ url: "/api/funding/daily", headers: { cookie: COOKIE } });
+async function daily(key?: string): Promise<FundingWindow> {
+  const response = await app.inject({ url: key ? `/api/funding/daily?key=${key}` : "/api/funding/daily", headers: { cookie: COOKIE } });
   assert.equal(response.statusCode, 200);
   return response.json();
 }
@@ -1451,6 +1451,44 @@ test("historical financing with a month or stage cannot replace an unsupported r
   }
   await rebuildFundingRounds();
   const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
+
+test("a dated amount belongs to the confirmed funding round across the publication year boundary", async () => {
+  const crossYear = "2025年12月A轮融资金额为1亿元";
+  const other = "2026年1月B轮融资金额为3亿元";
+  const cases: [string, string | null][] = [
+    [crossYear + "。", "1亿元"],
+    [`${crossYear}，${other}。`, "1亿元"],
+    [`${crossYear}，2026年B轮融资规模为3亿元。`, "1亿元"],
+    [`${crossYear}，年内累计融资3亿元。`, "1亿元"],
+    [`${other}，${crossYear}。`, "1亿元"],
+    ["去年12月A轮融资金额为1亿元。", "1亿元"],
+    ["2026年1月A轮融资金额为1亿元。", "1亿元"],
+    ["B轮融资金额为3亿元。", null],
+    [other + "。", null],
+    ["公司完成3亿元B轮融资。", null],
+    [`${other}，本轮融资金额为1亿元。`, "1亿元"],
+    [`上轮A轮融资金额为3亿元，${other}。`, null],
+    ["历史A轮融资金额为3亿元，本轮融资金额为1亿元。", "1亿元"],
+    [`2025年12月历史A轮融资规模为3亿元，${other}。`, null],
+    [`公司完成总额2亿元A轮融资但本轮融资资金尚未到账，${crossYear}。`, null],
+    [`公司完成总额2亿元A轮融资但本轮融资资金尚未到账，${crossYear}，本轮融资1亿元。`, "1亿元"],
+    ["公司融资情况披露如下，2025年12月A轮融资金额为1亿元。", "1亿元"],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    ids.push(await publish({
+      at: "2026-01-03T02:00:00Z",
+      title: `柏屿${i}科技完成A轮融资`,
+      summary,
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily("2026-01-03")).rows.map((row) => [row.id, row]));
   assert.deepEqual(cases.flatMap(([summary, expected], i) => {
     const actual = rows.get(ids[i]!)?.amount;
     return actual === expected ? [] : [[summary, expected, actual]];
