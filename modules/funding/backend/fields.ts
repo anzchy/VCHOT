@@ -39,7 +39,9 @@ const POST_DEAL_CONTEXT = /(?:交易|融资)\s*(?:(?:落地|完成|交割|到账
 const POST_DEAL_FRAME = new RegExp(`${POST_DEAL_CONTEXT.source}\\s*$`);
 const AGGREGATE_AMOUNT = /累计|共计|总计|总额|规模/;
 const COMPLETED_FINANCING = /完成|获得?|拿下/;
-const NAMED_ROUND_CUE = /(?:(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?|(?:天使|种子)\+{0,2})\s*轮(?:融资|投资)/i;
+const NAMED_STAGE = /(?:(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?|(?:天使|种子)\+{0,2})\s*轮/i;
+const NAMED_ROUND_CUE = new RegExp(`${NAMED_STAGE.source}(?:融资|投资)`, "i");
+const STAGE_AT_START = new RegExp(`^${NAMED_STAGE.source}`, "i");
 const ROUND_AFTER_AMOUNT = new RegExp(`^\\s*${NAMED_ROUND_CUE.source}`, "i");
 const ROUND_ACTIVITY = /^(?:的\s*)?(?:意向|路演|洽谈|授信|申请|计划|可行性论证|首期(?:交割|到账))/;
 const DENIED_AMOUNT_LEAD = new RegExp(String.raw`(?:否认|未(?:曾|能)?)(?:${NAMED_ROUND_CUE.source}|已经|已|曾经|曾|正式|宣布|完成|获(?:得)?|拿下|本轮|本次|此次|融资|总(?:额|规模|金额)|规模|金额|为|\s)*$`, "i");
@@ -48,15 +50,22 @@ const ROUND_COORDINATION = new RegExp(String.raw`^${ROUND_CONJUNCTION}\s*(?=\S)`
 const ROUND_ADJUNCT = /^(?:由(?!于)|(?:(?:本轮|融资|募集)?资金)?(?:将)?用于)\s*(?=\S)/;
 const ROUND_CLOSURE = /^(?:已)?(?:完成|交割|到账|落地)/;
 const ROUND_REFERENCE = "(?:该轮|本轮|此次|本次|这(?:笔|轮)|上述|该笔)";
-const DENIAL_PREDICATE = String.raw`(?:公司|该公司|其)?\s*否认(?:已经|已|曾|此前|完成|获(?:得)?|${ROUND_REFERENCE}|\s)*`;
-const INCOMPLETE_PREDICATE = String.raw`(?:尚|仍|实际)?\s*未(?:曾|能)?`;
-const DENIAL_OBJECT_BOUNDARY = String.raw`(?:\s*的\s*(?:消息|报道|传闻))?(?=\s*(?:$|${ROUND_CONJUNCTION}))`;
-const DENIED_ROUND = new RegExp([
-  String.raw`^(?:的\s*)?(?:消息|报道)(?:并)?不实`,
-  String.raw`^${DENIAL_PREDICATE}(?:融资|交易)${DENIAL_OBJECT_BOUNDARY}`,
-  String.raw`^${INCOMPLETE_PREDICATE}(?:交割|到账|落地|完成(?:\s*${ROUND_REFERENCE}?\s*(?:融资|交易|交割|到账|落地))?)${DENIAL_OBJECT_BOUNDARY}`,
-].join("|"));
-const DENIED_NAMED_ROUND = new RegExp(String.raw`^(?:${DENIAL_PREDICATE}|${INCOMPLETE_PREDICATE}完成\s*)(${NAMED_ROUND_CUE.source})${DENIAL_OBJECT_BOUNDARY}`, "i");
+const ISSUER_REFERENCE = /^(?:(?:该|这家|本)?(?:公司|企业|集团)|其)\s*/;
+const NOT_COMPLETED = String.raw`(?:(?:尚|仍|实际)\s*)?未(?:曾|能)?\s*(?:(?:实际|全额|正式)\s*)?`;
+const CLOSING_ACTION = "(?:交割|到账|落地)";
+const ROUND_SCOPE = String.raw`(?:${NAMED_STAGE.source}|${ROUND_REFERENCE})?\s*`;
+const FINANCING_NOUN = "(?:融资|投资|交易|增资)";
+const SETTLEMENT_NOUN = String.raw`(?:${FINANCING_NOUN}?资金|股权)`;
+const TRANSACTION_OBJECT = String.raw`${ROUND_SCOPE}(?:${FINANCING_NOUN}(?:\s*${CLOSING_ACTION})?|${SETTLEMENT_NOUN}?\s*${CLOSING_ACTION})`;
+const REPORTED_COMPLETION = String.raw`(?:(?:已经|已|曾|此前)\s*)?(?:完成|获(?:得)?|拿下)\s*`;
+const DENIAL_OBJECT_BOUNDARY = String.raw`(?:\s*的\s*(?:消息|报道|传闻|说法))?(?=\s*(?:$|${ROUND_CONJUNCTION}))`;
+const FINANCING_DENIALS = [
+  // The object can follow the action or be the subject of a negated statement.
+  new RegExp(String.raw`^否认\s*(?:${REPORTED_COMPLETION})?(${TRANSACTION_OBJECT})(?:\s*${REPORTED_COMPLETION})?${DENIAL_OBJECT_BOUNDARY}`, "i"),
+  new RegExp(String.raw`^${NOT_COMPLETED}(?:(?:完成\s*)?(${TRANSACTION_OBJECT})|完成|签署\s*(${ROUND_SCOPE}${FINANCING_NOUN}协议))${DENIAL_OBJECT_BOUNDARY}`, "i"),
+  new RegExp(String.raw`^(${TRANSACTION_OBJECT}|${ROUND_SCOPE}${SETTLEMENT_NOUN})\s*${NOT_COMPLETED}(?:完成|${CLOSING_ACTION})${DENIAL_OBJECT_BOUNDARY}`, "i"),
+];
+const ROUND_REPORT_DENIED = /^(?:的\s*)?(?:消息|报道)(?:并)?不实/;
 const DIRECT_COMPLETION = /^(?:今年以来\s*)?(?<subject>.*?)(?:\s|已|又|也|宣布|正式|刚刚|成功)*(?:完成|获得?|拿下)\s*(?:(?<measure>(?:融资)?(?:总额|总金额|总规模|规模|金额))\s*为?\s*)?$/;
 const COMPANY_NAME_KIND = "(?:公司|集团|科技|股份|资本|银行|企业)";
 const COMPANY_NAME_END = new RegExp(`${COMPANY_NAME_KIND}$`);
@@ -206,13 +215,22 @@ function sameNamedRound(expected: string | undefined, found: string | undefined)
   return !!expected && !!found && normalized(expected).toLowerCase() === normalized(found).toLowerCase();
 }
 
-function roundObjectStatus(tail: string, amountRound: string | undefined): "completed" | "excluded" | "unknown" {
+function roundObjectStatus(tail: string, amountRound: string | undefined, company: string): "completed" | "excluded" | "other-round" | "unknown" {
   const rest = tail.replace(ROUND_CLOSURE, "").trimStart();
-  const coordination = ROUND_COORDINATION.exec(rest);
-  const predicate = coordination ? rest.slice(coordination[0].length) : rest;
-  if (ROUND_ACTIVITY.test(rest) || DENIED_ROUND.test(predicate)
-    || sameNamedRound(amountRound, DENIED_NAMED_ROUND.exec(predicate)?.[1])) return "excluded";
-  return !rest || coordination || ROUND_ADJUNCT.test(rest) ? "completed" : "unknown";
+  const supplement = rest.replace(ROUND_COORDINATION, "");
+  if (ROUND_ACTIVITY.test(rest) || ROUND_REPORT_DENIED.test(supplement)) return "excluded";
+  const predicate = supplement.startsWith(company) ? supplement.slice(company.length).trimStart()
+    : supplement.replace(ISSUER_REFERENCE, "");
+  for (const denial of FINANCING_DENIALS) {
+    const match = denial.exec(predicate);
+    if (!match) continue;
+    const deniedStage = (match[1] ?? match[2])?.trimStart().match(STAGE_AT_START)?.[0];
+    const amountStage = amountRound?.match(STAGE_AT_START)?.[0];
+    return deniedStage && amountStage && !sameNamedRound(amountStage, deniedStage) ? "other-round" : "excluded";
+  }
+  // A conjunction delimits the already matched object. The preceding action
+  // and stage still have to establish completion.
+  return !rest || supplement !== rest || ROUND_ADJUNCT.test(rest) ? "completed" : "unknown";
 }
 
 function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
@@ -223,6 +241,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
   const pick = (source: typeof body, part: { text: string; start: number; end: number }, contrastedRound: boolean, postDeal: boolean, laterClause: boolean) => {
     const { start, end } = part;
     const historicalPeriod = HISTORICAL_PERIOD.test(part.text);
+    const multipleStages = hasStageList(part.text);
     for (const amount of source.amounts) {
       if (amount.index < start || amount.end > end || !hasAmountBoundary(source.text, amount)) continue;
       const left = source.text.slice(0, amount.index);
@@ -234,8 +253,11 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
         || HISTORICAL_FUNDING.test(amountLead) || LONGER_AMOUNT_PERIOD.test(amountLead)
         || (historicalYear && Number(historicalYear) < reportYear)) continue;
-      const objectStatus = roundObjectStatus(roundEnd, amountRound);
+      const objectStatus = roundObjectStatus(roundEnd, amountRound, company);
       if (DENIED_AMOUNT_LEAD.test(amountLead) || objectStatus === "excluded") continue;
+      // A separately negated later round does not turn the completed round
+      // into multi-round funding. Keep the existing guard on the main clause.
+      if (multipleStages && (objectStatus !== "other-round" || hasStageList(amountLead + (amountRound ?? "")))) continue;
       const aggregate = AGGREGATE_AMOUNT.test(amountLead);
       if (aggregate && (POST_DEAL_CONTEXT.test(amountLead) || YEARLY_TOTAL_PERIOD.test(amountLead))) continue;
       const relatedSubject = RELATED_SUBJECT.exec(amountLead);
@@ -244,7 +266,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const sameSubject = completion && sameFundingSubject(completion.subject!, company);
       const owner = completion?.subject ?? FINANCING_OWNER.exec(amountLead)?.[1];
       if (laterClause && owner && COMPANY_NAME_END.test(owner.trim()) && !sameFundingSubject(owner, company)) continue;
-      const completedObject = objectStatus === "completed";
+      const completedObject = objectStatus === "completed" || objectStatus === "other-round";
       const directRound = sameSubject && sameNamedRound(namedRound, amountRound) && completedObject;
       if (postDeal && !directRound) continue;
       if (historicalPeriod) {
@@ -272,7 +294,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
         if (lookBack !== "history" || previous === "今年以来") lookBack = "post-deal";
       } else if (/^(?:本轮|本次|此次)/.test(part.text)
         || (previous === "今年以来" && part.text.startsWith("首笔"))) lookBack = null;
-      if (lookBack === "history" || hasStageList(part.text)) continue;
+      if (lookBack === "history") continue;
       const relevant = lastRound !== null ? !!lastRoundPrefix(part.text, lastRound)
         : source === headline ? part.text === deal || /^(?:本轮)?金额/.test(part.text)
         : AMOUNT_CONTEXT.test(part.text);
