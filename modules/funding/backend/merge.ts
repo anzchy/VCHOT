@@ -238,7 +238,7 @@ function summaryLead(summary: string, company?: string): string {
  * is 未标注; a title with no stage reads the summary's lead sentence. The display keeps the source's wording.
  */
 export function readLabel(title: string, summary: string, company?: string, rumour = false): RoundLabel {
-  const deal = dealClause(nfkc(title));
+  const deal = dealClause(nfkc(title), summary);
   const lead = summaryLead(summary, company);
   const leadAnnounces = !LOOKING_BACK.test(lead);
   const titleRuns = labelRuns(deal, !rumour);
@@ -284,22 +284,51 @@ function titleClauses(title: string) {
   return title.split(/[，,；;。!！|｜]|\s[-—–]\s/).map((clause) => clause.trim()).filter(Boolean);
 }
 
-/** The clause of a title that carries the deal (the rest are add-ons: 专注…, 估值…, 用于…). */
-function dealClause(title: string): string {
-  const clauses = titleClauses(title);
-  // A valuation-only clause (估值或超7800亿元！…被曝寻求千亿融资) is a deal clause only when no clause names the deal.
+const FINANCE_COLUMN = /^(?:融资|投融资|融资(?:快讯|动态|速递|观察|消息)|投融资(?:快讯|动态|观察))\s*[|｜丨]\s*/;
+const FUNDING_COUNT_LEAD = /^(?:近|过去)?\s*[0-9一二两三四五六七八九十]+\s*(?:年|个月|月|周)(?:内|间)?\s*(?:连|已|完成|拿下|融|获)/;
+const ANONYMOUS_DESCRIPTION = /(?:一家|的)([\p{Script=Han}]{2,12}?)(?:公司|企业|初创)/u;
+const NAMED_FINANCING_OBJECT = /(?:融资|募资|增资)/;
+
+function independentFinancing(clause: string) {
+  if (!NAMED_FINANCING_OBJECT.test(clause) || negativeProgress(clause)) return null;
+  const done = doneIn(clause);
+  if (!done || done.index === 0 || pendingMatches(clause, done, "").some((match) => match.index < done.index)) return null;
+  const subject = leadSubjectName(clause.slice(0, done.index));
+  return subject.length >= 2 && !UNNAMED_SUBJECT.test(subject) ? { subject, done } : null;
+}
+
+function namedSummaryDeal(title: string, summary: string) {
+  const description = ANONYMOUS_DESCRIPTION.exec(title)?.[1];
+  const lead = titleClauses(nfkc(summary))[0]?.replace(ATTRIBUTION, "");
+  if (!description || !lead || /^(?:另一|另有|投资方)/.test(lead)) return null;
+  const confirmation = independentFinancing(lead);
+  if (!confirmation || !lead.slice(0, confirmation.done.index).includes(description)) return null;
+  // This synopsis gives a Chinese display name and an English parenthetical alias.
+  const name = confirmation.subject.replace(/(?<=\p{Script=Han})\([A-Za-z][A-Za-z0-9 .&-]*\)$/u, "");
+  if (name.includes(description)) return null;
+  return name + " " + lead.slice(confirmation.done.index);
+}
+
+/** Select the transaction clause before reading the company, stage and amount. */
+function dealClause(title: string, summary = ""): string {
+  const text = title.replace(FINANCE_COLUMN, "");
+  const clauses = titleClauses(text);
+  // A valuation-only clause is a deal clause only when no clause names a deal.
   const index = clauses.findIndex((clause) => DEAL_WORD.test(clause));
   if (index < 0) return clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "";
   const first = clauses[index]!;
-  if (!negativeProgress(first)) return first;
-  // An old failure can precede a different, explicitly named and completed round in the same headline.
-  return clauses.slice(index + 1).find((clause) => {
-    if (!DEAL_WORD.test(clause) || negativeProgress(clause)) return false;
-    const evidence = dealEvidence(clause, "", title);
-    if (!evidence.done || evidence.pending.some((match) => match.index < evidence.done!.index)) return false;
-    const { name } = readCompany(clause, evidence);
-    return name !== null && !UNNAMED_SUBJECT.test(name);
-  }) ?? first;
+  const previous = clauses[index - 1];
+  if (previous && /[,，]$/.test(text.slice(0, text.indexOf(first)).trimEnd())
+      && (doneIn(first)?.index === 0 || /^公布/.test(first))
+      && !UNNAMED_SUBJECT.test(previous) && RECOGNISABLE_NAME_END.test(previous)) {
+    return previous + " " + first;
+  }
+  if (negativeProgress(first) || FUNDING_COUNT_LEAD.test(first)) {
+    const named = clauses.slice(index + 1).find((clause) => independentFinancing(clause));
+    if (named) return named;
+    if (FUNDING_COUNT_LEAD.test(first)) return namedSummaryDeal(text, summary) ?? first;
+  }
+  return first;
 }
 
 const COMPANY_NAME_END = "(?:数据|科技|智能|技术|系统|网络|软件|信息|生物|医药|医疗|光电|材料|半导体|公司|集团|股份)";
@@ -476,7 +505,7 @@ function headlineSkipReason(title: string, body: string, attributed: boolean, ev
 
 const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新|突发|今日|刚刚)[|｜:：丨\s]*/;
 const DESCRIPTOR = /^.*(?:旗下|子公司|孙公司|控股的|分拆的|孵化的|(?<=[一-鿿A-Za-z])(?:企业|品牌|公司|供应商|厂商|开发商|独角兽|服务商|平台|初创|新锐|明星))(?=[一-鿿A-Za-z「“"])/;
-const TRAILING_NOISE = /(?:据悉|据报道|据传|消息称|被曝|已经|已|宣布|正式|(?:已?于)?(?:近日|今日|日前)|再次|又|再|也|即将|首次|成功|顺利|连续|先后|于\d{1,2}月\d{1,2}日|\d{1,2}月\d{1,2}日)+$/;
+const TRAILING_NOISE = /(?:公布|据悉|据报道|据传|消息称|被曝|已经|已|宣布|正式|(?:已?于)?(?:近日|今日|日前)|再次|又|再|也|即将|首次|成功|顺利|连续|先后|于\d{1,2}月\d{1,2}日|\d{1,2}月\d{1,2}日)+$/;
 
 function companyQuotation(text: string, cut: number) {
   const quote = COMPANY_QUOTE.exec(text);
@@ -825,7 +854,7 @@ function isPendingInvestor(rest: string) {
 }
 
 function cleanCompanyName(candidate: string) {
-  return candidate.replace(/^[“"]([^”"]{1,12})[”"]/, "").replace(DESCRIPTOR, "").replace(TRAILING_NOISE, "").trim()
+  return candidate.replace(/^[“"]([^”"]{1,12})[”"]/, "").replace(DESCRIPTOR, "").replace(TRAILING_NOISE, "").trim().replace(/[·•‧]$/, "").trimEnd()
     .replace(/^[“"「『]|[”"」』]$/g, "").trim();
 }
 
@@ -835,7 +864,7 @@ function readCompany(text: string, evidence: DealEvidence): { name: string | nul
   const name = cleanCompanyName(candidate);
   // Two organisations joined by 、和与 in the subject: a roundup or a co-subject, never guessed.
   if (/[、]|(?<=[一-鿿]{2})[和与及](?=[一-鿿]{2})/.test(name)) return { name: null, several: true };
-  if (name.length < 2 || name.length > 30 || /融资|\d+亿|\d+万/.test(name)) return { name: null, unnamedInvestee: investee };
+  if (name.length < 2 || name.length > 30 || UNNAMED_SUBJECT.test(name) || /^(?:完成|获得|公布|宣布|收获|拿下|交割|官宣)$/.test(name) || /融资|\d+亿|\d+万/.test(name)) return { name: null, unnamedInvestee: investee };
   return { name, completedDirectedInvestment };
 }
 
@@ -881,7 +910,7 @@ export function orderedFundingReports(input: readonly FundingReport[]) {
 
 export function fundingReportSubject(report: FundingReport) {
   const title = nfkc(report.title);
-  const clause = dealClause(title);
+  const clause = dealClause(title, report.summary ?? "");
   const withoutAttribution = clause.replace(ATTRIBUTION, "");
   const withoutPrefix = withoutAttribution.replace(LEADING_NOISE, "");
   const deal = withoutPrefix.replace(ATTRIBUTION, "");
@@ -931,7 +960,7 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     const fields: FundingFields = round?.fields ?? {
       amount: null, amountReports: [], amountConflict: false, investors: [], supplementedOn: null, sectors: [],
     };
-    addFundingFields(fields, report, dealClause(nfkc(report.title)), company, { key: mergeKey, multi }, day, round?.day ?? day, hasStageList);
+    addFundingFields(fields, report, dealClause(nfkc(report.title), report.summary ?? ""), company, { key: mergeKey, multi }, day, round?.day ?? day, hasStageList);
     if (round) round.members.push(report);
     else rounds.push({
       companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),
