@@ -360,3 +360,19 @@ test("production evaluation fails on observed zero-tolerance errors outside thei
   assert.equal(result.grouping.wrongMerges.n, 1);
   assert.equal(result.verdict, "失败");
 });
+
+test("production evaluation applies the ten-merge minimum to holdout but not development", async () => {
+  const independent = evaluationControls().map((item, i) => i % 2 ? {
+    ...item,
+    publishedAt: "2027-01-10T09:00:00+08:00",
+    gold: { ...item.gold, round: `other-${i}` },
+  } : item);
+  const dev = await runEngine(independent, "--suite", "dev");
+  assert.equal(dev.grouping.wrongMerges.d, 0);
+  assert.equal(dev.precision.company.n, 20);
+  assert.equal(dev.preflightVerdict, "结构验证通过");
+  assert.equal(dev.verdict, "通过");
+  const holdout = await runEngine(independent, "--suite", "holdout");
+  assert.equal(holdout.grouping.wrongMerges.d, 0);
+  assert.equal(holdout.verdict, "样本不足");
+});
