@@ -709,15 +709,22 @@ function sameEventSummaryEvidence(summary: string, lead: string, issuer: string,
     const event = independentFinancing(clause, summary, day);
     if (event && nameKey(event.subject) !== nameKey(issuer)) break;
     const named = labelRuns(event?.stageText ?? clause).flatMap(({ keys }) => keys);
-    // A counted subject and its predicate can be separated by a pause.
-    const next = /^[，,]$/.test(parts[index + 1] ?? "") ? parts[index + 2]?.trim() ?? "" : "";
-    const nextEvent = next && independentFinancing(next, summary, day);
-    const sameSentence = next && !nextEvent ? clause + "," + next : clause;
+    // A counted subject and its predicate can enclose an attribution aside.
+    let predicateIndex = index + 2;
+    let predicate = "";
+    while (predicateIndex < parts.length && /^[，,]$/.test(parts[predicateIndex - 1]!)) {
+      const continuation = parts[predicateIndex]!.trim();
+      predicate = continuation.replace(DISCLOSURE_ATTRIBUTION, "");
+      if (predicate || continuation === predicate) break;
+      predicateIndex += 2;
+    }
+    const nextEvent = predicate && independentFinancing(predicate, summary, day);
+    const sameSentence = predicate && !nextEvent ? clause + "," + predicate : clause;
     if (SEPARATE_FINANCINGS.test(sameSentence) && (!named.length || named.some((key) => stages.includes(key)))) return null;
     if (named.some((key) => !stages.includes(key))) break;
     if (DISTINCT_SUBJECT.test(clause) || AFFILIATION_DENIAL.test(clause)) return null;
     const detail = clause.replace(DISCLOSURE_ATTRIBUTION, "");
-    if (!detail && next) continue;
+    if (!detail && predicate) continue;
     const singularReference = SINGLE_TRANSACTION_REFERENCE.test(detail);
     const currentDetail = singularReference || CURRENT_EVENT_DETAIL.test(detail);
     referencesTransaction ||= singularReference;
