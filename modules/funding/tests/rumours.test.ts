@@ -1689,3 +1689,27 @@ test("failed rounds never borrow completion from historical clauses or closed ta
     ]));
   assert.deepEqual(answer.rumours.map(({ id }) => id), [active]);
 });
+
+test("financing time attaches to the transaction after resolving the named issuer", async () => {
+  const day = "2025-12-23";
+  const at = day + "T05:00:00Z";
+  for (const title of [
+    "旧轮融资已取消；泊杉生物上月完成4亿元C轮融资",
+    "旧轮融资终止；池芦生物于2024年6月完成3亿元B轮融资",
+    "旧轮融资终止；于2025年11月海桐科技完成3亿元B轮融资",
+  ]) await publish(title, at);
+  const legal = await publish("旧轮融资取消；先前科技有限公司完成3亿元B轮融资", at, 0,
+    "先前科技有限公司披露本轮融资。");
+  const fresh = await publish("前笔融资终止；岫泉软件今日获得2.4亿元C轮融资", at);
+  const datedToday = await publish("前笔融资终止；稜荫软件于2025年12月23日完成D轮融资", at);
+  await rebuildFundingRounds();
+
+  const answer = await window("daily?key=" + day);
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount }) => [id, { company, roundKey, amount }])),
+    new Map([
+      [legal, { company: "先前科技有限公司", roundKey: "B", amount: "3亿元" }],
+      [fresh, { company: "岫泉软件", roundKey: "C", amount: "2.4亿元" }],
+      [datedToday, { company: "稜荫软件", roundKey: "D", amount: null }],
+    ]));
+});
