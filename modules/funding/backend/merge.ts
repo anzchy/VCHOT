@@ -383,6 +383,7 @@ function hasResidualDirectedAction(candidate: string): boolean {
 function directedInvestmentParts(target: string) {
   let name = target;
   let hasRelation = false;
+  let sawConnector = false;
   const modifiers: string[] = [];
   while (name) {
     if (name.endsWith("的")) {
@@ -390,14 +391,15 @@ function directedInvestmentParts(target: string) {
       name = name.slice(0, -1).trimEnd();
     }
     const connector = modifiers.length ? /(?:以及|及|与|和)$/.exec(name) : null;
+    if (connector) sawConnector = true;
     const before = connector ? name.slice(0, connector.index).trimEnd() : name;
     const suffix = DIRECTED_MODIFIER_END.exec(before);
     // A connector needs modifier evidence on both sides. Otherwise it stays
     // in the candidate name, just as an explicitly delimited terminal 控股 does.
     if (!suffix || (hasRelation && suffix[1] === "控股")) {
-      // A compound action before the connector is still transaction text, even
-      // when its last word is not a standalone modifier.
-      if (!suffix && connector && hasResidualDirectedAction(before)) return { name: "", modifiers: modifiers.join("") };
+      // Check residual actions even after peeling a recognized modifier to the
+      // left of a connector.
+      if (sawConnector && hasResidualDirectedAction(before)) return { name: "", modifiers: modifiers.join("") };
       return { name, modifiers: modifiers.join("") };
     }
     modifiers.unshift(suffix[1]!);
