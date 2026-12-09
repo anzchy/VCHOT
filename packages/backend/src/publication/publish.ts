@@ -355,13 +355,14 @@ export async function setSeoDecision(tx: Tx, articleId: string, indexed: boolean
  * Re-derives every published article of one source (after its participation, licences, tier or name
  * changed) without calling models. Runs in the worker; progress goes to the callback.
  */
-export async function republishSource(sourceId: string, onProgress?: (done: number, total: number) => Promise<void>): Promise<{ total: number; changed: number; reduced: number; previousCategories: string[] }> {
+export async function republishSource(sourceId: string, onProgress?: (done: number, total: number) => Promise<void>): Promise<{ total: number; changed: number; reduced: number; previousCategories: string[]; changedPublicCategories: string[] }> {
   const { total } = one(await sql<{ total: number }[]>`SELECT count(*)::int AS total FROM publications WHERE source_id = ${sourceId}`);
   let after = "";
   let done = 0;
   let changed = 0;
   let reduced = 0;
   const previousCategories = new Set<string>();
+  const changedPublicCategories = new Set<string>();
   for (;;) {
     const batch = await sql<{ article_id: string; category: string | null }[]>`
       SELECT article_id, category FROM publications
@@ -374,12 +375,15 @@ export async function republishSource(sourceId: string, onProgress?: (done: numb
       if (shutdownSignal.signal.aborted) throw new Error("worker is stopping; republish resumes after restart");
       // The source job refreshes all its exits once when the batch is complete.
       const r = await sql.begin(tx => publishArticleTx(tx, article_id));
-      if (r?.changed) changed += 1;
+      if (r?.changed) {
+        changed += 1;
+        if (category && r.visibility === "public") changedPublicCategories.add(category);
+      }
       if (r?.reduced) reduced += 1;
     }
     done += batch.length;
     after = batch[batch.length - 1]!.article_id;
     await onProgress?.(done, total);
   }
-  return { total, changed, reduced, previousCategories: [...previousCategories] };
+  return { total, changed, reduced, previousCategories: [...previousCategories], changedPublicCategories: [...changedPublicCategories] };
 }

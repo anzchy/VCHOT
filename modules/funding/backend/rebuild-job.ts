@@ -54,12 +54,14 @@ export const fundingSourceParticipationChanged: EngineHooks["sourceParticipation
   await tx`INSERT INTO funding_pending_source_changes (source_id, republish_generation) VALUES (${sourceId}, ${generation})`;
 };
 
-export const fundingSourceRepublished: EngineHooks["sourceRepublished"] = ({ sourceId, previousCategories, generation }) =>
+export const fundingSourceRepublished: EngineHooks["sourceRepublished"] = ({ sourceId, previousCategories, changedPublicCategories, generation }) =>
   sql.begin(async (tx) => {
     const waiting = await tx`SELECT 1 FROM funding_pending_source_changes
       WHERE source_id = ${sourceId} AND republish_generation <= ${generation} AND funding_generation IS NULL LIMIT 1`;
-    if (!waiting.length && !previousCategories.includes(FUNDING) && !await hasFundingInput(tx, sourceId)) return;
-    const request = await requestFundingRebuild(tx);
+    const listedFunding = waiting.length === 0 && await hasFundingInput(tx, sourceId);
+    if (!waiting.length && !previousCategories.includes(FUNDING) && !listedFunding) return;
+    // A restore can first become visible during projection. A no-op retry adds no new clock.
+    const request = await requestFundingRebuild(tx, listedFunding && changedPublicCategories.includes(FUNDING));
     if (waiting.length) {
       await tx`UPDATE funding_pending_source_changes SET funding_generation = ${request.generation}
         WHERE source_id = ${sourceId} AND republish_generation <= ${generation} AND funding_generation IS NULL`;

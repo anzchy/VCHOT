@@ -37,14 +37,14 @@ export async function registerPublicationJobs(boss: PgBoss) {
     const generation = request?.generation ?? 0;
     const startedAt = new Date().toISOString();
     await progress(sourceId, generation, { status: "running", done: 0, total: null, startedAt });
-    const { previousCategories, ...result } = await republishSource(sourceId,
+    const { previousCategories, changedPublicCategories, ...result } = await republishSource(sourceId,
       (done, total) => progress(sourceId, generation, { status: "running", done, total, startedAt }));
     if (result.reduced > 0) {
       // The hot board may show one of the source's articles: re-rank now rather than within five minutes.
       await computeHotRanking();
     }
     // Names and redistribution rights are also read live, without changing selected/body-mode.
-    await emit("sourceRepublished", { sourceId, previousCategories, generation });
+    await emit("sourceRepublished", { sourceId, previousCategories, changedPublicCategories, generation });
     await progress(sourceId, generation, { status: "done", ...result, startedAt, finishedAt: new Date().toISOString() });
     return result;
   });

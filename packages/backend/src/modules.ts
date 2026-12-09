@@ -135,7 +135,7 @@ export interface EngineHooks {
   /** A source's mode changed and its projection was queued, in the source write transaction. */
   sourceParticipationChanged: (change: { sourceId: string; before: string; after: string; generation: number }, tx: Tx) => Promise<void>;
   /** The batch finished projecting at least the source-request generation it captured. */
-  sourceRepublished: (change: { sourceId: string; previousCategories: readonly string[]; generation: number }) => Promise<void>;
+  sourceRepublished: (change: { sourceId: string; previousCategories: readonly string[]; changedPublicCategories: readonly string[]; generation: number }) => Promise<void>;
   /** A report was published, or what one shows changed. */
   reportsChanged: (change: { reason: string }, tx: Db) => Promise<void>;
   /** The api answered a request. Never awaited and must not throw. */
