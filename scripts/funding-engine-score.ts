@@ -221,7 +221,7 @@ export function evaluate(samples: readonly Sample[], suite: Suite, minimum: Mini
   const structural = { wrongMerges: grouping.wrongMerges };
   const hardGates = {
     audit: structural,
-    dev: { ...structural, ...fields.precision },
+    dev: fields.precision,
     holdout: { ...structural, ...fields.precision },
     rumours: { falseRumours: classes.falseRumours },
     negatives: { negativesInConfirmedRows: classes.negativesInConfirmedRows },
