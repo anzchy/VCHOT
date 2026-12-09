@@ -408,7 +408,11 @@ function directedInvestmentParts(target: string, summary: string) {
     const connector = modifiers.length ? /(?:以及|及|与|和)$/.exec(name) : null;
     if (connector) sawConnector = true;
     const before = connector ? name.slice(0, connector.index).trimEnd() : name;
-    const suffix = (sawConnector ? DIRECTED_NEW_CAPITAL_END.exec(before) : null) ?? DIRECTED_MODIFIER_END.exec(before);
+    const newCapital = sawConnector ? DIRECTED_NEW_CAPITAL_END.exec(before) : null;
+    if (newCapital && /(?:未能|未|没有|并非|无|不)$/.test(before.slice(0, newCapital.index))) {
+      return { name: "", modifiers: modifiers.join("") };
+    }
+    const suffix = newCapital ?? DIRECTED_MODIFIER_END.exec(before);
     // A connector needs modifier evidence on both sides. Otherwise it stays
     // in the candidate name, just as an explicitly delimited terminal 控股 does.
     if (!suffix || (hasRelation && suffix[1] === "控股")) {
