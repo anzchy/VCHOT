@@ -252,22 +252,24 @@ export function readLabel(title: string, summary: string, company?: string, rumo
   const joint = SEVERAL_ROUNDS.test(deal) || titleKeys.length > 1 || (leadAnnounces && SEVERAL_ROUNDS.test(lead));
   const jointTotal = titleRuns.length === 0 || /轮\s*系列/.test(deal) ? leadRuns.find((run) => run.jointTotal) : undefined;
   const latest = titleRuns.find((run) => run.latest) ?? leadRuns.find((run) => run.latest);
-  if ((joint || jointTotal) && latest) return { display: latest.keys.length === 1 ? latest.display : latest.keys[0]! + "轮", key: latest.keys[0]!, multi: true };
+  const headlineFields = (key: string) => lastHeadline?.key === key
+    ? { headlineAmountClause: lastHeadline.text, headlineInvestorObject: lastHeadline.investorObject } : {};
+  if ((joint || jointTotal) && latest) {
+    const key = latest.keys[0]!;
+    return { display: latest.keys.length === 1 ? latest.display : key + "轮", key, multi: true, ...headlineFields(key) };
+  }
   if (jointTotal && titleKeys.length < 2) return { display: jointTotal.display, key: jointTotal.keys.at(-1)!, multi: true };
   if (joint) {
     if (titleKeys.length > 1) {
       const key = titleKeys.at(-1)!;
-      return { display: titleRuns.map((r) => r.display).join("、"), key, multi: true,
-        headlineAmountClause: lastHeadline?.key === key ? lastHeadline.text : undefined,
-        headlineInvestorObject: lastHeadline?.key === key ? lastHeadline.investorObject : undefined };
+      return { display: titleRuns.map((r) => r.display).join("、"), key, multi: true, ...headlineFields(key) };
     }
     if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
     return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
   }
   if (titleRuns.length) {
     const key = titleKeys[0]!;
-    return { display: titleRuns[0]!.display, key,
-      headlineInvestorObject: lastHeadline?.key === key ? lastHeadline.investorObject : undefined };
+    return { display: titleRuns[0]!.display, key, ...headlineFields(key) };
   }
   // 新一轮 in the title says the source does not know the stage; the summary is not asked.
   if (/新一?轮/.test(deal)) return { display: "新一轮", key: "未标注" };
@@ -368,9 +370,9 @@ function headlineRoundClause(original: string, event: NonNullable<ReturnType<typ
   return { text: original, key: stages[0]!, investorObject };
 }
 
-function singleDeal(text: string, summary: string, day?: string): DealSelection {
+function singleDeal(text: string, summary: string, day?: string, original = text): DealSelection {
   const event = independentFinancing(text, summary, day);
-  return event?.investorObject ? { text, stageText: event.stageText, lastHeadline: headlineRoundClause(text, event) } : { text };
+  return event?.investorObject ? { text, stageText: event.stageText, lastHeadline: headlineRoundClause(original, event) } : { text };
 }
 
 function jointConfirmedFinancing(clauses: readonly string[], summary: string, day?: string): DealSelection | null {
@@ -413,7 +415,7 @@ function selectDeal(title: string, summary = "", day?: string): DealSelection {
   if (previous && /[,，]$/.test(text.slice(0, text.indexOf(first)).trimEnd())
       && (doneIn(first)?.index === 0 || /^公布/.test(first))
       && !UNNAMED_SUBJECT.test(previous) && LEADING_NI_NAME_END.test(previous)) {
-    return { text: previous + " " + first };
+    return singleDeal(previous + " " + first, summary, day, first);
   }
   const next = clauses[index + 1];
   const unfinished = INCOMPLETE_DEAL.test(first) || FAILED_COMPLETION.test(first);
