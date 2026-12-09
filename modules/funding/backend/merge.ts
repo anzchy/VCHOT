@@ -321,8 +321,8 @@ function independentFinancing(clause: string, summary = "", day?: string) {
   const done = doneIn(clause);
   if (!done || done.index === 0 || pendingMatches(clause, done, "").some((match) => match.index < done.index)) return null;
   if (!DIRECT_FINANCING_OBJECT.test(clause.slice(done.index + done[0].length))) return null;
-  const lead = clause.slice(0, done.index);
-  const subject = leadSubjectName(lead.replace(COMPLETED_ACTION_TAIL, ""));
+  const lead = clause.slice(0, done.index).replace(COMPLETED_ACTION_TAIL, "");
+  const subject = leadSubjectName(lead);
   if (historicalFinancingLead(lead, subject, summary, day)) return null;
   return subject.length >= 2 && !UNNAMED_SUBJECT.test(subject) ? { subject, done } : null;
 }
