@@ -200,7 +200,7 @@ function classification(detail: readonly Detail[], built: ReadonlyMap<string, Ro
   };
 }
 
-export function evaluate(samples: readonly Sample[], suite: Suite, minimum: Minimum) {
+export function evaluate(samples: readonly Sample[], suite: Suite, minimum: Minimum, preflightInsufficient: boolean) {
   const input = samples.map(({ report }) => report);
   const { rounds, skipped } = mergeFundingReports(input);
   const rumours = mergeFundingRumours(input, rounds);
@@ -230,7 +230,7 @@ export function evaluate(samples: readonly Sample[], suite: Suite, minimum: Mini
   const warningRemoval = suite === "holdout" ? { ...hardGates, recall: grouping.recall, misSplit: grouping.misSplit } : null;
   const gates = Object.values(hardGates);
   const verdict = gates.some((gate) => gate.verdict === "失败") ? "失败"
-    : gates.every((gate) => gate.verdict === "通过") ? "通过" : "样本不足";
+    : !preflightInsufficient && gates.every((gate) => gate.verdict === "通过") ? "通过" : "样本不足";
   return { verdict, hardGates, warningRemoval, skipped,
     reports: detail.length, ...fields, grouping, classification: classes,
     kindErrors: measure(detail.filter(({ gold, called }) => gold && gold.kind !== called.kind).length,

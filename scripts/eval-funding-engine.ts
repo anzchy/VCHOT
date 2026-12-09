@@ -143,6 +143,7 @@ function coverageOf(samples: readonly Sample[], suite: Suite) {
   const coverage = {
     reports: samples.length, unlabelled: samples.length - labelled.length,
     missingRound: real.filter((gold) => !gold.round).length,
+    missingCompany: real.filter((gold) => !gold.company).length,
     company: real.filter((gold) => gold.company).length,
     label: real.filter((gold) => gold.label && gold.label !== "未标注").length,
     amount: real.filter((gold) => gold.amount).length,
@@ -164,7 +165,9 @@ function coverageOf(samples: readonly Sample[], suite: Suite) {
   } as const;
   const short = required[suite].filter((key) => coverage[key] < minimum[key])
     .map((key) => ({ key, n: coverage[key], min: minimum[key] }));
-  const incomplete = coverage.unlabelled > 0 || (["audit", "dev", "holdout"].includes(suite) && coverage.missingRound > 0);
+  const incomplete = coverage.unlabelled > 0
+    || (["audit", "dev", "holdout"].includes(suite) && coverage.missingRound > 0)
+    || (["dev", "holdout", "roundups"].includes(suite) && coverage.missingCompany > 0);
   return { coverage, short, verdict: short.length || incomplete ? "样本不足" : "结构验证通过" };
 }
 
@@ -200,11 +203,11 @@ async function main() {
   const samples = readSamples(input.data, labels?.data, suite);
   const preflight = coverageOf(samples, suite);
   const evidence = { candidate, node: process.version, input: { sha256: input.sha256 }, labels: labels && { sha256: labels.sha256 } };
-  const metadata = { version: 1, suite, evidence, coverage: preflight.coverage, short: preflight.short };
+  const metadata = { version: 1, suite, evidence, coverage: preflight.coverage, short: preflight.short, preflightVerdict: preflight.verdict };
   const result = values["validate-only"]
     ? { ...metadata, mode: "preflight", verdict: preflight.verdict }
     : { ...metadata, mode: "evaluation", final: !!values.final,
-      ...(await import("./funding-engine-score.ts")).evaluate(samples, suite, minimum) };
+      ...(await import("./funding-engine-score.ts")).evaluate(samples, suite, minimum, preflight.verdict === "样本不足") };
   const json = JSON.stringify(result, null, 2) + "\n";
   if (values.output) writeFileSync(values.output, json, { flag: "wx" });
   else process.stdout.write(json);
