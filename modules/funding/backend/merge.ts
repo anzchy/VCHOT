@@ -405,6 +405,28 @@ function isListingPlan(title: string, body: string): boolean {
   });
 }
 
+const DIGEST_HEADING = /(?:周报|月报|周刊|投融资报告)(?=\s*(?:vol\.?\s*\d+|第\d+[周期]|[\]】〕〗|｜丨:：]|$))/i;
+const MARKET_TOTAL = /(?:发生|共计|合计|统计|披露)\s*(?:股权)?(?:投?融资(?:事件)?\s*\d+\s*(?:起|笔|宗|件|个)|\d+\s*(?:起|笔|宗|件)\s*(?:股权)?(?:投?融资|交易))|(?:多|数|\d+)\s*(?:起|笔|宗)[^，,；;。|｜丨/]{0,18}(?:投?融资事件|交易)/;
+const DIGEST_EVENT = /(?:完成|获得|获|拿下)[^，,；;。|｜丨/]{0,28}(?:融资|募资)|(?:收购|并购)[^，,；;。|｜丨/]{2,}|(?:拟设|设立)[^，,；;。|｜丨/]*基金/;
+
+function distinctDigestEvents(text: string) {
+  const subjects = new Set<string>();
+  for (const part of titleClauses(text.replace(/\s*[\/丨]\s*/g, "｜"))) {
+    const event = DIGEST_EVENT.exec(part);
+    if (event && event.index > 0) subjects.add(nameKey(part.slice(0, event.index)));
+  }
+  return subjects.size;
+}
+
+function isDigestReport(title: string, summary: string, composite: boolean) {
+  if (MARKET_TOTAL.test(title)) return true;
+  const heading = DIGEST_HEADING.test(title);
+  if (distinctDigestEvents(title) >= 2 && (heading || composite || title.includes("/"))) return true;
+  if (heading && !DIGEST_EVENT.test(title)) return true;
+  return (composite || heading || DIGEST_HEADING.test(summary))
+    && (MARKET_TOTAL.test(summary) || distinctDigestEvents(summary) >= 2);
+}
+
 function headlineSkipReason(title: string, body: string, attributed: boolean, evidence: DealEvidence): SkipReason | null {
   // Only the deal clause: 「完成A轮融资，上一轮融资失败后重启」 is a confirmed round.
   if (NEGATIVE.test(body)) return "负面进展";
@@ -848,7 +870,9 @@ export function fundingReportSubject(report: FundingReport) {
   const attributed = withoutAttribution !== clause || deal !== withoutPrefix;
   const evidence = dealEvidence(deal, report.summary ?? "", title);
   const { name: company, several, unnamedInvestee, tentativeInvestment, completedDirectedInvestment } = readCompany(deal, evidence);
-  const headline = headlineSkipReason(title, deal, attributed, evidence);
+  const headline = isDigestReport(title, evidence.summary, report.composite)
+    ? "汇总标题"
+    : headlineSkipReason(title, deal, attributed, evidence);
   const reason = headline === "负面进展" || headline === "汇总标题" ? headline
     : tentativeInvestment ? "传闻"
     : unnamedInvestee ? "读不出公司"
