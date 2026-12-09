@@ -71,6 +71,7 @@ const DIRECT_COMPLETION = /^(?:今年以来\s*)?(?<subject>.*?)(?:\s|已|又|也
 const COMPANY_NAME_KIND = "(?:公司|集团|科技|股份|资本|银行|企业)";
 const COMPANY_NAME_END = new RegExp(`${COMPANY_NAME_KIND}$`);
 const FINANCING_OWNER = new RegExp(`^(.*?${COMPANY_NAME_KIND})(?:的|本轮|本次|此次)?\\s*(?:融资|募资|增资)`);
+const DATED_OWNER = new RegExp(String.raw`^(.*?${COMPANY_NAME_KIND})\s*(?=(?:19|20)\d{2}\s*年|去年)`);
 const RELATED_SUBJECT = /旗下|子公司|母公司|关联公司|(?:其他|另一家)公司/;
 const LONGER_AMOUNT_PERIOD = /历年|早期融资/;
 const YEARLY_TOTAL_PERIOD = /年内|年初以来|本年度/;
@@ -182,8 +183,11 @@ function hasAmountBoundary(text: string, { index, end }: LocatedAmount): boolean
 }
 
 const CLAUSE = /[,;。!|]|\s[-—–]\s/g;
-const SUMMARY_CLAUSE = /,/g;
 const AMOUNT_CONTEXT = /融资|募资|增资|募集资金|^(?:其中)?(?:金额|本轮金额)/;
+const CURRENT_DISCLOSURE = /^(?:本轮|本次|此次)\s*(?:(?:融资|募资|增资)(?:金额|额|规模)?|金额|规模)/;
+const UNDISCLOSED_AMOUNT = /^(?:本轮|本次|此次)\s*(?:(?:融资|募资|增资)\s*)?(?:金额|额|规模)\s*(?:尚|暂)?未(?:予)?披露(?:$|[。;])/;
+const HISTORICAL_AMOUNT_NOTE = /^(?:历史(?:融资)?(?:数据|披露)?|(?:上一次|此前)交割)$/;
+const REFERENCE_TO_PRIOR_AMOUNT = /^(?:以上|上述|前述)(?:为|属于)\s*/;
 
 function clauses(text: string, separator: RegExp) {
   const found: { text: string; start: number; end: number }[] = [];
@@ -257,7 +261,10 @@ function readAmount(title: string, deal: string, summary: string, company: strin
   const namedRound = deal.match(NAMED_ROUND_CUE)?.[0];
   const confirmedStage = lastRound === null ? namedRound?.match(STAGE_AT_START)?.[0] : undefined;
   let claimedConfirmedRound = false;
-  const pick = (source: typeof body, part: { text: string; start: number; end: number }, contrastedRound: boolean, postDeal: boolean, laterClause: boolean) => {
+  let sawDatedDisclosure = false;
+  let datedFallback: Amount | undefined;
+  let amountUndisclosed = false;
+  const pick = (source: typeof body, part: { text: string; start: number; end: number }, contrastedRound: boolean, postDeal: boolean, laterClause: boolean, historicalNote: boolean, currentDisclosure: boolean) => {
     const { start, end } = part;
     const historicalPeriod = HISTORICAL_PERIOD.test(part.text);
     const multipleStages = hasStageList(part.text);
@@ -273,12 +280,15 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       if (confirmedStage && amountStage && !matchesConfirmedStage) continue;
       if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
         || HISTORICAL_FUNDING.test(amountLead) || LONGER_AMOUNT_PERIOD.test(amountLead)) continue;
-      const statedYear = DATED_FUNDING.exec(amountLead.trimStart())?.[1];
+      const datedOwner = DATED_OWNER.exec(amountLead.trimStart());
+      const dateLead = amountLead.trimStart().slice(datedOwner?.[0].length ?? 0);
+      const statedYear = DATED_FUNDING.exec(dateLead)?.[1];
       const priorYear = LAST_YEAR_FUNDING.test(amountLead) || (!!statedYear && Number(statedYear) < reportYear);
       // A year boundary does not change an explicitly named round. An older
       // same-label figure cannot replace a preceding claim for the current
       // transaction that failed the completion checks below.
       if (priorYear && (!matchesConfirmedStage || claimedConfirmedRound)) continue;
+      if (priorYear && datedOwner && !sameFundingSubject(datedOwner[1]!, company)) continue;
       if (matchesConfirmedStage) claimedConfirmedRound = true;
       const objectStatus = roundObjectStatus(roundEnd, amountRound, company);
       if (DENIED_AMOUNT_LEAD.test(amountLead) || objectStatus === "excluded") continue;
@@ -304,18 +314,37 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       if (TRANCHE_BEFORE.test(left) || TRANCHE_AFTER.test(amountTail.trimStart())) continue;
       if (totals.some((total) => total.currency === amount.currency && (amount.value === null
         ? normalized(total.text) === normalized(amount.text) : total.value === amount.value))) return null;
+      if (priorYear) {
+        sawDatedDisclosure = true;
+        const annotation = amountTail.slice(amountRound?.length ?? 0).trimStart().match(/^\(([^()]*)\)/)?.[1];
+        if (!historicalNote && !HISTORICAL_AMOUNT_NOTE.test(annotation?.trim() ?? "")) datedFallback ??= amount;
+        continue;
+      }
+      if (datedFallback && !currentDisclosure && !matchesConfirmedStage) continue;
       return amount;
     }
     return undefined;
   };
 
   const titleClauses = clauses(headline.text, CLAUSE);
-  const summaryEnd = [...body.text.matchAll(/[。;]/g)][lastRound === null ? 0 : 1]?.index ?? body.text.length;
-  const summaryClauses = clauses(body.text.slice(0, summaryEnd), lastRound === null ? SUMMARY_CLAUSE : /[,。;]/g);
+  const summaryStops = [...body.text.matchAll(/[。;]/g)];
+  const summaryEnd = summaryStops[lastRound === null ? 0 : 1]?.index ?? body.text.length;
+  const summaryContextEnd = summaryStops[1]?.index ?? body.text.length;
+  const summaryClauses = clauses(body.text.slice(0, summaryContextEnd), /[,。;]/g);
   for (const [source, parts] of [[headline, titleClauses], [body, summaryClauses]] as const) {
     claimedConfirmedRound = false;
     let lookBack: "history" | "post-deal" | null = null;
     for (const [index, part] of parts.entries()) {
+      const disclosure = part.text.startsWith(company) ? part.text.slice(company.length).trimStart()
+        : part.text.replace(ISSUER_REFERENCE, "");
+      const currentDisclosure = CURRENT_DISCLOSURE.test(disclosure);
+      // The next sentence can clarify a dated amount. Keep ordinary
+      // candidate extraction inside its original summary window.
+      if (source === body && part.start > summaryEnd && !(sawDatedDisclosure && currentDisclosure)) continue;
+      if (UNDISCLOSED_AMOUNT.test(disclosure)) {
+        amountUndisclosed = true;
+        continue;
+      }
       const previous = parts[index - 1]?.text;
       if (/^(?:此前|之前|上一轮|前一轮)/.test(part.text) || part.text === "今年以来") lookBack = "history";
       else if (POST_DEAL_FRAME.test(part.text)) {
@@ -330,11 +359,12 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const next = parts[index + 1];
       const mentionedRound = next && source.text.slice(part.end, next.start) === "," && HISTORICAL_FUNDING.test(next.text)
         ? part.text.match(NAMED_ROUND_CUE)?.[0] : undefined;
-      const amount = pick(source, part, sameNamedRound(namedRound, mentionedRound), lookBack === "post-deal", index > 0);
+      const historicalNote = !!next && HISTORICAL_AMOUNT_NOTE.test(next.text.replace(REFERENCE_TO_PRIOR_AMOUNT, ""));
+      const amount = pick(source, part, sameNamedRound(namedRound, mentionedRound), lookBack === "post-deal", index > 0, historicalNote, currentDisclosure);
       if (amount !== undefined) return amount;
     }
   }
-  return null;
+  return amountUndisclosed ? null : datedFallback ?? null;
 }
 
 function addAmount(fields: FundingFields, articleId: string, amount: Amount | null): boolean {
