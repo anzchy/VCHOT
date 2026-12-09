@@ -1170,6 +1170,36 @@ test("coordinated rounds keep preparations and incomplete financing out of confi
   }, { rows, links });
 });
 
+
+test("coordinated financing keeps explicit completed deals before later company backgrounds", async () => {
+  const day = "2019-06-08";
+  const next = "2019-06-09";
+  const at = next + "T01:00:00Z";
+  const rows = new Map<string, string>();
+  const links = new Map<string, { id: string; disclosedOn: string } | null>();
+  const cases = [
+    ["润宇股份", "润宇股份工商全称为广东润宇传感器股份有限公司。广东润宇传感器股份有限公司完成4000万元B轮融资。其母公司原为新会康宇测控仪表工程有限公司。", true],
+    ["景岚股份", "广东景岚医疗股份有限公司（以下简称景岚股份）位于江门。广东景岚医疗股份有限公司完成B轮融资，其子公司云汀科技成立于2020年。", true],
+    ["鸥浦股份", "鸥浦股份工商全称为广东鸥浦仪器股份有限公司。其子公司云汀科技成立于2020年。广东鸥浦仪器股份有限公司完成B轮融资。", true],
+    ["辰湾股份", "辰湾股份专注于传感器研发。广东辰湾传感器股份有限公司位于江门，与辰湾股份无关。该公司完成B轮融资。", false],
+    ["青崖股份", "青崖股份专注于传感器研发。广东青崖传感器股份有限公司位于江门。其母公司原为青崖股份。该公司完成B轮融资。", false],
+    ["长湾股份", "长湾股份工商全称为广东长湾医疗股份有限公司。广东长湾医疗股份有限公司位于江门。其子公司云汀科技成立于2020年。该公司完成B轮融资。", false],
+  ] as const;
+  for (const [company, summary, confirmed] of cases) {
+    const rumour = await publish(`${company}洽谈B轮融资`, day + "T01:00:00Z");
+    const id = await publish(`“深创投”完成对${company}股权及B轮投资`, at, 0, summary);
+    if (confirmed) rows.set(id, company);
+    links.set(rumour, confirmed ? { id, disclosedOn: next } : null);
+  }
+  await rebuildFundingRounds();
+  const first = await window(`daily?key=${day}`);
+  const second = await window(`daily?key=${next}`);
+  assert.deepEqual({
+    rows: new Map(second.rows.map(({ id, company }) => [id, company])),
+    links: new Map(first.rumours.map(({ id, confirmation }) => [id, confirmation])),
+  }, { rows, links });
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
