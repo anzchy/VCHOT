@@ -832,23 +832,33 @@ test("coordinated secondary transfers stay out of the confirmation table in eith
     [await publish("“南湾资本”完成对星河科技股权的B轮及战略投资", at, 0, addedCapital), "星河科技"],
     [await publish("“南湾资本”完成对「长湾股权转让服务」的B轮及战略投资", at, 0, addedCapital), "长湾股权转让服务"],
     [await publish("“南湾资本”完成对远洋股权转让服务有限公司B轮及战略投资", at, 0, addedCapital), "远洋股权转让服务有限公司"],
+    [await publish("“南湾资本”完成对「长湾老股协议转让服务」的B轮及战略投资", at, 0, addedCapital), "长湾老股协议转让服务"],
+    [await publish("“南湾资本”完成对远洋股份协议转让服务有限公司B轮及战略投资", at, 0, addedCapital), "远洋股份协议转让服务有限公司"],
   ]);
   const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
-  const rejected = [
+  const shareDisposals = ["股权", "股份", "老股"].flatMap((asset) =>
+    ["", "协议"].flatMap((method) => ["转让", "受让"].map((action) => asset + method + action)));
+  const matrix = shareDisposals.flatMap((disposal) => [
+    `“南湾资本”完成对星河科技${disposal}及战略投资`,
+    `“南湾资本”完成对「星河科技」${disposal}以及战略投资`,
+    `“南湾资本”完成对星河科技${disposal}战略及财务投资`,
+    `“南湾资本”完成对「星河科技」${disposal}交割和战略投资`,
+  ]);
+  const rejected = new Set([...matrix,
     "“南湾资本”完成对星河科技股权转让及战略投资",
     "“南湾资本”完成对「星河科技」股权转让及战略投资",
     "“南湾资本”完成对星河科技股权转让交割战略及财务投资",
     "“南湾资本”完成对「星河科技」转让交割和战略投资",
     "“南湾资本”完成对星河科技股权受让及战略投资",
     "“南湾资本”完成对「星河科技」股权受让交割战略及财务投资",
-  ];
+  ]);
   for (const title of rejected) await publish(title, day + "T02:00:00Z", 0, "原股东转让存量股权，价款支付给原股东，公司未增资。");
   const { skipped } = await rebuildFundingRounds();
 
   const answer = await window(`daily?key=${day}`);
   assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), expected);
   assert.deepEqual(answer.rumours, []);
-  assert.equal(skipped["读不出公司"], before + rejected.length);
+  assert.equal(skipped["读不出公司"], before + rejected.size);
 });
 
 test("a listing after a planned financing does not confirm the financing", async () => {
