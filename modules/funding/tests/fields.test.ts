@@ -1979,3 +1979,25 @@ test("a dated disclosure switches investor rounds only with a completed financin
   const rows = (await daily(day)).rows;
   assert.deepEqual(new Map(rows.map(({ id, roundKey, investors }) => [id, { round: roundKey, investors }])), expected);
 });
+
+test("a dated settlement switches investors only for the round actually closed", async () => {
+  const day = "2018-07-06";
+  const cases = [
+    ["柏汀科技", "12月A+轮已完成交割", ["星湾资本"]],
+    ["沐汀科技", "2026年12月8日A+轮已交割", ["星湾资本"]],
+    ["桂汀科技", "12月A+轮尚未完成交割", []],
+    ["青汀科技", "12月A+轮计划完成交割", []],
+    ["橙汀科技", "12月A轮已完成交割", []],
+  ] as const;
+  const expected = new Map<string, { round: string; investors: readonly string[] }>();
+  for (const [company, settlement, investors] of cases) {
+    const id = await publish({
+      at: day + "T02:00:00Z", title: company + "完成A轮及A+轮融资",
+      summary: "A轮投资方名单刚披露，" + settlement + "，最新投资方为星湾资本。",
+    });
+    expected.set(id, { round: "A+", investors });
+  }
+  await rebuildFundingRounds();
+  const rows = (await daily(day)).rows;
+  assert.deepEqual(new Map(rows.map(({ id, roundKey, investors }) => [id, { round: roundKey, investors }])), expected);
+});
