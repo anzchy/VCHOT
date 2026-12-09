@@ -808,12 +808,32 @@ function* objectInvestors(name: string) {
 
 // Corroborating reports can spell the same short Chinese name with a full English alias.
 const BILINGUAL_INVESTOR = /^(\p{Script=Han}{2,32})[（(][A-Z][A-Z.'-]*(?: [A-Z][A-Z.'-]*)+[）)]$/u;
-function exactOrBilingualInvestor(a: string, b: string) {
-  const aa = BILINGUAL_INVESTOR.exec(a)?.[1];
-  const bb = BILINGUAL_INVESTOR.exec(b)?.[1];
-  return investorKey(a) === investorKey(b)
-    || (!!aa && investorKey(aa) === investorKey(b))
-    || (!!bb && investorKey(bb) === investorKey(a));
+/** Resolve an alias only once all of the round's investor spellings are known. */
+export function fundingInvestorNames(observed: string[], objectFallbacks: ReadonlySet<string>) {
+  if (!objectFallbacks.size) return observed;
+  const keys = observed.map(investorKey);
+  const fullByBare = new Map<string, string[]>();
+  for (const name of observed) {
+    const bare = BILINGUAL_INVESTOR.exec(name)?.[1];
+    if (!bare) continue;
+    const key = investorKey(bare);
+    const known = fullByBare.get(key) ?? [];
+    known.push(investorKey(name));
+    fullByBare.set(key, known);
+  }
+  const redundant = new Set<string>();
+  for (const [bare, fullNames] of fullByBare) {
+    if (fullNames.length !== 1 || !keys.includes(bare)) continue;
+    const full = fullNames[0]!;
+    const bareFallback = objectFallbacks.has(bare);
+    const fullFallback = objectFallbacks.has(full);
+    if (bareFallback && fullFallback) {
+      // Two object-only spellings retain the first observed name as before.
+      redundant.add(keys.indexOf(bare) < keys.indexOf(full) ? full : bare);
+    } else if (bareFallback) redundant.add(bare);
+    else if (fullFallback) redundant.add(full);
+  }
+  return observed.filter((_, index) => !redundant.has(keys[index]!));
 }
 
 export function addFundingFields(
@@ -825,27 +845,17 @@ export function addFundingFields(
   const summary = report.summary ?? "";
   const amount = readAmount(report.title, deal, summary, company, round.multi ? round.key : null, round.headlineAmountClause, round.investorObject, Number(day.slice(0, 4)), hasStageList);
   const improvedAmount = addAmount(fields, report.article_id, amount);
-  const before = fields.investors.length;
+  const before = fundingInvestorNames(fields.investors, objectInvestorFallbacks).length;
   const stated = [...readInvestors(summary, company, round.key, !!round.multi)];
   const investors = stated.length || !round.investorObject ? stated : objectInvestors(round.investorObject.investor);
   for (const investor of investors) {
     const key = investorKey(investor);
-    if (stated.length) {
-      // Replace an object-only spelling with corroborated summary evidence.
-      const earlier = fields.investors.findIndex((name) =>
-        investorKey(name) !== key && objectInvestorFallbacks.has(investorKey(name))
-        && exactOrBilingualInvestor(name, investor));
-      if (earlier >= 0) {
-        objectInvestorFallbacks.delete(investorKey(fields.investors[earlier]!));
-        fields.investors.splice(earlier, 1);
-      }
-      objectInvestorFallbacks.delete(key);
-      if (fields.investors.some((name) => investorKey(name) === key)) continue;
-    } else {
-      if (fields.investors.some((name) => exactOrBilingualInvestor(name, investor))) continue;
-      objectInvestorFallbacks.add(key);
-    }
+    if (stated.length) objectInvestorFallbacks.delete(key);
+    if (fields.investors.some((name) => investorKey(name) === key)) continue;
+    if (!stated.length) objectInvestorFallbacks.add(key);
     fields.investors.push(investor);
   }
-  if (day > firstDay && (improvedAmount || fields.investors.length > before)) fields.supplementedOn = day;
+  if (day > firstDay && (improvedAmount || fundingInvestorNames(fields.investors, objectInvestorFallbacks).length > before)) {
+    fields.supplementedOn = day;
+  }
 }
