@@ -1023,6 +1023,7 @@ test("same-event disclosure continuations and scoped separation outweigh matchin
     ["完成3亿元B轮融资，本轮资金用于研发，融资金额为4亿元。", false],
     ["完成3亿元B轮融资。这两笔A轮交易分别完成。", true],
     ["完成3亿元B轮融资，另一公司完成6亿元C轮融资，融资金额为6亿元。", true],
+    ["完成3亿元B轮融资。邻川材料完成5亿元B轮融资且与其合作方没有股权关系。", true],
   ] as const;
   const expected = new Map();
   for (const [i, [lead, merge]] of cases.entries()) {
