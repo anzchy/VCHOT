@@ -485,3 +485,29 @@ test("a comma-delimited legal name belongs to the immediately named company", as
   assert.equal(response.statusCode, 200);
   assert.deepEqual(new Map(response.json<FundingWindow>().rows.map(({ id, publishers }) => [id, publishers])), expected);
 });
+
+test("report digests cannot publish the first deal as a standalone financing", async () => {
+  const at = "2025-12-17T02:00:00Z";
+  const cases: Fixture[] = [
+    { at, title: "创投周报 vol.9｜霁瓷光学完成A轮融资，鹭丘精密完成B轮融资" },
+    { at, title: "〖材料周报〗第2周：玄岸微电子完成A轮融资，鹤坡集团收购岩岛智造" },
+    { at, title: "2025年5月苏州市发生融资事件83起；人工智能持续吸金丨苏州投融资报告" },
+    { at, title: "〖产业情报站〗云泉科技完成A轮融资/江浦拟设50亿智造基金/东南拟设光电基金" },
+    { at, title: "沐川光电完成A轮融资", composite: true,
+      summary: "本周创投周报汇集多笔交易。沐川光电完成A轮融资，鹤坡精密完成B轮融资。" },
+  ];
+  for (const item of cases) await publish(item);
+  const single = await publish({ at, title: "创投观察｜柏岑精密完成C轮融资，青涧资本与雨汀资本联合领投",
+    summary: "本轮由青涧资本与雨汀资本联合领投。", composite: true });
+  const joint = await publish({ at, title: "创投观察｜岩丘半导体连续完成A轮及B轮融资",
+    summary: "B轮融资金额为1亿元，由鹤洲资本领投。" });
+  await rebuildFundingRounds();
+
+  const answer = await daily();
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(answer.rows.map(({ id, company, roundKey }) => ({ id, company, roundKey }))
+    .sort((a, b) => a.company.localeCompare(b.company)), [
+    { id: single, company: "柏岑精密", roundKey: "C" },
+    { id: joint, company: "岩丘半导体", roundKey: "B" },
+  ].sort((a, b) => a.company.localeCompare(b.company)));
+});
