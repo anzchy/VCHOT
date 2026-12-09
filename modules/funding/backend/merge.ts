@@ -2,7 +2,7 @@
 // The rule text and baseline live in docs/funding-rules.md and scripts/funding-prototype.ts.
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
-import { addFundingFields, fundingInvestorNames, fundingSectors, type FundingFields, type InvestorObjectEvidence } from "./fields.ts";
+import { addFundingFields, exactFinancingAmount, fundingInvestorNames, fundingSectors, type FundingFields, type InvestorObjectEvidence } from "./fields.ts";
 import { COMPLETED_ACTION_TAIL, doneIn, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE } from "./report-text.ts";
 
 export interface FundingReport {
@@ -359,7 +359,8 @@ function independentFinancing(clause: string, summary = "", day?: string, refere
   const tail = clause.slice(objectAt);
   const modifier = INVESTOR_OBJECT_MODIFIER.exec(tail);
   const object = tail.slice(modifier?.[0].length ?? 0);
-  if (!DIRECT_FINANCING_OBJECT.test(object)) return null;
+  const financingObject = DIRECT_FINANCING_OBJECT.exec(object)?.[0];
+  if (!financingObject) return null;
   const lead = clause.slice(0, done.index).replace(COMPLETED_ACTION_TAIL, "");
   const named = leadSubjectName(lead);
   const subject = modifier && named === "该公司" && referenceIssuer ? referenceIssuer : named;
@@ -371,7 +372,7 @@ function independentFinancing(clause: string, summary = "", day?: string, refere
     objectStart: objectAt + modifier[0].length,
     investor: modifier.groups!.investor!.replace(INVESTOR_STAGE_DESCRIPTION, "").trim(),
   } : undefined;
-  return { subject, done, investorObject, stageText: modifier ? clause.slice(0, objectAt) + " " + object : clause };
+  return { subject, done, financingObject, investorObject, stageText: modifier ? clause.slice(0, objectAt) + " " + object : clause };
 }
 
 const PRECEDING_ISSUER = /^该公司\s*(?:(?:随后|接着|又|再|也|同日)\s*)*/;
@@ -682,6 +683,9 @@ function headlineSkipReason(title: string, body: string, attributed: boolean, ev
 const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新|突发|今日|刚刚)[|｜:：丨\s]*/;
 const TIME_LIKE_PREFIX = /^(?:今日|刚刚|最新|突发)(?=[^|｜:：丨\s])/;
 
+const AFFILIATION_DENIAL = /互不关联|不存在关联|(?:并)?(?:无|没有|不存在|不具备)\s*(?:任何|直接|间接|股权|业务|投资|控制|隶属|或|、|\s)*(?:关联|关系)/;
+const SEPARATE_FINANCINGS = /(?:两|二|2)\s*(?:笔|次)\s*(?:融资|交易)[^。；;,，]{0,10}(?:各自|分别|相互|独立)/;
+
 function trimHeadlinePrefix(text: string, summary: string, title: string, day: string) {
   const stripped = text.replace(LEADING_NOISE, "");
   if (!TIME_LIKE_PREFIX.test(text) || stripped === text) return stripped;
@@ -696,14 +700,25 @@ function trimHeadlinePrefix(text: string, summary: string, title: string, day: s
   // cannot authorize changing its key, even if the side mention has a stage.
   const lead = passages.find((part) => !LEAD_SOURCE.test(part));
   if (!shorter || !lead?.startsWith(shorter)) return text;
-  const disclosure = lead.slice(shorter.length).trimStart();
-  if (/^(?:公布|披露|宣布|确认|完成)\s*(?:本轮|本次|该轮)\s*(?:融资|募资|增资)/.test(disclosure)) return stripped;
-  const event = independentFinancing(lead, summary, day);
-  if (!event || nameKey(event.subject) !== nameKey(shorter)) return text;
+  // A statement about separate parties or transactions defeats corroboration.
+  const contradicts = passages.some((part) => DISTINCT_SUBJECT.test(part)
+    || AFFILIATION_DENIAL.test(part) || SEPARATE_FINANCINGS.test(part));
+  if (contradicts) return text;
   const titleEvent = independentFinancing(text, summary, day);
-  const titleStages = labelRuns(titleEvent?.stageText ?? text).flatMap(({ keys }) => keys);
-  const summaryStages = labelRuns(event.stageText).flatMap(({ keys }) => keys);
-  return titleStages.length === 1 && summaryStages.length === 1 && titleStages[0] === summaryStages[0] ? stripped : text;
+  if (!titleEvent) return text;
+  const titleStages = labelRuns(titleEvent.stageText).flatMap(({ keys }) => keys);
+  const disclosure = lead.slice(shorter.length).trimStart();
+  const event = independentFinancing(lead, summary, day);
+  const summaryStages = labelRuns(event?.stageText ?? disclosure).flatMap(({ keys }) => keys);
+  const titleAmount = exactFinancingAmount(titleEvent.financingObject);
+  const summaryAmount = exactFinancingAmount(event?.financingObject ?? disclosure);
+  if (titleAmount && summaryAmount && titleAmount !== summaryAmount) return text;
+  const sameStage = titleStages.length === 1 && summaryStages.length === 1 && titleStages[0] === summaryStages[0];
+  if (/^(?:公布|披露|宣布|确认|完成)\s*(?:本轮|本次|该轮)\s*(?:融资|募资|增资)/.test(disclosure)) {
+    return !summaryStages.length || sameStage ? stripped : text;
+  }
+  return event && nameKey(event.subject) === nameKey(shorter) && sameStage && titleAmount && titleAmount === summaryAmount
+    ? stripped : text;
 }
 
 const DESCRIPTOR = /^.*(?:旗下|子公司|孙公司|控股的|分拆的|孵化的|(?<=[一-鿿A-Za-z])(?:企业|品牌|公司|供应商|厂商|开发商|独角兽|服务商|平台|初创|新锐|明星))(?=[一-鿿A-Za-z「“"])/;

@@ -190,6 +190,14 @@ function hasAmountBoundary(text: string, { index, end }: LocatedAmount): boolean
   return !MONEY_PREFIX.test(left) && AMOUNT_TAIL.test(right);
 }
 
+/** A comparable point disclosure can corroborate the same reported round. */
+export function exactFinancingAmount(text: string): string | null {
+  const parsed = amountsIn(text);
+  const [amount] = parsed.amounts;
+  return parsed.amounts.length === 1 && amount?.tier === "exact" && amount.value !== null && hasAmountBoundary(parsed.text, amount)
+    ? amount.currency + ":" + amount.value : null;
+}
+
 const CLAUSE = /[,;。!|]|\s[-—–]\s/g;
 const AMOUNT_CONTEXT = /融资|募资|增资|募集资金|^(?:其中)?(?:金额|本轮金额)/;
 const CURRENT_DISCLOSURE = /^(?:本轮|本次|此次)\s*(?:(?:融资|募资|增资)(?:金额|额|规模)?|金额|规模)/;
