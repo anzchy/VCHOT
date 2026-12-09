@@ -1540,3 +1540,46 @@ test("explicit current funding disclosure takes priority over dated same-label a
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("a funding topic without an amount can change which transaction the next disclosure describes", async () => {
+  const cases: [string, string | null][] = [
+    ...[true, false].flatMap((hasDatedAmount) => ["，", "。"].flatMap((boundary) =>
+      ([
+        ["云湾科技完成A轮融资", true],
+        ["公司宣布完成B轮融资", false],
+        ["北湾科技宣布完成A轮融资", false],
+        ["北湾科技完成B轮融资", false],
+      ] as const).flatMap(([topic, sameTransaction]): [string, string | null][] => {
+        const first = hasDatedAmount ? `2025年12月A轮融资金额为${sameTransaction ? 2 : 1}亿元` : "融资事项见公告";
+        const readable = hasDatedAmount || boundary === "，";
+        const fallback = hasDatedAmount ? "1亿元" : null;
+        return [
+          [`${first}${boundary}${topic}，本轮融资金额为${sameTransaction ? 1 : 3}亿元。`, sameTransaction && readable ? "1亿元" : fallback],
+          [`${first}${boundary}${topic}，本轮融资金额未披露。`, sameTransaction ? null : fallback],
+        ];
+      }))),
+    ["2026年1月A轮融资金额为1亿元。公司完成B轮融资，本轮融资规模为3亿元。", "1亿元"],
+    ["2025年12月A轮融资金额为1亿元。北湾科技宣布完成新一轮融资，本轮融资金额为3亿元。", "1亿元"],
+    ["2025年12月A轮融资金额为1亿元。北湾科技本轮融资金额未披露，本轮融资金额为3亿元。", "1亿元"],
+    ["2025年12月A轮融资金额为2亿元。公司完成B轮融资，公司确认A轮融资，本轮融资金额为1亿元。", "1亿元"],
+    ["2025年12月A轮融资金额为2亿元。北湾科技完成B轮融资，云湾科技披露A轮融资，本轮融资金额为1亿元。", "1亿元"],
+    ["2025年12月A轮融资金额为2亿元。北湾科技完成A轮融资，云湾科技披露A轮融资，本轮融资金额未披露。", null],
+    ["2025年12月A轮融资金额为1亿元。北湾科技完成B轮融资，该公司完成A轮融资，本轮融资金额为3亿元。", "1亿元"],
+    ["2025年12月A轮融资金额为1亿元。公司否认完成B轮融资，本轮融资金额未披露。", null],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    const company = `溪屿${i}科技`;
+    ids.push(await publish({
+      at: "2026-01-03T02:00:00Z",
+      title: `${company}完成A轮融资`,
+      summary: summary.replaceAll("云湾科技", company),
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily("2026-01-03")).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
