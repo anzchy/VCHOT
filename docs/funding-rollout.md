@@ -10,7 +10,7 @@
 
 1. 先在开发资料上收尾解析器、回归和指标，协调 #46 的规则提交。独立采样人另取至少 20 条未用于调参的留出报道，独立盲标真传闻与易混淆反例，并补负面进展、汇总稿及它们的确认对照。记录 ID、原文链接、原样标题／摘要、发布时间及精度、来源、人工公司／轮次／字段、交易分组、标注人及待复核项。
 2. 在浏览评估输出之前做跨集合排重。同一笔交易的原稿、转载、后续披露和传闻／确认配对放在同一套内。检查已有开发集、历史留出集、已知回归和此前报告里已点名的样本，按 ID、归一化标题及交易证据排除重叠。独立标注有疑问先复核。样本或指标分母不足时，记录缺口，在首次开跑前完成补标。
-3. 固定候选的解析器 commit、门槛与指标定义、评估脚本、精确命令和独立标签快照的版本或摘要。评估必须实际调用候选的 `modules/funding/backend/merge.ts` 与其传闻、字段归属路径。现有 `scripts/eval-funding.ts` 读取 prototype，`--final` 只有登记到 r3 的集合；给新冻结集配好候选评估入口并用合成对照核对分母后再冻结，当前没有可直接跑的 r4 命令。
+3. 固定候选的解析器 commit、门槛与指标定义、评估脚本、精确命令和独立标签快照的版本或摘要。评估必须实际调用候选的 `modules/funding/backend/merge.ts` 与其传闻、字段归属路径。候选提交使用下文的[运行候选引擎评估](#运行候选引擎评估)命令。历史 `scripts/eval-funding.ts` 继续保留 prototype 的结果和复现命令。
 4. 对冻结候选只跑一次独立留出和各盲评集。保存逐条分类、字段、成员、合并行、分子／分母和通过结论，归档样本版本、日期、候选 SHA 和复核人。另外在**原 122 条全部报道**上重建，用人工真实轮次逐一核对所有多成员行，记录实际合并行分母及每一个跨真实轮次的错误。全量审计不能替代独立留出评估。
 5. 任一硬门槛失败或样本不足时保留灰度和解析提示。规则修改后先跑开发回归，再冻结新候选与新独立样本；已经看过结果的集合退出盲评。当前 #27 没有执行新冻结评估。
 
@@ -23,6 +23,37 @@
 | 负面进展和汇总建行 | 各为 0。按[既定口径](funding-rules.md#门槛)，负面进展与确认对照、汇总与单笔对照分别各至少 20 条。 |
 
 零容忍项发现一条错误即失败，缺少分母的其他结果标“样本不足”。**正式切换和去掉提示分开审批**。除独立留出硬门槛外，去掉“解析可能有误”还须留出召回 ≥90%、误拆 ≤10%（规则内拆分单列，分母沿用既定口径），以及上线后连续 14 天无读者反馈错并或错金额、每天抽查 10 行无错并。几天灰度观察作为切换证据单列。
+
+### 运行候选引擎评估
+
+评估入口使用 Node.js 24。先在候选工作树记录完整 HEAD SHA，把每套独立标注的 JSON 和预定报告路径交给执行人。预检只读原文与标注，核对类型、ID、同源同时间同文重复和金标可用分母，输出 `evidence.input.sha256`、`coverage`、`short`。跨套及与历史材料的交易级排重由样本负责人在冻结前完成。预检的可能分母与实际建行或读出后的分母分别记录。
+
+```bash
+node scripts/eval-funding-engine.ts --candidate "$candidate" --suite "$suite" \
+  --input "$fixture" --validate-only --output "$preflight"
+node scripts/eval-funding-engine.ts --candidate "$candidate" --suite "$suite" \
+  --input "$fixture" --input-sha256 "$fixture_sha256" --final --output "$report"
+```
+
+`$suite` 逐套取 `holdout`、`rumours`、`negatives`、`roundups`。从预检复制 `$fixture_sha256`。正式执行要求干净的候选工作树、相同的输入摘要和新的输出路径。报告含候选、Node 版本、输入摘要与适用硬门槛。进程退出码 2 表示命令或输入错误。成功产出 JSON 后以 `verdict` 判读，`warningRemoval` 另列留出集的召回和误拆门槛，线上观察证据另行归档。每套只运行一次正式评估。JSON 明细含原文标注与候选判读，应放在独立评估的证据目录。
+
+| 输入 `{ "items": [...] }` | 填写口径 |
+|---|---|
+| 每篇的 `id`、`title`、`summary`、`publishedAt`、`source` | 唯一 ID、发布标题、发布摘要（缺摘要填 `null`）、带时区的 ISO 时间或北京时间日期 `YYYY-MM-DD`、`{ "id": "...", "name": "..." }`。 |
+| `discoveredAt`、`dateOnly`、`revision`、`tags`、`composite` | 独立输入填写候选实际收到的发现时间、日期精度、发布版本、发布标签和复合范围。历史快照可用 `timelineAt`，缺少发现时间时沿用 `publishedAt`。兼容缺项时，版本默认为 1、标签为空、日期输入自动为仅日期，其他标记默认为 `false`。 |
+| 每篇的 `gold.kind` | `holdout` 支持 `confirmed`、`rumour`、`negative`、`roundup`。`rumours` 用真传闻及 `confirmed` 或 `negative` 易混淆对照，选填 `trap` 命名陷阱。`negatives` 和 `roundups` 分别用对应类型及 `confirmed` 对照。 |
+| 确认轮次及字段 | `gold.round` 是人工认定的真实交易 ID，同一轮的多篇文章复用该 ID。`gold.company` 为公司名（认可的等价名用 `/` 分隔），`gold.label` 为合并键（无标注轮次写 `未标注`），`gold.amount` 为金额原文或 `null`，`gold.investors` 为具名投资方数组（无填 `[]`）。省略字段记为缺标签。汇总稿套的单笔对照也填 `gold.company`。 |
+| 确认链接对照 | 真传闻和后续确认报道可填写同一 `gold.pair` 人工交易 ID。报告列出时间差、实际链接及 60 天窗内外报数。 |
+
+`detail.called` 是逐篇独立运行的分类、轮次和字段，供逐篇精度、正确填充和投资方召回计分。`confirmedRows` 和 `rumourRows` 来自整套输入分别经过生产合并，保留成员 ID、来源、合并键、末轮展示和确认链接。金额列同时给出生产选值及冲突披露；发布者为输入快照里的来源名。分组审计列出每个实际多成员行、成员的真实交易标注、错并及缺标注，真实交易分组列出缺行、误拆和规则内拆分。确认字段未标注时单列 `unevaluable`（存在读值）和 `missingGold`（缺金标）。有无法核对的读值时，该指标至多为样本不足。
+
+原 122 报道错并审计及 40 条开发子集是开放回归。分别以 `audit` 或 `dev` 运行，使用不同报告路径。
+
+```bash
+node scripts/eval-funding-engine.ts --candidate "$candidate" --suite audit \
+  --input tests/fixtures/funding/snapshot-2026-12-06.json \
+  --labels tests/fixtures/funding/labels.json --output "$audit_report"
+```
 
 ## 灰度发布、首次回填和回滚
 
