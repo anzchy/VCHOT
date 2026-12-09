@@ -205,15 +205,16 @@ function isShortNiCompany(name: string, summary: string, cornerQuoted = false): 
   const stem = name.slice(1);
   return SHORT_NI_COMPANY.test(name) && !NI_NAME_ACTION.test(stem)
     && !stem.includes("股份")
-    && (LEADING_NI_NAME_END.test(stem) || cornerQuoted || summaryNamesCompany(summary, name));
+    && (LEADING_NI_NAME_END.test(stem) || cornerQuoted || summaryNamesCompany(summary, name, true));
 }
 
 const RECOGNISABLE_NAME_END = new RegExp(`${COMPANY_NAME_END}$`);
 const COMPANY_QUOTE = /「([^」]{2,30})」|[“"]([^”"]{2,30})[”"]/;
 const SUMMARY_NAME_BOUNDARY = /^(?:$|[，,。；;（(」”"：:]|成立|总部|位于|是一(?:家|个)|专注|致力)/;
 const REPORTING_VERB = /^(?:宣布|表示|称)/;
+const LEADING_NAME_DEFINITION = /^(?:成立|总部|位于|是一家|专注|致力)/;
 
-function summaryNamesCompany(summary: string, name: string): boolean {
+function summaryNamesCompany(summary: string, name: string, leading = false): boolean {
   if (NI_NAME_ACTION.test(name.replace("拟", ""))) return false;
   let from = 0;
   while (true) {
@@ -221,8 +222,9 @@ function summaryNamesCompany(summary: string, name: string): boolean {
     if (at < 0) return false;
     const left = summary[at - 1];
     const right = summary.slice(at + name.length).trimStart();
-    const independent = SUMMARY_NAME_BOUNDARY.test(right)
-      || (REPORTING_VERB.test(right) && RECOGNISABLE_NAME_END.test(name));
+    const independent = leading
+      ? LEADING_NAME_DEFINITION.test(right) || (left === "「" && right.startsWith("」"))
+      : SUMMARY_NAME_BOUNDARY.test(right) || (REPORTING_VERB.test(right) && RECOGNISABLE_NAME_END.test(name));
     if ((!left || /[\s，,。；;：:（(「“"]/.test(left)) && independent) return true;
     from = at + name.length;
   }
