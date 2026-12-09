@@ -886,3 +886,22 @@ test("an ambiguous bare investor never consumes either distinct bilingual invest
   assert.deepEqual(new Map((await daily()).rows.map(({ id, company, investors }) =>
     [id, { company, investors: [...investors].sort() }])), expected);
 });
+
+test("the scoped investor object survives a summary-derived stage and an initial company reference", async () => {
+  const at = "2026-01-03T05:00:00Z";
+  const cases = [
+    ["木篱材料", "完成融资", "木篱材料", "7亿元", ["澄溪资本"]],
+    ["霜汀材料", "完成B轮融资", "该公司", "7亿元", ["澄溪资本"]],
+    ["桦屿材料", "完成B轮融资", "另一家公司", null, []],
+    ["青池材料", "完成B轮融资", "雾江科技完成A轮融资， 该公司", null, []],
+  ] as const;
+  const expected = new Map();
+  for (const [company, verb, subject, amount, investors] of cases) {
+    const id = await publish({ at, title: company + verb,
+      summary: subject + "获得由石溪医药C轮投资方澄溪资本领投的7亿元B轮融资。" });
+    expected.set(id, { company, roundKey: "B", amount, investors });
+  }
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily()).rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }])), expected);
+});
