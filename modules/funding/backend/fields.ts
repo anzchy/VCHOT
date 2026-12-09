@@ -742,10 +742,13 @@ const DATED_ROUND_TOPIC = new RegExp(String.raw`^(?:(?:19|20)\d{2}\s*年\s*)?${F
 
 const DATED_FUNDING_AMOUNT = new RegExp("^\\s*(?:" + CANDIDATE.source + ")?\\s*$");
 
+const DATED_SETTLEMENT = /^(?:已(?:经)?\s*(?:完成\s*)?|完成\s*)交割$/;
+
 function datedInvestorRound(clause: string): string | undefined {
   const topic = DATED_ROUND_TOPIC.exec(clause);
   if (!topic) return undefined;
   const predicate = clause.slice(topic[0].length);
+  if (DATED_SETTLEMENT.test(predicate)) return topic[1];
   const event = FUNDING_TOPIC.exec(predicate);
   if (event && COMPLETED_FINANCING.test(event.groups?.action ?? "")
     && DATED_FUNDING_AMOUNT.test(predicate.slice(event[0].length))) return topic[1];
