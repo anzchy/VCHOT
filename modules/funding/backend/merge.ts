@@ -320,7 +320,7 @@ function dealClause(title: string, summary = ""): string {
   const previous = clauses[index - 1];
   if (previous && /[,，]$/.test(text.slice(0, text.indexOf(first)).trimEnd())
       && (doneIn(first)?.index === 0 || /^公布/.test(first))
-      && !UNNAMED_SUBJECT.test(previous) && RECOGNISABLE_NAME_END.test(previous)) {
+      && !UNNAMED_SUBJECT.test(previous) && LEADING_NI_NAME_END.test(previous)) {
     return previous + " " + first;
   }
   if (negativeProgress(first) || FUNDING_COUNT_LEAD.test(first)) {
