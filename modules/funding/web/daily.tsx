@@ -2,24 +2,20 @@
 import { data, redirect, useLoaderData } from "react-router";
 import { displayTagIn } from "@aihot/contracts/taxonomy";
 import { monthDay, monthDayEn } from "@aihot/contracts/time";
-import { monthDayTime } from "@aihot/web/lib/format";
 import { pagePathname } from "@aihot/web/lib/api.server";
 import { grayGet, GRAY_HEADERS } from "@aihot/web/lib/admin.server";
-import { L, localeOf, translator, useLocale, useT, zh } from "@aihot/web/lib/i18n";
+import { L, localeOf, translator, useLocale, useT } from "@aihot/web/lib/i18n";
 import { Link, useNavigate } from "@aihot/web/lib/link";
-import { pageMeta } from "@aihot/web/lib/seo";
+import { listPath, pageMeta } from "@aihot/web/lib/seo";
 import { buttonClass, Select } from "@aihot/web/components/ui/Controls";
 import { EmptyState } from "@aihot/web/components/ui/Page";
 import { PillTabs } from "@aihot/web/components/ui/Tabs";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import type { Screen } from "@aihot/web/components/shell/screens";
-import type { FundingWindow, FundingWindowRow } from "../contract.ts";
+import type { FilteredFundingWindow, FundingWindow, FundingWindowRow } from "../contract.ts";
+import { FUNDING_BUCKETS, FUNDING_SECTORS, readFundingFilters, type FundingFilters } from "../filters.ts";
 import { fundingKey, FUNDING_WINDOWS, type FundingWindowKind } from "../windows.ts";
-
-const BUCKET_EN: Record<string, string> = {
-  [zh("种子/天使")]: "Seed / angel", "Pre-A": "Pre-A", [zh("A轮")]: "Series A", [zh("B轮")]: "Series B",
-  [zh("C轮及以后")]: "Series C and later", [zh("战略融资")]: "Strategic", "Pre-IPO": "Pre-IPO", [zh("未标注")]: "Unspecified",
-};
+import { BUCKET_EN, FundingCards, FundingDate, FundingDisclosures, FundingRound } from "./Cards.tsx";
 
 const TITLES = {
   daily: L("融资日报", "Funding daily"),
@@ -32,6 +28,7 @@ const TABS = {
   monthly: L("月", "Month"),
 } as const;
 const previewPath = (kind: FundingWindowKind, key?: string) => `/preview/${kind}${key ? `/${key}` : ""}`;
+const filterQuery = ({ round, sector }: FundingFilters) => ({ round: round.join(","), sector: sector.join(",") });
 
 function kindOf(path: string) {
   const name = path.split("/")[2]?.toLowerCase();
@@ -46,14 +43,16 @@ export async function loader({ request, params }: { request: Request; params: { 
   if (!kind) throw data({ message: "not_found" }, { status: 404 });
 
   const key = kind === "daily" && params.key === "archive" ? undefined : params.key;
-  const query = key === undefined ? "" : `?${new URLSearchParams({ key })}`;
-  const answer = await grayGet<FundingWindow>(request, `/api/funding/${kind}${query}`);
+  const url = new URL(request.url);
+  const { round, sector } = readFundingFilters({ round: url.searchParams.get("round"), sector: url.searchParams.get("sector") });
+  const filters = { round, sector };
+  const answer = await grayGet<FilteredFundingWindow>(request, listPath(`/api/funding/${kind}`, { key, ...filterQuery(filters) }));
   // Keep aliases behind preview access too, so an anonymous request never learns their destinations.
   const path = previewPath(kind, key === undefined ? undefined : answer.window.key);
   if (pathname !== path) {
-    return redirect(path + new URL(request.url).search, { status: 301, headers: headers() });
+    return redirect(path + url.search, { status: 301, headers: headers() });
   }
-  return data({ ...answer, explicit: key !== undefined, path }, { headers: GRAY_HEADERS });
+  return data({ ...answer, explicit: key !== undefined, path, filters }, { headers: GRAY_HEADERS });
 }
 
 export const headers = () => ({ ...GRAY_HEADERS, "X-Robots-Tag": "noindex, nofollow" });
@@ -68,8 +67,8 @@ export function meta({ location, loaderData }: { location: { pathname: string };
   return pageMeta({ locale, title: t(`${zh}（预览）`, `${en} (preview)`), path: loaderData.path, noindex: true, nofollow: true });
 }
 
-function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boolean } }) {
-  const { window: { kind, key, end }, day, previousDisclosureDay, requestedDay, availableKeys, explicit } = answer;
+function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boolean; filters: FundingFilters } }) {
+  const { window: { kind, key, end }, day, previousDisclosureDay, requestedDay, availableKeys, explicit, filters } = answer;
   const t = useT();
   const navigate = useNavigate();
   const anchor = day ?? (end < requestedDay ? end : requestedDay);
@@ -77,12 +76,14 @@ function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boo
   const newer = availableKeys.findLast((k) => k > key);
   const button = buttonClass("secondary", "sm");
   const available = availableKeys.includes(key);
+  const toWindow = (candidate: FundingWindowKind, selected?: string) =>
+    listPath(previewPath(candidate, selected), filterQuery(filters));
 
   function tabPath(candidate: FundingWindowKind) {
     if (candidate === "daily" && kind !== "daily" && day === null) {
-      return previewPath(candidate, previousDisclosureDay ?? undefined);
+      return toWindow(candidate, previousDisclosureDay ?? undefined);
     }
-    return previewPath(candidate, candidate === kind && !explicit ? undefined : fundingKey(candidate, anchor));
+    return toWindow(candidate, candidate === kind && !explicit ? undefined : fundingKey(candidate, anchor));
   }
 
   return (
@@ -94,7 +95,7 @@ function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boo
       }))} active={kind} layoutId="funding-window-tabs" size="sm" label={t("融资时间范围", "Funding period")} />
       {(availableKeys.length > 0 || explicit) && (
         <nav className="flex flex-wrap items-center gap-2" aria-label={t("融资窗口翻页", "Browse funding windows")}>
-          {older && <Link className={button} to={previewPath(kind, older)}>{t("上一个", "Previous")}</Link>}
+          {older && <Link className={button} to={toWindow(kind, older)}>{t("上一个", "Previous")}</Link>}
           {availableKeys.length > 0 && (
             <form
               key={key}
@@ -103,7 +104,7 @@ function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boo
                 event.preventDefault();
                 const selected = new FormData(event.currentTarget).get("key");
                 if (typeof selected === "string" && availableKeys.includes(selected)) {
-                  void navigate(previewPath(kind, selected));
+                  void navigate(toWindow(kind, selected));
                 }
               }}
             >
@@ -119,11 +120,57 @@ function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boo
               <button className={button} type="submit">{t("前往", "Go")}</button>
             </form>
           )}
-          {newer && <Link className={button} to={previewPath(kind, newer)}>{t("下一个", "Next")}</Link>}
-          {explicit && <Link className={button} to={previewPath(kind)}>{t("回到最新", "Back to latest")}</Link>}
+          {newer && <Link className={button} to={toWindow(kind, newer)}>{t("下一个", "Next")}</Link>}
+          {explicit && <Link className={button} to={toWindow(kind)}>{t("回到最新", "Back to latest")}</Link>}
         </nav>
       )}
     </div>
+  );
+}
+
+function FundingFilterForm({ path, filters }: { path: string; filters: FundingFilters }) {
+  const t = useT();
+  const locale = useLocale();
+  const navigate = useNavigate();
+  const active = filters.round.length > 0 || filters.sector.length > 0;
+  const checkbox = "flex min-h-11 items-center gap-2 text-ui-label text-ink-2 lg:min-h-8";
+  return (
+    <details className="mt-3 border-y border-line-soft">
+      <summary className="cursor-pointer py-3 font-semibold text-ink">{t("筛选轮次和赛道", "Filter rounds and sectors")}</summary>
+      <form className="space-y-3 pb-4" onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        const selections = readFundingFilters({ round: form.getAll("round").join(","), sector: form.getAll("sector").join(",") });
+        void navigate(listPath(path, filterQuery(selections)));
+      }}>
+        <fieldset>
+          <legend className="text-ui-label font-semibold">{t("轮次", "Rounds")}</legend>
+          <div className="flex flex-wrap gap-x-4">
+            {FUNDING_BUCKETS.map((bucket) => (
+              <label key={bucket} className={checkbox}>
+                <input className="accent-accent" name="round" type="checkbox" value={bucket} defaultChecked={filters.round.includes(bucket)} />
+                {t(bucket, BUCKET_EN[bucket])}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend className="text-ui-label font-semibold">{t("赛道", "Sectors")}</legend>
+          <div className="flex flex-wrap gap-x-4">
+            {FUNDING_SECTORS.map((sector) => (
+              <label key={sector} className={checkbox}>
+                <input className="accent-accent" name="sector" type="checkbox" value={sector} defaultChecked={filters.sector.includes(sector)} />
+                {displayTagIn(sector, locale)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className={buttonClass("primary", "sm")}>{t("应用筛选", "Apply filters")}</button>
+          {active && <Link to={path} className={buttonClass("secondary", "sm")}>{t("清除筛选", "Clear filters")}</Link>}
+        </div>
+      </form>
+    </details>
   );
 }
 
@@ -135,7 +182,7 @@ function FundingTable({ rows, requestedDay }: { rows: FundingWindowRow[]; reques
     L("日期", "Date"), L("金额", "Amount"), L("投资方", "Investors"), L("来源", "Sources"),
   ];
   return (
-    <div role="region" aria-label={t("融资轮次表", "Funding rounds")} tabIndex={0} className="overflow-x-auto">
+    <div role="region" aria-label={t("融资轮次表", "Funding rounds")} tabIndex={0} className="hidden overflow-x-auto lg:block">
       <table className="w-full min-w-[680px] table-fixed text-start text-ui-body-sm wrap-anywhere">
         <colgroup>
           <col className="w-[15%]" />
@@ -163,30 +210,15 @@ function FundingTable({ rows, requestedDay }: { rows: FundingWindowRow[]; reques
                 )}
               </td>
               <td>{row.summary ?? "—"}</td>
-              <td>
-                {row.roundKey === zh("未标注") ? t("轮次未标注", "Round unspecified") : row.roundLabel}
-                {row.roundKey === zh("未标注") && row.filterBucket !== zh("未标注") && (
-                  <p className="mt-1 text-ui-caption-lg text-ink-4">{t(`${row.filterBucket}（标签来自模型）`, `${BUCKET_EN[row.filterBucket]} (model label)`)}</p>
-                )}
-              </td>
+              <td><FundingRound row={row} /></td>
               <td>{row.sectors.map((sector) => displayTagIn(sector, locale)).join(t("、", ", ")) || "—"}</td>
-              <td>
-                <time className="mono" dateTime={row.dateOnly ? row.disclosedOn : row.publishedAt}>
-                  {row.dateOnly ? t(monthDay(row.disclosedOn, requestedDay), monthDayEn(row.disclosedOn, requestedDay)) : monthDayTime(row.publishedAt, locale)}
-                </time>
-              </td>
+              <td><FundingDate row={row} requestedDay={requestedDay} /></td>
               <td>
                 <span className="whitespace-pre-wrap">{row.amount ?? t("未披露", "Undisclosed")}</span>
                 {row.amountDisclosures.length > 0 && (
                   <details className="mt-1 text-ui-caption-lg">
                     <summary className="cursor-pointer text-accent">{t("多源口径不一", "Reports disagree")}</summary>
-                    <ul className="mt-1 space-y-1">
-                      {row.amountDisclosures.map(({ articleId, publisher, amount }) => (
-                        <li key={articleId}>
-                          <Link to={`/items/${articleId}`} className="whitespace-pre-wrap hover:text-accent">{publisher} · {amount}</Link>
-                        </li>
-                      ))}
-                    </ul>
+                    <FundingDisclosures row={row} />
                   </details>
                 )}
               </td>
@@ -211,7 +243,9 @@ function FundingTable({ rows, requestedDay }: { rows: FundingWindowRow[]; reques
 
 export default function FundingWindowPreview() {
   const answer = useLoaderData<typeof loader>();
-  const { requestedDay, day, window, count, rows, explicit } = answer;
+  const { requestedDay, day, window, count, rows, explicit, filters, path } = answer;
+  const active = filters.round.length > 0 || filters.sector.length > 0;
+  const view = listPath(path, filterQuery(filters));
   const t = useT();
   const { zh: zhTitle, en } = TITLES[window.kind];
   const label = window.kind === "daily"
@@ -237,13 +271,26 @@ export default function FundingWindowPreview() {
               "Preview. Parsing may be wrong. Check the original report.")}
           </p>
           <FundingNavigation answer={answer} />
+          <FundingFilterForm key={view} path={path} filters={filters} />
+          {active && (
+            <p role="status" className="mt-2 text-ui-label text-ink-3">
+              {t(`筛选后 ${rows.length} 笔`, `${rows.length} matching ${rows.length === 1 ? "round" : "rounds"}`)}
+            </p>
+          )}
         </header>
         {rows.length === 0 ? (
           <div className="card">
-            <EmptyState title={t("还没有融资轮次", "No funding rounds yet")}>{t("所选时段没有融资轮次。", "There are no funding rounds in this period.")}</EmptyState>
+            {active && count > 0
+              ? <EmptyState title={t("没有符合筛选的融资轮次", "No matching funding rounds")}>
+                  <Link to={path} className="text-accent hover:underline">{t("清除筛选", "Clear filters")}</Link>
+                </EmptyState>
+              : <EmptyState title={t("还没有融资轮次", "No funding rounds yet")}>{t("所选时段没有融资轮次。", "There are no funding rounds in this period.")}</EmptyState>}
           </div>
         ) : (
-          <FundingTable rows={rows} requestedDay={requestedDay} />
+          <>
+            <FundingTable rows={rows} requestedDay={requestedDay} />
+            <FundingCards key={view} rows={rows} requestedDay={requestedDay} />
+          </>
         )}
       </div>
     </>

@@ -42,3 +42,8 @@ export interface FundingWindow {
   count: number;
   rows: FundingWindowRow[];
 }
+
+export interface FilteredFundingWindow extends FundingWindow {
+  /** Matching rows; count, navigation and any window summary describe the full window. */
+  filteredCount: number;
+}

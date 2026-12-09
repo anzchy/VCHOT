@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium, webkit, expect, type Browser, type Page } from "@playwright/test";
 import type { ReportDetail, ReportKind } from "@aihot/contracts/reports";
+import type { FilteredFundingWindow } from "../../../modules/funding/contract.ts";
 import { FIXTURE_AT as at, fakeApi, itemDetail, startWebServer, visit, type WebServer } from "./web-server.ts";
 
 const longText = "查看完整说明 https://example.org/announcements/" + "a".repeat(100) + "。";
@@ -19,9 +20,27 @@ const article = itemDetail({
   id: "fit", title: "宽度检查文章", topics: [{ slug: "fixture-topic", name: "固定主题" }], outline,
   body: { zh: outline.map((o) => `<h2 id="${o.id}">${o.text}</h2><p>${"固定正文。".repeat(40)}</p>`).join(""), original: null, zhKind: "original", complete: true },
 });
+const funding: FilteredFundingWindow = {
+  requestedDay: "2026-10-15", day: "2026-10-15", previousDisclosureDay: null,
+  window: { kind: "daily", key: keys.daily, start: keys.daily, end: keys.daily },
+  availableKeys: [keys.daily], count: 1, filteredCount: 1, rows: [{
+    id: "funding-width", title: longTitle, company: "图南装备", summary: longText,
+    disclosedOn: keys.daily, publishedAt: at, dateOnly: true,
+    source: { name: "创投测试源" }, roundLabel: "A轮", roundKey: "A", filterBucket: "A轮",
+    publishers: ["创投测试源", longTitle], amount: "1亿元", amountTier: "exact", amountDisclosures: [],
+    investors: [longTitle], sectors: ["半导体", "航空航天"], supplementedOn: null,
+  }],
+};
 
-const api = fakeApi((url) => {
+const api = fakeApi((url, res, req) => {
   const path = url.pathname;
+  if (path === "/api/admin/preview" || path === "/api/funding/daily") {
+    if (req.headers.cookie !== "funding-width=yes") {
+      res.statusCode = 401;
+      return { code: "unauthorized" };
+    }
+    return path === "/api/admin/preview" ? { name: "Previewer" } : funding;
+  }
   if (path === "/api/site/items/fit") return article;
   if (path === "/api/site/topics") return { groups: [], topics: [] };
   if (path === "/api/site/hot") return { computedAt: at, windowHours: 48, entries: [] };
@@ -55,7 +74,7 @@ before(async () => {
 after(async () => { await chrome?.close(); await safari?.close(); await web?.stop(); });
 
 /** Each page with what widened it: a report's long lead, and an article with its other reports open. */
-const PAGES: Array<{ path: string; ready: (page: Page, width: number) => Promise<void> }> = [
+const PAGES: Array<{ path: string; preview?: boolean; ready: (page: Page, width: number) => Promise<void> }> = [
   ...["daily", "weekly", "monthly"].map((kind) => ({
     path: `/${kind}`,
     ready: async (page: Page) => {
@@ -84,6 +103,19 @@ const PAGES: Array<{ path: string; ready: (page: Page, width: number) => Promise
       await expect(page.getByRole("link", { name: longTitle })).toBeVisible();
     },
   },
+  {
+    path: "/preview/daily",
+    preview: true,
+    ready: async (page, width) => {
+      await expect(page.getByRole("heading", { name: "融资日报（预览）" })).toBeVisible();
+      if (width >= 700) {
+        await expect(page.getByRole("columnheader", { name: "来源" })).toBeVisible();
+      } else {
+        await page.getByRole("button", { name: "图南装备" }).click();
+        await expect(page.getByRole("dialog", { name: "图南装备" })).toBeVisible();
+      }
+    },
+  },
 ];
 
 /**
@@ -105,13 +137,20 @@ function pastEdge(width: number): string[] {
   ];
 }
 
-for (const engine of ["Chromium", "WebKit"] as const) test(`${engine}: pages stay within the screen at 320, 393, 669, 711 and 941 pixels`, async () => {
-  for (const width of [393, 320, 669, 711, 941]) {
+for (const engine of ["Chromium", "WebKit"] as const) test(`${engine}: pages stay within the screen at 320 through 1280 pixels`, async () => {
+  for (const width of [393, 320, 669, 711, 941, 1280]) {
     const context = await (engine === "Chromium" ? chrome : safari).newContext({ viewport: { width, height: 873 }, isMobile: width < 941, reducedMotion: "reduce" });
     try {
       const page = await context.newPage();
-      for (const { path, ready } of PAGES) {
+      for (const { path, preview, ready } of PAGES) {
+        if (width === 1280 && !preview) continue;
+        if (preview) await context.addCookies([{ url: web.origin, name: "funding-width", value: "yes" }]);
         await visit(page, web.origin + path);
+        if (path === "/daily" && (width === 320 || width === 711)) {
+          const nav = page.getByRole("navigation", { name: width === 320 ? "底部导航" : "主导航", exact: true }).filter({ visible: true });
+          const label = nav.getByRole("link", { name: "日报", exact: true }).getByText("日报", { exact: true });
+          assert.ok(await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `daily tab label at ${width}px`);
+        }
         await ready(page, width);
         assert.deepEqual(await page.evaluate(pastEdge, width), [], `${path} at ${width}px`);
       }

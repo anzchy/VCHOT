@@ -271,6 +271,10 @@ test("phone funding details open by keyboard and return focus after Escape or cl
     await sheet.getByRole("link", { name: "查看确认报道" }).waitFor();
     const focused = await sheet.evaluate((element) => element.contains(document.activeElement));
     assert.equal(focused, true);
+    for (const key of ["Tab", "Shift+Tab", "Tab"]) {
+      await page.keyboard.press(key);
+      assert.equal(await sheet.evaluate((element) => element.contains(document.activeElement)), true);
+    }
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
     assert.equal(await company.evaluate((element) => element === document.activeElement), true);
@@ -282,6 +286,38 @@ test("phone funding details open by keyboard and return focus after Escape or cl
     await sheet.getByRole("button", { name: "关闭", exact: true }).click();
     await sheet.waitFor({ state: "hidden" });
     assert.equal(await sources.evaluate((element) => element === document.activeElement), true);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("applying filters by keyboard updates the address and a reload keeps the result", async () => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 840 } });
+    await context.addCookies([{ url: web.origin, name: "funding-previewer", value: "yes" }]);
+    const page = await context.newPage();
+    await visit(page, `${web.origin}/preview/weekly/2025-W01`);
+    const table = page.getByRole("table");
+    await table.getByRole("link", { name: "溪湾装备" }).waitFor();
+    const expand = page.getByText("筛选轮次和赛道", { exact: true });
+    await expand.press("Enter");
+    await page.getByRole("checkbox", { name: "A轮", exact: true }).press("Space");
+    await page.getByRole("checkbox", { name: "B轮", exact: true }).press("Space");
+    await page.getByRole("checkbox", { name: "半导体", exact: true }).press("Space");
+    await page.getByRole("button", { name: "应用筛选" }).press("Enter");
+    await page.waitForURL((url) => url.searchParams.get("round") === "A轮,B轮" && url.searchParams.get("sector") === "半导体");
+    await page.reload();
+    await table.getByRole("link", { name: "星河公司" }).waitFor();
+    assert.equal(await table.getByRole("link", { name: "溪湾装备" }).count(), 0);
+    await expand.press("Enter");
+    assert.equal(await page.getByRole("checkbox", { name: "半导体", exact: true }).isChecked(), true);
+    await page.getByRole("link", { name: "清除筛选" }).press("Enter");
+    await page.waitForURL((url) => !url.search);
+    await table.getByRole("link", { name: "溪湾装备" }).waitFor();
+
+    await table.getByText("多源口径不一", { exact: true }).first().press("Enter");
+    await table.getByRole("link", { name: "补充测试源 · 3亿元" }).first().waitFor();
   } finally {
     await browser.close();
   }
