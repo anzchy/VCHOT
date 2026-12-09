@@ -396,8 +396,10 @@ const CAPITAL_ROUND_SUBJECT = new RegExp(String.raw`^${CAPITAL_ROUNDS}(?:融资|
 const COMPLETED_FUNDRAISE = String.raw`(?:完成|获得|获)(?:[约近]?[\d.数一二三四五六七八九十百千万亿]+\s*(?:元|美元)\s*)?(?:${CAPITAL_ROUNDS}(?:融资|募资|$)|融资|募资)`;
 const CAPITAL_COMPLETION = new RegExp(String.raw`^(?:先后|先|接连|随后|仅|只)?\s*(?:已(?:经)?(?:完成)?增资|(?:已(?:经)?|正式|成功)?\s*(?:(?:完成)?(?:${CAPITAL_INCREASE}|增资扩股)|完成增资|收(?:到)?[^，,。；;]{0,24}增资款|${COMPLETED_FUNDRAISE}))`, "i");
 const ROUND_COMPLETED = /^(?:已(?:经)?|正式|成功)?\s*(?:完成(?:融资|募资|交割)?|交割|落地)$/;
-const ROUND_ACTION = String.raw`(?:融资|募资|融(?=$)|增资|交割|完成(?:${CAPITAL_ROUNDS}(?:融资|募资)?|融资|募资|交割|$))`;
-const ROUND_PENDING = new RegExp(String.raw`^(?:(?:仍|尚|还|目前|在|正|处于)\s*)*(?:洽谈|商谈|谈判|筹备(?=$|${ROUND_ACTION})|(?:拟|计划)(?:于[^，,。；;]{1,12}?)?\s*${ROUND_ACTION}|(?:未(?:能)?|待)\s*${ROUND_ACTION})`, "i");
+const ROUND_TRANSACTION = String.raw`(?:融资|募资|融(?=$)|增资|交割)`;
+const ROUND_ACTION = String.raw`(?:${ROUND_TRANSACTION}|(?:完成|启动)(?:${CAPITAL_ROUNDS}(?:融资|募资)?|(?:本次|本轮|此次|此轮)?${ROUND_TRANSACTION})|完成$)`;
+const ROUND_TIMING = String.raw`(?:于[\d〇零一二两三四五六七八九十百年月日号旬季度周上下中本今明去近期底末初内前后节春\s]{1,16})?`;
+const ROUND_PENDING = new RegExp(String.raw`^(?:(?:仍|尚|还|目前|在|正|处于)\s*)*(?:洽谈|商谈|谈判|筹备(?:阶段|中)?(?=$|${ROUND_ACTION})|(?:拟|计划)${ROUND_TIMING}\s*${ROUND_ACTION}|(?:未(?:能)?|待)\s*${ROUND_ACTION})`, "i");
 const CAPITAL_PROPOSAL = /^\s*(?:的)?(?:计划|方案|意向|协议|申请)/;
 const CAPITAL_TOPIC = /融资|募资|增资|发(?:行)?新股|新增股份|新增股权|划拨|转让|投资|原股东|关联(?:方|公司|企业)/;
 const NON_PARTICIPANT = /^(?:投资方|原股东)(?:未|没有|不)参与/;
@@ -460,12 +462,14 @@ function directedCapitalEvidence(summary: string, recipient: string, roundKey: s
     }
     if (!clause || NON_PARTICIPANT.test(clause)) continue;
     // A generic 公司 inherits the active subject instead of switching back after another issuer.
-    if (CURRENT_CAPITAL_DEAL.test(clause)) {
+    const currentBeforeSubject = CURRENT_CAPITAL_DEAL.test(clause);
+    if (currentBeforeSubject) {
       current = true;
       clause = clause.replace(CURRENT_CAPITAL_DEAL, "");
     }
     clause = clause.replace(CAPITAL_SUBJECT, "");
-    if (CURRENT_CAPITAL_DEAL.test(clause)) {
+    const currentAfterSubject = CURRENT_CAPITAL_DEAL.test(clause);
+    if (currentAfterSubject) {
       current = true;
       clause = clause.replace(CURRENT_CAPITAL_DEAL, "");
     }
@@ -489,6 +493,9 @@ function directedCapitalEvidence(summary: string, recipient: string, roundKey: s
     if (reportedRounds.length && roundKey !== "未标注") {
       if (reportedRounds.includes(roundKey)) finalRoundStatus = pending ? "pending" : "completed";
       else if (completion) otherRoundCompleted = true;
+    } else if (pending && !reportedRounds.length
+        && (currentBeforeSubject || currentAfterSubject || /(?:本次|本轮|此次|此轮)(?:融资|募资|交割)/.test(predicate))) {
+      finalRoundStatus = "pending";
     } else if (completion) {
       completionWithoutRound = true;
     }
