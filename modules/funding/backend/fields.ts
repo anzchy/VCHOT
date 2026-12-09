@@ -225,6 +225,7 @@ const GENERIC_NAMES = new Set([
   "美元基金", "人民币基金", "双币基金", "主权基金", "国资背景基金", "国有产业基金", "社会资本", "国有资本", "国家队",
   "国资", "国企", "国资平台", "国资机构", "国有企业", "券商", "上市公司", "政府",
   "当地国资平台", "市级引导基金", "省级母基金", "行业龙头企业", "核心团队", "其关联方",
+  "高管", "团队", "公司", "员工", "境内", "境外",
   "老股东", "原股东", "新股东", "现有股东", "原有股东", "股东", "管理层", "公司管理层", "创始团队", "员工持股平台",
 ]);
 const GENERIC_PREFIX = /^(?:(?:某|多家|数家|一家|几家|若干|多位|几位|其他|部分|一线|知名|头部|国际|境内|境外|国内|海外|地方|市属|区属|省属|中东)\s*)+/;
@@ -337,8 +338,11 @@ function* organizations(candidate: string): Generator<string> {
     const left = text.slice(0, join.index).trim();
     const right = text.slice(join.index + join[0].length).trim();
     if (!left || !right || BARE_ORGANIZATION_KIND.test(right)) continue;
+    const weakJoin = join[0] === "和" || join[0] === "及";
+    if (weakJoin && REGION_NOTE.test(left)) continue;
+    if (weakJoin && (genericInvestor(left) || genericInvestor(right.replace(/^旗下/, "")))) return;
     const first = investorName(left);
-    const shortNamesAllowed = join[0] === "和" || join[0] === "及";
+    const shortNamesAllowed = weakJoin && !ORGANIZATION_END.test(right);
     if (!(first ? shortNamesAllowed || strongName(first) : excludedParty(left))) continue;
     const rest = [...organizations(right)];
     if (!(rest.length ? shortNamesAllowed || rest.every(strongName) : excludedParty(right))) continue;

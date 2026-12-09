@@ -526,7 +526,7 @@ test("audit investor probes require a named organization in an explicit investme
     ["老股东红杉中国、高瓴持续加注。", ["红杉中国", "高瓴"]],
     ["新股东包括红杉中国。", ["红杉中国"]],
     ["本轮引入战略投资者红杉中国。", ["红杉中国"]],
-    ["由红杉中国及旗下基金领投。", ["红杉中国"]],
+    ["由红杉中国及旗下基金领投。", []],
     ["由上海市国资委领投。", ["上海市国资委"]],
     ["由广东省粤科金融集团领投。", ["广东省粤科金融集团"]],
     ["由江苏省政府投资基金领投。", ["江苏省政府投资基金"]],
@@ -565,7 +565,7 @@ test("audit investor probes require a named organization in an explicit investme
     ["由红杉中国领投，公司创始人兼CEO李四表示资金将用于研发。", ["红杉中国"]],
     ["此次融资由深创投领投，北京国资跟投。", ["深创投"]],
     ["此次融资由红杉中国领投，3亿元B轮正在洽谈。", ["红杉中国"]],
-    ["投资方包括长鑫芯越及产业链项目直接股权投资、具身智能相关方。", ["长鑫芯越"]],
+    ["投资方包括长鑫芯越及产业链项目直接股权投资、具身智能相关方。", []],
     ["同创伟业作为老股东继续追加，北京一轻控股作为产业战略投资方参与。", ["同创伟业", "北京一轻控股"]],
     ["由千骥资本领投、多家全球知名创投机构跟投。", ["千骥资本"]],
     ["由上海国投、合肥产投、南京创投基金、元禾原点、金沙江联合资本共同领投。", ["上海国投", "合肥产投", "南京创投基金", "元禾原点", "金沙江联合资本"]],
@@ -954,7 +954,7 @@ test("recognized list tails leave every named investor and generic parties stay 
     ["由行业龙头企业领投", []],
     ["由公司管理层牵头", []],
     ["由核心团队跟投", []],
-    ["由红杉中国及其关联方领投", ["红杉中国"]],
+    ["由红杉中国及其关联方领投", []],
     ["由其关联方参与", []],
     ["由北京市政府引导基金、南京创投基金领投", ["北京市政府引导基金", "南京创投基金"]],
   ];
@@ -995,5 +995,36 @@ test("history and a first-tranche receipt do not become the current round amount
   assert.deepEqual(cases.flatMap(([summary, expected], i) => {
     const actual = rows.get(ids[i]!)?.amount;
     return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
+
+test("weak investor joins preserve organization names and reject generic co-parties", async () => {
+  const cases: [string, string[]][] = [
+    ["由中信和业投资有限公司领投", ["中信和业投资有限公司"]],
+    ["由国投和谐成长基金领投", ["国投和谐成长基金"]],
+    ["由华控和谐基金领投", ["华控和谐基金"]],
+    ["由国新和谐基金领投", ["国新和谐基金"]],
+    ["由深圳和而泰领投", ["深圳和而泰"]],
+    ["由高管和员工持股平台跟投", []],
+    ["由团队和员工持股平台跟投", []],
+    ["由公司和员工持股平台跟投", []],
+    ["由境内和境外投资人共同认购", []],
+    ["由高瓴和高管跟投", []],
+    ["由员工和小米参投", []],
+    ["由红杉中国领投，公司和员工持股平台跟投", ["红杉中国"]],
+    ["由小米和华为联合领投", ["小米", "华为"]],
+    ["由华为和腾讯联合投资", ["华为", "腾讯"]],
+    ["由红杉中国及英诺领投", ["红杉中国", "英诺"]],
+  ];
+  const ids: string[] = [];
+  for (const [i, [clause]] of cases.entries()) {
+    const title = `弱连接测试公司${i}完成A轮融资`;
+    ids.push(await publish({ at: "2026-06-01T02:00:00Z", title, summary: `${title}，${clause}。` }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([clause, expected], i) => {
+    const actual = rows.get(ids[i]!)?.investors;
+    return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [[clause, expected, actual]];
   }), []);
 });
