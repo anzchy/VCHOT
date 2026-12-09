@@ -16,3 +16,12 @@ export function doneIn(text: string): RegExpExecArray | null {
   }
   return null;
 }
+
+export const TRAILING_SAME_DATE_ADVERB = /(?:同日|当日|当天|刚刚)\s*$/;
+export const CURRENT_FINANCING_ADVERB = "(?:近期|近日|今日|日前|同日|刚刚|当日|当天)";
+
+// A reference after an evidenced disclosure verb still names the same issuer in this clause.
+const PUBLICATION_ACTION = /\s*:?\s*(?:(?:已(?:经)?|正式|近日)\s*)*(?:公布|宣布|披露)/;
+export const PUBLICATION_ACTION_TAIL = new RegExp(PUBLICATION_ACTION.source + "\\s*:?\\s*$");
+export const COMPLETED_ACTION_TAIL = new RegExp(PUBLICATION_ACTION.source
+  + "\\s*:?\\s*(?:(?:其|该公司|该企业)\\s*(?:(?:已(?:经)?|正式|成功|顺利)\\s*)*)?\\s*$|\\s*:\\s*$");

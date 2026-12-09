@@ -1,7 +1,7 @@
 // Read only what the report attributes to the round (docs/funding-rules.md).
 import { ENTITY_TAGS, TOPIC_TAGS } from "@aihot/industry/taxonomy";
 import type { FundingWindowRow } from "../contract.ts";
-import { REGION_NOTE } from "./report-text.ts";
+import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, REGION_NOTE, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
 
 type Tier = NonNullable<FundingWindowRow["amountTier"]>;
 type Amount = { text: string; tier: Tier; currency: string; value: string | null };
@@ -12,6 +12,13 @@ export interface FundingFields {
   investors: string[];
   supplementedOn: string | null;
   sectors: string[];
+}
+
+export interface InvestorObjectEvidence {
+  source: "title" | "summary";
+  clause: string;
+  objectStart: number;
+  investor: string;
 }
 
 const CURRENCY = "澳大利亚元|加拿大元|新加坡元|新西兰元|瑞士法郎|印度卢比|人民币|美元|美金|欧元|港元|港币|英镑|日元|澳元|加元|韩元|韩币|纽元|瑞郎|卢比|泰铢|元";
@@ -70,6 +77,7 @@ const ROUND_REPORT_DENIED = /^(?:的\s*)?(?:消息|报道)(?:并)?不实/;
 const DIRECT_COMPLETION = /^(?:今年以来\s*)?(?<subject>.*?)(?:\s|已|又|也|宣布|正式|刚刚|成功)*(?:完成|获得?|拿下)\s*(?:(?<measure>(?:融资)?(?:总额|总金额|总规模|规模|金额))\s*为?\s*)?$/;
 const COMPANY_NAME_KIND = "(?:公司|集团|科技|股份|资本|银行|企业)";
 const COMPANY_NAME_END = new RegExp(`${COMPANY_NAME_KIND}$`);
+const SAME_CLAUSE_TIME = new RegExp(String.raw`^(?:|(?:已?于|在)?(?:${CURRENT_FINANCING_ADVERB}|\d{4}年(?:\d{1,2}月(?:\d{1,2}[日号])?)?|\d{1,2}月\d{1,2}[日号]))$`);
 const FINANCING_OWNER = new RegExp(`^(.*?${COMPANY_NAME_KIND})(?:的|本轮|本次|此次)?\\s*(?:融资|募资|增资)`);
 const DATED_OWNER = new RegExp(String.raw`^(.*?${COMPANY_NAME_KIND})\s*(?=(?:19|20)\d{2}\s*年|去年)`);
 const RELATED_SUBJECT = /旗下|子公司|母公司|关联公司|(?:其他|另一家)公司/;
@@ -327,7 +335,7 @@ function roundObjectStatus(tail: string, amountRound: string | undefined, compan
   return status;
 }
 
-function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
+function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, headlineAmountClause: string | undefined, investorObject: InvestorObjectEvidence | undefined, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
   const headline = amountsIn(title);
   const body = amountsIn(summary);
   const totals = body.amounts.filter((amount) => CUMULATIVE.test(body.text.slice(0, amount.index)) && hasAmountBoundary(body.text, amount));
@@ -337,14 +345,14 @@ function readAmount(title: string, deal: string, summary: string, company: strin
   let sawDatedDisclosure = false;
   let datedFallback: Amount | undefined;
   let amountUndisclosed = false;
-  const pick = (source: typeof body, part: { text: string; start: number; end: number }, contrastedRound: boolean, postDeal: boolean, laterClause: boolean, historicalNote: boolean, currentDisclosure: boolean) => {
+  const pick = (source: typeof body, part: { text: string; start: number; end: number }, contrastedRound: boolean, postDeal: boolean, laterClause: boolean, historicalNote: boolean, currentDisclosure: boolean, objectOnly: boolean) => {
     const { start, end } = part;
     const historicalPeriod = HISTORICAL_PERIOD.test(part.text);
     const multipleStages = hasStageList(part.text);
     for (const amount of source.amounts) {
       if (amount.index < start || amount.end > end || !hasAmountBoundary(source.text, amount)) continue;
-      const left = source.text.slice(0, amount.index);
-      const amountLead = left.slice(start);
+      const left = source.text.slice(objectOnly ? start : 0, amount.index);
+      const amountLead = source.text.slice(start, amount.index);
       const amountTail = source.text.slice(amount.end, end);
       const amountRound = amountTail.match(ROUND_AFTER_AMOUNT)?.[0];
       const roundEnd = amountRound ? amountTail.slice(amountRound.length).trimStart() : "";
@@ -379,8 +387,15 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       if (relatedSubject && !normalized(amountLead.slice(relatedSubject.index + relatedSubject[0].length)).includes(normalized(company))) continue;
       const transactionLead = financingTimeReference(amountLead.trimStart()).text;
       const completion = DIRECT_COMPLETION.exec(transactionLead)?.groups;
-      const sameSubject = completion && sameFundingSubject(completion.subject!, company);
-      const owner = completion?.subject ?? FINANCING_OWNER.exec(transactionLead)?.[1];
+      const completionSubject = completion?.subject;
+      const referenceLead = completionSubject?.replace(COMPLETED_ACTION_TAIL, "");
+      const dateAfterIssuer = referenceLead?.startsWith(company) ? referenceLead.slice(company.length).trim() : undefined;
+      const sameClauseReference = source === headline && part.text === deal
+        && referenceLead !== completionSubject && dateAfterIssuer !== undefined
+        && (SAME_CLAUSE_TIME.test(dateAfterIssuer)
+          || SAME_CLAUSE_TIME.test(dateAfterIssuer.replace(TRAILING_SAME_DATE_ADVERB, "").trimEnd()));
+      const owner = sameClauseReference ? company : completionSubject ?? FINANCING_OWNER.exec(transactionLead)?.[1];
+      const sameSubject = completion && !!owner && sameFundingSubject(owner, company);
       if (laterClause && owner && COMPANY_NAME_END.test(owner.trim()) && !sameFundingSubject(owner, company)) continue;
       const completedObject = objectStatus === "completed" || objectStatus === "other-round";
       const directRound = sameSubject && sameNamedRound(namedRound, amountRound) && completedObject;
@@ -393,7 +408,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       if (TRANCHE_BEFORE.test(left) || TRANCHE_AFTER.test(amountTail.trimStart())) continue;
       const matchesTotal = totals.some((total) => total.currency === amount.currency && (amount.value === null
         ? normalized(total.text) === normalized(amount.text) : total.value === amount.value));
-      const statedForRound = source === body && (currentDisclosure || directRound
+      const statedForRound = objectOnly || source === body && (currentDisclosure || directRound
         || (lastRound !== null && lastRoundPrefix(part.text, lastRound)));
       if (matchesTotal && !statedForRound) continue;
       if (datedCandidate) {
@@ -418,7 +433,14 @@ function readAmount(title: string, deal: string, summary: string, company: strin
     let historicalYear: number | undefined;
     let sameIssuer = true;
     let activeStage = confirmedStage;
-    for (const [index, part] of parts.entries()) {
+    for (const [index, originalPart] of parts.entries()) {
+      const selectedObject = originalPart.text === investorObject?.clause
+        && source === (investorObject.source === "title" ? headline : body) ? investorObject : undefined;
+      const part = selectedObject ? {
+        ...originalPart,
+        text: originalPart.text.slice(selectedObject.objectStart),
+        start: source.text.indexOf(originalPart.text, originalPart.start) + selectedObject.objectStart,
+      } : originalPart;
       const disclosure = part.text.startsWith(company) ? part.text.slice(company.length).trimStart()
         : part.text.replace(ISSUER_REFERENCE, "");
       const issuerPrefix = part.text.match(FUNDING_TOPIC_SUBJECT)?.[0] ?? "";
@@ -483,15 +505,16 @@ function readAmount(title: string, deal: string, summary: string, company: strin
         amountUndisclosed = true;
         continue;
       }
-      const relevant = lastRound !== null ? !!lastRoundPrefix(part.text, lastRound)
+      const relevant = selectedObject || (lastRound !== null
+        ? !!lastRoundPrefix(part.text, lastRound) || (source === headline && part.text === headlineAmountClause)
         : source === headline ? part.text === deal || /^(?:本轮)?金额/.test(part.text)
-        : AMOUNT_CONTEXT.test(part.text);
+        : AMOUNT_CONTEXT.test(part.text));
       if (!relevant) continue;
       const next = parts[index + 1];
       const mentionedRound = next && source.text.slice(part.end, next.start) === "," && HISTORICAL_FUNDING.test(next.text)
         ? part.text.match(NAMED_ROUND_CUE)?.[0] : undefined;
       const historicalNote = !!next && HISTORICAL_AMOUNT_NOTE.test(next.text.replace(REFERENCE_TO_PRIOR_AMOUNT, ""));
-      const amount = pick(source, part, sameNamedRound(namedRound, mentionedRound), lookBack === "post-deal", index > 0, historicalNote, currentDisclosure);
+      const amount = pick(source, part, sameNamedRound(namedRound, mentionedRound), lookBack === "post-deal", index > 0, historicalNote, currentDisclosure, !!selectedObject);
       if (amount !== undefined) return amount;
     }
   }
@@ -612,14 +635,14 @@ function investorChunks(text: string, separator: RegExp) {
   return chunks;
 }
 
-function investorName(raw: string): string | null {
+function investorName(raw: string, grammar = INVESTOR_NAME): string | null {
   if (raw.length > 96 || UNKNOWN_INVESTOR.test(raw)) return null;
-  const parts = INVESTOR_NAME.exec(raw.trim())?.groups;
+  const parts = grammar.exec(raw.trim())?.groups;
   if (!parts || QUOTE_END[parts.quote!] !== parts.close) return null;
   const fullName = parts.name!;
   const person = FOUNDER_PERSON.exec(fullName)?.[1];
   const name = person && !ORGANIZATION_END.test(person) && !SHORT_ORGANIZATIONS.has(person) ? person : fullName;
-  if (name.length < 2 || name.length > 64 || /\s$/.test(name)) return null;
+  if (name.length < 2 || name.length > 64 || /\s$/.test(name) || /(?<!\p{L}):|:(?!\p{L})/u.test(name)) return null;
   if (NARRATION.test(name) || INVALID_NAME_START.test(name) || INVALID_NAME_END.test(name) || genericInvestor(name)) return null;
   return name;
 }
@@ -639,23 +662,23 @@ const LATIN_CAPITAL_CLASS = /^(?:venture|private equity|institutional|financial|
 function explicitlyNamed(name: string, source: string): boolean {
   const core = name.replace(TRAILING_NAME_NOTE, "").trim();
   const stem = core.replace(ORGANIZATION_SUFFIXES, "").replace(LATIN_ORGANIZATION_SUFFIX, "");
-  return SHORT_ORGANIZATIONS.has(core) || JOINT_INVESTOR_ALIASES.has(core)
+  return SHORT_ORGANIZATIONS.has(core) || JOINT_INVESTOR_ALIASES.has(core) || /\p{L}:\p{L}/u.test(core)
     || (stem !== core && stem.length >= 2 && !GENERIC_CAPITAL_STEM.test(stem) && !LATIN_CAPITAL_CLASS.test(stem))
     || Object.entries(QUOTE_END).some(([open, close]) => !!open && source.includes(open + name + close));
 }
 
-function internalNameJoin(left: string | null, join: string, right: string): boolean {
+function internalNameJoin(left: string | null, join: string, right: string, grammar: RegExp): boolean {
   const head = (right.split(/[和及]/, 1)[0] || right).replace(TRAILING_NAME_NOTE, "").trim();
   const stem = head.replace(ORGANIZATION_SUFFIXES, "");
   if (SHORT_ORGANIZATIONS.has(head) || (left && REGIONAL_VENTURE_SHORT_NAME.test(head))) return false;
   if (stem.length === 1) return true;
   if (!NAME_INTERNAL_JOINS.has(join + right[0])) return false;
-  const separateNames = left && !BARE_ORGANIZATION_KIND.test(left) && investorName(head)
+  const separateNames = left && !BARE_ORGANIZATION_KIND.test(left) && investorName(head, grammar)
     && (stem !== head || strongName(left));
   return !separateNames;
 }
 
-function* organizations(candidate: string): Generator<string> {
+function* organizations(candidate: string, grammar = INVESTOR_NAME): Generator<string> {
   const text = candidate.trim();
   if (text.length > 192) return;
   const joins = outsideNameNotes(text, JOINT_NAMES);
@@ -665,10 +688,10 @@ function* organizations(candidate: string): Generator<string> {
     const right = text.slice(join.index + join[0].length).trim();
     const weakJoin = join[0] === "和" || join[0] === "及";
     if (!left || !right || (!weakJoin && BARE_ORGANIZATION_KIND.test(right))) continue;
-    const first = investorName(left);
-    if (weakJoin && internalNameJoin(first, join[0], right)) continue;
+    const first = investorName(left, grammar);
+    if (weakJoin && internalNameJoin(first, join[0], right, grammar)) continue;
     if (!(first ? weakJoin || strongName(first) : excludedParty(left))) continue;
-    const rest = [...organizations(right)];
+    const rest = [...organizations(right, grammar)];
     if (!(rest.length ? weakJoin || rest.every(strongName) : excludedParty(right))) continue;
     if (join[0] === "联合") {
       if (first && explicitlyNamed(first, left) && excludedParty(right)) {
@@ -690,12 +713,12 @@ function* organizations(candidate: string): Generator<string> {
   // 联合 may be internal to one named organization. Unresolved list joins carry no name.
   if (joins.some((join) => join.index > 0 && /^(?:以及|携手)$/.test(join[0])
     && !BARE_ORGANIZATION_KIND.test(text.slice(join.index + join[0].length).trim()))) return;
-  const name = investorName(text);
+  const name = investorName(text, grammar);
   if (name && (!joins.some((join) => join.index > 0 && join[0] === "联合") || explicitlyNamed(name, text))) yield name;
 }
 
-function* investorList(list: string) {
-  for (const token of investorChunks(list, /、/)) yield* organizations(token);
+function* investorList(list: string, grammar = INVESTOR_NAME) {
+  for (const token of investorChunks(list, /、/)) yield* organizations(token, grammar);
 }
 
 function* clauseInvestors(text: string, company: string) {
@@ -784,18 +807,63 @@ export function fundingSectors(members: readonly { tags: string[] }[], roundTags
   return TOPIC_TAGS.filter((tag) => tags.has(tag) && !roundTags.includes(tag));
 }
 
+// Only a named investor inside a verified financing object can use this punctuation form.
+const OBJECT_INVESTOR_NAME = new RegExp(INVESTOR_NAME.source.replaceAll(NAME_CHAR, NAME_CHAR.replace("'-]", "':-]")), "u");
+
+function* objectInvestors(name: string) {
+  yield* investorList(name, OBJECT_INVESTOR_NAME);
+}
+
+// Corroborating reports can spell the same short Chinese name with a full English alias.
+const BILINGUAL_INVESTOR = /^(\p{Script=Han}{2,32})[（(][A-Z][A-Z.'-]*(?: [A-Z][A-Z.'-]*)+[）)]$/u;
+/** Resolve an alias only once all of the round's investor spellings are known. */
+export function fundingInvestorNames(observed: string[], objectFallbacks: ReadonlySet<string>) {
+  if (!objectFallbacks.size) return observed;
+  const keys = observed.map(investorKey);
+  const fullByBare = new Map<string, string[]>();
+  for (const name of observed) {
+    const bare = BILINGUAL_INVESTOR.exec(name)?.[1];
+    if (!bare) continue;
+    const key = investorKey(bare);
+    const known = fullByBare.get(key) ?? [];
+    known.push(investorKey(name));
+    fullByBare.set(key, known);
+  }
+  const redundant = new Set<string>();
+  for (const [bare, fullNames] of fullByBare) {
+    if (fullNames.length !== 1 || !keys.includes(bare)) continue;
+    const full = fullNames[0]!;
+    const bareFallback = objectFallbacks.has(bare);
+    const fullFallback = objectFallbacks.has(full);
+    if (bareFallback && fullFallback) {
+      // Two object-only spellings retain the first observed name as before.
+      redundant.add(keys.indexOf(bare) < keys.indexOf(full) ? full : bare);
+    } else if (bareFallback) redundant.add(bare);
+    else if (fullFallback) redundant.add(full);
+  }
+  return observed.filter((_, index) => !redundant.has(keys[index]!));
+}
+
 export function addFundingFields(
   fields: FundingFields,
   report: { article_id: string; title: string; summary: string | null },
-  deal: string, company: string, round: { key: string; multi?: true }, day: string, firstDay: string,
-  hasStageList: (text: string) => boolean,
+  deal: string, company: string, round: { key: string; multi?: true; headlineAmountClause?: string; investorObject?: InvestorObjectEvidence }, day: string, firstDay: string,
+  hasStageList: (text: string) => boolean, objectInvestorFallbacks: Set<string>,
 ) {
   const summary = report.summary ?? "";
-  const amount = readAmount(report.title, deal, summary, company, round.multi ? round.key : null, Number(day.slice(0, 4)), hasStageList);
+  const amount = readAmount(report.title, deal, summary, company, round.multi ? round.key : null, round.headlineAmountClause, round.investorObject, Number(day.slice(0, 4)), hasStageList);
   const improvedAmount = addAmount(fields, report.article_id, amount);
-  const before = fields.investors.length;
-  for (const investor of readInvestors(summary, company, round.key, !!round.multi)) {
-    if (!fields.investors.some((current) => investorKey(current) === investorKey(investor))) fields.investors.push(investor);
+  const before = fundingInvestorNames(fields.investors, objectInvestorFallbacks).length;
+  const stated = [...readInvestors(summary, company, round.key, !!round.multi)];
+  const investors = stated.length || !round.investorObject ? stated : objectInvestors(round.investorObject.investor);
+  for (const investor of investors) {
+    const key = investorKey(investor);
+    if (stated.length) objectInvestorFallbacks.delete(key);
+    if (fields.investors.some((name) => investorKey(name) === key)) continue;
+    if (!stated.length) objectInvestorFallbacks.add(key);
+    fields.investors.push(investor);
   }
-  if (day > firstDay && (improvedAmount || fields.investors.length > before)) fields.supplementedOn = day;
+  if (day > firstDay && (improvedAmount || fundingInvestorNames(fields.investors, objectInvestorFallbacks).length > before)) {
+    fields.supplementedOn = day;
+  }
 }

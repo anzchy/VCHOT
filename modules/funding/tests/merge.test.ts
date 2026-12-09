@@ -62,8 +62,8 @@ async function publish(input: Fixture) {
   return articleId;
 }
 
-async function daily(): Promise<FundingWindow> {
-  const response = await app.inject({ url: "/api/funding/daily", headers: { cookie: COOKIE } });
+async function daily(day?: string): Promise<FundingWindow> {
+  const response = await app.inject({ url: "/api/funding/daily" + (day ? "?key=" + day : ""), headers: { cookie: COOKIE } });
   assert.equal(response.statusCode, 200);
   return response.json();
 }
@@ -484,4 +484,645 @@ test("a comma-delimited legal name belongs to the immediately named company", as
   const response = await app.inject({ url: "/api/funding/daily?key=" + day, headers: { cookie: COOKIE } });
   assert.equal(response.statusCode, 200);
   assert.deepEqual(new Map(response.json<FundingWindow>().rows.map(({ id, publishers }) => [id, publishers])), expected);
+});
+
+test("report digests cannot publish the first deal as a standalone financing", async () => {
+  const at = "2025-12-17T02:00:00Z";
+  const cases: Fixture[] = [
+    { at, title: "创投周报 vol.9｜霁瓷光学完成A轮融资，鹭丘精密完成B轮融资" },
+    { at, title: "〖材料周报〗第2周：玄岸微电子完成A轮融资，鹤坡集团收购岩岛智造" },
+    { at, title: "2025年5月苏州市发生融资事件83起；人工智能持续吸金丨苏州投融资报告" },
+    { at, title: "〖产业情报站〗云泉科技完成A轮融资/江浦拟设50亿智造基金/东南拟设光电基金" },
+    { at, title: "沐川光电完成A轮融资", composite: true,
+      summary: "本周创投周报汇集多笔交易。沐川光电完成A轮融资，鹤坡精密完成B轮融资。" },
+    { at, title: "星垣光电完成D轮融资",
+      summary: "本周共披露3笔融资。星垣光电完成D轮融资，悬泉智造完成B轮融资。" },
+  ];
+  for (const item of cases) await publish(item);
+  const single = await publish({ at, title: "材料周报｜柏岑精密完成C轮融资，青涧资本与雨汀资本联合领投",
+    summary: "本轮由青涧资本与雨汀资本联合领投。", composite: true });
+  const joint = await publish({ at, title: "创投观察｜岩丘半导体连续完成A轮及B轮融资",
+    summary: "B轮融资金额为1亿元，由鹤洲资本领投。" });
+  await rebuildFundingRounds();
+
+  const answer = await daily();
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(answer.rows.map(({ id, company, roundKey }) => ({ id, company, roundKey }))
+    .sort((a, b) => a.company.localeCompare(b.company)), [
+    { id: single, company: "柏岑精密", roundKey: "C" },
+    { id: joint, company: "岩丘半导体", roundKey: "B" },
+  ].sort((a, b) => a.company.localeCompare(b.company)));
+});
+
+test("headline boundaries recover a named issuer without altering its company key", async () => {
+  const at = (hour: string) => `2025-12-19T${hour}:00:00Z`;
+  const plain = await publish({ title: "青苇能源完成A轮融资", at: at("01") });
+  const comma = await publish({ title: "青苇能源，完成A轮融资", at: at("02"), source: 2,
+    summary: "本轮金额为1亿元，由北沐资本领投。" });
+  await publish({ title: "融资丨青苇能源公布A轮融资", at: at("03"), source: 1 });
+  const other = await publish({ title: "青苇生物完成A轮融资", at: at("04") });
+  const punctuated = await publish({ title: "产业动态｜云岫·Atlas（苏州）科技有限公司·完成B轮融资", at: at("05") });
+  const next = await publish({ title: "一年融六轮，星屿航空完成数亿元Pre-B轮融资", at: at("06") });
+  const fallBack = await publish({ title: "1年拿下3轮数亿融资，资本看好一家具身智能公司", at: at("07"),
+    summary: "具身智能初创公司璃川智造（Glassbot）宣布完成数亿元Pre-A+轮融资。本轮融资由阔溪资本领投。" });
+  await publish({ title: "完成A轮融资，未来扩大产能", at: at("08"),
+    summary: "投资方青涧资本成立于2020年。" });
+  await publish({ title: "1年拿下3轮数亿融资，公司计划扩张", at: at("09"),
+    summary: "另一家光学公司遥岑智造宣布完成A轮融资。" });
+  await rebuildFundingRounds();
+
+  const result = await daily();
+  assert.deepEqual(new Set(result.rows.map(({ id }) => id)), new Set([plain, other, punctuated, next, fallBack]));
+  const byId = new Map(result.rows.map((row) => [row.id, row]));
+  assert.deepEqual(result.rows.map(({ company }) => company).sort(),
+    ["青苇能源", "青苇生物", "云岫·Atlas(苏州)科技有限公司", "星屿航空", "璃川智造"].sort());
+  assert.equal(byId.get(next)?.roundKey, "Pre-B");
+  assert.equal(byId.get(fallBack)?.roundKey, "Pre-A+");
+  assert.equal(byId.get(plain)?.amount, "1亿元");
+  assert.deepEqual(byId.get(plain)?.investors, ["北沐资本"]);
+  await setVisibility(comma, { visibility: "withdrawn", reason: "撤回虚构补充披露", version: 0 }, "test");
+  assert.ok(!(await daily()).rows.some(({ id }) => id === plain));
+  await rebuildFundingRounds();
+  assert.ok((await daily()).rows.some(({ id }) => id === plain));
+});
+
+test("digest evidence resolves same-company references before counting independent deals", async () => {
+  const at = "2025-12-21T02:00:00Z";
+  const joint = await publish({ at, composite: true,
+    title: "产业周报｜岩蛩微电完成A轮融资；该公司随后完成B轮融资",
+    summary: "B轮融资金额为8亿元，B轮由青麓资本领投。" });
+  const legacyJoint = await publish({ at, composite: true,
+    title: "制造周报｜芦岩科技完成A轮融资；该公司随后完成B轮融资",
+    summary: "B轮融资金额为2亿元。B轮融资由雪湾创投领投。" });
+  await publish({ at, title: "泊屿科技完成A轮融资，旷江智造完成B轮融资",
+    summary: "两笔融资交易分别公告。" });
+  await publish({ at, title: "岫霖材料完成A轮融资，檀江智能完成B轮融资",
+    summary: "岫霖材料完成A轮融资。檀江智能宣布完成B轮融资。" });
+  const single = await publish({ at, title: "行业周报｜苇湾软件完成C轮融资，青麓资本和雪湾创投领投",
+    summary: "青麓资本和雪湾创投领投。" });
+  await rebuildFundingRounds();
+
+  const answer = await daily();
+  assert.deepEqual(answer.rumours, []);
+  const rows = new Map(answer.rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }]));
+  assert.deepEqual(rows, new Map([
+    [joint, { company: "岩蛩微电", roundKey: "B", amount: "8亿元", investors: ["青麓资本"] }],
+    [legacyJoint, { company: "芦岩科技", roundKey: "B", amount: "2亿元", investors: [] }],
+    [single, { company: "苇湾软件", roundKey: "C", amount: null, investors: ["青麓资本", "雪湾创投"] }],
+  ]));
+});
+
+test("action-boundary colons fold source reports while internal punctuation stays in issuer names", async () => {
+  const at = (hour: string) => `2025-12-22T${hour}:00:00Z`;
+  const earliest = await publish({ at: at("01"), title: "云岭:Atlas（苏州）科技有限公司完成A轮融资" });
+  await publish({ at: at("02"), title: "融资丨云岭:Atlas（苏州）科技有限公司：公布完成A轮融资",
+    source: 2, summary: "本轮金额为3亿元，由青麓资本领投。" });
+  const other = await publish({ at: at("03"), title: "云岭:Atlas（杭州）科技有限公司完成A轮融资" });
+  const distinct = await publish({ at: at("04"), title: "云岭Atlas（苏州）科技有限公司完成A轮融资" });
+  await rebuildFundingRounds();
+
+  const rows = new Map((await daily()).rows.map(({ id, company, publishers, amount, investors }) =>
+    [id, { company, publishers, amount, investors }]));
+  assert.deepEqual(rows, new Map([
+    [earliest, { company: "云岭:Atlas(苏州)科技有限公司", publishers: ["虚构创投报", "虚构商业报"],
+      amount: "3亿元", investors: ["青麓资本"] }],
+    [other, { company: "云岭:Atlas(杭州)科技有限公司", publishers: ["虚构创投报"], amount: null, investors: [] }],
+    [distinct, { company: "云岭Atlas(苏州)科技有限公司", publishers: ["虚构创投报"], amount: null, investors: [] }],
+  ]));
+});
+
+test("publication action-tail punctuation preserves the row and its confirmation link", async (t) => {
+  const boundaries = [
+    ["公布完成", "无冒号"],
+    [":公布完成", "左 ASCII"],
+    ["公布:完成", "右 ASCII"],
+    [":公布:完成", "双 ASCII"],
+    [" ： 公布 完成", "左全角及空格"],
+    [" 公布 ： 完成", "右全角及空格"],
+    [" ： 公布 ： 完成", "双全角及空格"],
+    [" : 公布 ： 完成", "混合及空格"],
+    ["：正式公布完成", "左冒号与公告修饰语"],
+    [" : 已正式公布 ： 完成", "双冒号与公告修饰语"],
+    ["：宣布完成", "冒号在明确完成动作前"],
+    ["公布", "直接披露轮次，无完成动词"],
+  ] as const;
+  for (const [index, [boundary, label]] of boundaries.entries()) {
+    await t.test(label, async () => {
+      const day = `2025-06-${String(10 + index).padStart(2, "0")}`;
+      const at = (hour: string) => `${day}T${hour}:00:00Z`;
+      const issuer = `云岭${index}:Atlas（苏州）科技有限公司`;
+      const normalized = issuer.normalize("NFKC");
+      const otherPlace = issuer.replace("苏州", "杭州");
+      const noInternalColon = issuer.replace(":", "");
+      const pending = await publish({ at: at("01"), title: `${issuer}洽谈A轮融资` });
+      const earliest = await publish({ at: at("02"), title: `${issuer}完成A轮融资` });
+      const supplement = await publish({ at: at("03"), title: `融资丨${issuer}${boundary}A轮融资`,
+        source: 2, summary: "本轮金额为3亿元，由青麓资本领投。" });
+      const other = await publish({ at: at("04"), title: `${otherPlace}完成A轮融资` });
+      const distinct = await publish({ at: at("05"), title: `${noInternalColon}完成A轮融资` });
+      const read = async () => {
+        const response = await app.inject({ url: `/api/funding/daily?key=${day}`, headers: { cookie: COOKIE } });
+        assert.equal(response.statusCode, 200, label);
+        return response.json<FundingWindow>();
+      };
+      await rebuildFundingRounds();
+      const before = await read();
+      assert.deepEqual(new Set(before.rows.map(({ id }) => id)), new Set([earliest, other, distinct]), label);
+      const row = before.rows.find(({ id }) => id === earliest)!;
+      assert.deepEqual([row.company, row.roundKey, row.publishers, row.amount, row.investors],
+        [normalized, "A", ["虚构创投报", "虚构商业报"], "3亿元", ["青麓资本"]], label);
+      assert.equal(before.rows.find(({ id }) => id === other)?.company, otherPlace.normalize("NFKC"), label);
+      assert.equal(before.rows.find(({ id }) => id === distinct)?.company, noInternalColon.normalize("NFKC"), label);
+      assert.equal(before.rumours.find(({ id }) => id === pending)?.confirmation?.id, earliest, label);
+
+      await setVisibility(supplement, { visibility: "withdrawn", reason: "撤回虚构补充披露", version: 0 }, "test");
+      const withdrawn = await read();
+      assert.ok(!withdrawn.rows.some(({ id }) => id === earliest), label);
+      assert.equal(withdrawn.rumours.find(({ id }) => id === pending)?.confirmation, null, label);
+      await rebuildFundingRounds();
+      const rebuilt = await read();
+      const restored = rebuilt.rows.find(({ id }) => id === earliest)!;
+      assert.deepEqual([restored.company, restored.publishers, restored.amount, restored.investors],
+        [normalized, ["虚构创投报"], null, []], label);
+      assert.equal(rebuilt.rumours.find(({ id }) => id === pending)?.confirmation?.id, earliest, label);
+    });
+  }
+});
+
+test("digests count independent current completions rather than plans or history", async () => {
+  const at = "2025-12-24T02:00:00Z";
+  const planned = await publish({ at, composite: true,
+    title: "产业周报｜汀岸医药完成A轮融资；该公司随后拟完成B轮融资",
+    summary: "本周汀岸医药已公布A轮融资并计划推进B轮。" });
+  const historical = await publish({ at, composite: true,
+    title: "硬件月报｜苇榆科技完成C轮融资；岚洲软件去年完成A轮融资",
+    summary: "苇榆科技今日披露C轮融资。" });
+  const dated = await publish({ at, composite: true,
+    title: "硬件月报｜岚涯材料完成C轮融资；白梧软件于2024年6月完成A轮融资" });
+  await publish({ at, composite: true,
+    title: "产业周报｜谷萤科技完成A轮融资；烟崖软件完成B轮融资",
+    summary: "两笔融资分别公告。" });
+  await rebuildFundingRounds();
+
+  const answer = await daily();
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey }) => [id, { company, roundKey }])), new Map([
+    [planned, { company: "汀岸医药", roundKey: "A" }],
+    [historical, { company: "苇榆科技", roundKey: "C" }],
+    [dated, { company: "岚涯材料", roundKey: "C" }],
+  ]));
+});
+
+test("a joint disclosure with the same full issuer repeated keeps last-round fields", async () => {
+  const at = "2025-12-25T02:00:00Z";
+  const scoped = await publish({ at, composite: true,
+    title: "硬件月报｜谷凫光电完成A轮融资；谷凫光电完成B轮融资",
+    summary: "A轮金额为1亿元。B轮融资金额为5亿元，B轮由青溪资本领投。" });
+  const unscoped = await publish({ at, composite: true,
+    title: "硬件月报｜雪岭能源完成A轮融资；雪岭能源完成B轮融资",
+    summary: "A轮融资3亿元，A轮由云岸资本领投。" });
+  await rebuildFundingRounds();
+
+  const answer = await daily();
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }])), new Map([
+    [scoped, { company: "谷凫光电", roundKey: "B", amount: "5亿元", investors: ["青溪资本"] }],
+    [unscoped, { company: "雪岭能源", roundKey: "B", amount: null, investors: [] }],
+  ]));
+});
+
+test("joint disclosures use an independently completed last-round amount in the headline", async () => {
+  const at = "2025-12-26T02:00:00Z";
+  const cases = [
+    ["松灯光电", "松灯光电获得2亿元A轮融资；该公司同日获6亿元B轮融资", "A轮由柏川资本领投。B轮由青溪资本领投。", "6亿元", ["青溪资本"]],
+    ["晚峦能源", "晚峦能源获得2亿元A轮融资；晚峦能源同日获7亿元B轮融资", "B轮由青溪资本领投。", "7亿元", ["青溪资本"]],
+    ["鹭汀材料", "鹭汀材料获得2亿元A轮融资；该公司同日获B轮融资", "B轮融资金额为8亿元，B轮由青溪资本领投。", "8亿元", ["青溪资本"]],
+    ["玄柳光电", "玄柳光电获得2亿元A轮融资；该公司同日获B轮融资；累计融资总额9亿元", "A轮融资金额为2亿元，A轮由柏川资本领投。", null, []],
+  ] as const;
+  const expected = new Map();
+  for (const [company, title, summary, amount, investors] of cases) {
+    const id = await publish({ at, title: "硬件月报｜" + title, summary, composite: true });
+    expected.set(id, { company, roundKey: "B", amount, investors });
+  }
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily()).rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }])), expected);
+});
+
+test("investor-qualified financing distinguishes completed roundups from current single and joint deals", async () => {
+  const at = "2025-12-27T02:00:00Z";
+  for (const title of [
+    "硬件月报｜曲屿光电完成A轮融资；青湾材料获得由岑沚创投领投的B轮融资",
+    "硬件月报｜青湾材料获得由岑沚创投领投的B轮融资；曲屿光电完成A轮融资",
+    "曲屿光电完成A轮融资；青湾材料获得由岑沚创投联合领投的B轮融资",
+  ]) {
+    await publish({ title, at, composite: title.includes("月报"),
+      summary: title.includes("月报") ? "曲屿光电完成A轮融资。青湾材料本轮由岑沚创投领投。" : "两笔融资分别公告。" });
+  }
+  for (const investor of ["Vireo:Capital", "Vireo：Capital"]) {
+    const qualified = `栖屿材料获得由${investor}领投的B轮融资`;
+    const plain = "榛湾光电完成A轮融资";
+    for (const deals of [[plain, qualified], [qualified, plain]]) {
+      await publish({ title: "硬件月报｜" + deals.join("；"), at, composite: true,
+        summary: `榛湾光电完成A轮融资。栖屿材料本轮由${investor}领投。` });
+    }
+  }
+  const planned = await publish({ at, composite: true,
+    title: "硬件月报｜朔谷医药完成A轮融资；远浦生物拟获得由岑沚创投领投的B轮融资",
+    summary: "本轮由青溪资本领投。远浦生物拟由岑沚创投领投。" });
+  const historical = await publish({ at, composite: true,
+    title: "硬件月报｜银岑光电完成A轮融资；浦树材料去年获得由岑沚创投领投的B轮融资",
+    summary: "本轮由青溪资本领投。此前浦树材料由岑沚创投领投。" });
+  const joint = await publish({ at, composite: true,
+    title: "硬件月报｜枫洲光电完成A轮融资；该公司获得由岑沚创投领投的B轮融资",
+    summary: "A轮由山桥资本领投。B轮融资金额为5亿元，B轮由岑沚创投领投。" });
+  const single = await publish({ at,
+    title: "白濑仪器获得由山桥资本领投的C轮融资",
+    summary: "本轮由山桥资本领投。" });
+  await rebuildFundingRounds();
+  const answer = await daily();
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }])), new Map([
+    [planned, { company: "朔谷医药", roundKey: "A", amount: null, investors: ["青溪资本"] }],
+    [historical, { company: "银岑光电", roundKey: "A", amount: null, investors: ["青溪资本"] }],
+    [joint, { company: "枫洲光电", roundKey: "B", amount: "5亿元", investors: ["岑沚创投"] }],
+    [single, { company: "白濑仪器", roundKey: "C", amount: null, investors: ["山桥资本"] }],
+  ]));
+});
+
+test("the completed financing object owns the stage, amount and investor across headline forms", async () => {
+  const day = "2025-12-28";
+  const at = day + "T02:00:00Z";
+  const cases = [
+    ["松澧光电", "松澧光电获得由岳谷医药C轮投资方青溪资本领投的5亿元B轮融资",
+      "公司披露本轮融资。", "B轮", "5亿元", ["青溪资本"]],
+    ["棠杉能源", "硬件月报｜棠杉能源完成A轮融资；棠杉能源获得由岳谷医药C轮投资方青溪资本领投的6亿元B轮融资",
+      "A轮由山桥资本领投。B轮由青溪资本领投。", "A轮、B轮", "6亿元", ["青溪资本"]],
+    ["竹玮材料", "硬件月报｜竹玮材料完成A轮融资；该公司同日获得由岳谷医药C轮投资方Vireo：Capital领投的7亿元B轮融资",
+      "A轮由山桥资本领投。", "A轮、B轮", "7亿元", ["Vireo:Capital"]],
+    ["涌池微电有限公司", "涌池微电有限公司，获得由岳谷医药C轮投资方青溪资本领投的4亿元B轮融资",
+      "公司披露本轮融资。", "B轮", "4亿元", ["青溪资本"]],
+    ["驰澄能源", "驰澄能源完成A轮融资；驰澄能源获得由岳谷医药C轮投资方青溪资本领投的9亿元B轮融资",
+      "最新一轮为B轮。", "B轮", "9亿元", ["青溪资本"]],
+    ["雪篱仪器", "雪篱仪器完成B轮融资",
+      "雪篱仪器获得由岳谷医药C轮投资方青溪资本领投的3亿元B轮融资。", "B轮", "3亿元", ["青溪资本"]],
+    ["青浦能源", "青浦能源完成B轮融资",
+      "香屿医疗获得由岳谷医药C轮投资方青溪资本领投的3亿元B轮融资。", "B轮", null, []],
+    ["枫潜智造", "1年拿下3轮数亿融资，资本看好一家具身智能公司",
+      "具身智能初创公司枫潜智造获得由岳谷医药C轮投资方青溪资本领投的3亿元B轮融资。", "B轮", "3亿元", ["青溪资本"]],
+    ["涧汀光学", "硬件月报｜涧汀光学完成A轮融资；该公司同日获得由青溪资本跟投的5亿元B轮融资",
+      "A轮由山桥资本领投。B轮由青溪资本领投。", "A轮、B轮", "5亿元", ["青溪资本"]],
+  ] as const;
+  const expected = new Map();
+  for (const [company, title, summary, roundLabel, amount, investors] of cases) {
+    const id = await publish({ at, title, summary, composite: title.includes("月报") });
+    expected.set(id, { company, roundKey: "B", roundLabel, amount, investors });
+  }
+  const main = await publish({ at, title: "桦塘仪器完成B轮融资" });
+  const supplement = await publish({ at: day + "T03:00:00Z", source: 2,
+    title: "桦塘仪器获得由岳谷医药C轮投资方青溪资本领投的8亿元B轮融资", summary: "公司披露本轮融资。" });
+  await rebuildFundingRounds();
+  const first = await daily();
+  const row = first.rows.find(({ id }) => id === main)!;
+  assert.deepEqual(new Map(first.rows.filter(({ id }) => id !== main).map(({ id, company, roundKey, roundLabel, amount, investors }) =>
+    [id, { company, roundKey, roundLabel, amount, investors }])), expected);
+  assert.deepEqual([row.roundKey, row.amount, row.investors, row.publishers],
+    ["B", "8亿元", ["青溪资本"], ["虚构创投报", "虚构商业报"]]);
+
+  await setVisibility(supplement, { visibility: "withdrawn", reason: "撤回虚构补充披露", version: 0 }, "test");
+  assert.ok(!(await daily()).rows.some(({ id }) => id === main));
+  await rebuildFundingRounds();
+  const restored = (await daily()).rows.find(({ id }) => id === main)!;
+  assert.deepEqual([restored.roundKey, restored.amount, restored.investors, restored.publishers], ["B", null, [], ["虚构创投报"]]);
+});
+
+test("modifier investor fallback does not duplicate a fuller bilingual name on the same round", async () => {
+  const at = (hour: string) => `2025-12-29T${hour}:00:00Z`;
+  const earlier = await publish({ at: at("01"), title: "晴湾光电完成B轮融资",
+    summary: "晴湾光电完成由砚谷创投领投的1亿元B轮融资。" });
+  await publish({ at: at("02"), source: 2, title: "晴湾光电完成B轮融资",
+    summary: "本轮由砚谷创投（INK VALLEY）领投。" });
+  const later = await publish({ at: at("03"), title: "滩峦科技完成B轮融资",
+    summary: "本轮由雪岭创投（SNOW RIDGE）领投。" });
+  await publish({ at: at("04"), source: 2, title: "滩峦科技完成B轮融资",
+    summary: "滩峦科技完成由雪岭创投领投的1亿元B轮融资。" });
+  await rebuildFundingRounds();
+  const answer = await daily();
+  assert.deepEqual(new Map(answer.rows.map(({ id, investors }) => [id, investors])), new Map([
+    [earlier, ["砚谷创投（INK VALLEY）"]], [later, ["雪岭创投（SNOW RIDGE）"]],
+  ]));
+});
+
+test("time-like words inside the named issuer are resolved before company keys merge", async () => {
+  const at = (hour: string) => `2025-12-30T${hour}:00:00Z`;
+  const expected = new Map();
+  for (const [i, [verb, boundary, reverse]] of [
+    ["宣布", "：", false], ["公布", ":", true], ["披露", "：", false], ["宣布", "", true],
+  ].entries()) {
+    const company = `柏霖${i}（苏州）科技有限公司`;
+    const named = "今日" + company;
+    const namedArticle = { title: named + verb + boundary + "完成3亿元B轮融资",
+      at: at(reverse ? "02" : "01"), summary: i === 3 ? "本轮由青溪资本领投。" : named + "完成B轮融资，本轮由青溪资本领投。" };
+    const plainArticle = { title: company + "完成4亿元B轮融资", at: at(reverse ? "01" : "02"),
+      source: 2, summary: "本轮由棠溪创投领投。" };
+    const id = await publish(namedArticle);
+    const other = await publish(plainArticle);
+    const supplemental = await publish({
+      title: (i % 2 === 0 ? "今日：" : "今日") + company + "完成B轮融资",
+      at: at("04"), source: 1, summary: company + "披露本轮融资。" });
+    expected.set(id, { company: named.normalize("NFKC"), amount: "3亿元", investors: ["青溪资本"], members: (i % 2 === 0 ? [id] : [id, supplemental]).sort() });
+    expected.set(other, { company: company.normalize("NFKC"), amount: "4亿元", investors: ["棠溪创投"],
+      members: (i % 2 === 0 ? [other, supplemental] : [other]).sort() });
+  }
+  await rebuildFundingRounds();
+
+  const answer = await daily();
+  const memberships = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, amount, investors }) =>
+    [id, { company, amount, investors, members: memberships.filter((m) => m.primary === id).map((m) => m.article).sort() }])), expected);
+});
+
+test("object investor lists split named investors without splitting their internal colons", async () => {
+  const at = "2025-12-31T05:00:00Z";
+  const cases = [
+    ["澄桥材料", "Quartz:Capital与霜原创投", ["Quartz:Capital", "霜原创投"]],
+    ["桦塘材料", "霜原创投与Quartz：Capital", ["霜原创投", "Quartz:Capital"]],
+    ["烟柳材料", "Quartz:Capital、霜原创投", ["Quartz:Capital", "霜原创投"]],
+    ["红崖材料", "Quartz:Capital", ["Quartz:Capital"]],
+    ["兰岸材料", "知名机构及Quartz:Capital", ["Quartz:Capital"]],
+    ["回洲材料", "柏原创投与霜原创投", ["柏原创投", "霜原创投"]],
+  ] as const;
+  const expected = new Map();
+  for (const [company, list, investors] of cases) {
+    const id = await publish({ at, title: `${company}获得由${list}领投的5亿元B轮融资`, summary: "公司披露本轮融资。" });
+    expected.set(id, { company, roundKey: "B", amount: "5亿元", investors });
+  }
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily()).rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }])), expected);
+});
+
+test("an ambiguous bare investor never consumes either distinct bilingual investor", async () => {
+  const day = "2026-01-02";
+  const expected = new Map();
+  for (const [company, order] of [
+    ["霜丘材料", ["short", "green", "tall"]],
+    ["青坞材料", ["green", "tall", "short"]],
+    ["雨汀材料", ["green", "short", "tall"]],
+  ] as const) {
+    let first = "";
+    for (const [index, kind] of order.entries()) {
+      const summary = kind === "short" ? "本轮由河杉创投领投。"
+        : `${company}完成由河杉创投（${kind === "green" ? "GREEN RIVER" : "TALL RIVER"}）领投的1亿元B轮融资。`;
+      const id = await publish({ at: `${day}T0${index + 1}:00:00Z`, source: index, title: company + "完成B轮融资", summary });
+      if (index === 0) first = id;
+    }
+    expected.set(first, { company, investors: ["河杉创投", "河杉创投(GREEN RIVER)", "河杉创投(TALL RIVER)"].sort() });
+  }
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily()).rows.map(({ id, company, investors }) =>
+    [id, { company, investors: [...investors].sort() }])), expected);
+});
+
+test("the scoped investor object survives a summary-derived stage and an initial company reference", async () => {
+  const at = "2026-01-03T05:00:00Z";
+  const cases = [
+    ["木篱材料", "完成融资", "木篱材料", "7亿元", ["澄溪资本"]],
+    ["霜汀材料", "完成B轮融资", "该公司", "7亿元", ["澄溪资本"]],
+    ["桦屿材料", "完成B轮融资", "另一家公司", null, []],
+    ["青池材料", "完成B轮融资", "雾江科技完成A轮融资， 该公司", null, []],
+  ] as const;
+  const expected = new Map();
+  for (const [company, verb, subject, amount, investors] of cases) {
+    const id = await publish({ at, title: company + verb,
+      summary: subject + "获得由石溪医药C轮投资方澄溪资本领投的7亿元B轮融资。" });
+    expected.set(id, { company, roundKey: "B", amount, investors });
+  }
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily()).rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }])), expected);
+});
+
+test("an independently described shorter issuer cannot corroborate the title's longer legal name", async () => {
+  const day = "2026-01-04";
+  const expected = new Map();
+  for (const [i, [verb, reverse, evidence]] of [
+    ["宣布", false, "same-round-other"],
+    ["公布", true, "different-round-other"],
+    ["披露", true, "different-round-only"],
+  ].entries()) {
+    const base = `岩衡${i}（南通）材料有限公司`;
+    const full = "今日" + base;
+    const lead = evidence === "different-round-only" ? "" : full + "专注新材料。";
+    const unrelated = base + "完成" + (evidence === "same-round-other" ? "B" : "A") + "轮融资。";
+    const token = (hour: string) => day + "T" + hour + ":00:00Z";
+    const long = await publish({ at: token(reverse ? "02" : "01"),
+      title: full + verb + "：完成3亿元B轮融资", summary: lead + unrelated });
+    const short = await publish({ at: token(reverse ? "01" : "02"), source: 2,
+      title: base + "完成4亿元B轮融资", summary: "本轮由松浦创投领投。" });
+    const boundary = await publish({ at: token("03"), source: 1,
+      title: "今日：" + base + "完成B轮融资", summary: "本轮由松浦创投领投。" });
+    const matched = await publish({ at: token("04"), source: 1,
+      title: "今日" + base + "完成4亿元B轮融资", summary: base + "完成4亿元B轮融资。这笔B轮融资将用于研发。" });
+    expected.set(long, { company: full.normalize("NFKC"), amount: "3亿元", disclosures: [
+      { articleId: long, publisher: "虚构创投报", amount: "3亿元" },
+      { articleId: matched, publisher: "虚构创投报", amount: "4亿元" },
+    ], investors: [], members: [long, matched].sort() });
+    expected.set(short, { company: base.normalize("NFKC"), amount: "4亿元", disclosures: [],
+      investors: ["松浦创投"], members: [short, boundary].sort() });
+  }
+  await rebuildFundingRounds();
+  const members = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  const answer = await daily();
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, amount, amountDisclosures, investors }) => [id, {
+    company, amount, disclosures: amountDisclosures, investors,
+    members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), expected);
+});
+
+test("a calendar dateline uses the publication day without entering the issuer key", async () => {
+  const day = "2026-01-07";
+  const titleIssuer = "溪沚（苏州）科技有限公司";
+  const normalized = titleIssuer.normalize("NFKC");
+  const summary = titleIssuer + "披露本轮融资。";
+  const primary = await publish({ at: day + "T01:00:00Z", title: titleIssuer + "完成B轮融资" });
+  const todays = [];
+  for (const [i, label] of ["1月7日：", "１月７日: ", "2026年1月7日："].entries()) {
+    todays.push(await publish({ at: day + `T0${i + 2}:00:00Z`, source: 2,
+      title: label + titleIssuer + "完成4亿元B轮融资", summary: "本轮由松浦创投领投。",
+      ...(i === 1 ? { publicationTime: day } : {}) }));
+  }
+  for (const label of ["1月6日：", "1月8日：", "2025年1月7日："]) {
+    await publish({ at: day + "T06:00:00Z", title: label + titleIssuer + "完成6亿元C轮融资", summary });
+  }
+  const distinct = await publish({ at: day + "T08:00:00Z", title: "今日" + titleIssuer + "宣布：完成3亿元B轮融资",
+    summary: "今日" + titleIssuer + "完成B轮融资。" });
+  await rebuildFundingRounds();
+  const answer = await daily();
+  const members = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[primary, distinct]})`;
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount, investors }) => [id, {
+    company, roundKey, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), new Map([
+    [primary, { company: normalized, roundKey: "B", amount: "4亿元", investors: ["松浦创投"], members: [primary, ...todays].sort() }],
+    [distinct, { company: "今日" + normalized, roundKey: "B", amount: "3亿元", investors: [], members: [distinct] }],
+  ]));
+});
+
+test("matching transaction wording does not identify an undelimited time-like issuer", async () => {
+  const day = "2026-01-05";
+  const expected = new Map();
+  for (const [i, [amount, additional, reverse]] of ([
+    ["4亿元", "", false],
+    ["3亿元", "与完整主体不存在股权或业务关系。", true],
+    ["", "两笔融资分别完成。", false],
+    ["", "", true],
+    ["4亿元", "本轮", true],
+    ["3亿元", "这笔B轮融资将用于研发。", false],
+  ] as const).entries()) {
+    const shorter = `梧屿${i}（苏州）控股有限公司`;
+    const whole = "今日" + shorter;
+    const at = (hour: string) => day + "T" + hour + ":00:00Z";
+    const short = await publish({ at: at(reverse ? "02" : "01"), source: 2,
+      title: shorter + "完成" + (i === 5 ? "3亿元" : "4亿元") + "B轮融资", summary: "本轮由松浦创投领投。" });
+    const lead = additional === "本轮" ? shorter + "披露本轮融资金额为" + amount
+      : shorter + "完成" + amount + "B轮融资。";
+    const long = await publish({ at: at(reverse ? "01" : "02"),
+      title: whole + "宣布：完成3亿元B轮融资", summary: lead + additional.replace("完整主体", whole).replace(/^本轮$/, "") });
+    expected.set(short, { company: shorter.normalize("NFKC"), amount: i === 5 ? "3亿元" : "4亿元",
+      investors: ["松浦创投"], members: [short] });
+    expected.set(long, { company: whole.normalize("NFKC"), amount: "3亿元", investors: [], members: [long] });
+  }
+  await rebuildFundingRounds();
+  const members = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  assert.deepEqual(new Map((await daily(day)).rows.map(({ id, company, amount, investors }) => [id, {
+    company, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), expected);
+});
+
+test("transaction amounts and separation wording do not establish an issuer alias", async () => {
+  const day = "2026-01-08";
+  const cases = [
+    "完成3亿元B轮融资。这两笔B轮融资各自进行。",
+    "披露本轮融资，融资金额为4亿元。",
+    "完成3亿元B轮融资，融资金额为4亿元。",
+    "完成30000万元B轮融资。上述两次B轮交易并非同一笔融资。",
+    "披露本轮融资，融资金额为30000万元。",
+    "完成30000万元B轮融资。这笔B轮融资将用于研发。邻川材料完成5亿元A轮融资，融资金额为5亿元。这两笔A轮融资分别进行。",
+    "完成3亿元B轮融资。这两笔A轮与B轮融资分别完成。",
+    "完成3亿元B轮融资。这两笔B轮与A轮融资彼此独立。",
+    "完成3亿元B轮融资，本轮资金用于研发，融资金额为4亿元。",
+    "完成3亿元B轮融资。这笔B轮融资将用于研发。这两笔A轮交易分别完成。",
+    "完成3亿元B轮融资，这笔B轮融资将用于研发，另一公司完成6亿元C轮融资，融资金额为6亿元。",
+    "完成3亿元B轮融资。这笔B轮融资将用于研发。邻川材料完成5亿元B轮融资且与其合作方没有股权关系。",
+  ] as const;
+  const expected = new Map();
+  for (const [i, lead] of cases.entries()) {
+    const short = `珠岭${i}（苏州）控股有限公司`;
+    const long = "今日" + short;
+    const primary = await publish({ at: day + "T01:00:00Z", title: short + "完成3亿元B轮融资",
+      source: 2, summary: "本轮由岚澄投资领投。" });
+    const supplemental = await publish({ at: day + "T02:00:00Z", title: long + "宣布：完成3亿元B轮融资", summary: short + lead });
+    expected.set(primary, { company: short.normalize("NFKC"), amount: "3亿元", investors: ["岚澄投资"],
+      members: [primary] });
+    expected.set(supplemental, { company: long.normalize("NFKC"), amount: "3亿元", investors: [], members: [supplemental] });
+  }
+  await rebuildFundingRounds();
+
+  const members = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  const answer = await daily(day);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, amount, investors }) => [id, {
+    company, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), expected);
+});
+
+test("attribution and singular transaction references do not establish an issuer alias", async () => {
+  const day = "2026-01-09";
+  const cases = [
+    "完成3亿元B轮融资。",
+    "完成30000万元B轮融资。这两笔B轮融资，分别由两家不同公司完成。",
+    "完成3亿元B轮融资。据披露，这两笔B轮交易,并非同一笔。",
+    "披露本轮融资，据公告，融资金额为4亿元。",
+    "披露本轮融资,按公告所述,融资金额为30000万元。",
+    "披露本轮融资。这两笔B轮融资，据公司公告，分别完成。",
+    "披露本轮融资。这笔B轮融资，据公司公告，由两家机构完成。",
+    "完成3亿元B轮融资。这笔B轮融资，由两家不同机构联合完成。",
+    "披露本轮融资，据公司披露金额为4亿元。山桥科技完成3亿元B轮融资。",
+    "披露本轮融资，据公告，融资金额为30000万元。山桥科技完成4亿元B轮融资且与其合作方没有股权关系。",
+  ] as const;
+  const expected = new Map();
+  for (const [i, lead] of cases.entries()) {
+    const short = `锦芦${i}（苏州）控股有限公司`;
+    const long = "今日" + short;
+    const primary = await publish({ at: day + "T01:00:00Z", title: short + "完成3亿元B轮融资",
+      source: 2, summary: "本轮由荇洲投资领投。" });
+    const supplemental = await publish({ at: day + "T02:00:00Z", title: long + "宣布：完成3亿元B轮融资", summary: short + lead });
+    expected.set(primary, { company: short.normalize("NFKC"), amount: "3亿元", investors: ["荇洲投资"],
+      members: [primary] });
+    expected.set(supplemental, { company: long.normalize("NFKC"), amount: "3亿元", investors: [], members: [supplemental] });
+  }
+  await rebuildFundingRounds();
+  const members = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  assert.deepEqual(new Map((await daily(day)).rows.map(({ id, company, amount, investors }) => [id, {
+    company, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), expected);
+});
+
+test("only issuer naming or a delimited dateline resolves an attached time-like prefix", async () => {
+  const day = "2026-01-10";
+  const cases = [
+    { lead: "披露本轮融资，据企业公告，融资金额为4亿元。", amount: "4亿元" },
+    { lead: "披露本轮融资。这两笔B轮融资，据企业公告，分别由两家不同公司完成。" },
+    { lead: "披露本轮融资。这两笔B轮融资由不同公司完成。" },
+    { lead: "披露本轮融资，据企业公告，融资金额为30000万元。" },
+    { lead: "完成3亿元B轮融资。这笔B轮融资，据企业公告，由两家不同机构联合完成。" },
+    { lead: "披露本轮融资。这笔B轮融资由不同机构共同完成。" },
+    { lead: "披露本轮融资。", prefix: "今日：", merge: true },
+    { lead: "披露本轮融资。", prefix: "1月10日：", merge: true },
+    { lead: "披露本轮融资。", prefix: "相同全名", merge: true },
+    { lead: "完成3亿元B轮融资。", naming: (whole: string, short: string) => whole + "（简称“" + short + "”）。", merge: true },
+    { lead: "披露本轮融资。", naming: (whole: string, short: string) => short + "的工商全称为「" + whole + "」。", merge: true },
+    { lead: "完成3亿元B轮融资。", naming: (whole: string, short: string) =>
+      whole + "（以下简称“" + short + "”）宣布完成3亿元B轮融资。", merge: true },
+    { lead: "披露本轮融资。", naming: (whole: string, short: string) =>
+      whole + "（简称“" + short + "”）。" + short + "和" + whole + "分头完成融资。" },
+    { lead: "披露本轮融资。", naming: (whole: string, short: string) => "另一家公司的全称为「" + whole + "」。" + short + "专注研发。" },
+    { lead: "完成3亿元B轮融资。", naming: (whole: string, short: string) =>
+      whole + "（简称“" + short + "”）。" + whole + "与" + short + "并非同一主体。" },
+  ];
+  const expected = new Map();
+  for (const [i, { lead, naming, prefix = "今日", merge, amount = "3亿元" }] of cases.entries()) {
+    const shorter = "涟汀" + i + "(苏州)控股有限公司";
+    const whole = "今日" + shorter;
+    const shortName = prefix === "相同全名" ? whole : shorter;
+    const titleName = prefix === "相同全名" ? whole : prefix + shorter;
+    const short = await publish({ at: day + "T01:00:00Z", title: shortName + "完成" + amount + "B轮融资",
+      source: 2, summary: "本轮由荇洲投资领投。" });
+    const long = await publish({ at: day + "T02:00:00Z", title: titleName + "宣布：完成3亿元B轮融资",
+      summary: (naming?.(whole, shorter) ?? "") + shortName + lead });
+    expected.set(short, { company: shortName, amount, investors: ["荇洲投资"], publishers: merge ? 2 : 1,
+      members: merge ? [short, long].sort() : [short] });
+    if (!merge) expected.set(long, { company: whole, amount: "3亿元", investors: [], publishers: 1, members: [long] });
+  }
+  await rebuildFundingRounds();
+  const members = await sql<{ primary: string; article: string }[]> `
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  assert.deepEqual(new Map((await daily(day)).rows.map(({ id, company, amount, investors, publishers }) => [id, {
+    company, amount, investors, publishers: publishers.length,
+    members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), expected);
 });
