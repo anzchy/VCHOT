@@ -1072,6 +1072,7 @@ test("discarding an unnamed join side still requires positive evidence for the s
     ["由员工和小米参投", []],
     ["由员工和「小米」参投", ["小米"]],
     ["投资方包括「长鑫芯越」及产业链项目直接股权投资", ["长鑫芯越"]],
+    ["引入新加坡投资机构 OCTAVE Capital 及国元证券全资另类投资子公司国元创新", ["OCTAVE Capital"]],
     ["由小米和华为领投", ["小米", "华为"]],
   ];
   const ids: string[] = [];

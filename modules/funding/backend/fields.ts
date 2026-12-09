@@ -349,12 +349,14 @@ function excludedParty(party: string) {
 }
 
 const GENERIC_CAPITAL_STEM = /^(?:国家|地方|政府|国有|国资|社会|民营|财务|产业)(?:资本|合作|引导|投资)*$/;
+const LATIN_ORGANIZATION_SUFFIX = /\s+(?:Capital|Ventures|Partners|Holdings)$/i;
+const LATIN_CAPITAL_CLASS = /^(?:venture|private equity|institutional|financial|strategic)$/i;
 
 function explicitlyNamed(name: string, source: string): boolean {
   const core = name.replace(TRAILING_NAME_NOTE, "").trim();
-  const stem = core.replace(ORGANIZATION_SUFFIXES, "");
+  const stem = core.replace(ORGANIZATION_SUFFIXES, "").replace(LATIN_ORGANIZATION_SUFFIX, "");
   return SHORT_ORGANIZATIONS.has(core)
-    || (stem !== core && stem.length >= 2 && !GENERIC_CAPITAL_STEM.test(stem))
+    || (stem !== core && stem.length >= 2 && !GENERIC_CAPITAL_STEM.test(stem) && !LATIN_CAPITAL_CLASS.test(stem))
     || Object.entries(QUOTE_END).some(([open, close]) => !!open && source.includes(open + name + close));
 }
 
