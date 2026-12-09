@@ -1212,6 +1212,8 @@ test("coordinated rounds distinguish future-dated financing from future-dated pr
     ["林汀股份", "计划于未来半年完成融资", "计划于未来半年用于后续融资"],
     ["松澜股份", "拟于明年第一季度交割", "拟于明年第一季度投入扩产"],
     ["古月股份", "计划于2026年二季度交割", "计划于2026年二季度用于扩产"],
+    ["江月股份", "拟于15日交割", "拟于15日用于扩产"],
+    ["云月股份", "计划于2027年春节后完成融资", "计划于2027年春节后用于扩产"],
   ] as const;
   for (const [name, pending, purpose] of cases) {
     for (const [company, summary, confirmed] of [
