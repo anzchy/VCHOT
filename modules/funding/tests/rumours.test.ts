@@ -1649,6 +1649,7 @@ test("failed funding stays out of both previews without hiding a named independe
     "首发｜千万融资泡汤 他再融7400万做生鲜",
     "晚芦智造B轮融资泡汤，后来再获融资",
     "泉柏智造A轮融资终止，霜苇智造拟完成B轮融资",
+    "旧笔千万融资泡汤，玄崖科技完成收购并洽谈C轮融资",
   ]) await publish(title, at);
   const confirmed = await publish("白汀科技完成B轮融资", at);
   const recovered = await publish("旧笔千万融资泡汤，雪石精密获1亿元C轮融资", at, 1,
