@@ -320,7 +320,8 @@ function independentFinancing(clause: string, summary = "", day?: string) {
   if (negativeProgress(clause)) return null;
   const done = doneIn(clause);
   if (!done || done.index === 0 || pendingMatches(clause, done, "").some((match) => match.index < done.index)) return null;
-  if (!DIRECT_FINANCING_OBJECT.test(clause.slice(done.index + done[0].length))) return null;
+  const object = clause.slice(done.index + done[0].length).replace(INVESTOR_OBJECT_MODIFIER, "");
+  if (!DIRECT_FINANCING_OBJECT.test(object)) return null;
   const lead = clause.slice(0, done.index).replace(COMPLETED_ACTION_TAIL, "");
   const subject = leadSubjectName(lead);
   if (historicalFinancingLead(lead, subject, summary, day)) return null;
@@ -973,6 +974,8 @@ function readCompany(text: string, evidence: DealEvidence): { name: string | nul
 
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
 const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
+// A leading investor modifier describes the object of the same completion.
+const INVESTOR_OBJECT_MODIFIER = /^\s*(?:了\s*)?由\s*[^，,。；;：:！？!?|]{2,70}?(?:(?:联合|共同|独家)\s*)?(?:领投|跟投|参投|投资|出资)\s*的\s*/;
 const DIRECT_FINANCING_OBJECT = new RegExp(String.raw`^\s*(?:了\s*)?(?:(?:总额|金额|规模)?\s*(?:人民币\s*)?(?:${AMOUNT.source})\s*(?:的\s*)?)?(?:(?:${ONE_LABEL}(?:${SEP}${ONE_LABEL})*|首|新一?|第一|数|多)\s*轮\s*)?(?:股权|战略)?(?:融资|募资|增资)`, "i");
 const AMOUNT_BEFORE_PARTICIPATION = new RegExp(String.raw`^(?:${AMOUNT.source})\s*参与\s*`);
 

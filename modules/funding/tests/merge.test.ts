@@ -711,7 +711,7 @@ test("joint disclosures use an independently completed last-round amount in the 
 });
 
 test("investor-qualified financing distinguishes completed roundups from current single and joint deals", async () => {
-  const at = "2025-07-22T02:00:00Z";
+  const at = "2025-12-27T02:00:00Z";
   for (const title of [
     "硬件月报｜曲屿光电完成A轮融资；青湾材料获得由岑沚创投领投的B轮融资",
     "硬件月报｜青湾材料获得由岑沚创投领投的B轮融资；曲屿光电完成A轮融资",
