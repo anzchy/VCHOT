@@ -1387,3 +1387,41 @@ test("current-round denials take precedence in either order of the coordinated f
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("a financing reference distinguishes the last named round from the current round", async () => {
+  const cases: [string, string, string | null][] = [
+    ...["A", "B"].flatMap((round) => {
+      const other = round === "A" ? "B" : "A";
+      return ([
+        ["该轮", true], ["本轮", false], [`${round}轮`, false], [`${other}轮`, true],
+      ] as const).flatMap(([reference, preserve]): [string, string, string | null][] => {
+        const statement = `今年以来公司完成总额${preserve ? 1 : 3}亿元${round}轮融资但否认完成${other}轮融资且${reference}融资资金尚未到账`;
+        return [
+          [round, statement + "。", preserve ? "1亿元" : null],
+          [round, statement + `，本轮融资${preserve ? 2 : 1}亿元。`, "1亿元"],
+        ];
+      });
+    }),
+    ...["该轮", "本轮"].flatMap((reference): [string, string, string | null][] => {
+      const statement = `今年以来公司完成总额3亿元A轮融资但尚未完成${reference}融资交割`;
+      return [["A", statement + "。", null], ["A", statement + "，本轮融资1亿元。", "1亿元"]];
+    }),
+    ["A", "今年以来公司完成总额1亿元A轮融资但否认完成B轮融资且尚未完成该轮融资交割。", "1亿元"],
+    ["A", "今年以来公司完成总额1亿元A轮融资但否认完成B轮融资且否认完成C轮融资且该轮融资资金尚未到账。", "1亿元"],
+    ["A", "今年以来公司完成总额1亿元A轮融资但否认完成B轮融资且A轮融资资金已经到账。", "1亿元"],
+  ];
+  const ids: string[] = [];
+  for (const [i, [round, summary]] of cases.entries()) {
+    ids.push(await publish({
+      at: "2026-06-10T02:00:00Z",
+      title: `松屿${i}科技完成${round}轮融资`,
+      summary,
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([, summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
