@@ -832,8 +832,9 @@ test("time-like words inside the named issuer are resolved before company keys m
     const supplemental = await publish({
       title: (i % 2 === 0 ? "今日：" : "今日") + company + "完成B轮融资",
       at: at("04"), source: 1, summary: company + "披露本轮融资。" });
-    expected.set(id, { company: named.normalize("NFKC"), amount: "3亿元", investors: ["青溪资本"], members: [id] });
-    expected.set(other, { company: company.normalize("NFKC"), amount: "4亿元", investors: ["棠溪创投"], members: [other, supplemental].sort() });
+    expected.set(id, { company: named.normalize("NFKC"), amount: "3亿元", investors: ["青溪资本"], members: (i % 2 === 0 ? [id] : [id, supplemental]).sort() });
+    expected.set(other, { company: company.normalize("NFKC"), amount: "4亿元", investors: ["棠溪创投"],
+      members: (i % 2 === 0 ? [other, supplemental] : [other]).sort() });
   }
   await rebuildFundingRounds();
 
@@ -927,10 +928,12 @@ test("an independently described shorter issuer cannot corroborate the title's l
       title: "今日：" + base + "完成B轮融资", summary: "本轮由松浦创投领投。" });
     const matched = await publish({ at: token("04"), source: 1,
       title: "今日" + base + "完成4亿元B轮融资", summary: base + "完成4亿元B轮融资。这笔B轮融资将用于研发。" });
-    expected.set(long, { company: full.normalize("NFKC"), amount: "3亿元", disclosures: [],
-      investors: [], members: [long] });
+    expected.set(long, { company: full.normalize("NFKC"), amount: "3亿元", disclosures: [
+      { articleId: long, publisher: "虚构创投报", amount: "3亿元" },
+      { articleId: matched, publisher: "虚构创投报", amount: "4亿元" },
+    ], investors: [], members: [long, matched].sort() });
     expected.set(short, { company: base.normalize("NFKC"), amount: "4亿元", disclosures: [],
-      investors: ["松浦创投"], members: [short, boundary, matched].sort() });
+      investors: ["松浦创投"], members: [short, boundary].sort() });
   }
   await rebuildFundingRounds();
   const members = await sql<{ primary: string; article: string }[]>`
@@ -973,7 +976,7 @@ test("a calendar dateline uses the publication day without entering the issuer k
   ]));
 });
 
-test("shortening an undelimited time-like issuer requires evidence of the same transaction", async () => {
+test("matching transaction wording does not identify an undelimited time-like issuer", async () => {
   const day = "2026-01-05";
   const expected = new Map();
   for (const [i, [amount, additional, reverse]] of ([
@@ -993,12 +996,9 @@ test("shortening an undelimited time-like issuer requires evidence of the same t
       : shorter + "完成" + amount + "B轮融资。";
     const long = await publish({ at: at(reverse ? "01" : "02"),
       title: whole + "宣布：完成3亿元B轮融资", summary: lead + additional.replace("完整主体", whole).replace(/^本轮$/, "") });
-    if (i === 5) {
-      expected.set(short, { company: shorter.normalize("NFKC"), amount: "3亿元", investors: ["松浦创投"], members: [short, long].sort() });
-    } else {
-      expected.set(short, { company: shorter.normalize("NFKC"), amount: "4亿元", investors: ["松浦创投"], members: [short] });
-      expected.set(long, { company: whole.normalize("NFKC"), amount: "3亿元", investors: [], members: [long] });
-    }
+    expected.set(short, { company: shorter.normalize("NFKC"), amount: i === 5 ? "3亿元" : "4亿元",
+      investors: ["松浦创投"], members: [short] });
+    expected.set(long, { company: whole.normalize("NFKC"), amount: "3亿元", investors: [], members: [long] });
   }
   await rebuildFundingRounds();
   const members = await sql<{ primary: string; article: string }[]>`
@@ -1009,32 +1009,32 @@ test("shortening an undelimited time-like issuer requires evidence of the same t
   }])), expected);
 });
 
-test("same-event disclosure continuations and scoped separation outweigh matching round and amount", async () => {
+test("transaction amounts and separation wording do not establish an issuer alias", async () => {
   const day = "2026-01-08";
   const cases = [
-    ["完成3亿元B轮融资。这两笔B轮融资各自进行。", false],
-    ["披露本轮融资，融资金额为4亿元。", false],
-    ["完成3亿元B轮融资，融资金额为4亿元。", false],
-    ["完成30000万元B轮融资。上述两次B轮交易并非同一笔融资。", false],
-    ["披露本轮融资，融资金额为30000万元。", true],
-    ["完成30000万元B轮融资。这笔B轮融资将用于研发。邻川材料完成5亿元A轮融资，融资金额为5亿元。这两笔A轮融资分别进行。", true],
-    ["完成3亿元B轮融资。这两笔A轮与B轮融资分别完成。", false],
-    ["完成3亿元B轮融资。这两笔B轮与A轮融资彼此独立。", false],
-    ["完成3亿元B轮融资，本轮资金用于研发，融资金额为4亿元。", false],
-    ["完成3亿元B轮融资。这笔B轮融资将用于研发。这两笔A轮交易分别完成。", true],
-    ["完成3亿元B轮融资，这笔B轮融资将用于研发，另一公司完成6亿元C轮融资，融资金额为6亿元。", true],
-    ["完成3亿元B轮融资。这笔B轮融资将用于研发。邻川材料完成5亿元B轮融资且与其合作方没有股权关系。", true],
+    "完成3亿元B轮融资。这两笔B轮融资各自进行。",
+    "披露本轮融资，融资金额为4亿元。",
+    "完成3亿元B轮融资，融资金额为4亿元。",
+    "完成30000万元B轮融资。上述两次B轮交易并非同一笔融资。",
+    "披露本轮融资，融资金额为30000万元。",
+    "完成30000万元B轮融资。这笔B轮融资将用于研发。邻川材料完成5亿元A轮融资，融资金额为5亿元。这两笔A轮融资分别进行。",
+    "完成3亿元B轮融资。这两笔A轮与B轮融资分别完成。",
+    "完成3亿元B轮融资。这两笔B轮与A轮融资彼此独立。",
+    "完成3亿元B轮融资，本轮资金用于研发，融资金额为4亿元。",
+    "完成3亿元B轮融资。这笔B轮融资将用于研发。这两笔A轮交易分别完成。",
+    "完成3亿元B轮融资，这笔B轮融资将用于研发，另一公司完成6亿元C轮融资，融资金额为6亿元。",
+    "完成3亿元B轮融资。这笔B轮融资将用于研发。邻川材料完成5亿元B轮融资且与其合作方没有股权关系。",
   ] as const;
   const expected = new Map();
-  for (const [i, [lead, merge]] of cases.entries()) {
+  for (const [i, lead] of cases.entries()) {
     const short = `珠岭${i}（苏州）控股有限公司`;
     const long = "今日" + short;
     const primary = await publish({ at: day + "T01:00:00Z", title: short + "完成3亿元B轮融资",
       source: 2, summary: "本轮由岚澄投资领投。" });
     const supplemental = await publish({ at: day + "T02:00:00Z", title: long + "宣布：完成3亿元B轮融资", summary: short + lead });
     expected.set(primary, { company: short.normalize("NFKC"), amount: "3亿元", investors: ["岚澄投资"],
-      members: merge ? [primary, supplemental].sort() : [primary] });
-    if (!merge) expected.set(supplemental, { company: long.normalize("NFKC"), amount: "3亿元", investors: [], members: [supplemental] });
+      members: [primary] });
+    expected.set(supplemental, { company: long.normalize("NFKC"), amount: "3亿元", investors: [], members: [supplemental] });
   }
   await rebuildFundingRounds();
 
@@ -1047,30 +1047,30 @@ test("same-event disclosure continuations and scoped separation outweigh matchin
   }])), expected);
 });
 
-test("scoped evidence rather than equal round and amount resolves a time-like issuer prefix", async () => {
+test("attribution and singular transaction references do not establish an issuer alias", async () => {
   const day = "2026-01-09";
   const cases = [
-    ["完成3亿元B轮融资。", false],
-    ["完成30000万元B轮融资。这两笔B轮融资，分别由两家不同公司完成。", false],
-    ["完成3亿元B轮融资。据披露，这两笔B轮交易,并非同一笔。", false],
-    ["披露本轮融资，据公告，融资金额为4亿元。", false],
-    ["披露本轮融资,按公告所述,融资金额为30000万元。", true],
-    ["披露本轮融资。这两笔B轮融资，据公司公告，分别完成。", false],
-    ["披露本轮融资。这笔B轮融资，据公司公告，由两家机构完成。", true],
-    ["完成3亿元B轮融资。这笔B轮融资，由两家不同机构联合完成。", true],
-    ["披露本轮融资，据公司披露金额为4亿元。山桥科技完成3亿元B轮融资。", false],
-    ["披露本轮融资，据公告，融资金额为30000万元。山桥科技完成4亿元B轮融资且与其合作方没有股权关系。", true],
+    "完成3亿元B轮融资。",
+    "完成30000万元B轮融资。这两笔B轮融资，分别由两家不同公司完成。",
+    "完成3亿元B轮融资。据披露，这两笔B轮交易,并非同一笔。",
+    "披露本轮融资，据公告，融资金额为4亿元。",
+    "披露本轮融资,按公告所述,融资金额为30000万元。",
+    "披露本轮融资。这两笔B轮融资，据公司公告，分别完成。",
+    "披露本轮融资。这笔B轮融资，据公司公告，由两家机构完成。",
+    "完成3亿元B轮融资。这笔B轮融资，由两家不同机构联合完成。",
+    "披露本轮融资，据公司披露金额为4亿元。山桥科技完成3亿元B轮融资。",
+    "披露本轮融资，据公告，融资金额为30000万元。山桥科技完成4亿元B轮融资且与其合作方没有股权关系。",
   ] as const;
   const expected = new Map();
-  for (const [i, [lead, merge]] of cases.entries()) {
+  for (const [i, lead] of cases.entries()) {
     const short = `锦芦${i}（苏州）控股有限公司`;
     const long = "今日" + short;
     const primary = await publish({ at: day + "T01:00:00Z", title: short + "完成3亿元B轮融资",
       source: 2, summary: "本轮由荇洲投资领投。" });
     const supplemental = await publish({ at: day + "T02:00:00Z", title: long + "宣布：完成3亿元B轮融资", summary: short + lead });
     expected.set(primary, { company: short.normalize("NFKC"), amount: "3亿元", investors: ["荇洲投资"],
-      members: merge ? [primary, supplemental].sort() : [primary] });
-    if (!merge) expected.set(supplemental, { company: long.normalize("NFKC"), amount: "3亿元", investors: [], members: [supplemental] });
+      members: [primary] });
+    expected.set(supplemental, { company: long.normalize("NFKC"), amount: "3亿元", investors: [], members: [supplemental] });
   }
   await rebuildFundingRounds();
   const members = await sql<{ primary: string; article: string }[]>`
