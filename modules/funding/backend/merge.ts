@@ -399,8 +399,22 @@ const CAPITAL_COMPLETION = new RegExp(String.raw`^(?:先后|先|接连|随后|�
 const ROUND_COMPLETED = /^(?:已(?:经)?|正式|成功)?\s*(?:完成(?:融资|募资|交割)?|交割|落地)$/;
 const ROUND_TRANSACTION = String.raw`(?:融资|募资|融(?=$)|增资|交割)`;
 const ROUND_ACTION = String.raw`(?:${ROUND_TRANSACTION}|(?:完成|启动)(?:${CAPITAL_ROUNDS}(?:融资|募资)?|(?:本次|本轮|此次|此轮)?${ROUND_TRANSACTION})|完成$)`;
-const ROUND_TIMING = String.raw`(?:于[\d〇零一二两三四五六七八九十百年月日号旬季度周上下中本今明去近期底末初内前后节春\s]{1,16})?`;
-const ROUND_PENDING = new RegExp(String.raw`^(?:(?:仍|尚|还|目前|在|正|处于)\s*)*(?:洽谈|商谈|谈判|筹备(?:阶段|中)?(?=$|${ROUND_ACTION})|(?:拟|计划)${ROUND_TIMING}\s*${ROUND_ACTION}|(?:未(?:能)?|待)\s*${ROUND_ACTION})`, "i");
+const CALENDAR_COUNT = String.raw`(?:\d{1,2}|[一二两三四五六七八九十]{1,3})`;
+const CALENDAR_YEAR = String.raw`(?:\d{4}|[〇零一二三四五六七八九]{4}|今|明|后|去|本|上|下)年`;
+const CALENDAR_WINDOW = String.raw`(?:[上下]半年|第?${CALENDAR_COUNT}季度|${CALENDAR_COUNT}月(?:${CALENDAR_COUNT}[日号]|[上中下]旬)?|(?:${CALENDAR_COUNT}|半)(?:年|个月|季度|周|天)|[本上下](?:季度|月|周))`;
+const ROUND_DATE = new RegExp(String.raw`^(?:于\s*)?(?:(?:未来|今后|接下来)\s*)?(?:${CALENDAR_YEAR}(?:\s*${CALENDAR_WINDOW})?|${CALENDAR_WINDOW}|近日|近期|春节|年内|年底|月底|今天|明天|明日|次日)(?:初|底|末|内|前|后)?\s*`);
+const ROUND_STATUS_PREFIX = /^(?:(?:仍|尚|还|目前|在|正|处于)\s*)*/;
+const ROUND_PENDING = new RegExp(String.raw`^(?:洽谈|商谈|谈判|筹备(?:阶段|中)?(?=$|${ROUND_ACTION})|(?:未(?:能)?|待)\s*${ROUND_ACTION})`, "i");
+const PLANNED_ROUND_ACTION = new RegExp(String.raw`^${ROUND_ACTION}`, "i");
+
+function isPendingRoundPredicate(predicate: string): boolean {
+  const status = predicate.replace(ROUND_STATUS_PREFIX, "");
+  const plan = /^(?:拟|计划)\s*/.exec(status);
+  if (!plan) return ROUND_PENDING.test(status);
+  // The date can qualify the action, but it cannot turn an intended use of proceeds into fundraising.
+  return PLANNED_ROUND_ACTION.test(status.slice(plan[0].length).replace(ROUND_DATE, ""));
+}
+
 const CAPITAL_PROPOSAL = /^\s*(?:的)?(?:计划|方案|意向|协议|申请)/;
 const CAPITAL_TOPIC = /融资|募资|增资|发(?:行)?新股|新增股份|新增股权|划拨|转让|投资|原股东|关联(?:方|公司|企业)/;
 const NON_PARTICIPANT = /^(?:投资方|原股东)(?:未|没有|不)参与/;
@@ -487,7 +501,7 @@ function directedCapitalEvidence(summary: string, recipient: string, roundKey: s
     const action = CAPITAL_COMPLETION.exec(predicate);
     const completion = (action && !CAPITAL_PROPOSAL.test(predicate.slice(action[0].length)))
       || (roundSubject && ROUND_COMPLETED.test(predicate));
-    const pending = ROUND_PENDING.test(predicate);
+    const pending = isPendingRoundPredicate(predicate);
     if (!disposal && !completion && !pending) {
       if (CAPITAL_TOPIC.test(clause)) own = false;
       continue;
