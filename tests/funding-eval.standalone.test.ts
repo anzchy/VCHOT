@@ -295,3 +295,43 @@ test("production evaluation compares equivalent amount spelling and keeps the la
   assert.equal(result.detail[0].called.label, "B");
   assert.equal(result.detail[0].called.amount, "1亿元人民币");
 });
+
+function evaluationControls() {
+  return Array.from({ length: 20 }, (_, i) => {
+    const company = `澄岭科技${String(Math.floor(i / 2)).padStart(2, "0")}`;
+    const item = report(`ctl-${i}`, `${company}完成1亿元A轮融资`, `deal-${company}`, company, "A", "1亿元");
+    return { ...item, summary: "由北沐资本领投。", gold: { ...item.gold, investors: ["北沐资本"] } };
+  });
+}
+
+test("production evaluation preserves insufficient preflight evidence in its report", async () => {
+  const controls = evaluationControls();
+  const roundups = Array.from({ length: 20 }, (_, i) => ({
+    ...report(`list-${i}`, "本周融资汇总：龙石光电等多家公司获投", ""),
+    gold: { kind: "roundup" },
+  }));
+  const incomplete = [...roundups, ...controls.map((item) => ({ ...item, gold: { ...item.gold, company: undefined } }))];
+  const preflight = await runEngine(incomplete, "--suite", "roundups", "--validate-only");
+  assert.equal(preflight.verdict, "样本不足");
+  assert.deepEqual(preflight.short, [{ key: "company", n: 0, min: 20 }]);
+  const score = await runEngine(incomplete, "--suite", "roundups");
+  assert.equal(score.classification.roundupsInConfirmedRows.n, 0);
+  assert.equal(score.verdict, "样本不足");
+  const complete = await runEngine([...roundups, ...controls], "--suite", "roundups");
+  assert.equal(complete.classification.singleKeptWithItsCompany.n, 20);
+  assert.equal(complete.verdict, "通过");
+});
+
+test("production evaluation refuses incomplete required gold even for a skipped report", async () => {
+  const controls = evaluationControls();
+  const skipped = report("skipped", "白汀光电", "skipped", "白汀光电", "未标注");
+  for (const key of ["round", "company"] as const) {
+    const missing = { ...skipped, gold: { ...skipped.gold, [key]: undefined } };
+    const score = await runEngine([...controls, missing], "--suite", "holdout");
+    assert.equal(score.detail.at(-1).confirmedRowId, null);
+    assert.equal(score.precision.company.n, 20);
+    assert.equal(score.verdict, "样本不足", key);
+  }
+  const complete = await runEngine(controls, "--suite", "holdout");
+  assert.equal(complete.verdict, "通过");
+});
