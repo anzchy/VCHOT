@@ -1754,13 +1754,22 @@ test("a disclosure reference retains its named issuer and the same clause's time
     "旧轮融资取消；榆溪材料上周披露：其已完成2亿元B轮融资",
     "旧轮融资取消；峦谷材料于2024年6月披露 : 该公司已完成2亿元B轮融资",
     "旧轮融资取消；今日披露：其已完成2亿元B轮融资",
+    "旧轮融资取消；烟岭材料上周披露其已完成2亿元B轮融资",
+    "旧轮融资取消；涧洲材料于2024年6月披露该公司已完成2亿元B轮融资",
+    "旧轮融资取消；鹭杉材料10月23日披露：该公司已完成2亿元B轮融资",
   ]) await publish(title, at);
   const same = await publish("旧轮融资取消；梨湾材料今日披露：其已完成2亿元B轮融资", at);
   const control = await publish("旧轮融资取消；石屿技术今日披露：完成3亿元C轮融资", at);
+  const noColon = await publish("旧轮融资取消；白垣材料今日披露其已完成2亿元B轮融资", at);
+  const named = await publish("旧轮融资取消；白瓷材料今日披露：该公司已完成2亿元B轮融资", at);
+  const dated = await publish("旧轮融资取消；林绡材料10月24日披露：该公司已完成2亿元B轮融资", at);
   await rebuildFundingRounds();
   const answer = await window("daily?key=" + day);
   assert.deepEqual(answer.rumours, []);
   assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount }) => [id, { company, roundKey, amount }])),
     new Map([[same, { company: "梨湾材料", roundKey: "B", amount: "2亿元" }],
-      [control, { company: "石屿技术", roundKey: "C", amount: "3亿元" }]]));
+      [control, { company: "石屿技术", roundKey: "C", amount: "3亿元" }],
+      [noColon, { company: "白垣材料", roundKey: "B", amount: "2亿元" }],
+      [named, { company: "白瓷材料", roundKey: "B", amount: "2亿元" }],
+      [dated, { company: "林绡材料", roundKey: "B", amount: "2亿元" }]]));
 });
