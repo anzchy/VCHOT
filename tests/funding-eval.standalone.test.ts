@@ -440,3 +440,40 @@ test("production evaluation gates on actual merged rows and keeps warning remova
     assert.equal(short.verdict, "样本不足", suite);
   }
 });
+
+test("production evaluation counts reads against explicit empty gold in field precision", async () => {
+  const controls = evaluationControls();
+  const absent = controls.map((item, index) => index < 14 ? item : {
+    ...item,
+    title: item.title.replace("1亿元", ""),
+    summary: "",
+    gold: { ...item.gold, amount: null, investors: [] },
+  });
+  const withWrongRead = absent.map((item, index) => index === 14 ? {
+    ...item, title: controls[index].title, summary: controls[index].summary,
+  } : item);
+  for (const suite of ["dev", "holdout"]) {
+    const result = await runEngine(withWrongRead, "--suite", suite);
+    for (const field of ["amount", "investors"]) {
+      const score = result.precision[field];
+      assert.deepEqual([score.n, score.d, score.unevaluable], [14, 15, 0]);
+      assert.equal(score.verdict, "通过");
+    }
+    assert.equal(result.verdict, "通过", suite);
+    const short = await runEngine(absent, "--suite", suite);
+    for (const field of ["amount", "investors"]) {
+      assert.equal(short.precision[field].d, 14);
+      assert.equal(short.precision[field].verdict, "样本不足");
+    }
+    assert.equal(short.preflightVerdict, "结构验证通过");
+    assert.equal(short.verdict, "样本不足");
+  }
+
+  const missing = withWrongRead.map((item, index) => index === 14 ? {
+    ...item, gold: { ...item.gold, amount: undefined, investors: undefined },
+  } : item);
+  const unknown = await runEngine(missing, "--suite", "holdout");
+  assert.equal(unknown.precision.amount.unevaluable, 1);
+  assert.equal(unknown.precision.investors.unevaluable, 1);
+  assert.equal(unknown.verdict, "样本不足");
+});
