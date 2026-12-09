@@ -811,11 +811,21 @@ function* objectInvestors(name: string) {
   }
 }
 
+// Corroborating reports can spell the same short Chinese name with a full English alias.
+const BILINGUAL_INVESTOR = /^(\p{Script=Han}{2,32})[（(][A-Z][A-Z.'-]*(?: [A-Z][A-Z.'-]*)+[）)]$/u;
+function exactOrBilingualInvestor(a: string, b: string) {
+  const aa = BILINGUAL_INVESTOR.exec(a)?.[1];
+  const bb = BILINGUAL_INVESTOR.exec(b)?.[1];
+  return investorKey(a) === investorKey(b)
+    || (!!aa && investorKey(aa) === investorKey(b))
+    || (!!bb && investorKey(bb) === investorKey(a));
+}
+
 export function addFundingFields(
   fields: FundingFields,
   report: { article_id: string; title: string; summary: string | null },
   deal: string, company: string, round: { key: string; multi?: true; headlineAmountClause?: string; investorObject?: InvestorObjectEvidence }, day: string, firstDay: string,
-  hasStageList: (text: string) => boolean,
+  hasStageList: (text: string) => boolean, objectInvestorFallbacks: Set<string>,
 ) {
   const summary = report.summary ?? "";
   const amount = readAmount(report.title, deal, summary, company, round.multi ? round.key : null, round.headlineAmountClause, round.investorObject, Number(day.slice(0, 4)), hasStageList);
@@ -824,7 +834,23 @@ export function addFundingFields(
   const stated = [...readInvestors(summary, company, round.key, !!round.multi)];
   const investors = stated.length || !round.investorObject ? stated : objectInvestors(round.investorObject.investor);
   for (const investor of investors) {
-    if (!fields.investors.some((current) => investorKey(current) === investorKey(investor))) fields.investors.push(investor);
+    const key = investorKey(investor);
+    if (stated.length) {
+      // Replace an object-only spelling with corroborated summary evidence.
+      const earlier = fields.investors.findIndex((name) =>
+        investorKey(name) !== key && objectInvestorFallbacks.has(investorKey(name))
+        && exactOrBilingualInvestor(name, investor));
+      if (earlier >= 0) {
+        objectInvestorFallbacks.delete(investorKey(fields.investors[earlier]!));
+        fields.investors.splice(earlier, 1);
+      }
+      objectInvestorFallbacks.delete(key);
+      if (fields.investors.some((name) => investorKey(name) === key)) continue;
+    } else {
+      if (fields.investors.some((name) => exactOrBilingualInvestor(name, investor))) continue;
+      objectInvestorFallbacks.add(key);
+    }
+    fields.investors.push(investor);
   }
   if (day > firstDay && (improvedAmount || fields.investors.length > before)) fields.supplementedOn = day;
 }

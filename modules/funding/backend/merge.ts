@@ -27,6 +27,7 @@ interface Round {
   main: FundingReport;
   members: FundingReport[];
   fields: FundingFields;
+  objectInvestorFallbacks: Set<string>;
 }
 
 type HeadlineRoundClause = { text: string; key: string; investorObject?: InvestorObjectEvidence };
@@ -1122,12 +1123,13 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     const fields: FundingFields = round?.fields ?? {
       amount: null, amountReports: [], amountConflict: false, investors: [], supplementedOn: null, sectors: [],
     };
+    const objectInvestorFallbacks = round?.objectInvestorFallbacks ?? new Set<string>();
     const { text, stageText = text } = selectDeal(nfkc(report.title), report.summary ?? "", day);
-    addFundingFields(fields, report, stageText, company, roundEvidence, day, round?.day ?? day, hasStageList);
+    addFundingFields(fields, report, stageText, company, roundEvidence, day, round?.day ?? day, hasStageList, objectInvestorFallbacks);
     if (round) round.members.push(report);
     else rounds.push({
       companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),
-      day, main: report, members: [report], fields,
+      day, main: report, members: [report], fields, objectInvestorFallbacks,
     });
   }
   for (const round of rounds) round.fields.sectors = fundingSectors(round.members, MODEL_BUCKETS);
