@@ -385,10 +385,11 @@ const CAPITAL_SUBJECT = /^(?:受资公司|本公司|本司|该公司|公司)\s*/
 const COMPANY_BACKGROUND = /^(?:成立|总部|位于|是一家|专注|致力|注册于)/;
 const NAMED_SUBJECT_INTRO = new RegExp(String.raw`^["“「]?[\p{Script=Han}A-Za-z0-9]{2,30}?${COMPANY_NAME_END}["”」]?\s*${COMPANY_BACKGROUND.source.slice(1)}`, "u");
 const RELATED_SUBJECT_INTRO = /^(?:其|该公司|受资方)?(?:旗下|关联(?:公司|企业)|子公司|母公司)|^(?:另一家|另外一家)(?:公司|企业)/;
+const DISTINCT_SUBJECT = /^(?:该公司|它|其|二者|两者|双方)?(?:(?:与|和|同)[^，,。；;]{2,30}?(?:无关|互不关联|没有关联|不存在关联|各自独立|相互独立|并非同一|不是同一|为不同)|(?:并非|不是)同一(?:家)?(?:公司|企业|主体)|(?:是|为|系)?(?:不同的?(?:公司|企业|主体)|独立(?:于|的?(?:公司|法人|企业|主体))|(?:[^，,。；;]{1,24}的)?(?:全资|控股|参股)?(?:子公司|母公司|关联公司)))/;
 const CAPITAL_LEGAL_SUBJECT = new RegExp(String.raw`^["“「]?(${LEGAL_NAME})["”」]?`);
 const FULL_NAME_DECLARATION = /^(?:的)?(?:工商)?全称(?:为|是)/;
 const LEGAL_REGION_PREFIX = new RegExp(`^(?:${REGIONS})(?:省|市)?`);
-const STATED_INDUSTRY = /^(?:专注|致力)于([\p{Script=Han}]{2,8}?)(?:研发|设计|制造|生产)/u;
+const STATED_INDUSTRY = /^(?:专注|致力)于([\p{Script=Han}]{2,8}?)(?:研发|设计|制造|生产)(?:业务|工作)?$/u;
 const CAPITAL_CLAUSES = /[，,。；;！？!?]|(?=(?:而|但)(?:受资公司|本公司|本司|该公司|公司))|(?=(?:并且?|且|(?<![先随])后)(?:已|正式|成功)?(?:完成|获得|获))/;
 const CAPITAL_ROUNDS = String.raw`${ROUND_NOUN}(?:${SEP}${ROUND_NOUN})*`;
 const CAPITAL_ROUND_SUBJECT = new RegExp(String.raw`^${CAPITAL_ROUNDS}(?:融资|募资)?\s*`, "i");
@@ -416,22 +417,27 @@ function directedCapitalEvidence(summary: string, recipient: string, roundKey: s
   let finalRoundStatus: "completed" | "pending" | undefined;
   let secondary = false;
   let secondaryOnly = false;
-  for (const part of clauses) {
+  for (const [index, part] of clauses.entries()) {
     let clause = part.replace(/^(?:并且?|且|但|而|后(?=(?:已|正式|成功)?(?:完成|获得|获)))\s*/, "");
     const priorIndustryName = adjacentIndustryName;
     adjacentIndustryName = undefined;
-    if (RELATED_SUBJECT_INTRO.test(clause)) {
+    if (RELATED_SUBJECT_INTRO.test(clause) || DISTINCT_SUBJECT.test(clause)) {
       own = false;
       continue;
     }
     const quote = COMPANY_QUOTE.exec(clause);
     const legal = CAPITAL_LEGAL_SUBJECT.exec(clause);
-    if (legal?.[1]?.endsWith("股份有限公司") && priorIndustryName && COMPANY_BACKGROUND.test(clause.slice(legal[0].length).trim())
-        && (nameKey(legal[1]) === priorIndustryName || nameKey(legal[1].replace(LEGAL_REGION_PREFIX, "")) === priorIndustryName)) {
-      // Two adjacent introductions agree on an entire short name and the explicitly stated business, with an optional region.
-      names.add(nameKey(legal[1]));
+    const afterLegal = legal ? clause.slice(legal[0].length).trim() : "";
+    const relationContinues = [afterLegal, clauses[index + 1] ?? ""]
+      .some((description) => description.split(/(?:且|但|并)(?=与|同|和|为|系|是|并非)/).some((part) => DISTINCT_SUBJECT.test(part)));
+    if (legal && relationContinues) {
+      own = false;
+      continue;
     }
-    const statedName = legal?.[1] && names.has(nameKey(legal[1])) ? legal[0]
+    // An inferred name applies to this introduction alone. Only explicit aliases are remembered.
+    const sameIntroduction = legal?.[1]?.endsWith("股份有限公司") && priorIndustryName && COMPANY_BACKGROUND.test(afterLegal)
+      && (nameKey(legal[1]) === priorIndustryName || nameKey(legal[1].replace(LEGAL_REGION_PREFIX, "")) === priorIndustryName);
+    const statedName = legal?.[1] && (sameIntroduction || names.has(nameKey(legal[1]))) ? legal[0]
       : quote?.index === 0 && names.has(nameKey((quote[1] ?? quote[2])!)) ? quote[0] : recipient;
     const afterName = clause.startsWith(statedName) ? clause.slice(statedName.length).trim() : undefined;
     if (afterName !== undefined && (!afterName || /^[（(:：]/.test(afterName) || COMPANY_BACKGROUND.test(afterName)
