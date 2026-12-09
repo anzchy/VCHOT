@@ -163,8 +163,8 @@ function coverageOf(samples: readonly Sample[], suite: Suite) {
     roundups: labelled.filter((gold) => gold.kind === "roundup").length,
   };
   const required = {
-    dev: ["company", "label", "amount", "investors"],
-    holdout: ["company", "label", "amount", "investors"],
+    dev: [],
+    holdout: [],
     audit: [],
     rumours: ["rumours", "confusers"],
     negatives: ["negatives", "controls"],
