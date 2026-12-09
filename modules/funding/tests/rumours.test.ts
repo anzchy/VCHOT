@@ -362,6 +362,7 @@ test("a clause-opening 拟 needs positive company-name evidence", async () => {
     ["星河科技公告，拟六月完成B轮融资", ""],
     ["星河科技公告，拟三月完成B轮融资", ""],
     ["快讯：拟两周内完成新一轮融资", ""],
+    ["快讯：拟本周完成B轮融资", "拟本周（具体日期待定）完成B轮融资。"],
     ["星河科技公告，拟争取完成B轮融资", ""],
     ["岩谷股份公告，拟募资完成10亿元定增", ""],
     ["拟定增完成B轮融资", ""],
@@ -376,6 +377,7 @@ test("a clause-opening 拟 needs positive company-name evidence", async () => {
     ["拟云动力完成A轮融资", "拟云动力", "虚构摘要"],
     ["「拟白鹭」完成A轮融资", "拟白鹭", "虚构摘要"],
     ["拟蓝星完成A轮融资", "拟蓝星", "拟蓝星成立于2019年。"],
+    ["拟青禾完成A轮融资", "拟青禾", "公告介绍「拟青禾」完成本轮融资。"],
   ] as const;
   const expectedRows = new Map<string, string>();
   for (const [title, company, summary] of named) expectedRows.set(await publish(title, at, 0, summary), company);
