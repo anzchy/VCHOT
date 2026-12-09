@@ -347,8 +347,11 @@ function* organizations(candidate: string): Generator<string> {
     const right = text.slice(join.index + join[0].length).trim();
     if (!left || !right || BARE_ORGANIZATION_KIND.test(right)) continue;
     const weakJoin = join[0] === "和" || join[0] === "及";
-    if (weakJoin && REGION_NOTE.test(left)) continue;
-    if (weakJoin && (genericInvestor(left) || genericInvestor(right.replace(/^旗下/, "")))) return;
+    if (weakJoin) {
+      const place = REGION_NOTE.test(left);
+      if (genericInvestor(right.replace(/^旗下/, "")) || (!place && genericInvestor(left))) return;
+      if (place) continue;
+    }
     const first = investorName(left);
     const shortNamesAllowed = weakJoin && !ORGANIZATION_END.test(right);
     if (!(first ? shortNamesAllowed || strongName(first) : excludedParty(left))) continue;
