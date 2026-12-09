@@ -1291,3 +1291,60 @@ test("only statements about the financing itself change a completed round's amou
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("a negated completion or settlement removes only the amount for its own financing", async () => {
+  const claimed = "今年以来公司完成总额3亿元A轮融资";
+  const completed = "今年以来公司完成总额1亿元A轮融资";
+  const cases: [string, string | null][] = [
+    ...[
+      "但未完成交割",
+      "但尚未完成资金交割",
+      "但尚未完成股权交割",
+      "但尚未完成本轮融资交割",
+      "但公司尚未完成交割",
+      "但云湾科技未能完成该轮融资",
+      "但资金尚未到账",
+      "并未实际到账",
+      "但股权交割尚未完成",
+      "但尚未全额到账",
+      "但尚未签署增资协议",
+      "但否认完成A轮融资的说法",
+      "但否认已完成这笔融资的说法",
+      "但否认该笔融资已经完成",
+    ].flatMap((suffix): [string, string | null][] => [
+      [claimed + suffix + "。", null],
+      [claimed + suffix + "，本轮融资1亿元。", "1亿元"],
+    ]),
+    ["首笔融资完成后，公司又完成3亿元A轮融资但尚未完成资金交割，本轮融资1亿元。", "1亿元"],
+    [claimed + "但公司尚未完成交割，以往融资规模5亿元。", null],
+    [claimed + "但否认完成A轮融资的说法，北湾科技融资规模5亿元。", null],
+    ...[
+      "但否认A轮融资估值为3亿元的说法",
+      "但否认A轮融资的投资人名单",
+      "但否认已经完成B轮融资的说法",
+      "但尚未完成B轮资金交割",
+      "但B轮融资资金尚未到账",
+      "但北湾科技尚未完成融资交割",
+      "但公司尚未完成研发",
+      "但尚未签署采购协议",
+      "并由新湾资本领投",
+      "并将用于研发",
+      "并已完成资金交割",
+    ].map((suffix): [string, string] => [completed + suffix + "。", "1亿元"]),
+  ];
+  const ids = [];
+  for (const [i, [summary]] of cases.entries()) {
+    const company = `云湾${i}科技`;
+    ids.push(await publish({
+      at: "2026-06-08T02:00:00Z",
+      title: `${company}完成A轮融资`,
+      summary: summary.replace("云湾科技", company),
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
