@@ -2,7 +2,7 @@
 // The rule text and baseline live in docs/funding-rules.md and scripts/funding-prototype.ts.
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
-import { addFundingFields, fundingSectors, type FundingFields } from "./fields.ts";
+import { addFundingFields, fundingSectors, type FundingFields, type HeadlineInvestorObject } from "./fields.ts";
 import { doneIn, REGIONS, REGION_NOTE } from "./report-text.ts";
 
 export interface FundingReport {
@@ -29,9 +29,9 @@ interface Round {
   fields: FundingFields;
 }
 
-type HeadlineRoundClause = { text: string; key: string };
-type DealSelection = { text: string; lastHeadline?: HeadlineRoundClause };
-type RoundLabel = { display: string; key: string; multi?: true; headlineAmountClause?: string };
+type HeadlineRoundClause = { text: string; key: string; investorObject?: HeadlineInvestorObject };
+type DealSelection = { text: string; stageText?: string; lastHeadline?: HeadlineRoundClause };
+type RoundLabel = { display: string; key: string; multi?: true; headlineAmountClause?: string; headlineInvestorObject?: HeadlineInvestorObject };
 const nfkc = (s: string) => s.normalize("NFKC");
 const LEGAL_SUFFIX = /(?:股份有限公司|有限责任公司|有限公司)$/;
 const LEGAL_NAME = String.raw`[一-鿿A-Za-z0-9()（）·&.\- ]{2,40}?(?:股份有限公司|有限责任公司|有限公司)`;
@@ -240,8 +240,10 @@ function summaryLead(summary: string, company?: string): string {
  * is 未标注; a title with no stage reads the summary's lead sentence. The display keeps the source's wording.
  */
 export function readLabel(title: string, summary: string, company?: string, rumour = false, day?: string): RoundLabel {
-  const { text: deal, lastHeadline } = selectDeal(nfkc(title), summary, day);
-  const lead = summaryLead(summary, company);
+  const { text, stageText = text, lastHeadline } = selectDeal(nfkc(title), summary, day);
+  const deal = stageText;
+  const lead = summaryLead(summary, company).split(/[，,]/).map((clause) =>
+    independentFinancing(clause, summary, day)?.stageText ?? clause).join("，");
   const leadAnnounces = !LOOKING_BACK.test(lead);
   const titleRuns = labelRuns(deal, !rumour);
   const titleKeys = titleRuns.flatMap((r) => r.keys);
@@ -256,12 +258,17 @@ export function readLabel(title: string, summary: string, company?: string, rumo
     if (titleKeys.length > 1) {
       const key = titleKeys.at(-1)!;
       return { display: titleRuns.map((r) => r.display).join("、"), key, multi: true,
-        headlineAmountClause: lastHeadline?.key === key ? lastHeadline.text : undefined };
+        headlineAmountClause: lastHeadline?.key === key ? lastHeadline.text : undefined,
+        headlineInvestorObject: lastHeadline?.key === key ? lastHeadline.investorObject : undefined };
     }
     if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
     return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
   }
-  if (titleRuns.length) return { display: titleRuns[0]!.display, key: titleKeys[0]! };
+  if (titleRuns.length) {
+    const key = titleKeys[0]!;
+    return { display: titleRuns[0]!.display, key,
+      headlineInvestorObject: lastHeadline?.key === key ? lastHeadline.investorObject : undefined };
+  }
   // 新一轮 in the title says the source does not know the stage; the summary is not asked.
   if (/新一?轮/.test(deal)) return { display: "新一轮", key: "未标注" };
   if (!leadRuns.length) return { display: "未标注", key: "未标注" };
@@ -320,12 +327,21 @@ function independentFinancing(clause: string, summary = "", day?: string) {
   if (negativeProgress(clause)) return null;
   const done = doneIn(clause);
   if (!done || done.index === 0 || pendingMatches(clause, done, "").some((match) => match.index < done.index)) return null;
-  const object = clause.slice(done.index + done[0].length).replace(INVESTOR_OBJECT_MODIFIER, "");
+  const objectAt = done.index + done[0].length;
+  const tail = clause.slice(objectAt);
+  const modifier = INVESTOR_OBJECT_MODIFIER.exec(tail);
+  const object = tail.slice(modifier?.[0].length ?? 0);
   if (!DIRECT_FINANCING_OBJECT.test(object)) return null;
   const lead = clause.slice(0, done.index).replace(COMPLETED_ACTION_TAIL, "");
   const subject = leadSubjectName(lead);
   if (historicalFinancingLead(lead, subject, summary, day)) return null;
-  return subject.length >= 2 && !UNNAMED_SUBJECT.test(subject) ? { subject, done } : null;
+  if (subject.length < 2 || UNNAMED_SUBJECT.test(subject)) return null;
+  const investorObject = modifier ? {
+    clause,
+    objectStart: objectAt + modifier[0].length,
+    investor: modifier.groups!.investor!.replace(INVESTOR_STAGE_DESCRIPTION, "").trim(),
+  } : undefined;
+  return { subject, done, investorObject, stageText: modifier ? clause.slice(0, objectAt) + " " + object : clause };
 }
 
 const PRECEDING_ISSUER = /^该公司\s*(?:(?:随后|接着|又|再|也|同日)\s*)*/;
@@ -341,16 +357,32 @@ function resolveFinancingClauses(clauses: readonly string[], summary: string, da
   });
 }
 
+function headlineRoundClause(original: string, event: NonNullable<ReturnType<typeof independentFinancing>>): HeadlineRoundClause | undefined {
+  const stages = labelRuns(event.stageText).flatMap(({ keys }) => keys);
+  if (stages.length !== 1) return undefined;
+  const investorObject = event.investorObject && {
+    ...event.investorObject,
+    clause: original,
+    objectStart: event.investorObject.objectStart + original.length - event.investorObject.clause.length,
+  };
+  return { text: original, key: stages[0]!, investorObject };
+}
+
+function singleDeal(text: string, summary: string, day?: string): DealSelection {
+  const event = independentFinancing(text, summary, day);
+  return event?.investorObject ? { text, stageText: event.stageText, lastHeadline: headlineRoundClause(text, event) } : { text };
+}
+
 function jointConfirmedFinancing(clauses: readonly string[], summary: string, day?: string): DealSelection | null {
   const events = resolveFinancingClauses(clauses, summary, day);
   if (!events[0]?.financing) return null;
-  const completed = events.flatMap(({ original, clause, financing }) => financing ? [{ original, clause, issuer: nameKey(financing.subject) }] : []);
-  if (completed.length < 2 || new Set(completed.map(({ issuer }) => issuer)).size !== 1) return null;
-  const text = completed.map(({ clause }) => clause).join("，");
-  if (new Set(labelRuns(text).flatMap(({ keys }) => keys)).size < 2) return null;
+  const completed = events.flatMap(({ original, clause, financing }) => financing ? [{ original, clause, financing }] : []);
+  if (completed.length < 2 || new Set(completed.map(({ financing }) => nameKey(financing.subject))).size !== 1) return null;
+  const stageText = completed.map(({ financing }) => financing.stageText).join("，");
+  if (new Set(labelRuns(stageText).flatMap(({ keys }) => keys)).size < 2) return null;
   const last = completed.at(-1)!;
-  const stages = labelRuns(last.clause).flatMap(({ keys }) => keys);
-  return { text, lastHeadline: stages.length === 1 ? { text: last.original, key: stages[0]! } : undefined };
+  return { text: completed.map(({ clause }) => clause).join("，"), stageText,
+    lastHeadline: headlineRoundClause(last.original, last.financing) };
 }
 
 function namedSummaryDeal(title: string, summary: string, day?: string) {
@@ -389,11 +421,11 @@ function selectDeal(title: string, summary = "", day?: string): DealSelection {
   const ongoing = unfinished && next && ONGOING_DEAL.exec(next)?.index === 0;
   if (negativeProgress(first) || closed || ongoing || FUNDING_COUNT_LEAD.test(first)) {
     const named = clauses.slice(index + 1).find((clause) => independentFinancing(clause, summary, day));
-    if (named) return { text: named };
+    if (named) return singleDeal(named, summary, day);
     if (FUNDING_COUNT_LEAD.test(first)) return { text: namedSummaryDeal(text, summary, day) ?? first };
     if (closed || (ongoing && !NEGATIVE.test(first))) return { text: first + " " + next };
   }
-  return { text: first };
+  return singleDeal(first, summary, day);
 }
 
 const COMPANY_NAME_END = "(?:数据|科技|智能|技术|系统|网络|软件|信息|生物|医药|医疗|光电|材料|半导体|公司|集团|股份)";
@@ -975,7 +1007,8 @@ function readCompany(text: string, evidence: DealEvidence): { name: string | nul
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
 const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
 // A leading investor modifier describes the object of the same completion.
-const INVESTOR_OBJECT_MODIFIER = /^\s*(?:了\s*)?由\s*[^，,。；;！？!?|]{2,70}?(?:(?:联合|共同|独家)\s*)?(?:领投|跟投|参投|投资|出资)\s*的\s*/;
+const INVESTOR_OBJECT_MODIFIER = /^\s*(?:了\s*)?由\s*(?<investor>[^，,。；;！？!?|]{2,70}?)(?:(?:联合|共同|独家)\s*)?(?:领投|跟投|参投|投资|出资)\s*的\s*/;
+const INVESTOR_STAGE_DESCRIPTION = new RegExp("^.{2,30}?" + ONE_LABEL + "\\s*轮(?:的)?(?:投资方|投资人|出资方)\\s*", "i");
 const DIRECT_FINANCING_OBJECT = new RegExp(String.raw`^\s*(?:了\s*)?(?:(?:总额|金额|规模)?\s*(?:人民币\s*)?(?:${AMOUNT.source})\s*(?:的\s*)?)?(?:(?:${ONE_LABEL}(?:${SEP}${ONE_LABEL})*|首|新一?|第一|数|多)\s*轮\s*)?(?:股权|战略)?(?:融资|募资|增资)`, "i");
 const AMOUNT_BEFORE_PARTICIPATION = new RegExp(String.raw`^(?:${AMOUNT.source})\s*参与\s*`);
 
@@ -1069,8 +1102,8 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     const fields: FundingFields = round?.fields ?? {
       amount: null, amountReports: [], amountConflict: false, investors: [], supplementedOn: null, sectors: [],
     };
-    const { text: deal } = selectDeal(nfkc(report.title), report.summary ?? "", day);
-    addFundingFields(fields, report, deal, company, roundEvidence, day, round?.day ?? day, hasStageList);
+    const { text, stageText = text } = selectDeal(nfkc(report.title), report.summary ?? "", day);
+    addFundingFields(fields, report, stageText, company, roundEvidence, day, round?.day ?? day, hasStageList);
     if (round) round.members.push(report);
     else rounds.push({
       companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),

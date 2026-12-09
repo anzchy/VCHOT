@@ -14,6 +14,12 @@ export interface FundingFields {
   sectors: string[];
 }
 
+export interface HeadlineInvestorObject {
+  clause: string;
+  objectStart: number;
+  investor: string;
+}
+
 const CURRENCY = "澳大利亚元|加拿大元|新加坡元|新西兰元|瑞士法郎|印度卢比|人民币|美元|美金|欧元|港元|港币|英镑|日元|澳元|加元|韩元|韩币|纽元|瑞郎|卢比|泰铢|元";
 const CURRENCY_ALIAS: Readonly<Record<string, string>> = {
   美金: "美元", 港币: "港元", 元: "人民币", 澳大利亚元: "澳元", 加拿大元: "加元",
@@ -327,7 +333,7 @@ function roundObjectStatus(tail: string, amountRound: string | undefined, compan
   return status;
 }
 
-function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, headlineAmountClause: string | undefined, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
+function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, headlineAmountClause: string | undefined, headlineInvestorObject: HeadlineInvestorObject | undefined, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
   const headline = amountsIn(title);
   const body = amountsIn(summary);
   const totals = body.amounts.filter((amount) => CUMULATIVE.test(body.text.slice(0, amount.index)) && hasAmountBoundary(body.text, amount));
@@ -337,14 +343,14 @@ function readAmount(title: string, deal: string, summary: string, company: strin
   let sawDatedDisclosure = false;
   let datedFallback: Amount | undefined;
   let amountUndisclosed = false;
-  const pick = (source: typeof body, part: { text: string; start: number; end: number }, contrastedRound: boolean, postDeal: boolean, laterClause: boolean, historicalNote: boolean, currentDisclosure: boolean) => {
+  const pick = (source: typeof body, part: { text: string; start: number; end: number }, contrastedRound: boolean, postDeal: boolean, laterClause: boolean, historicalNote: boolean, currentDisclosure: boolean, objectOnly: boolean) => {
     const { start, end } = part;
     const historicalPeriod = HISTORICAL_PERIOD.test(part.text);
     const multipleStages = hasStageList(part.text);
     for (const amount of source.amounts) {
       if (amount.index < start || amount.end > end || !hasAmountBoundary(source.text, amount)) continue;
-      const left = source.text.slice(0, amount.index);
-      const amountLead = left.slice(start);
+      const left = source.text.slice(objectOnly ? start : 0, amount.index);
+      const amountLead = source.text.slice(start, amount.index);
       const amountTail = source.text.slice(amount.end, end);
       const amountRound = amountTail.match(ROUND_AFTER_AMOUNT)?.[0];
       const roundEnd = amountRound ? amountTail.slice(amountRound.length).trimStart() : "";
@@ -418,7 +424,14 @@ function readAmount(title: string, deal: string, summary: string, company: strin
     let historicalYear: number | undefined;
     let sameIssuer = true;
     let activeStage = confirmedStage;
-    for (const [index, part] of parts.entries()) {
+    for (const [index, originalPart] of parts.entries()) {
+      const headlineObject = source === headline && originalPart.text === headlineInvestorObject?.clause
+        ? headlineInvestorObject : undefined;
+      const part = headlineObject ? {
+        ...originalPart,
+        text: originalPart.text.slice(headlineObject.objectStart),
+        start: source.text.indexOf(originalPart.text, originalPart.start) + headlineObject.objectStart,
+      } : originalPart;
       const disclosure = part.text.startsWith(company) ? part.text.slice(company.length).trimStart()
         : part.text.replace(ISSUER_REFERENCE, "");
       const issuerPrefix = part.text.match(FUNDING_TOPIC_SUBJECT)?.[0] ?? "";
@@ -483,16 +496,16 @@ function readAmount(title: string, deal: string, summary: string, company: strin
         amountUndisclosed = true;
         continue;
       }
-      const relevant = lastRound !== null
+      const relevant = headlineObject || (lastRound !== null
         ? !!lastRoundPrefix(part.text, lastRound) || (source === headline && part.text === headlineAmountClause)
         : source === headline ? part.text === deal || /^(?:本轮)?金额/.test(part.text)
-        : AMOUNT_CONTEXT.test(part.text);
+        : AMOUNT_CONTEXT.test(part.text));
       if (!relevant) continue;
       const next = parts[index + 1];
       const mentionedRound = next && source.text.slice(part.end, next.start) === "," && HISTORICAL_FUNDING.test(next.text)
         ? part.text.match(NAMED_ROUND_CUE)?.[0] : undefined;
       const historicalNote = !!next && HISTORICAL_AMOUNT_NOTE.test(next.text.replace(REFERENCE_TO_PRIOR_AMOUNT, ""));
-      const amount = pick(source, part, sameNamedRound(namedRound, mentionedRound), lookBack === "post-deal", index > 0, historicalNote, currentDisclosure);
+      const amount = pick(source, part, sameNamedRound(namedRound, mentionedRound), lookBack === "post-deal", index > 0, historicalNote, currentDisclosure, !!headlineObject);
       if (amount !== undefined) return amount;
     }
   }
@@ -613,9 +626,9 @@ function investorChunks(text: string, separator: RegExp) {
   return chunks;
 }
 
-function investorName(raw: string): string | null {
+function investorName(raw: string, grammar = INVESTOR_NAME): string | null {
   if (raw.length > 96 || UNKNOWN_INVESTOR.test(raw)) return null;
-  const parts = INVESTOR_NAME.exec(raw.trim())?.groups;
+  const parts = grammar.exec(raw.trim())?.groups;
   if (!parts || QUOTE_END[parts.quote!] !== parts.close) return null;
   const fullName = parts.name!;
   const person = FOUNDER_PERSON.exec(fullName)?.[1];
@@ -785,17 +798,31 @@ export function fundingSectors(members: readonly { tags: string[] }[], roundTags
   return TOPIC_TAGS.filter((tag) => tags.has(tag) && !roundTags.includes(tag));
 }
 
+// Only a named investor inside a verified headline object can use this punctuation form.
+const HEADLINE_INVESTOR_NAME = new RegExp(INVESTOR_NAME.source.replaceAll(NAME_CHAR, NAME_CHAR.replace("'-]", "':-]")), "u");
+
+function* headlineInvestors(name: string) {
+  if (/\p{L}:\p{L}/u.test(name)) {
+    const named = investorName(name, HEADLINE_INVESTOR_NAME);
+    if (named) yield named;
+  } else {
+    yield* investorList(name);
+  }
+}
+
 export function addFundingFields(
   fields: FundingFields,
   report: { article_id: string; title: string; summary: string | null },
-  deal: string, company: string, round: { key: string; multi?: true; headlineAmountClause?: string }, day: string, firstDay: string,
+  deal: string, company: string, round: { key: string; multi?: true; headlineAmountClause?: string; headlineInvestorObject?: HeadlineInvestorObject }, day: string, firstDay: string,
   hasStageList: (text: string) => boolean,
 ) {
   const summary = report.summary ?? "";
-  const amount = readAmount(report.title, deal, summary, company, round.multi ? round.key : null, round.headlineAmountClause, Number(day.slice(0, 4)), hasStageList);
+  const amount = readAmount(report.title, deal, summary, company, round.multi ? round.key : null, round.headlineAmountClause, round.headlineInvestorObject, Number(day.slice(0, 4)), hasStageList);
   const improvedAmount = addAmount(fields, report.article_id, amount);
   const before = fields.investors.length;
-  for (const investor of readInvestors(summary, company, round.key, !!round.multi)) {
+  const stated = [...readInvestors(summary, company, round.key, !!round.multi)];
+  const investors = stated.length || !round.headlineInvestorObject ? stated : headlineInvestors(round.headlineInvestorObject.investor);
+  for (const investor of investors) {
     if (!fields.investors.some((current) => investorKey(current) === investorKey(investor))) fields.investors.push(investor);
   }
   if (day > firstDay && (improvedAmount || fields.investors.length > before)) fields.supplementedOn = day;
