@@ -2,6 +2,8 @@
 // The rule text and baseline live in docs/funding-rules.md and scripts/funding-prototype.ts.
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
+import { addFundingFields, fundingSectors, type FundingFields } from "./fields.ts";
+import { doneIn, REGION_NOTE } from "./report-text.ts";
 
 export interface FundingReport {
   article_id: string;
@@ -24,13 +26,11 @@ interface Round {
   day: string;
   main: FundingReport;
   members: FundingReport[];
+  fields: FundingFields;
 }
 
-type RoundLabel = { display: string; key: string };
+type RoundLabel = { display: string; key: string; multi?: true };
 const nfkc = (s: string) => s.normalize("NFKC");
-const REGIONS = "北京|上海|天津|重庆|深圳|广州|杭州|苏州|南京|无锡|常州|宁波|合肥|武汉|成都|西安|长沙|郑州|济南|青岛|厦门|福州|珠海|东莞|佛山|昆山|嘉兴|绍兴|扬州|连云港|大连|沈阳|哈尔滨|长春|石家庄|太原|南昌|贵阳|昆明|南宁|海口|兰州|西宁|银川|乌鲁木齐|呼和浩特|拉萨|香港|澳门|台湾|江苏|浙江|广东|山东|河南|河北|湖北|湖南|四川|福建|安徽|江西|陕西|山西|辽宁|吉林|黑龙江|云南|贵州|广西|海南|甘肃|青海|宁夏|新疆|内蒙古|西藏|中国|美国|英国|日本|韩国|德国|法国|新加坡|开曼";
-/** A parenthesis that only names a place (（上海）, （中国）) is a note, not an alias. */
-const REGION_NOTE = new RegExp(`^(?:${REGIONS})(?:市|省)?$`);
 const LEGAL_SUFFIX = /(?:股份有限公司|有限责任公司|有限公司)$/;
 const LEGAL_NAME = String.raw`[一-鿿A-Za-z0-9()（）·&.\- ]{2,40}?(?:股份有限公司|有限责任公司|有限公司)`;
 
@@ -119,6 +119,8 @@ function labelRuns(raw: string): { display: string; keys: string[] }[] {
   return runs.sort((a, b) => a.at - b.at).map(({ display, keys }) => ({ display, keys }));
 }
 
+const hasStageList = (clause: string) => new Set(labelRuns(clause).flatMap((run) => run.keys)).size > 1;
+
 /** This report announces several rounds together: 连续完成, 两轮融资, 三轮天使融资 (not 第三轮, not 连续三轮投资 by an investor). */
 const SEVERAL_ROUNDS = /(?:连续|先后|接连)(?:完成|获得|斩获)|(?<![第续])[两二三四五]轮[^，,。；;]{0,8}融资|多轮融资/;
 /** A sentence looking back at earlier rounds, not announcing this one. */
@@ -146,11 +148,11 @@ function readLabel(title: string, summary: string): RoundLabel {
   if (joint) {
     for (const text of [deal, leadAnnounces ? lead : ""]) {
       const latest = LATEST.exec(text);
-      if (latest) return { display: `${latest[1]!.replace(/\s+/g, "")}轮`, key: keyOf(latest[1]!) };
+      if (latest) return { display: `${latest[1]!.replace(/\s+/g, "")}轮`, key: keyOf(latest[1]!), multi: true };
     }
-    if (titleKeys.length > 1) return { display: titleRuns.map((r) => r.display).join("、"), key: titleKeys[titleKeys.length - 1]! };
-    if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]! };
-    return { display: titleRuns[0]?.display ?? "多轮", key: "未标注" };
+    if (titleKeys.length > 1) return { display: titleRuns.map((r) => r.display).join("、"), key: titleKeys[titleKeys.length - 1]!, multi: true };
+    if (leadKeys.length > 1) return { display: leadRuns.map((r) => r.display).join("、"), key: leadKeys[leadKeys.length - 1]!, multi: true };
+    return { display: titleRuns[0]?.display ?? "多轮", key: "未标注", multi: true };
   }
   if (titleRuns.length) return { display: titleRuns[0]!.display, key: titleKeys[0]! };
   // 新一轮 in the title says the source does not know the stage; the summary is not asked.
@@ -159,9 +161,6 @@ function readLabel(title: string, summary: string): RoundLabel {
   return { display: leadRuns[0]!.display, key: leadRuns[0]!.keys[0]! };
 }
 
-const DONE = /(?:已经|已|正式|成功|顺利|宣布)?(?:(?<!将)完成|获得|获|斩获|拿下|收获|再获|又获|喜获|落地|交割|官宣)/;
-/** 「获…扶持」「再获加码」: 获 with a non-funding object is not a completed round. */
-const NOT_A_ROUND = /^[^，,\s]{0,10}?(?:扶持|补贴|奖励|大奖|认证|批复|资质)|^加码(?:\s|$)/;
 const PENDING = /(?:正在|正)?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|拟议|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近)/;
 /** A source word opening the deal clause. A bare 传 only before a latin name within a few characters (传OpenAI, 传国防科技新贵Anduril; 传音 stays a name). */
 const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透露)?|据报道|报道称|据传|传闻|传(?=[^，,\s完获融轮]{0,8}[A-Za-z]{2}))[，,：:\s]*/;
@@ -178,12 +177,6 @@ function dealClause(title: string): string {
   const clauses = nfkc(title).split(/[，,；;。!！|｜]|\s[-—–]\s/).map((c) => c.trim()).filter(Boolean);
   // A valuation-only clause (估值或超7800亿元！…被曝寻求千亿融资) is a deal clause only when no clause names the deal.
   return clauses.find((c) => DEAL_WORD.test(c)) ?? clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "";
-}
-
-/** The completion verb of a clause, skipping 获 with a non-funding object (获政府资金扶持, 再获加码). */
-function doneIn(text: string): RegExpExecArray | null {
-  for (const m of text.matchAll(new RegExp(DONE.source, "g"))) if (!NOT_A_ROUND.test(text.slice(m.index + m[0].length))) return m as RegExpExecArray;
-  return null;
 }
 
 function headlineSkipReason(title: string): SkipReason | null {
@@ -299,13 +292,18 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     // Only the first report's names can attract another report. An ambiguous report stands alone.
     const companyKey = matches.length === 1 ? matches[0]![0] : report.article_id;
     if (matches.length === 0) anchors.set(companyKey, names);
-    const { key: mergeKey, display: roundLabel } = readLabel(report.title, report.summary ?? "");
+    const { key: mergeKey, display: roundLabel, multi } = readLabel(report.title, report.summary ?? "");
     const round = rounds.find((r) => r.companyKey === companyKey && r.mergeKey === mergeKey && day <= addDays(r.day, MERGE_DAYS));
+    const fields: FundingFields = round?.fields ?? {
+      amount: null, amountReports: [], amountConflict: false, investors: [], supplementedOn: null, sectors: [],
+    };
+    addFundingFields(fields, report, deal, company, multi ? mergeKey : null, day, round?.day ?? day, hasStageList);
     if (round) round.members.push(report);
     else rounds.push({
       companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),
-      day, main: report, members: [report],
+      day, main: report, members: [report], fields,
     });
   }
+  for (const round of rounds) round.fields.sectors = fundingSectors(round.members, MODEL_BUCKETS);
   return { rounds, skipped };
 }
