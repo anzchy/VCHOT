@@ -197,9 +197,11 @@ const FUNDING_TOPIC_SUBJECT = new RegExp(String.raw`^(?!\d)[^,。;]{0,32}?${COMP
 const FINANCING_EVENTS = new RegExp(FUNDING_TOPIC.source.slice(1), "gi");
 // Only a subject can intervene between a fronted date and the financing
 // predicate. Coordinated or completed background activity breaks the link.
-const FINANCING_DATE_SUBJECT = String.raw`(?:其|(?!(?:成立|设立|创立|研发|启动|开展))[^\d,。;并且又后于由]{0,32}?${COMPANY_NAME_KIND})`;
+const BACKGROUND_ACTIVITY = "(?:成立|设立|创立|研发|启动|开展)";
+const FINANCING_DATE_SUBJECT = String.raw`(?:其|(?!${BACKGROUND_ACTIVITY})[^\d,。;并且又后于由]{0,32}?${COMPANY_NAME_KIND})`;
 const YEAR_BEFORE_FINANCING = new RegExp(String.raw`${FINANCING_DATE}\s*(?:的\s*)?(?:${FINANCING_DATE_SUBJECT}\s*)?$`);
 const YEAR_AFTER_FINANCING = new RegExp(String.raw`^\s*(?:(?:发生|完成|交割)\s*于|时间(?:为|是))\s*${FINANCING_DATE}`);
+const BACKGROUND_DATE_PREDICATE = new RegExp(String.raw`${BACKGROUND_ACTIVITY}\s*(?:于|在)?\s*$`);
 
 function historicalFinancingYear(text: string): number | null | undefined {
   let year: number | null | undefined;
@@ -207,7 +209,13 @@ function historicalFinancingYear(text: string): number | null | undefined {
     if (!event.groups?.action && !event.groups?.stage) continue;
     const before = text.slice(0, event.index);
     const after = text.slice(event.index + event[0].length);
-    const statedYear = before.match(YEAR_BEFORE_FINANCING)?.[1] ?? after.match(YEAR_AFTER_FINANCING)?.[1];
+    let statedYear = after.match(YEAR_AFTER_FINANCING)?.[1];
+    if (!statedYear) {
+      const frontedDate = before.match(YEAR_BEFORE_FINANCING);
+      if (frontedDate && !BACKGROUND_DATE_PREDICATE.test(before.slice(0, frontedDate.index))) {
+        statedYear = frontedDate[1];
+      }
+    }
     // An undated financing supersedes the previous event without supplying a
     // new year. Background milestones do not supply an event or a year.
     year = statedYear ? Number(statedYear) : null;
