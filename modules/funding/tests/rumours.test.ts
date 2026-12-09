@@ -565,6 +565,70 @@ test("a quoted investor needs a completed investment and an identified recipient
   assert.equal(skipped["读不出公司"], before + rejected.length);
 });
 
+test("quoted investment clauses exclude non-deals and keep modifiers out of the company key", async () => {
+  const day = "2024-12-23";
+  const at = day + "T01:00:00Z";
+  const control = await publish("云湾光学完成A轮融资", at);
+  const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
+  const rejected = [
+    "“腾讯”完成对星河科技的收购投资",
+    "“红杉中国”完成对星河科技的并购投资",
+    "“腾讯”完成对星河科技的控股权收购与投资",
+    "“红杉中国”完成对星河科技的控股投资",
+    "“社保基金”完成对旗下基金的投资",
+    "“红杉中国”完成对新基金的投资",
+    "“青湾资本”完成对新基金的认缴投资",
+    "“青湾资本”完成对旗下基金的出资承诺投资",
+    "“红杉中国”完成对两家机器人公司的投资",
+    "“红杉中国”完成对三家公司的投资",
+    "“红杉中国”完成对5家公司的投资",
+    "“红杉中国”完成对数家初创公司的投资",
+    "“红杉中国”完成对星河科技等三家公司的投资",
+    "“红杉中国”完成对该公司的投资",
+    "“红杉中国”完成对其的投资",
+    "“红杉中国”完成对本轮的投资",
+    "“红杉中国”完成对初创公司的投资",
+    "“红杉中国”完成对AI公司的投资",
+    "“红杉中国”完成对孵化企业的投资",
+    "“红杉中国”完成对首批企业的投资",
+    "“红杉中国”完成对具身智能公司的投资",
+    "“红杉中国”完成对机器人初创企业的投资",
+    "“红杉中国”完成对被投企业的追加投资",
+  ];
+  for (const title of rejected) await publish(title, at);
+  const pending = await publish("“青湾资本”完成对星河科技的拟议投资", at);
+
+  const accepted = [
+    "“红杉中国”完成对星河科技的天使投资",
+    "“红杉中国”完成对星河科技的种子轮投资",
+    "“红杉中国”完成对星河科技的财务投资",
+    "“红杉中国”完成对星河科技的追加投资",
+    "“红杉中国”完成对星河科技的二次投资",
+    "“红杉中国”完成对星河科技的战略投资",
+    "“红杉中国”完成对星河科技的Pre-IPO投资",
+    "“红杉中国”完成对星河科技的股权融资",
+    "“红杉中国”完成对星河科技B轮的投资",
+    "“红杉中国”完成对星河科技的Pre-A轮投资",
+    "“红杉中国”完成对拟上市公司星河科技的投资",
+    "“国资”完成对星河科技的投资",
+  ];
+  const expected = [];
+  for (const [i, title] of accepted.entries()) {
+    const date = addDays("2020-01-01", i * 35);
+    expected.push({ date, id: await publish(title, date + "T01:00:00Z"), company: "星河科技" });
+  }
+
+  const { skipped } = await rebuildFundingRounds();
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(answer.rows.map(({ id }) => id), [control]);
+  assert.deepEqual(answer.rumours.map(({ id }) => id), [pending]);
+  assert.equal(skipped["读不出公司"], before + rejected.length);
+  for (const { date, id, company } of expected) {
+    const funding = await window(`daily?key=${date}`);
+    assert.deepEqual(funding.rows.map(({ id, company }) => ({ id, company })), [{ id, company }]);
+  }
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
