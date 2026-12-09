@@ -1080,3 +1080,45 @@ test("scoped evidence rather than equal round and amount resolves a time-like is
     company, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
   }])), expected);
 });
+
+test("only issuer naming or a delimited dateline resolves an attached time-like prefix", async () => {
+  const day = "2026-01-10";
+  const cases = [
+    { lead: "披露本轮融资，据企业公告，融资金额为4亿元。", amount: "4亿元" },
+    { lead: "披露本轮融资。这两笔B轮融资，据企业公告，分别由两家不同公司完成。" },
+    { lead: "披露本轮融资。这两笔B轮融资由不同公司完成。" },
+    { lead: "披露本轮融资，据企业公告，融资金额为30000万元。" },
+    { lead: "完成3亿元B轮融资。这笔B轮融资，据企业公告，由两家不同机构联合完成。" },
+    { lead: "披露本轮融资。这笔B轮融资由不同机构共同完成。" },
+    { lead: "披露本轮融资。", prefix: "今日：", merge: true },
+    { lead: "披露本轮融资。", prefix: "1月10日：", merge: true },
+    { lead: "披露本轮融资。", prefix: "相同全名", merge: true },
+    { lead: "完成3亿元B轮融资。", naming: (whole: string, short: string) => whole + "（简称“" + short + "”）。", merge: true },
+    { lead: "披露本轮融资。", naming: (whole: string, short: string) => short + "的工商全称为「" + whole + "」。", merge: true },
+    { lead: "披露本轮融资。", naming: (whole: string, short: string) => "另一家公司的全称为「" + whole + "」。" + short + "专注研发。" },
+    { lead: "完成3亿元B轮融资。", naming: (whole: string, short: string) =>
+      whole + "（简称“" + short + "”）。" + whole + "与" + short + "并非同一主体。" },
+  ];
+  const expected = new Map();
+  for (const [i, { lead, naming, prefix = "今日", merge, amount = "3亿元" }] of cases.entries()) {
+    const shorter = "涟汀" + i + "(苏州)控股有限公司";
+    const whole = "今日" + shorter;
+    const shortName = prefix === "相同全名" ? whole : shorter;
+    const titleName = prefix === "相同全名" ? whole : prefix + shorter;
+    const short = await publish({ at: day + "T01:00:00Z", title: shortName + "完成" + amount + "B轮融资",
+      source: 2, summary: "本轮由荇洲投资领投。" });
+    const long = await publish({ at: day + "T02:00:00Z", title: titleName + "宣布：完成3亿元B轮融资",
+      summary: (naming?.(whole, shorter) ?? "") + shortName + lead });
+    expected.set(short, { company: shortName, amount, investors: ["荇洲投资"], publishers: merge ? 2 : 1,
+      members: merge ? [short, long].sort() : [short] });
+    if (!merge) expected.set(long, { company: whole, amount: "3亿元", investors: [], publishers: 1, members: [long] });
+  }
+  await rebuildFundingRounds();
+  const members = await sql<{ primary: string; article: string }[]> `
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  assert.deepEqual(new Map((await daily(day)).rows.map(({ id, company, amount, investors, publishers }) => [id, {
+    company, amount, investors, publishers: publishers.length,
+    members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), expected);
+});
