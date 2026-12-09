@@ -1046,3 +1046,35 @@ test("same-event disclosure continuations and scoped separation outweigh matchin
     company, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
   }])), expected);
 });
+
+test("scoped evidence rather than equal round and amount resolves a time-like issuer prefix", async () => {
+  const day = "2026-01-09";
+  const cases = [
+    ["完成3亿元B轮融资。", false],
+    ["完成30000万元B轮融资。这两笔B轮融资，分别由两家不同公司完成。", false],
+    ["完成3亿元B轮融资。据披露，这两笔B轮交易,并非同一笔。", false],
+    ["披露本轮融资，据公告，融资金额为4亿元。", false],
+    ["披露本轮融资,按公告所述,融资金额为30000万元。", true],
+    ["完成3亿元B轮融资。这笔B轮融资，由两家不同机构联合完成。", true],
+    ["披露本轮融资，据公司披露金额为4亿元。山桥科技完成3亿元B轮融资。", false],
+    ["披露本轮融资，据公告，融资金额为30000万元。山桥科技完成4亿元B轮融资且与其合作方没有股权关系。", true],
+  ] as const;
+  const expected = new Map();
+  for (const [i, [lead, merge]] of cases.entries()) {
+    const short = `锦芦${i}（苏州）控股有限公司`;
+    const long = "今日" + short;
+    const primary = await publish({ at: day + "T01:00:00Z", title: short + "完成3亿元B轮融资",
+      source: 2, summary: "本轮由荇洲投资领投。" });
+    const supplemental = await publish({ at: day + "T02:00:00Z", title: long + "宣布：完成3亿元B轮融资", summary: short + lead });
+    expected.set(primary, { company: short.normalize("NFKC"), amount: "3亿元", investors: ["荇洲投资"],
+      members: merge ? [primary, supplemental].sort() : [primary] });
+    if (!merge) expected.set(supplemental, { company: long.normalize("NFKC"), amount: "3亿元", investors: [], members: [supplemental] });
+  }
+  await rebuildFundingRounds();
+  const members = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  assert.deepEqual(new Map((await daily(day)).rows.map(({ id, company, amount, investors }) => [id, {
+    company, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), expected);
+});
