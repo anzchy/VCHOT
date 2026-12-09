@@ -20,6 +20,17 @@
   .funding td p { margin: 4px 0 0; font-size: var(--text-ui-caption-lg); }
   .funding summary { cursor: pointer; }
   .funding td ul { list-style: none; padding: 0; }
+  .funding-filters { border-block: 1px solid var(--line-soft); padding-block: 12px; margin-block: 16px; }
+  .funding-filters fieldset { border: 0; padding: 8px 0; }
+  .funding-filters label { display: inline-block; margin-inline-end: 16px; padding-block: 6px; }
+  .funding-cards { display: none; }
+  .funding-cards article { border-block-end: 1px solid var(--line-soft); padding-block: 12px; overflow-wrap: anywhere; }
+  .funding-cards button { min-height: 44px; font: inherit; color: var(--accent); }
+  .funding-dialog { position: fixed; inset: auto 0 0; margin: 0; box-sizing: border-box; width: 100%; max-width: none; border: 0; border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; padding: 18px 24px; background: var(--surface); color: var(--ink); }
+  @media (max-width: 699px) {
+    .funding-table { display: none; }
+    .funding-cards { display: block; }
+  }
 </style>
 </head>
 <body>
@@ -39,6 +50,13 @@
       <button type="button">前往</button>
     </form>
   </nav>
+  <details class="funding-filters">
+    <summary>筛选轮次和赛道</summary>
+    <fieldset><legend>轮次</legend><label><input type="checkbox" checked>A轮</label><label><input type="checkbox" checked>B轮</label></fieldset>
+    <fieldset><legend>赛道</legend><label><input type="checkbox" checked>半导体</label><label><input type="checkbox">新材料</label></fieldset>
+    <button type="button">应用筛选</button>
+  </details>
+  <p>筛选后 1 笔</p>
   <div class="funding-table" role="region" aria-label="融资轮次表" tabindex="0">
     <table>
       <colgroup>
@@ -60,14 +78,27 @@
           <td>暮湾创投、远汀基金</td>
           <td><details><summary>2 家报道</summary><ul><li>虚构创投报</li><li>虚构商业报</li></ul></details></td>
         </tr>
-        <tr>
-          <td><a href="#joint">云岬材料</a><p>云岬材料宣布连续完成三轮融资</p></td>
-          <td>—</td><td>轮次未标注<p>A轮（标签来自模型）</p></td><td>新材料</td>
-          <td><time datetime="2025-01-02">1月2日</time></td><td>未披露</td><td>—</td><td>虚构商业报</td>
-        </tr>
       </tbody>
     </table>
   </div>
+  <div class="funding-cards">
+    <article>
+      <button type="button" data-funding-detail aria-haspopup="dialog">云湾科技</button>
+      <strong>2 亿元</strong>
+      <p>A+/A++轮 · 1月2日 10:00 · 半导体、智能制造</p>
+      <button type="button" data-funding-detail aria-haspopup="dialog">2 家报道</button>
+      <button type="button" data-funding-detail aria-haspopup="dialog">多源口径不一</button>
+    </article>
+  </div>
+  <dialog class="funding-dialog" aria-labelledby="detail-company">
+    <h2 id="detail-company">云湾科技</h2>
+    <p>研发用于工业检测的光学组件。</p>
+    <p>投资方：暮湾创投、远汀基金</p>
+    <p>2 家报道：虚构创投报、虚构商业报</p>
+    <p>多源口径不一：2 亿元、3 亿元</p>
+    <p><a href="#article">查看确认报道</a></p>
+    <form method="dialog"><button>关闭</button></form>
+  </dialog>
   <details>
     <summary>传闻（1 条）</summary>
     <ul>
@@ -77,5 +108,11 @@
     </ul>
   </details>
 </main>
+<script>
+  const detail = document.querySelector(".funding-dialog");
+  document.querySelectorAll("[data-funding-detail]").forEach((opener) => {
+    opener.addEventListener("click", () => detail.showModal());
+  });
+</script>
 </body>
 </html>

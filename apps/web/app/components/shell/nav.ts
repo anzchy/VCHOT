@@ -1,7 +1,7 @@
 // Site navigation in one place: the desktop sidebar's sections and the phone tab bar's tabs, the engine's
 // and the site's modules'. An English page leads only to pages that have an English edition.
 import type { ReactNode } from "react";
-import { NAV, SITE, subjectAfter, withSubject } from "@aihot/site";
+import { NAV, SITE, subjectAfter } from "@aihot/site";
 import { webModules } from "../../site-modules";
 import { L, hasEnglish, type Locale, type Phrase, type Text } from "../../lib/i18n";
 import {
@@ -31,7 +31,7 @@ const SECTIONS: Section[] = [
       { to: "/", label: L("精选", "Top Picks"), icon: IconBolt, end: true },
       { to: "/all", label: L(subjectAfter("全部", "动态"), `All ${SITE.subject} News`), icon: IconList },
       { to: "/hot", label: L("热点榜", "Trending"), icon: IconFlame },
-      { to: "/daily", label: L(withSubject("日报"), `${SITE.subject} Daily`), icon: IconDoc, covers: ["/weekly", "/monthly"] },
+      { to: "/daily", label: NAV.dailyReport.desktop, icon: IconDoc, covers: ["/weekly", "/monthly"] },
       { to: "/topics", label: L("主题", "Topics"), icon: IconGrid },
       { to: "/starred", label: L("收藏", "Saved"), icon: IconBookmark },
     ],
@@ -139,7 +139,7 @@ export interface Tab {
 const ENGINE_TABS: Tab[] = [
   { key: "featured", to: "/", label: L("精选", "Top Picks"), icon: IconBolt },
   { key: "hot", to: "/hot", label: L("热点", "Trending"), icon: IconFlame },
-  { key: "daily", to: "/daily", label: L("日报", "Daily"), icon: IconDoc, covers: ["/weekly", "/monthly"] },
+  { key: "daily", to: "/daily", label: NAV.dailyReport.compact, icon: IconDoc, covers: ["/weekly", "/monthly"] },
   { key: "me", to: "/more", label: L("我的", "Me"), icon: IconUser, changelog: true },
 ];
 

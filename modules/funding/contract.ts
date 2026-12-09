@@ -52,3 +52,8 @@ export interface FundingWindow {
   rows: FundingWindowRow[];
   rumours: FundingWindowRumour[];
 }
+
+export interface FilteredFundingWindow extends FundingWindow {
+  /** Matching rows; count, navigation and any window summary describe the full window. */
+  filteredCount: number;
+}
