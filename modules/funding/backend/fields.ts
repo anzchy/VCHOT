@@ -259,7 +259,7 @@ const investorKey = (name: string) => normalized(name).toLowerCase().replace(/^[
 
 function genericInvestor(name: string): boolean {
   const bare = name.replace(GENERIC_PREFIX, "");
-  if (GENERIC_NAMES.has(bare) || ROLE_DESCRIPTION.test(name) || UNSPECIFIED_PARTY.test(name) || /^省市区(?:[一二三四五六七八九0-9]级)?基金$/.test(bare)) return true;
+  if (GENERIC_NAMES.has(name) || GENERIC_NAMES.has(bare) || ROLE_DESCRIPTION.test(name) || UNSPECIFIED_PARTY.test(name) || /^省市区(?:[一二三四五六七八九0-9]级)?基金$/.test(bare)) return true;
   const regionalGroup = /^(.+?)等(?:地|地方)?国(?:资|企)(?:平台|基金)?$/.exec(name);
   if (regionalGroup && REGION_NOTE.test(regionalGroup[1]!)) return true;
   if (REGION_NOTE.test(name) || REGION_NOTE.test(name.replace(REGIONAL_SUFFIX, ""))) return true;
@@ -287,6 +287,10 @@ const NARRATION = /融资|[ABCD]轮|\d+(?:万|亿)|估值|资金|用于|领投|�
 const INVALID_NAME_START = /^(?:得|获|将|完成|对|引入|来自|宣布|官宣|(?:战略|产业|天使|个人)投资人)/;
 const INVALID_NAME_END = /(?:获|获批|独家|战略|领衔|共同|携手|将|继续)$/;
 const JOINT_NAMES = /以及|携手|联合|和|及|与/g;
+const NAME_INTERNAL_JOINS = new Set(["和谐", "和而", "和达", "和玉", "和利", "和君", "和睦", "和信", "和合"]);
+const ORGANIZATION_SUFFIXES = new RegExp(`(?:(?:有限责任|有限)公司|${ORGANIZATION_KIND})+$`);
+// These explicitly separate investors begin with the same characters as 和君 and 和合.
+const INDEPENDENT_RIGHT_NAMES = /^(?:君联资本|合肥产投)(?:$|和|及)/;
 
 const NOTE_MARKS: Readonly<Record<string, string>> = { "(": ")", "（": "）", '"': '"', "“": "”", "「": "」" };
 const NOTE_ENDS = new Set(Object.values(NOTE_MARKS));
@@ -345,18 +349,14 @@ function* organizations(candidate: string): Generator<string> {
   for (const join of joins) {
     const left = text.slice(0, join.index).trim();
     const right = text.slice(join.index + join[0].length).trim();
-    if (!left || !right || BARE_ORGANIZATION_KIND.test(right)) continue;
     const weakJoin = join[0] === "和" || join[0] === "及";
-    if (weakJoin) {
-      const place = REGION_NOTE.test(left);
-      if (genericInvestor(right.replace(/^旗下/, "")) || (!place && genericInvestor(left))) return;
-      if (place) continue;
-    }
+    if (!left || !right || (!weakJoin && BARE_ORGANIZATION_KIND.test(right))) continue;
+    if (weakJoin && ([...right.replace(ORGANIZATION_SUFFIXES, "")].length === 1
+      || (NAME_INTERNAL_JOINS.has(join[0] + right[0]) && !INDEPENDENT_RIGHT_NAMES.test(right)))) continue;
     const first = investorName(left);
-    const shortNamesAllowed = weakJoin && !ORGANIZATION_END.test(right);
-    if (!(first ? shortNamesAllowed || strongName(first) : excludedParty(left))) continue;
+    if (!(first ? weakJoin || strongName(first) : excludedParty(left))) continue;
     const rest = [...organizations(right)];
-    if (!(rest.length ? shortNamesAllowed || rest.every(strongName) : excludedParty(right))) continue;
+    if (!(rest.length ? weakJoin || rest.every(strongName) : excludedParty(right))) continue;
     if (first) yield first;
     yield* rest;
     return;
