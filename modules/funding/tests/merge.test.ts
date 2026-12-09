@@ -365,3 +365,29 @@ test("rule parity keeps round spelling, issuer-owned joint labels and only close
   assert.deepEqual(new Map(answer.rows.map(({ id, roundKey }) => [id, roundKey])), expected);
   assert.equal(answer.rumours.find(({ id }) => id === signal)?.confirmation, null);
 });
+
+test("rule parity preserves legal-name parentheses and does not merge unrelated full-name declarations", async () => {
+  const day = "2018-04-03";
+  const at = (hour: string) => day + "T" + hour + ":00:00Z";
+  const first = await publish({ title: "棱湾（北京）科技有限公司（棱湾科技）完成B轮融资", at: at("01") });
+  const second = await publish({ title: "棱湾（上海）科技有限公司（棱湾科技）完成B轮融资", at: at("02") });
+  await publish({ title: "棱湾（北京）科技有限公司完成B轮融资", at: at("03"), source: 2 });
+  const investor = await publish({ title: "苏州澄芯科技有限公司完成C轮融资", at: at("04") });
+  const investee = await publish({
+    title: "舟芯材料完成C轮融资", at: at("05"), source: 2,
+    summary: "该公司的投资方为澄芯。澄芯全称为苏州澄芯科技有限公司。",
+  });
+  const legal = await publish({ title: "江门浦岬仪器有限公司完成A轮融资", at: at("06") });
+  await publish({
+    title: "浦岬完成A轮融资", at: at("07"), source: 2,
+    summary: "浦岬工商全称为江门浦岬仪器有限公司。",
+  });
+  await rebuildFundingRounds();
+  const response = await app.inject({ url: `/api/funding/daily?key=${day}`, headers: { cookie: COOKIE } });
+  assert.equal(response.statusCode, 200);
+  const rows = new Map(response.json<FundingWindow>().rows.map(({ id, publishers }) => [id, publishers]));
+  assert.deepEqual(rows, new Map([
+    [first, ["虚构创投报", "虚构商业报"]], [second, ["虚构创投报"]],
+    [investor, ["虚构创投报"]], [investee, ["虚构商业报"]], [legal, ["虚构创投报", "虚构商业报"]],
+  ]));
+});
