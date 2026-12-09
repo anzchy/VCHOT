@@ -1954,3 +1954,28 @@ test("joint disclosures distinguish named final rounds from an earlier investor 
   await rebuildFundingRounds();
   assert.deepEqual(new Map((await daily("2018-05-06")).rows.map(({ id, amount, investors }) => [id, [amount, investors]])), expected);
 });
+
+test("a dated disclosure switches investor rounds only with a completed financing", async () => {
+  const day = "2018-07-04";
+  const cases = [
+    ["松汀科技", "12月A+轮披露融资计划", []],
+    ["稷汀科技", "12月A+轮披露融资计划且仍待交割", []],
+    ["松枫科技", "12月A+轮宣布完成融资计划", []],
+    ["绛汀科技", "12月A+轮宣布完成融资", ["星湾资本"]],
+    ["乾汀科技", "12月A+轮已完成融资2亿元", ["星湾资本"]],
+    ["望汀科技", "12月A轮宣布完成融资", []],
+    ["棠汀科技", "12月公司宣布完成融资", []],
+    ["槐汀科技", "12月A+轮仍待交割", []],
+  ] as const;
+  const expected = new Map<string, { round: string; investors: readonly string[] }>();
+  for (const [company, disclosure, investors] of cases) {
+    const id = await publish({
+      at: day + "T02:00:00Z", title: company + "完成A轮及A+轮融资",
+      summary: "A轮投资方名单刚披露，" + disclosure + "，最新投资方为星湾资本。",
+    });
+    expected.set(id, { round: "A+", investors });
+  }
+  await rebuildFundingRounds();
+  const rows = (await daily(day)).rows;
+  assert.deepEqual(new Map(rows.map(({ id, roundKey, investors }) => [id, { round: roundKey, investors }])), expected);
+});
