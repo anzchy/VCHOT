@@ -10,9 +10,10 @@
 //   node scripts/eval-funding.ts --set order          A / AB / ABC / BC cases and input-order independence
 //   node scripts/eval-funding.ts --set cases          fictional parse cases (fields a rule must keep or drop)
 //   node scripts/eval-funding.ts --set history        hand-paired gaps for the 30-day merge and 60-day rumour windows
+// Archived development material: holdout-r2 | rumours-r2 | negatives-r2 | roundups-r2
 // Frozen (once each, after the parser and the gates are committed, with --final):
-//   --set holdout-r2 | rumours-r2 | negatives-r2 | roundups-r2
-// Add --json for machine output, --show for per-report detail.
+//   --set holdout-r3 | rumours-r3 | negatives-r3 | roundups-r3
+// --final includes all per-report details. Outside final runs, --show displays discrepancies.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -96,6 +97,10 @@ function evaluate(set: string, reports: Report[], labels: Map<string, Label>) {
     const p = parseReport(r);
     if (p.kind !== g.kind) kindWrong++;
     const row: Record<string, unknown> = { id: r.id, title: r.title };
+    if (values.final) Object.assign(row, {
+      gold: g,
+      called: { kind: p.kind, company: p.company, label: p.label.key, amount: p.amount?.text ?? null, investors: p.investors, reason: p.reason },
+    });
     if (p.kind !== g.kind) row.kind = `${p.kind} (gold ${g.kind})`;
     const real = g.kind === "confirmed";
     if (real) {
@@ -105,7 +110,7 @@ function evaluate(set: string, reports: Report[], labels: Map<string, Label>) {
       if (g.investors?.length) fill.investors[1]++;
       inv.gold += g.investors?.length ?? 0;
     }
-    if (p.kind !== "confirmed") { if (row.kind) detail.push(row); continue; }
+    if (p.kind !== "confirmed") { if (values.final || row.kind) detail.push(row); continue; }
     if (p.company) {
       f.company[1]++;
       if (real && companyMatches(p.company, g.company)) { f.company[0]++; fill.company[0]++; } else row.company = `${p.company} ≠ ${g.company}`;
@@ -167,19 +172,22 @@ function grouping(table: Table, reports: Report[], labels: Map<string, Label>) {
     const rows = new Set(members.map((m) => rowOf.get(m.id)).filter((x) => x !== undefined));
     if (rows.size) found++;
     if (members.length < 2) continue;
-    multi++;
+    const built = members.filter((m) => rowOf.has(m.id));
     const missing = members.filter((m) => !rowOf.has(m.id)).map((m) => m.id);
     if (missing.length) splits.push(`缺行 ${round}: ${missing.join(", ")}`);
+    if (built.length < 2) continue;
+    multi++;
     if (rows.size < 2) continue;
-    const sets = members.map((m) => aliases(m.company));
+    const sets = built.map((m) => aliases(m.company));
     const namesMeet = sets.every((a) => sets.every((b) => [...a].some((x) => b.has(x))));
-    const dates = members.map((m) => date.get(m.id)!).sort();
+    const dates = built.map((m) => date.get(m.id)!).sort();
     const within = days(dates[0]!, dates[dates.length - 1]!) <= MERGE_DAYS;
-    if (namesMeet && new Set(members.map((m) => m.label)).size === 1 && within) { missplit++; splits.push(`误拆 ${round}`); }
+    if (namesMeet && new Set(built.map((m) => m.label)).size === 1 && within) { missplit++; splits.push(`误拆 ${round}`); }
     else { ruleSplit++; splits.push(`规则内拆分 ${round}${within ? "" : "（超出 30 天）"}`); }
   }
   return {
     wrongMerges: zero(wrong.length, merges.length, MIN.merges),
+    ...(values.final ? { mergedRows: merges.map((r) => ({ company: r.company, label: r.key, members: r.members })) } : {}),
     wrongMergeRows: wrong.map((r) => `${r.company}|${r.key}: ${r.members.map((m) => labels.get(m)?.round).join(" + ")}`),
     recall: atLeast(found, clusters.size, 0.9, MIN.rounds),
     misSplit: atMost(missplit, multi, 0.1, MIN.multiRounds),
@@ -240,6 +248,7 @@ function rumours(set: string, file: string) {
   }
   const table = buildTable(items.map(asReport));
   const built = inRows(table);
+  const byId = new Map(items.map((x) => [x.id, x]));
   const confirmations = new Map<string, KindItem[]>();
   for (const x of items) if (x.pair && x.gold === "confirmed") confirmations.set(x.pair, [...(confirmations.get(x.pair) ?? []), x]);
   const pairs: Record<"inside" | "outside", [number, number]> = { inside: [0, 0], outside: [0, 0] };
@@ -248,10 +257,11 @@ function rumours(set: string, file: string) {
     const first = own.map((c) => beijingDate(asReport(c).publishedAt)).sort()[0]!;
     const gap = days(beijingDate(asReport(x).publishedAt), first);
     const entry = table.rumours.find((r) => r.members.includes(x.id));
-    const absorbedRight = entry?.confirmedBy != null && own.some((c) => table.rounds[entry.confirmedBy!]!.members.includes(c.id));
-    const side = gap <= RUMOUR_DAYS ? pairs.inside : pairs.outside;
+    const absorbedRight = entry?.confirmedBy != null && table.rounds[entry.confirmedBy]!.members.every((id) => byId.get(id)?.pair === x.pair);
+    const inside = gap >= 0 && gap <= RUMOUR_DAYS;
+    const side = inside ? pairs.inside : pairs.outside;
     side[1]++;
-    if (gap <= RUMOUR_DAYS ? absorbedRight : entry?.confirmedBy == null) side[0]++;
+    if (inside ? absorbedRight : entry?.confirmedBy == null) side[0]++;
   }
   return {
     set,
@@ -267,7 +277,7 @@ function rumours(set: string, file: string) {
     byTrap,
     pairsAbsorbedInsideWindow: report(...pairs.inside),
     pairsLeftAloneOutsideWindow: report(...pairs.outside),
-    detail: rows.filter((r) => r.p.kind !== r.x.gold).map((r) => ({ id: r.x.id, title: r.x.title, gold: r.x.gold, called: r.p.kind, reason: r.p.reason })),
+    detail: rows.filter((r) => values.final || r.p.kind !== r.x.gold).map((r) => ({ id: r.x.id, title: r.x.title, gold: r.x.gold, called: r.p.kind, reason: r.p.reason })),
   };
 }
 
@@ -281,7 +291,7 @@ function negatives(set: string, file: string) {
     items: items.length,
     negativesInConfirmedRows: zero(neg.filter((x) => built.has(x.id)).length, neg.length, MIN.negatives, neg.length >= MIN.negatives && ctl.length >= MIN.controls),
     controlsKept: { ...report(ctl.filter((x) => built.has(x.id)).length, ctl.length), min: MIN.controls },
-    detail: items.filter((x) => (x.gold === "negative") === built.has(x.id)).map((x) => ({ id: x.id, title: x.title, gold: x.gold, called: parseReport(asReport(x)).kind })),
+    detail: items.filter((x) => values.final || (x.gold === "negative") === built.has(x.id)).map((x) => ({ id: x.id, title: x.title, gold: x.gold, called: parseReport(asReport(x)).kind, built: built.has(x.id) })),
   };
 }
 
@@ -298,7 +308,7 @@ function roundups(set: string, file: string) {
     items: items.length,
     roundupsInConfirmedRows: zero(ru.filter((x) => built.has(x.id)).length, ru.length, MIN.roundups, ru.length >= MIN.roundups && single.length >= MIN.controls),
     singleKeptWithItsCompany: { ...report(kept.length, single.length), min: MIN.controls },
-    detail: items.filter((x) => (x.gold === "roundup" ? built.has(x.id) : !kept.includes(x))).map((x) => ({ id: x.id, title: x.title, gold: x.gold, company: rowCompany.get(x.id) ?? null })),
+    detail: items.filter((x) => values.final || (x.gold === "roundup" ? built.has(x.id) : !kept.includes(x))).map((x) => ({ id: x.id, title: x.title, gold: x.gold, company: rowCompany.get(x.id) ?? null })),
   };
 }
 
@@ -327,7 +337,7 @@ function history() {
     const firsts = [...confirmedOn.values()].sort();
     for (let i = 1; i < firsts.length; i++) nextRound.push({ company: c.company, days: days(firsts[i - 1]!, firsts[i]!) });
   }
-  const within = (xs: { days: number }[], n: number) => report(xs.filter((x) => x.days <= n).length, xs.length);
+  const within = (xs: { days: number }[], n: number) => report(xs.filter((x) => x.days >= 0 && x.days <= n).length, xs.length);
   const windows = [30, 45, 60, 90, 120].map((n) => ({ days: n, rumourConfirmedWithin: within(rumourToConfirm, n), nextRoundWithin: within(nextRound, n) }));
   // Through the prototype itself: every rumour (not unsure) absorbed by a round of its own deal, by another deal's round, or not at all.
   const checks = [30, 60, 90].map((n) => {
@@ -340,7 +350,7 @@ function history() {
         if (own.unsure) continue;
         if (rumour.confirmedBy == null) { none++; continue; }
         const absorbedBy = table.rounds[rumour.confirmedBy]!.members.map((m) => c.events[Number(m.split("#")[1])]!);
-        if (absorbedBy.some((e) => e.deal === own.deal)) right++; else wrong++;
+        if (absorbedBy.every((e) => !e.unsure && e.deal === own.deal)) right++; else wrong++;
       }
     }
     return { rumourDays: n, absorbedRight: right, absorbedWrong: wrong, notAbsorbed: none };
@@ -396,7 +406,7 @@ function cases() {
 
 // ---------------------------------------------------------------- main
 
-const FROZEN = ["holdout-r2", "rumours-r2", "negatives-r2", "roundups-r2"];
+const FROZEN = ["holdout-r3", "rumours-r3", "negatives-r3", "roundups-r3"];
 const set = values.set!;
 if (FROZEN.includes(set) && !values.final) {
   console.error(`--set ${set} is a frozen evaluation: run it once, after the parser and gates are committed, with --final.`);
@@ -411,13 +421,13 @@ const result =
   : set === "history" ? history()
   : set === "order" ? order()
   : set === "cases" ? cases()
-  : set === "holdout-r2" ? (({ reports, labels }) => evaluate(set, reports, labels))(labelledFile("holdout-r2.json"))
-  : set === "rumours-r2" ? rumours(set, "rumours-r2.json")
-  : set === "negatives-r2" ? negatives(set, "negatives-r2.json")
-  : set === "roundups-r2" ? roundups(set, "roundups-r2.json")
+  : (set === "holdout-r2" || set === "holdout-r3") ? (({ reports, labels }) => evaluate(set, reports, labels))(labelledFile(`${set}.json`))
+  : (set === "rumours-r2" || set === "rumours-r3") ? rumours(set, `${set}.json`)
+  : (set === "negatives-r2" || set === "negatives-r3") ? negatives(set, `${set}.json`)
+  : (set === "roundups-r2" || set === "roundups-r3") ? roundups(set, `${set}.json`)
   : (() => { console.error(`unknown --set ${set}`); process.exit(2); })();
 
-if (!values.show && "detail" in result) delete (result as { detail?: unknown }).detail;
+if (!values.show && !values.final && "detail" in result) delete (result as { detail?: unknown }).detail;
 console.log(values.json ? JSON.stringify(result) : JSON.stringify(result, null, 2));
 // Beijing dates only: the snapshot's first and last day, so a run on any machine reads the same calendar.
 if (!values.json && set === "audit-r1") {
