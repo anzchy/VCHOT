@@ -1205,7 +1205,7 @@ test("coordinated rounds distinguish future-dated financing from future-dated pr
   const day = "2019-07-02";
   const next = "2019-07-03";
   const at = next + "T01:00:00Z";
-  const rows = new Map<string, string>();
+  const rows = new Map<string, { company: string; roundKey: string }>();
   const links = new Map<string, { id: string; disclosedOn: string } | null>();
   const cases = [
     ["涵波股份", "拟于今年下半年完成融资", "拟于今年下半年用于扩产"],
@@ -1226,6 +1226,17 @@ test("coordinated rounds distinguish future-dated financing from future-dated pr
     ["景湾股份", "计划于六月二十日交割", "计划于六月二十日用于扩产"],
     ["南浦股份", "拟于本周完成融资", "拟于本周用于扩产"],
     ["云岸股份", "计划于下月交割", "计划于下月用于扩产"],
+    ["岬湾股份", "拟于下周三之后完成融资", "拟于下周三之后投入研发"],
+    ["清溪股份", "计划于本周五以后交割", "计划于本周五以后用于扩产"],
+    ["浮光股份", "拟于本月15日之前完成融资", "拟于本月15日之前用于扩产"],
+    ["盐洲股份", "拟于下月10日以后完成融资", "拟于下月10日以后用于扩产"],
+    ["竹浦股份", "拟于本月下旬之后完成融资", "拟于本月下旬之后用于扩产"],
+    ["淳海股份", "计划于下星期日之后交割", "计划于下星期日之后用于扩产"],
+    ["屿汀股份", "拟于下周三前完成融资", "拟于下周三前投入研发"],
+    ["岚泽股份", "计划于本月15日后交割", "计划于本月15日后用于扩产"],
+    ["晴浦股份", "拟于明年第一季度之后完成融资", "拟于明年第一季度之后用于扩产"],
+    ["南岬股份", "计划于未来半年以前交割", "计划于未来半年以前用于后续融资"],
+    ["江浦股份", "拟于今年下半年后完成融资", "拟于今年下半年后用于扩产"],
   ] as const;
   for (const [name, pending, purpose] of cases) {
     for (const [company, summary, confirmed] of [
@@ -1234,15 +1245,25 @@ test("coordinated rounds distinguish future-dated financing from future-dated pr
     ] as const) {
       const rumour = await publish(`${company}洽谈B轮融资`, day + "T01:00:00Z");
       const id = await publish(`“南湾资本”完成对「${company}」的股权及B轮投资`, at, 0, summary);
-      if (confirmed) rows.set(id, company);
+      if (confirmed) rows.set(id, { company, roundKey: "B" });
       links.set(rumour, confirmed ? { id, disclosedOn: next } : null);
     }
+  }
+  for (const [company, sequence] of [
+    ["栖港科技", "完成A轮后完成B轮"],
+    ["临江科技", "完成A轮融资之后完成B轮融资"],
+  ] as const) {
+    const rumour = await publish(`${company}洽谈B轮融资`, day + "T01:00:00Z");
+    const id = await publish(`“南湾资本”完成对「${company}」的A轮及B轮投资`, at, 0,
+      `${company}${sequence}。`);
+    rows.set(id, { company, roundKey: "B" });
+    links.set(rumour, { id, disclosedOn: next });
   }
   await rebuildFundingRounds();
   const first = await window(`daily?key=${day}`);
   const second = await window(`daily?key=${next}`);
   assert.deepEqual({
-    rows: new Map(second.rows.map(({ id, company }) => [id, company])),
+    rows: new Map(second.rows.map(({ id, company, roundKey }) => [id, { company, roundKey }])),
     links: new Map(first.rumours.map(({ id, confirmation }) => [id, confirmation])),
   }, { rows, links });
 });
