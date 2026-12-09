@@ -634,7 +634,7 @@ function investorName(raw: string, grammar = INVESTOR_NAME): string | null {
   const fullName = parts.name!;
   const person = FOUNDER_PERSON.exec(fullName)?.[1];
   const name = person && !ORGANIZATION_END.test(person) && !SHORT_ORGANIZATIONS.has(person) ? person : fullName;
-  if (name.length < 2 || name.length > 64 || /\s$/.test(name)) return null;
+  if (name.length < 2 || name.length > 64 || /\s$/.test(name) || /(?<!\p{L}):|:(?!\p{L})/u.test(name)) return null;
   if (NARRATION.test(name) || INVALID_NAME_START.test(name) || INVALID_NAME_END.test(name) || genericInvestor(name)) return null;
   return name;
 }
@@ -654,23 +654,23 @@ const LATIN_CAPITAL_CLASS = /^(?:venture|private equity|institutional|financial|
 function explicitlyNamed(name: string, source: string): boolean {
   const core = name.replace(TRAILING_NAME_NOTE, "").trim();
   const stem = core.replace(ORGANIZATION_SUFFIXES, "").replace(LATIN_ORGANIZATION_SUFFIX, "");
-  return SHORT_ORGANIZATIONS.has(core) || JOINT_INVESTOR_ALIASES.has(core)
+  return SHORT_ORGANIZATIONS.has(core) || JOINT_INVESTOR_ALIASES.has(core) || /\p{L}:\p{L}/u.test(core)
     || (stem !== core && stem.length >= 2 && !GENERIC_CAPITAL_STEM.test(stem) && !LATIN_CAPITAL_CLASS.test(stem))
     || Object.entries(QUOTE_END).some(([open, close]) => !!open && source.includes(open + name + close));
 }
 
-function internalNameJoin(left: string | null, join: string, right: string): boolean {
+function internalNameJoin(left: string | null, join: string, right: string, grammar: RegExp): boolean {
   const head = (right.split(/[和及]/, 1)[0] || right).replace(TRAILING_NAME_NOTE, "").trim();
   const stem = head.replace(ORGANIZATION_SUFFIXES, "");
   if (SHORT_ORGANIZATIONS.has(head) || (left && REGIONAL_VENTURE_SHORT_NAME.test(head))) return false;
   if (stem.length === 1) return true;
   if (!NAME_INTERNAL_JOINS.has(join + right[0])) return false;
-  const separateNames = left && !BARE_ORGANIZATION_KIND.test(left) && investorName(head)
+  const separateNames = left && !BARE_ORGANIZATION_KIND.test(left) && investorName(head, grammar)
     && (stem !== head || strongName(left));
   return !separateNames;
 }
 
-function* organizations(candidate: string): Generator<string> {
+function* organizations(candidate: string, grammar = INVESTOR_NAME): Generator<string> {
   const text = candidate.trim();
   if (text.length > 192) return;
   const joins = outsideNameNotes(text, JOINT_NAMES);
@@ -680,10 +680,10 @@ function* organizations(candidate: string): Generator<string> {
     const right = text.slice(join.index + join[0].length).trim();
     const weakJoin = join[0] === "和" || join[0] === "及";
     if (!left || !right || (!weakJoin && BARE_ORGANIZATION_KIND.test(right))) continue;
-    const first = investorName(left);
-    if (weakJoin && internalNameJoin(first, join[0], right)) continue;
+    const first = investorName(left, grammar);
+    if (weakJoin && internalNameJoin(first, join[0], right, grammar)) continue;
     if (!(first ? weakJoin || strongName(first) : excludedParty(left))) continue;
-    const rest = [...organizations(right)];
+    const rest = [...organizations(right, grammar)];
     if (!(rest.length ? weakJoin || rest.every(strongName) : excludedParty(right))) continue;
     if (join[0] === "联合") {
       if (first && explicitlyNamed(first, left) && excludedParty(right)) {
@@ -705,12 +705,12 @@ function* organizations(candidate: string): Generator<string> {
   // 联合 may be internal to one named organization. Unresolved list joins carry no name.
   if (joins.some((join) => join.index > 0 && /^(?:以及|携手)$/.test(join[0])
     && !BARE_ORGANIZATION_KIND.test(text.slice(join.index + join[0].length).trim()))) return;
-  const name = investorName(text);
+  const name = investorName(text, grammar);
   if (name && (!joins.some((join) => join.index > 0 && join[0] === "联合") || explicitlyNamed(name, text))) yield name;
 }
 
-function* investorList(list: string) {
-  for (const token of investorChunks(list, /、/)) yield* organizations(token);
+function* investorList(list: string, grammar = INVESTOR_NAME) {
+  for (const token of investorChunks(list, /、/)) yield* organizations(token, grammar);
 }
 
 function* clauseInvestors(text: string, company: string) {
@@ -803,12 +803,7 @@ export function fundingSectors(members: readonly { tags: string[] }[], roundTags
 const OBJECT_INVESTOR_NAME = new RegExp(INVESTOR_NAME.source.replaceAll(NAME_CHAR, NAME_CHAR.replace("'-]", "':-]")), "u");
 
 function* objectInvestors(name: string) {
-  if (/\p{L}:\p{L}/u.test(name)) {
-    const named = investorName(name, OBJECT_INVESTOR_NAME);
-    if (named) yield named;
-  } else {
-    yield* investorList(name);
-  }
+  yield* investorList(name, OBJECT_INVESTOR_NAME);
 }
 
 // Corroborating reports can spell the same short Chinese name with a full English alias.
