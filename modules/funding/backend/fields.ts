@@ -189,14 +189,17 @@ const UNDISCLOSED_AMOUNT = /^(?:本轮|本次|此次)\s*(?:(?:融资|募资|增�
 const HISTORICAL_AMOUNT_NOTE = /^(?:历史(?:融资)?(?:数据|披露)?|(?:上一次|此前)交割)$/;
 const REFERENCE_TO_PRIOR_AMOUNT = /^(?:以上|上述|前述)(?:为|属于)\s*/;
 const HISTORY_FRAME = /^(?:此前|之前|以前|上一轮|上轮|前一轮)/;
-const FINANCING_YEAR = /(?<!\d)((?:19|20)\d{2})\s*年/;
+const FINANCING_DATE = String.raw`(?<!\d)((?:19|20)\d{2})\s*年(?:\s*(?:底|(?:0?[1-9]|1[0-2])\s*月(?:\s*(?:0?[1-9]|[12]\d|3[01])\s*日)?))?(?!\s*(?:底|\d+\s*[月日]))`;
 const RELATIVE_FINANCING_TIME = /^(同年|当年|次年|当时)(?:\s*\d{1,2}\s*月)?\s*/;
 const INDEPENDENT_FUNDING_ACTION = /宣布|又|(?:确认|披露)$/;
 const FUNDING_TOPIC = new RegExp(String.raw`^(?:(?<action>(?:已|又|也|宣布|正式|刚刚|成功)*(?:完成|获(?:得)?|拿下|确认|披露))\s*(?:本轮\s*)?(?:${CANDIDATE.source}\s*)?)?(?<stage>${NAMED_STAGE.source}|新一轮)?\s*(?:融资|投资|募资|增资)`, "i");
 const FUNDING_TOPIC_SUBJECT = new RegExp(String.raw`^(?!\d)[^,。;]{0,32}?${COMPANY_NAME_KIND}\s*(?=${FUNDING_TOPIC.source.slice(1)}|${CURRENT_DISCLOSURE.source.slice(1)}|${HISTORY_FRAME.source.slice(1)}|${RELATIVE_FINANCING_TIME.source.slice(1)})`, "i");
 const FINANCING_EVENTS = new RegExp(FUNDING_TOPIC.source.slice(1), "gi");
-const YEAR_BEFORE_FINANCING = new RegExp(String.raw`${FINANCING_YEAR.source}(?:\s*\d{1,2}\s*月)?\s*(?:的\s*)?(?:(?:公司|该公司|其)\s*)?$`);
-const YEAR_AFTER_FINANCING = new RegExp(String.raw`^\s*(?:(?:发生|完成|交割)\s*于|时间(?:为|是))\s*${FINANCING_YEAR.source}`);
+// Only a subject can intervene between a fronted date and the financing
+// predicate. Coordinated or completed background activity breaks the link.
+const FINANCING_DATE_SUBJECT = String.raw`(?:其|(?!(?:成立|设立|创立|研发|启动|开展))[^\d,。;并且又后于由]{0,32}?${COMPANY_NAME_KIND})`;
+const YEAR_BEFORE_FINANCING = new RegExp(String.raw`${FINANCING_DATE}\s*(?:的\s*)?(?:${FINANCING_DATE_SUBJECT}\s*)?$`);
+const YEAR_AFTER_FINANCING = new RegExp(String.raw`^\s*(?:(?:发生|完成|交割)\s*于|时间(?:为|是))\s*${FINANCING_DATE}`);
 
 function historicalFinancingYear(text: string): number | null | undefined {
   let year: number | null | undefined;
