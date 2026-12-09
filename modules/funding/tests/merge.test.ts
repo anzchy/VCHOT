@@ -797,3 +797,20 @@ test("the completed financing object owns the stage, amount and investor across 
   const restored = (await daily()).rows.find(({ id }) => id === main)!;
   assert.deepEqual([restored.roundKey, restored.amount, restored.investors, restored.publishers], ["B", null, [], ["虚构创投报"]]);
 });
+
+test("modifier investor fallback does not duplicate a fuller bilingual name on the same round", async () => {
+  const at = (hour: string) => `2025-12-29T${hour}:00:00Z`;
+  const earlier = await publish({ at: at("01"), title: "晴湾光电完成B轮融资",
+    summary: "晴湾光电完成由砚谷创投领投的1亿元B轮融资。" });
+  await publish({ at: at("02"), source: 2, title: "晴湾光电完成B轮融资",
+    summary: "本轮由砚谷创投（INK VALLEY）领投。" });
+  const later = await publish({ at: at("03"), title: "滩峦科技完成B轮融资",
+    summary: "本轮由雪岭创投（SNOW RIDGE）领投。" });
+  await publish({ at: at("04"), source: 2, title: "滩峦科技完成B轮融资",
+    summary: "滩峦科技完成由雪岭创投领投的1亿元B轮融资。" });
+  await rebuildFundingRounds();
+  const answer = await daily();
+  assert.deepEqual(new Map(answer.rows.map(({ id, investors }) => [id, investors])), new Map([
+    [earlier, ["砚谷创投（INK VALLEY）"]], [later, ["雪岭创投（SNOW RIDGE）"]],
+  ]));
+});
