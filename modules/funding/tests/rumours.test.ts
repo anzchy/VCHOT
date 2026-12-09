@@ -892,11 +892,18 @@ test("coordinated share residuals require a named recipient and new financing ev
   // Independent naming alone does not establish that the unclear deal raised new capital.
   await publish("“南湾资本”完成对澜浦股份的B轮及战略投资", at, 0, "澜浦股份成立于2016年。公司未发行新增股份。");
 
+  const negated = [
+    "星河科技未发行新增股份及战略投资",
+    "星河科技并未增资及战略投资",
+    "「星河科技」尚未发行新增股份及战略投资",
+  ];
+  for (const title of negated) await publish(`“南湾资本”完成对${title}`, at);
+
   const { skipped } = await rebuildFundingRounds();
   const answer = await window(`daily?key=${day}`);
   assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), expected);
   assert.deepEqual(answer.rumours, []);
-  assert.equal(skipped["读不出公司"], before + secondary.length + 3);
+  assert.equal(skipped["读不出公司"], before + secondary.length + 3 + negated.length);
 });
 
 test("a listing after a planned financing does not confirm the financing", async () => {
