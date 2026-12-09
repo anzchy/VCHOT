@@ -604,6 +604,7 @@ test("publication action-tail punctuation preserves the row and its confirmation
     [" : 公布 ： 完成", "混合及空格"],
     ["：正式公布完成", "左冒号与公告修饰语"],
     [" : 已正式公布 ： 完成", "双冒号与公告修饰语"],
+    ["：宣布完成", "冒号在明确完成动作前"],
     ["公布", "直接披露轮次，无完成动词"],
   ] as const;
   for (const [index, [boundary, label]] of boundaries.entries()) {
