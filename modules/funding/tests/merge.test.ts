@@ -1008,3 +1008,37 @@ test("shortening an undelimited time-like issuer requires evidence of the same r
     company, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
   }])), expected);
 });
+
+test("same-event disclosure continuations and scoped separation outweigh matching round and amount", async () => {
+  const day = "2026-01-08";
+  const cases = [
+    ["完成3亿元B轮融资。这两笔B轮融资各自进行。", false],
+    ["披露本轮融资，融资金额为4亿元。", false],
+    ["完成3亿元B轮融资，融资金额为4亿元。", false],
+    ["完成30000万元B轮融资。上述两次B轮交易并非同一笔融资。", false],
+    ["披露本轮融资，融资金额为30000万元。", true],
+    ["完成30000万元B轮融资。邻川材料完成5亿元A轮融资，融资金额为5亿元。这两笔A轮融资分别进行。", true],
+    ["完成3亿元B轮融资。这两笔A轮交易分别完成。", true],
+    ["完成3亿元B轮融资，另一公司完成6亿元C轮融资，融资金额为6亿元。", true],
+  ] as const;
+  const expected = new Map();
+  for (const [i, [lead, merge]] of cases.entries()) {
+    const short = `珠岭${i}（苏州）控股有限公司`;
+    const long = "今日" + short;
+    const primary = await publish({ at: day + "T01:00:00Z", title: short + "完成3亿元B轮融资",
+      source: 2, summary: "本轮由岚澄投资领投。" });
+    const supplemental = await publish({ at: day + "T02:00:00Z", title: long + "宣布：完成3亿元B轮融资", summary: short + lead });
+    expected.set(primary, { company: short.normalize("NFKC"), amount: "3亿元", investors: ["岚澄投资"],
+      members: merge ? [primary, supplemental].sort() : [primary] });
+    if (!merge) expected.set(supplemental, { company: long.normalize("NFKC"), amount: "3亿元", investors: [], members: [supplemental] });
+  }
+  await rebuildFundingRounds();
+
+  const members = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  const answer = await daily(day);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, amount, investors }) => [id, {
+    company, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), expected);
+});
