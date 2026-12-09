@@ -33,7 +33,8 @@ const CUMULATIVE = /(?:累计|合计|共计|总计|累积|共(?!同|享))[^,。;
 const OTHER_AMOUNT = /(?:估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟|注册资本|授信)[^,。;]{0,8}$/;
 const HISTORICAL_AMOUNT = /此前|曾(?:经)?(?:先后|累计)?(?:完成|获得?|融资)|去年[^,。;]{0,10}(?:完成|获得?|融资)|成立[^,。;]{0,10}(?:以来|年来)/;
 const HISTORICAL_PERIOD = /至此|今年以来(?!\s*(?:首笔|本轮|此次))/;
-const HISTORICAL_FUNDING = /历史融资/;
+const HISTORICAL_FUNDING = /(?:历史|以往|往年)融资/;
+const DATED_FUNDING = /^(?:(?:公司|该公司|其)\s*)?((?:19|20)\d{2})\s*年(?:度|内)?\s*(?:的\s*|(?:公司|该公司|其)\s*)?(?=融资|募资|增资)/;
 const POST_DEAL_CONTEXT = /(?:交易|融资)\s*(?:(?:落地|完成|交割|到账|发生)\s*)?(?:之)?后/;
 const POST_DEAL_FRAME = new RegExp(`${POST_DEAL_CONTEXT.source}\\s*$`);
 const AGGREGATE_AMOUNT = /累计|共计|总计|总额|规模/;
@@ -41,8 +42,16 @@ const COMPLETED_FINANCING = /完成|获得?|拿下/;
 const NAMED_ROUND_CUE = /(?:(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?|(?:天使|种子)\+{0,2})\s*轮(?:融资|投资)/i;
 const ROUND_AFTER_AMOUNT = new RegExp(`^\\s*${NAMED_ROUND_CUE.source}`, "i");
 const ROUND_ACTIVITY = /^(?:的\s*)?(?:意向|路演|洽谈|授信|申请|计划|可行性论证|首期(?:交割|到账))/;
-const DENIED_FINANCING = /否认|未(?:曾|能)?(?:完成|获得)|(?:消息|报道)(?:并)?不实/;
-const COMPLETED_ROUND_END = /^(?:(?:已)?(?:完成|交割|到账|落地))?\s*(?:$|(?:(?:本轮|融资|募集)?资金)?(?:将)?用于\S)/;
+const DENIED_AMOUNT_LEAD = new RegExp(String.raw`(?:否认|未(?:曾|能)?)(?:${NAMED_ROUND_CUE.source}|已经|已|曾经|曾|正式|宣布|完成|获(?:得)?|拿下|本轮|本次|此次|融资|总(?:额|规模|金额)|规模|金额|为|\s)*$`, "i");
+const ROUND_COORDINATION = /^(?:并(?:且)?|且|但(?:是)?|同时|随后)\s*(?=\S)/;
+const ROUND_ADJUNCT = /^(?:由(?!于)|(?:(?:本轮|融资|募集)?资金)?(?:将)?用于)\s*(?=\S)/;
+const ROUND_CLOSURE = /^(?:已)?(?:完成|交割|到账|落地)/;
+const ROUND_REFERENCE = "(?:该轮|本轮|此次|本次|这(?:笔|轮)|上述|该笔)";
+const DENIED_ROUND = new RegExp([
+  String.raw`^(?:的\s*)?(?:消息|报道)(?:并)?不实`,
+  String.raw`^(?:公司|该公司|其)?\s*否认(?:已经|已|曾|此前|完成|获(?:得)?|${ROUND_REFERENCE}|\s)*(?:融资|交易)`,
+  String.raw`^(?:尚|仍|实际)?\s*未(?:曾|能)?(?:交割|到账|落地|完成(?=$|\s*(?:${ROUND_REFERENCE}|融资|交易|交割|到账|落地)))`,
+].join("|"));
 const DIRECT_COMPLETION = /^(?:今年以来\s*)?(?<subject>.*?)(?:\s|已|又|也|宣布|正式|刚刚|成功)*(?:完成|获得?|拿下)\s*(?:(?<measure>(?:融资)?(?:总额|总金额|总规模|规模|金额))\s*为?\s*)?$/;
 const COMPANY_NAME_KIND = "(?:公司|集团|科技|股份|资本|银行|企业)";
 const COMPANY_NAME_END = new RegExp(`${COMPANY_NAME_KIND}$`);
@@ -192,7 +201,15 @@ function sameNamedRound(expected: string | undefined, found: string | undefined)
   return !!expected && !!found && normalized(expected).toLowerCase() === normalized(found).toLowerCase();
 }
 
-function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, hasStageList: (text: string) => boolean): Amount | null {
+function roundObjectStatus(tail: string): "completed" | "excluded" | "unknown" {
+  const rest = tail.replace(ROUND_CLOSURE, "").trimStart();
+  const coordination = ROUND_COORDINATION.exec(rest);
+  const predicate = coordination ? rest.slice(coordination[0].length) : rest;
+  if (ROUND_ACTIVITY.test(rest) || DENIED_ROUND.test(predicate)) return "excluded";
+  return !rest || coordination || ROUND_ADJUNCT.test(rest) ? "completed" : "unknown";
+}
+
+function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
   const headline = amountsIn(title);
   const body = amountsIn(summary);
   const totals = body.amounts.filter((amount) => CUMULATIVE.test(body.text.slice(0, amount.index)) && hasAmountBoundary(body.text, amount));
@@ -207,9 +224,12 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const amountTail = source.text.slice(amount.end, end);
       const amountRound = amountTail.match(ROUND_AFTER_AMOUNT)?.[0];
       const roundEnd = amountRound ? amountTail.slice(amountRound.length).trimStart() : "";
+      const historicalYear = DATED_FUNDING.exec(amountLead.trimStart())?.[1];
       if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
-        || HISTORICAL_FUNDING.test(amountLead) || LONGER_AMOUNT_PERIOD.test(amountLead)) continue;
-      if (DENIED_FINANCING.test(amountLead) || DENIED_FINANCING.test(roundEnd) || ROUND_ACTIVITY.test(roundEnd)) continue;
+        || HISTORICAL_FUNDING.test(amountLead) || LONGER_AMOUNT_PERIOD.test(amountLead)
+        || (historicalYear && Number(historicalYear) < reportYear)) continue;
+      const objectStatus = roundObjectStatus(roundEnd);
+      if (DENIED_AMOUNT_LEAD.test(amountLead) || objectStatus === "excluded") continue;
       const aggregate = AGGREGATE_AMOUNT.test(amountLead);
       if (aggregate && (POST_DEAL_CONTEXT.test(amountLead) || YEARLY_TOTAL_PERIOD.test(amountLead))) continue;
       const relatedSubject = RELATED_SUBJECT.exec(amountLead);
@@ -218,7 +238,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const sameSubject = completion && sameFundingSubject(completion.subject!, company);
       const owner = completion?.subject ?? FINANCING_OWNER.exec(amountLead)?.[1];
       if (laterClause && owner && COMPANY_NAME_END.test(owner.trim()) && !sameFundingSubject(owner, company)) continue;
-      const completedObject = COMPLETED_ROUND_END.test(roundEnd);
+      const completedObject = objectStatus === "completed";
       const directRound = sameSubject && sameNamedRound(namedRound, amountRound) && completedObject;
       if (postDeal && !directRound) continue;
       if (historicalPeriod) {
@@ -518,7 +538,7 @@ export function addFundingFields(
   hasStageList: (text: string) => boolean,
 ) {
   const summary = report.summary ?? "";
-  const amount = readAmount(report.title, deal, summary, company, lastRound, hasStageList);
+  const amount = readAmount(report.title, deal, summary, company, lastRound, Number(day.slice(0, 4)), hasStageList);
   const improvedAmount = addAmount(fields, report.article_id, amount);
   const before = fields.investors.length;
   for (const investor of readInvestors(summary, company, lastRound)) {

@@ -1254,3 +1254,36 @@ test("the amount must describe a completed financing rather than activity about 
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("only statements about the financing itself change a completed round's amount attribution", async () => {
+  const completed = "今年以来公司完成总额1亿元A轮融资";
+  const cases: [string, string | null][] = [
+    ...["并引入新投资方", "并将用于研发", "并宣布扩产", "由新湾资本领投", "但否认此前估值传闻"].flatMap((suffix, i): [string, string | null][] => [
+      [completed + suffix + "。", "1亿元"],
+      [completed + suffix + (i % 2 ? "，2022年融资规模达到3亿元。" : "，以往融资规模达到3亿元。"), "1亿元"],
+    ]),
+    ["首笔融资完成后，公司又完成1亿元A轮融资并引入新投资方。", "1亿元"],
+    ["今年以来公司完成1亿元A轮融资并引入新投资方，历史融资明细未公开。", "1亿元"],
+    ["公司完成1亿元A轮融资但否认红杉资本参与。", "1亿元"],
+    ["今年以来公司获得总额3亿元A轮融资意向，以往融资规模达到5亿元。", null],
+    ["今年以来公司获得总额3亿元A轮融资意向，2022年融资规模达到5亿元。", null],
+    ["今年以来公司获得总额3亿元A轮融资意向，北湾科技融资规模达到5亿元。", null],
+    ["今年以来公司获得总额3亿元A轮融资意向，本轮融资1亿元。", "1亿元"],
+    ["今年以来公司完成总额3亿元A轮融资但否认已完成该轮融资，本轮融资1亿元。", "1亿元"],
+    ["今年以来公司完成总额3亿元A轮融资但否认这笔融资。", null],
+    ["公司否认已完成A轮融资金额为3亿元，本轮融资1亿元。", "1亿元"],
+    ["首笔融资完成后，公司又完成3亿元A轮融资的消息不实，本轮融资1亿元。", "1亿元"],
+    ["今年以来公司完成总额3亿元A轮融资并未完成交割，本轮融资1亿元。", "1亿元"],
+    ["今年以来公司完成总额3亿元A轮融资洽谈，2022年融资规模达到5亿元。", null],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    ids.push(await publish({ at: "2026-06-07T02:00:00Z", title: `补述边界测试公司${i}完成A轮融资`, summary }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
