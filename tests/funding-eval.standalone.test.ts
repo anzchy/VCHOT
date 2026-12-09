@@ -335,3 +335,28 @@ test("production evaluation refuses incomplete required gold even for a skipped 
   const complete = await runEngine(controls, "--suite", "holdout");
   assert.equal(complete.verdict, "通过");
 });
+
+test("production evaluation fails on observed zero-tolerance errors outside their dedicated suites", async () => {
+  const controls = evaluationControls();
+  const negative = { ...controls[0], id: "bad", title: "石汀光电完成1亿元A轮融资", gold: { kind: "negative" } };
+  const cases = [
+    { suite: "holdout", items: [...controls, negative], key: "negativesInConfirmedRows", preflight: "结构验证通过" },
+    { suite: "holdout", items: [negative], key: "negativesInConfirmedRows", preflight: "样本不足" },
+    { suite: "holdout", items: [{ ...negative, title: "石汀光电拟完成A轮融资" }],
+      key: "falseRumours", preflight: "样本不足" },
+    { suite: "holdout", items: [{ ...negative, gold: { kind: "roundup" } }],
+      key: "roundupsInConfirmedRows", preflight: "样本不足" },
+  ];
+  for (const { suite, items, key, preflight } of cases) {
+    const result = await runEngine(items, "--suite", suite);
+    assert.equal(result.preflightVerdict, preflight);
+    assert.equal(result.classification[key].n, 1, key);
+    assert.equal(result.verdict, "失败", key);
+  }
+
+  const wrong = [{ ...controls[0] }, { ...controls[1], gold: { ...controls[1].gold, round: "another-deal" } }];
+  const result = await runEngine(wrong, "--suite", "rumours");
+  assert.equal(result.preflightVerdict, "样本不足");
+  assert.equal(result.grouping.wrongMerges.n, 1);
+  assert.equal(result.verdict, "失败");
+});
