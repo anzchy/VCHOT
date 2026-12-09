@@ -648,3 +648,27 @@ test("publication action-tail punctuation preserves the row and its confirmation
     });
   }
 });
+
+test("digests count independent current completions rather than plans or history", async () => {
+  const at = "2025-12-24T02:00:00Z";
+  const planned = await publish({ at, composite: true,
+    title: "产业周报｜汀岸医药完成A轮融资；该公司随后拟完成B轮融资",
+    summary: "本周汀岸医药已公布A轮融资并计划推进B轮。" });
+  const historical = await publish({ at, composite: true,
+    title: "硬件月报｜苇榆科技完成C轮融资；岚洲软件去年完成A轮融资",
+    summary: "苇榆科技今日披露C轮融资。" });
+  const dated = await publish({ at, composite: true,
+    title: "硬件月报｜岚涯材料完成C轮融资；白梧软件于2024年6月完成A轮融资" });
+  await publish({ at, composite: true,
+    title: "产业周报｜谷萤科技完成A轮融资；烟崖软件完成B轮融资",
+    summary: "两笔融资分别公告。" });
+  await rebuildFundingRounds();
+
+  const answer = await daily();
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey }) => [id, { company, roundKey }])), new Map([
+    [planned, { company: "汀岸医药", roundKey: "A" }],
+    [historical, { company: "苇榆科技", roundKey: "C" }],
+    [dated, { company: "岚涯材料", roundKey: "C" }],
+  ]));
+});
