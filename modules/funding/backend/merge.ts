@@ -374,19 +374,28 @@ const DIRECTED_MODIFIER_END = new RegExp(String.raw`\s*(${DIRECTED_MODIFIER})$`,
 const RESIDUAL_DIRECTED_ACTION = /收购|并购|控股权|受让|转让\s*交割|认缴|出资承诺/;
 const SHARE_ASSET = /股权|股份|老股/;
 const TRANSFER_METHOD = /协议/;
-const TRANSFER_ACTION = /转让|受让/;
+const TRANSFER_ACTION = /转让|受让|出让|出售/;
+const NEW_EQUITY_ISSUE = String.raw`(?:发行|认购)(?:新增股份|新增股权|新股)`;
+const CAPITAL_INCREASE = String.raw`(?:${NEW_EQUITY_ISSUE}|现金增资|新增注册资本)`;
+const CAPITAL_INCREASE_EVIDENCE = new RegExp(CAPITAL_INCREASE);
+const UNCONFIRMED_CAPITAL_INCREASE = new RegExp(String.raw`(?:拟|计划|没有|未|无|并非|不)[^，,。；;]{0,6}(?:${CAPITAL_INCREASE}|增资)`);
+const DIRECTED_NEW_CAPITAL_END = new RegExp(String.raw`\s*(${CAPITAL_INCREASE}|增资)$`);
 
-function hasResidualDirectedAction(candidate: string): boolean {
+function hasResidualDirectedAction(candidate: string, summary: string): boolean {
   const quote = COMPANY_QUOTE.exec(candidate);
   // Words inside a quoted or registered name are not transaction evidence.
   if (quote?.index !== 0 && LEGAL_SUFFIX.test(candidate)) return false;
   const outsideName = quote?.index === 0 ? candidate.slice(quote[0].length) : candidate;
   // The object and method can occur on either side of the transfer verb.
-  return RESIDUAL_DIRECTED_ACTION.test(outsideName)
-    || (TRANSFER_ACTION.test(outsideName) && (SHARE_ASSET.test(outsideName) || TRANSFER_METHOD.test(outsideName)));
+  if (RESIDUAL_DIRECTED_ACTION.test(outsideName)
+      || (TRANSFER_ACTION.test(outsideName) && (SHARE_ASSET.test(outsideName) || TRANSFER_METHOD.test(outsideName)))) return true;
+  if (!SHARE_ASSET.test(outsideName)) return false;
+  // An unresolved share phrase needs both an independent name and affirmative new-capital evidence.
+  return quote?.index === 0 || !summaryNamesCompany(summary, candidate)
+    || !CAPITAL_INCREASE_EVIDENCE.test(summary) || UNCONFIRMED_CAPITAL_INCREASE.test(summary);
 }
 
-function directedInvestmentParts(target: string) {
+function directedInvestmentParts(target: string, summary: string) {
   let name = target;
   let hasRelation = false;
   let sawConnector = false;
@@ -399,13 +408,13 @@ function directedInvestmentParts(target: string) {
     const connector = modifiers.length ? /(?:以及|及|与|和)$/.exec(name) : null;
     if (connector) sawConnector = true;
     const before = connector ? name.slice(0, connector.index).trimEnd() : name;
-    const suffix = DIRECTED_MODIFIER_END.exec(before);
+    const suffix = (sawConnector ? DIRECTED_NEW_CAPITAL_END.exec(before) : null) ?? DIRECTED_MODIFIER_END.exec(before);
     // A connector needs modifier evidence on both sides. Otherwise it stays
     // in the candidate name, just as an explicitly delimited terminal 控股 does.
     if (!suffix || (hasRelation && suffix[1] === "控股")) {
       // Check residual actions even after peeling a recognized modifier to the
       // left of a connector.
-      if (sawConnector && hasResidualDirectedAction(before)) return { name: "", modifiers: modifiers.join("") };
+      if (sawConnector && hasResidualDirectedAction(before, summary)) return { name: "", modifiers: modifiers.join("") };
       return { name, modifiers: modifiers.join("") };
     }
     modifiers.unshift(suffix[1]!);
@@ -428,7 +437,7 @@ function isCleanDirectedName(name: string, quoted: boolean): boolean {
   return !/(?:公司|企业|基金|机构)(?:\s*\((?:有限|普通)合伙\))?$/.test(name) || legal;
 }
 
-function quotedCompletedInvestment(text: string, done: RegExpExecArray | null): CompanyCandidate | undefined {
+function quotedCompletedInvestment(text: string, done: RegExpExecArray | null, summary: string): CompanyCandidate | undefined {
   const quote = COMPANY_QUOTE.exec(text);
   if (!quote?.[2] || quote.index !== 0 || !done || !/完成$/.test(done[0])) return undefined;
   if (done.index < quote[0].length || text.slice(quote[0].length, done.index).trim()) return undefined;
@@ -437,7 +446,7 @@ function quotedCompletedInvestment(text: string, done: RegExpExecArray | null): 
   const target = DIRECTED_INVESTMENT.exec(rest)?.[1]?.trim();
   if (!target) return { name: null, investee: true };
   // An intended listing describes the recipient, rather than proposing this investment.
-  const { name: recipient, modifiers } = directedInvestmentParts(target.replace(/^拟(?:赴[\p{Script=Han}]{1,4})?上市(?:公司|企业|的)(?=[\p{Script=Han}A-Za-z])/u, ""));
+  const { name: recipient, modifiers } = directedInvestmentParts(target.replace(/^拟(?:赴[\p{Script=Han}]{1,4})?上市(?:公司|企业|的)(?=[\p{Script=Han}A-Za-z])/u, ""), summary);
   if (/拟/.test(modifiers)) return { name: null, tentativeInvestment: true };
   if (/收购|并购|控股|认缴|出资承诺/.test(modifiers)) return { name: null, investee: true };
 
@@ -458,7 +467,7 @@ function dealEvidence(text: string, summary: string) {
 type DealEvidence = ReturnType<typeof dealEvidence>;
 
 function companyCandidate(text: string, { done, inline, pending: hedges, summary }: DealEvidence): CompanyCandidate {
-  const completedInvestment = quotedCompletedInvestment(text, done);
+  const completedInvestment = quotedCompletedInvestment(text, done, summary);
   if (completedInvestment) return completedInvestment;
   const pending = hedges[0];
   const cut = Math.min(...[done?.index, pending?.index, inline?.index]
