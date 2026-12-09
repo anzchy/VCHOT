@@ -863,6 +863,42 @@ test("coordinated secondary transfers stay out of the confirmation table in eith
   assert.equal(skipped["读不出公司"], before + rejected.size);
 });
 
+test("coordinated share residuals require a named recipient and new financing evidence", async () => {
+  const day = "2018-10-01";
+  const at = day + "T01:00:00Z";
+  const addedCapital = "公司发行新增股份，价款计入公司资本。";
+  const expected = new Map([
+    [await publish("“南湾资本”完成对新澜股份的B轮及战略投资", at, 0, `新澜股份成立于2016年。${addedCapital}`), "新澜股份"],
+    [await publish("“南湾资本”完成对澄浦科技增资及战略投资", at, 0, addedCapital), "澄浦科技"],
+    [await publish("“南湾资本”完成对「星河科技」发行新增股份及战略投资", at, 0, addedCapital), "星河科技"],
+    [await publish("“南湾资本”完成对「长湾股权出让服务」的B轮及战略投资", at, 0, addedCapital), "长湾股权出让服务"],
+    [await publish("“南湾资本”完成对远洋股份出售服务有限公司B轮及战略投资", at, 0, addedCapital), "远洋股份出售服务有限公司"],
+  ]);
+  const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
+
+  // Adapted from the audited secondary-sale disclosure, rather than source headlines.
+  const secondary = [
+    "洛轴有限股权出让及战略投资",
+    "「洛轴有限」股份出让以及战略投资",
+    "洛轴有限股权出让交割以及战略投资",
+    "洛轴有限股份出售及战略投资",
+  ];
+  for (const title of secondary) {
+    await publish(`“产业联合体”完成对${title}`, at, 0, "收购原股东持有的股份，价款付给原股东，公司未发行新股。");
+  }
+  // New-capital wording alone does not make the whole unresolved object a company name.
+  await publish("“南湾资本”完成对洛轴有限待划拨老股及战略投资", at, 0, addedCapital);
+  await publish("“南湾资本”完成对「洛轴有限」待划拨老股及战略投资", at, 0, addedCapital);
+  // Independent naming alone does not establish that the unclear deal raised new capital.
+  await publish("“南湾资本”完成对澜浦股份的B轮及战略投资", at, 0, "澜浦股份成立于2016年。公司未发行新增股份。");
+
+  const { skipped } = await rebuildFundingRounds();
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), expected);
+  assert.deepEqual(answer.rumours, []);
+  assert.equal(skipped["读不出公司"], before + secondary.length + 3);
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
