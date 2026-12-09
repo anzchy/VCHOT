@@ -1746,3 +1746,21 @@ test("historical time and issuer share the same pre-action punctuation boundary"
     });
   }
 });
+
+test("a disclosure reference retains its named issuer and the same clause's time", async () => {
+  const day = "2025-10-24";
+  const at = day + "T05:00:00Z";
+  for (const title of [
+    "旧轮融资取消；榆溪材料上周披露：其已完成2亿元B轮融资",
+    "旧轮融资取消；峦谷材料于2024年6月披露 : 该公司已完成2亿元B轮融资",
+    "旧轮融资取消；今日披露：其已完成2亿元B轮融资",
+  ]) await publish(title, at);
+  const same = await publish("旧轮融资取消；梨湾材料今日披露：其已完成2亿元B轮融资", at);
+  const control = await publish("旧轮融资取消；石屿技术今日披露：完成3亿元C轮融资", at);
+  await rebuildFundingRounds();
+  const answer = await window("daily?key=" + day);
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount }) => [id, { company, roundKey, amount }])),
+    new Map([[same, { company: "梨湾材料", roundKey: "B", amount: "2亿元" }],
+      [control, { company: "石屿技术", roundKey: "C", amount: "3亿元" }]]));
+});
