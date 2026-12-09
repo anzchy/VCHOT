@@ -1,7 +1,7 @@
 // Read only what the report attributes to the round (docs/funding-rules.md).
 import { ENTITY_TAGS, TOPIC_TAGS } from "@aihot/industry/taxonomy";
 import type { FundingWindowRow } from "../contract.ts";
-import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, REGION_NOTE } from "./report-text.ts";
+import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, REGION_NOTE, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
 
 type Tier = NonNullable<FundingWindowRow["amountTier"]>;
 type Amount = { text: string; tier: Tier; currency: string; value: string | null };
@@ -399,7 +399,9 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const referenceLead = completionSubject?.replace(COMPLETED_ACTION_TAIL, "");
       const dateAfterIssuer = referenceLead?.startsWith(company) ? referenceLead.slice(company.length).trim() : undefined;
       const sameClauseReference = source === headline && part.text === deal
-        && referenceLead !== completionSubject && dateAfterIssuer !== undefined && SAME_CLAUSE_TIME.test(dateAfterIssuer);
+        && referenceLead !== completionSubject && dateAfterIssuer !== undefined
+        && (SAME_CLAUSE_TIME.test(dateAfterIssuer)
+          || SAME_CLAUSE_TIME.test(dateAfterIssuer.replace(TRAILING_SAME_DATE_ADVERB, "").trimEnd()));
       const owner = sameClauseReference ? company : completionSubject ?? FINANCING_OWNER.exec(transactionLead)?.[1];
       const sameSubject = completion && !!owner && sameFundingSubject(owner, company);
       if (laterClause && owner && COMPANY_NAME_END.test(owner.trim()) && !sameFundingSubject(owner, company)) continue;

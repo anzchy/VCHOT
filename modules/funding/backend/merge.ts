@@ -3,7 +3,7 @@
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
 import { addFundingFields, exactFinancingAmount, fundingInvestorNames, fundingSectors, type FundingFields, type InvestorObjectEvidence } from "./fields.ts";
-import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, doneIn, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE } from "./report-text.ts";
+import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, doneIn, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
 
 export interface FundingReport {
   article_id: string;
@@ -333,7 +333,7 @@ const DATE_AT_LEAD_END = new RegExp(FINANCING_DATE + String.raw`(?:\s*(?:已(?:�
 
 const DAY_WITHOUT_YEAR_AT_END = /(?:[在于]\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]\s*$/;
 function historicalFinancingLead(lead: string, subject: string, summary: string, day?: string) {
-  const timeLead = lead.replace(/(?:刚刚|同日|当日|当天)\s*$/, "");
+  const timeLead = lead.replace(TRAILING_SAME_DATE_ADVERB, "");
   if (PAST_RELATIVE.test(timeLead)) return true;
   const date = DATE_AT_LEAD_END.exec(timeLead) ?? DATE_AT_LEAD_START.exec(timeLead);
   if (date && day) {

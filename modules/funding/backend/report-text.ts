@@ -17,6 +17,7 @@ export function doneIn(text: string): RegExpExecArray | null {
   return null;
 }
 
+export const TRAILING_SAME_DATE_ADVERB = /(?:同日|当日|当天|刚刚)\s*$/;
 export const CURRENT_FINANCING_ADVERB = "(?:近期|近日|今日|日前|同日|刚刚|当日|当天)";
 
 // A reference after an evidenced disclosure verb still names the same issuer in this clause.
