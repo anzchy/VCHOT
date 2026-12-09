@@ -2,7 +2,7 @@
 // The rule text and baseline live in docs/funding-rules.md and scripts/funding-prototype.ts.
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
-import { addFundingFields, exactFinancingAmount, fundingInvestorNames, fundingSectors, type FundingFields, type InvestorObjectEvidence } from "./fields.ts";
+import { addFundingFields, fundingInvestorNames, fundingSectors, type FundingFields, type InvestorObjectEvidence } from "./fields.ts";
 import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, doneIn, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
 
 export interface FundingReport {
@@ -690,85 +690,32 @@ function headlineSkipReason(title: string, body: string, attributed: boolean, ev
 const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新|突发|今日|刚刚)[|｜:：丨\s]*/;
 const TIME_LIKE_PREFIX = /^(?:今日|刚刚|最新|突发)(?=[^|｜:：丨\s])/;
 
-const AFFILIATION_DENIAL = /互不关联|不存在关联|(?:并)?(?:无|没有|不存在|不具备)\s*(?:任何|直接|间接|股权|业务|投资|控制|隶属|或|、|\s)*(?:关联|关系)/;
-const SEPARATE_FINANCINGS = new RegExp(String.raw`(?:两|二|2)\s*(?:笔|次)\s*(?:${ONE_LABEL}(?:${SEP}${ONE_LABEL})*\s*轮\s*)?(?:融资|交易)[^。；;]{0,12}(?:各自|分别|相互|互相|彼此|独立|并非同一|不是同一)`, "i");
-const CURRENT_EVENT_DETAIL = /^(?:本轮|本次|该轮|该笔|此次|这轮|这笔)(?:融资|募集|资金|交易|金额|投资方|由|将|用于)/;
-const AMOUNT_CONTINUATION = /^(?:(?:本轮|本次|该轮|该笔|此次|其)\s*)?(?:(?:融资|募资|增资|募集资金)\s*)?(?:总?金额|总额|规模|融资额|募资额)\s*(?:为|达|达到|约为|是|:)?/;
+function hasExplicitIssuerAlias(summary: string, whole: string, shorter: string) {
+  const quoted = (name: string) => String.raw`["“「]?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["”」]?`;
+  const full = quoted(whole);
+  const short = quoted(shorter);
+  const alias = new RegExp(String.raw`^(?:${full}\s*(?:\(|,)?\s*(?:以下简称|下称|简称)\s*[:：]?\s*${short}\s*\)?|${short}\s*(?:的)?(?:工商)?全称\s*(?:为|是|[:：])\s*${full})(?=\s*(?:[,;。!]|$))`);
+  const clauses = nfkc(summary).split(/[。;!|]/).map((part) => part.trim().replace(ATTRIBUTION, "")).filter(Boolean);
+  const declaration = clauses.findIndex((part) => alias.test(part));
+  if (declaration < 0) return false;
 
-const DISCLOSURE_ATTRIBUTION = /^(?:据|根据|按(?:照)?)\s*(?:其|该公司|公司|官方)?\s*(?:公告|披露|报道|通报|消息)(?:所述|所示|显示|称)?\s*/;
-const SINGLE_TRANSACTION_REFERENCE = new RegExp(String.raw`^(?:(?:上述)?这(?:一)?笔|该笔|上述同一笔|同一笔)\s*(?:${ONE_LABEL}\s*轮\s*)?(?:融资|交易)`, "i");
-
-function sameEventSummaryEvidence(summary: string, lead: string, issuer: string, stages: readonly string[], day: string) {
-  const parts = nfkc(summary).split(/([，,。；;!！|｜])/);
-  const first = parts.findIndex((part, index) => index % 2 === 0 && part.trim().replace(ATTRIBUTION, "") === lead);
-  const amounts: string[] = [];
-  let referencesTransaction = false;
-  for (let index = first + 2; first >= 0 && index < parts.length; index += 2) {
-    const clause = parts[index]!.trim();
-    if (!clause) continue;
-    const event = independentFinancing(clause, summary, day);
-    if (event && nameKey(event.subject) !== nameKey(issuer)) break;
-    const named = labelRuns(event?.stageText ?? clause).flatMap(({ keys }) => keys);
-    // A counted subject and its predicate can enclose an attribution aside.
-    let predicateIndex = index + 2;
-    let predicate = "";
-    while (predicateIndex < parts.length && /^[，,]$/.test(parts[predicateIndex - 1]!)) {
-      const continuation = parts[predicateIndex]!.trim();
-      predicate = continuation.replace(DISCLOSURE_ATTRIBUTION, "");
-      if (predicate || !continuation) break;
-      predicateIndex += 2;
-    }
-    const nextEvent = predicate && independentFinancing(predicate, summary, day);
-    const sameSentence = predicate && !nextEvent ? clause + "," + predicate : clause;
-    if (SEPARATE_FINANCINGS.test(sameSentence) && (!named.length || named.some((key) => stages.includes(key)))) return null;
-    if (named.some((key) => !stages.includes(key))) break;
-    if (DISTINCT_SUBJECT.test(clause) || AFFILIATION_DENIAL.test(clause)) return null;
-    const detail = clause.replace(DISCLOSURE_ATTRIBUTION, "");
-    if (!detail && predicate) continue;
-    const singularReference = SINGLE_TRANSACTION_REFERENCE.test(detail);
-    const currentDetail = singularReference || CURRENT_EVENT_DETAIL.test(detail);
-    referencesTransaction ||= singularReference;
-    if (AMOUNT_CONTINUATION.test(detail) && (currentDetail || /^[，,]$/.test(parts[index - 1]!))) {
-      const amount = exactFinancingAmount(detail);
-      if (amount) amounts.push(amount);
-    } else if (!currentDetail) break;
-  }
-  return { amounts, referencesTransaction };
+  // A second statement involving both names needs to agree with the declaration.
+  // Without a clear interpretation, keep the title's legal identity.
+  return !clauses.some((part, index) => {
+    const other = part.replace(alias, "").replace(/^[,\s]+/, "");
+    const mentionsPair = other.includes(whole) && other.replaceAll(whole, "").includes(shorter);
+    return mentionsPair || ((index === declaration || index === declaration + 1) && DISTINCT_SUBJECT.test(other));
+  });
 }
 
-function trimHeadlinePrefix(text: string, summary: string, title: string, day: string) {
+function trimHeadlinePrefix(text: string, summary: string, title: string) {
   const stripped = text.replace(LEADING_NOISE, "");
   if (!TIME_LIKE_PREFIX.test(text) || stripped === text) return stripped;
 
   const whole = readCompany(text, dealEvidence(text, summary, title)).name;
   const shorter = readCompany(stripped, dealEvidence(stripped, summary, title)).name;
-  const passages = titleClauses(nfkc(summary)).map((part) => part.replace(ATTRIBUTION, ""));
-  if (whole && passages.some((part) => part.startsWith(whole)
-    && /^(?:\s*(?:公布|披露|宣布|表示|获|完成|本轮|本次|融资|专注|致力|成立|总部|是一家|[，,。；;：(]|$))/.test(part.slice(whole.length)))) return text;
-
-  // An undelimited time-like word can belong to the issuer. A side mention
-  // cannot authorize changing its key, even if the side mention has a stage.
-  const lead = passages.find((part) => !LEAD_SOURCE.test(part));
-  if (!shorter || !lead?.startsWith(shorter)) return text;
-  const titleEvent = independentFinancing(text, summary, day);
-  if (!titleEvent) return text;
-  const titleStages = labelRuns(titleEvent.stageText).flatMap(({ keys }) => keys);
-  const disclosure = lead.slice(shorter.length).trimStart();
-  const event = independentFinancing(lead, summary, day);
-  const summaryStages = labelRuns(event?.stageText ?? disclosure).flatMap(({ keys }) => keys);
-  const titleAmount = exactFinancingAmount(titleEvent.financingObject);
-  const summaryAmount = exactFinancingAmount(event?.financingObject ?? disclosure);
-  const continuations = sameEventSummaryEvidence(summary, lead, shorter, titleStages, day);
-  if (!continuations) return text;
-  const summaryAmounts = new Set(summaryAmount ? [summaryAmount, ...continuations.amounts] : continuations.amounts);
-  if (summaryAmounts.size > 1 || (titleAmount && summaryAmounts.size && !summaryAmounts.has(titleAmount))) return text;
-  const sameStage = titleStages.length === 1 && summaryStages.length === 1 && titleStages[0] === summaryStages[0];
-  if (/^(?:公布|披露|宣布|确认|完成)\s*(?:本轮|本次|该轮)\s*(?:融资|募资|增资)/.test(disclosure)) {
-    return !summaryStages.length || sameStage ? stripped : text;
-  }
-  return continuations.referencesTransaction && event && nameKey(event.subject) === nameKey(shorter)
-    && sameStage && titleAmount && summaryAmounts.has(titleAmount)
-    ? stripped : text;
+  // Event agreement does not identify which legal name a title uses.
+  return whole && shorter && hasExplicitIssuerAlias(summary, whole, shorter) ? stripped : text;
 }
 
 const DESCRIPTOR = /^.*(?:旗下|子公司|孙公司|控股的|分拆的|孵化的|(?<=[一-鿿A-Za-z])(?:企业|品牌|公司|供应商|厂商|开发商|独角兽|服务商|平台|初创|新锐|明星))(?=[一-鿿A-Za-z「“"])/;
@@ -1190,7 +1137,7 @@ export function fundingReportSubject(report: FundingReport) {
   const day = beijingDate(report.published_at);
   const { text: clause } = selectDeal(report.title, report.summary ?? "", day);
   const withoutAttribution = clause.replace(ATTRIBUTION, "");
-  const withoutPrefix = trimHeadlinePrefix(withoutAttribution, report.summary ?? "", title, day);
+  const withoutPrefix = trimHeadlinePrefix(withoutAttribution, report.summary ?? "", title);
   const deal = withoutPrefix.replace(ATTRIBUTION, "");
   const attributed = withoutAttribution !== clause || deal !== withoutPrefix;
   const evidence = dealEvidence(deal, report.summary ?? "", title);
