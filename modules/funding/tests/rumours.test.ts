@@ -760,6 +760,52 @@ test("equity and round suffixes share a company key and link only the matching c
   await checkLink();
 });
 
+test("investment connectors preserve trade-name endings and do not hide acquisition actions", async () => {
+  const day = "2018-11-10";
+  const nextDay = "2018-11-11";
+  // The trade names are from the audit. The B round, investor and dates are constructed.
+  const pending = await publish("万和洽谈B轮融资", day + "T01:00:00Z");
+  const main = await publish("“南湾资本”完成对万和的B轮投资", nextDay + "T01:00:00Z");
+  await publish("“南湾资本”完成对万和B轮的投资", nextDay + "T02:00:00Z", 2);
+  await publish("“南湾资本”完成对万和B轮投资", nextDay + "T03:00:00Z", 1);
+  const yuanhe = await publish("“太平人寿”完成对圆和的战略投资", nextDay + "T04:00:00Z");
+  await publish("“太平人寿”完成对「圆和」的战略投资", nextDay + "T05:00:00Z", 2);
+  const yu = await publish("“南湾资本”完成对岬与的战略投资", nextDay + "T06:00:00Z");
+  const ji = await publish("“南湾资本”完成对青及的战略投资", nextDay + "T07:00:00Z");
+  const before = (await rebuildFundingRounds()).skipped;
+
+  const rejected = [
+    "“南湾资本”完成对星河科技控股权收购和战略投资",
+    "“南湾资本”完成对星河科技控股权收购以及战略投资",
+    "“南湾资本”完成对星河科技控股权收购及战略投资",
+    "“南湾资本”完成对星河科技的收购及战略投资",
+    "“南湾资本”完成对等数个项目的投资",
+    "“南湾资本”完成对某机器人公司的战略投资",
+  ];
+  for (const title of rejected) await publish(title, nextDay + "T08:00:00Z");
+  await publish("“南湾资本”完成对星河科技和云泽科技的战略投资", nextDay + "T09:00:00Z");
+  const { skipped } = await rebuildFundingRounds();
+
+  const earlier = await window(`daily?key=${day}`);
+  const answer = await window(`daily?key=${nextDay}`);
+  const twoPublishers = ["虚构创投报", "虚构商业报"];
+  assert.deepEqual({
+    rows: new Map(answer.rows.map(({ id, company, roundKey, publishers }) => [id, { company, roundKey, publishers }])),
+    links: earlier.rumours.map(({ id, confirmation }) => ({ id, confirmation })),
+  }, {
+    rows: new Map([
+      [main, { company: "万和", roundKey: "B", publishers: twoPublishers }],
+      [yuanhe, { company: "圆和", roundKey: "战略", publishers: twoPublishers }],
+      [yu, { company: "岬与", roundKey: "战略", publishers: ["虚构创投报"] }],
+      [ji, { company: "青及", roundKey: "战略", publishers: ["虚构创投报"] }],
+    ]),
+    links: [{ id: pending, confirmation: { id: main, disclosedOn: nextDay } }],
+  });
+  assert.deepEqual(answer.rumours, []);
+  assert.equal(skipped["读不出公司"], (before["读不出公司"] ?? 0) + rejected.length);
+  assert.equal(skipped["标题列出多家公司"], (before["标题列出多家公司"] ?? 0) + 1);
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
