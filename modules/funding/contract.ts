@@ -30,6 +30,15 @@ export interface FundingWindowRow {
   amountDisclosures: Array<{ articleId: string; publisher: string; amount: string }>;
 }
 
+export interface FundingWindowRumour {
+  /** The first rumour report's article id. */
+  id: string;
+  title: string;
+  disclosedOn: string;
+  publishers: string[];
+  confirmation: { id: string; disclosedOn: string } | null;
+}
+
 export interface FundingWindow {
   requestedDay: string;
   /** Newest disclosure day in this window, or null when it is empty. */
@@ -41,6 +50,7 @@ export interface FundingWindow {
   availableKeys: string[];
   count: number;
   rows: FundingWindowRow[];
+  rumours: FundingWindowRumour[];
 }
 
 export interface FilteredFundingWindow extends FundingWindow {

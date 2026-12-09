@@ -16,6 +16,7 @@ import type { FilteredFundingWindow, FundingWindow, FundingWindowRow } from "../
 import { FUNDING_BUCKETS, FUNDING_SECTORS, readFundingFilters, type FundingFilters } from "../filters.ts";
 import { fundingKey, FUNDING_WINDOWS, type FundingWindowKind } from "../windows.ts";
 import { BUCKET_EN, FundingCards, FundingDate, FundingDisclosures, FundingRound } from "./Cards.tsx";
+import { FundingRumours } from "./rumours.tsx";
 
 const TITLES = {
   daily: L("融资日报", "Funding daily"),
@@ -111,7 +112,7 @@ function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boo
               <Select
                 name="key"
                 required
-                aria-label={t("选择有融资的日期", "Choose a date with funding")}
+                aria-label={t("选择有融资或传闻的日期", "Choose a date with funding or rumours")}
                 defaultValue={available ? key : ""}
               >
                 {!available && <option value="" disabled>{t("选择日期", "Choose a date")}</option>}
@@ -243,9 +244,10 @@ function FundingTable({ rows, requestedDay }: { rows: FundingWindowRow[]; reques
 
 export default function FundingWindowPreview() {
   const answer = useLoaderData<typeof loader>();
-  const { requestedDay, day, window, count, rows, explicit, filters, path } = answer;
+  const { requestedDay, day, window, count, rows, rumours, explicit, filters, path } = answer;
   const active = filters.round.length > 0 || filters.sector.length > 0;
   const view = listPath(path, filterQuery(filters));
+  const onlyRumours = count === 0 && rumours.length > 0;
   const t = useT();
   const { zh: zhTitle, en } = TITLES[window.kind];
   const label = window.kind === "daily"
@@ -262,8 +264,9 @@ export default function FundingWindowPreview() {
           </p>
           {!explicit && window.kind === "daily" && day && day !== requestedDay && (
             <p className="mt-2 text-ui-label text-ink-3">
-              {t(`今天还没有新的融资轮次，显示的是 ${monthDay(day, requestedDay)}`,
-                `No new funding rounds today. Showing ${monthDayEn(day, requestedDay)}.`)}
+              {onlyRumours
+                ? t(`显示的是 ${label}`, `Showing ${label}.`)
+                : t(`今天还没有新的融资轮次，显示的是 ${label}`, `No new funding rounds today. Showing ${label}.`)}
             </p>
           )}
           <p className="mt-2 text-ui-label text-ink-4">
@@ -284,7 +287,9 @@ export default function FundingWindowPreview() {
               ? <EmptyState title={t("没有符合筛选的融资轮次", "No matching funding rounds")}>
                   <Link to={path} className="text-accent hover:underline">{t("清除筛选", "Clear filters")}</Link>
                 </EmptyState>
-              : <EmptyState title={t("还没有融资轮次", "No funding rounds yet")}>{t("所选时段没有融资轮次。", "There are no funding rounds in this period.")}</EmptyState>}
+              : <EmptyState title={onlyRumours ? t("所选时段仅有传闻", "This period contains only rumours") : t("还没有融资轮次", "No funding rounds yet")}>
+                  {!onlyRumours && t("所选时段没有融资轮次。", "There are no funding rounds in this period.")}
+                </EmptyState>}
           </div>
         ) : (
           <>
@@ -292,6 +297,7 @@ export default function FundingWindowPreview() {
             <FundingCards key={view} rows={rows} requestedDay={requestedDay} />
           </>
         )}
+        <FundingRumours rumours={rumours} requestedDay={requestedDay} />
       </div>
     </>
   );

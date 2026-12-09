@@ -23,7 +23,7 @@ const article = itemDetail({
 const funding: FilteredFundingWindow = {
   requestedDay: "2026-10-15", day: "2026-10-15", previousDisclosureDay: null,
   window: { kind: "daily", key: keys.daily, start: keys.daily, end: keys.daily },
-  availableKeys: [keys.daily], count: 1, filteredCount: 1, rows: [{
+  availableKeys: [keys.daily], count: 1, filteredCount: 1, rumours: [], rows: [{
     id: "funding-width", title: longTitle, company: "图南装备", summary: longText,
     disclosedOn: keys.daily, publishedAt: at, dateOnly: true,
     source: { name: "创投测试源" }, roundLabel: "A轮", roundKey: "A", filterBucket: "A轮",

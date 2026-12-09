@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import * as cheerio from "cheerio";
-import { chromium } from "@playwright/test";
-import type { FundingWindow } from "../../../modules/funding/contract.ts";
+import { chromium, expect } from "@playwright/test";
+import type { FilteredFundingWindow, FundingWindow } from "../../../modules/funding/contract.ts";
 import { fakeApi, startWebServer, visit, type WebServer } from "./web-server.ts";
 
 const PREVIEWER = "funding-previewer=yes";
+const snapshotPath = process.env.FUNDING_TEST_SNAPSHOT_PATH;
+const captured: FilteredFundingWindow | null = snapshotPath ? JSON.parse(readFileSync(snapshotPath, "utf8")) : null;
 const row: FundingWindow["rows"][number] = {
   id: "window-test", title: "星河公司完成融资", company: "星河公司", summary: null,
   disclosedOn: "2025-01-02", publishedAt: "2025-01-02T01:00:00Z", dateOnly: false, source: { name: "窗口测试源" },
@@ -14,7 +17,7 @@ const row: FundingWindow["rows"][number] = {
   investors: [], supplementedOn: null, sectors: ["半导体"],
 };
 const daily: FundingWindow = {
-  requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row],
+  requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row], rumours: [],
   window: { kind: "daily", key: "2025-01-02", start: "2025-01-02", end: "2025-01-02" },
   availableKeys: ["2025-01-02", "2024-12-29"],
 };
@@ -40,6 +43,7 @@ const api = fakeApi((url, res, req) => {
     if (req.headers.cookie !== PREVIEWER) { res.statusCode = 401; return { code: "unauthorized" }; }
     if (url.pathname === "/api/admin/preview") return { name: "Previewer" };
     const key = url.searchParams.get("key");
+    if (captured && url.pathname === "/api/funding/weekly" && key === captured.window.key) return captured;
     if (url.pathname === "/api/funding/daily") {
       if (key === null || key === "2025-01-02") return daily;
       if (key === "2024-12-29") return { ...daily, day: key, rows: [{ ...row, disclosedOn: key, publishedAt: "2024-12-29T01:00:00Z" }], window: { kind: "daily", key, start: key, end: key } };
@@ -162,7 +166,7 @@ test("changing the date picker stays on the page until the reader submits it", a
     const page = await context.newPage();
     const current = `${web.origin}/preview/daily`;
     await visit(page, current);
-    const picker = page.getByRole("combobox", { name: "选择有融资的日期" });
+    const picker = page.getByRole("combobox", { name: "选择有融资或传闻的日期" });
     await picker.selectOption("2024-12-29");
     // Changing the selection used to start an asynchronous navigation.
     const unexpected = await page.waitForURL("**/preview/daily/2024-12-29", { timeout: 500 })
@@ -318,6 +322,31 @@ test("applying filters by keyboard updates the address and a reload keeps the re
 
     await table.getByText("多源口径不一", { exact: true }).first().press("Enter");
     await table.getByRole("link", { name: "补充测试源 · 3亿元" }).first().waitFor();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the captured PostgreSQL window opens filtered phone details and keeps its rumour confirmation", {
+  skip: !captured && "set FUNDING_TEST_SNAPSHOT_PATH to the guarded PostgreSQL integration response",
+}, async () => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  try {
+    const context = await browser.newContext({ viewport: { width: 320, height: 760 } });
+    await context.addCookies([{ url: web.origin, name: "funding-previewer", value: "yes" }]);
+    const mobile = await context.newPage();
+    const query = new URLSearchParams({ round: "A轮", sector: "半导体" });
+    await visit(mobile, `${web.origin}/preview/weekly/${captured!.window.key}?${query}`);
+    const opener = mobile.getByRole("button", { name: "潮湾光学", exact: true });
+    await opener.press("Enter");
+    const drawer = mobile.getByRole("dialog", { name: "潮湾光学" });
+    await expect(drawer.getByRole("link", { name: "查看确认报道" })).toHaveAttribute("href", `/items/${captured!.rows[0]!.id}`);
+    await expect(drawer.getByText(/暮湾创投/)).toBeVisible();
+    await mobile.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(opener).toBeFocused();
+    await mobile.getByText("传闻（1 条）", { exact: true }).press("Enter");
+    await expect(mobile.getByRole("link", { name: /已于.*确认/ })).toHaveAttribute("href", `/items/${captured!.rows[0]!.id}`);
   } finally {
     await browser.close();
   }
