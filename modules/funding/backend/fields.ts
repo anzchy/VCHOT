@@ -334,7 +334,9 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const amountStage = (amountLead.match(NAMED_ROUND_CUE)?.[0] ?? amountRound)?.match(STAGE_AT_START)?.[0];
       const matchesConfirmedStage = sameNamedRound(confirmedStage, amountStage);
       if (confirmedStage && amountStage && !matchesConfirmedStage) continue;
-      if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
+      const issuerLead = amountLead.trimStart();
+      const amountContext = issuerLead.startsWith(company) ? issuerLead.slice(company.length) : left;
+      if (OTHER_AMOUNT.test(amountContext) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
         || HISTORICAL_FUNDING.test(amountLead) || LONGER_AMOUNT_PERIOD.test(amountLead)) continue;
       const datedOwner = DATED_OWNER.exec(amountLead.trimStart());
       const dateLead = amountLead.trimStart().slice(datedOwner?.[0].length ?? 0);

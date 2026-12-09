@@ -251,16 +251,18 @@ const REPORTING_VERB = /^(?:宣布|表示|称)/;
 const LEADING_NAME_DEFINITION = /^(?:成立|总部|位于|是一家|专注|致力)/;
 
 function summaryNamesCompany(summary: string, name: string, leading = false): boolean {
-  if (NI_NAME_ACTION.test(name.replace("拟", ""))) return false;
+  if (NI_NAME_ACTION.test(name.replace(/拟投资$/, "拟").replace("拟", ""))) return false;
   let from = 0;
   while (true) {
     const at = summary.indexOf(name, from);
     if (at < 0) return false;
     const left = summary[at - 1];
     const right = summary.slice(at + name.length).trimStart();
+    const legalSuffix = /^(?:股份有限公司|有限责任公司|有限公司)/.exec(right);
+    const afterName = legalSuffix ? right.slice(legalSuffix[0].length).trimStart() : right;
     const independent = leading
       ? LEADING_NAME_DEFINITION.test(right) || (left === "「" && right.startsWith("」"))
-      : SUMMARY_NAME_BOUNDARY.test(right) || (REPORTING_VERB.test(right) && RECOGNISABLE_NAME_END.test(name));
+      : SUMMARY_NAME_BOUNDARY.test(afterName) || (REPORTING_VERB.test(afterName) && (legalSuffix || RECOGNISABLE_NAME_END.test(name)));
     if ((!left || /[\s，,。；;：:（(「“"]/.test(left)) && independent) return true;
     from = at + name.length;
   }
@@ -655,10 +657,12 @@ function isCleanDirectedName(name: string, quoted: boolean): boolean {
   return !/(?:公司|企业|基金|机构)(?:\s*\((?:有限|普通)合伙\))?$/.test(name) || legal;
 }
 
-function quotedCompletedInvestment(text: string, done: RegExpExecArray | null, summary: string, title: string): CompanyCandidate | undefined {
+function completedDirectedInvestment(text: string, done: RegExpExecArray | null, summary: string, title: string, hedges: RegExpExecArray[]): CompanyCandidate | undefined {
+  if (!done || !/完成$/.test(done[0])) return undefined;
+  if (hedges.some((hedge) => hedge.index < done.index)) return undefined;
   const quote = COMPANY_QUOTE.exec(text);
-  if (!quote?.[2] || quote.index !== 0 || !done || !/完成$/.test(done[0])) return undefined;
-  if (done.index < quote[0].length || text.slice(quote[0].length, done.index).trim()) return undefined;
+  if (quote?.[2] && quote.index === 0
+      && (done.index < quote[0].length || text.slice(quote[0].length, done.index).trim())) return undefined;
   const rest = text.slice(done.index + done[0].length).trim();
   if (!rest.startsWith("对") || !/投资|融资|入股/.test(rest)) return undefined;
   const target = DIRECTED_INVESTMENT.exec(rest)?.[1]?.trim();
@@ -685,7 +689,7 @@ function dealEvidence(text: string, summary: string, title: string) {
 type DealEvidence = ReturnType<typeof dealEvidence>;
 
 function companyCandidate(text: string, { done, inline, pending: hedges, summary, title }: DealEvidence): CompanyCandidate {
-  const completedInvestment = quotedCompletedInvestment(text, done, summary, title);
+  const completedInvestment = completedDirectedInvestment(text, done, summary, title, hedges);
   if (completedInvestment) return completedInvestment;
   const pending = hedges[0];
   const cut = Math.min(...[done?.index, pending?.index, inline?.index]
