@@ -33,6 +33,9 @@ const CUMULATIVE = /(?:累计|合计|共计|总计|累积|共(?!同|享))[^,。;
 const OTHER_AMOUNT = /(?:估值|营收|收入|销售额|利润|投前|投后|此前|上一轮|前一轮|有望|预计|或超|或达|计划|拟|注册资本|授信)[^,。;]{0,8}$/;
 const HISTORICAL_AMOUNT = /此前|曾(?:经)?(?:先后|累计)?(?:完成|获得?|融资)|去年[^,。;]{0,10}(?:完成|获得?|融资)|成立[^,。;]{0,10}(?:以来|年来)/;
 const HISTORICAL_PERIOD = /至此|今年以来(?!\s*(?:首笔|本轮|此次))/;
+const HISTORICAL_FUNDING = /历史融资/;
+const POST_DEAL_TOTAL = /(?:交易|融资)(?:落地|完成|交割)(?:之)?后[^,。;]*(?:累计|共计|总计|总额)/;
+const NAMED_ROUND_CUE = /(?:(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?|(?:天使|种子)\+{0,2})\s*轮(?:融资|投资)/i;
 const RANGE_LINK = "(?:至|到|[-–—−~、]|或者?)";
 const RANGE_LEFT = new RegExp(String.raw`[${NUMERAL}]\s*(?:(?:${CURRENCY})\s*)?(?:人民币\s*)?[,]?\s*${RANGE_LINK}\s*$`);
 const RANGE_RIGHT = new RegExp(String.raw`^\s*[,]?\s*${RANGE_LINK}\s*(?:(?:${CURRENCY})\s*)?(?:(?:${QUALIFIER})\s*)?[\d零〇${DIGITS}十百千万亿数几半]`);
@@ -172,7 +175,9 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
     for (const amount of source.amounts) {
       if (amount.index < start || amount.end > end || !hasAmountBoundary(source.text, amount)) continue;
       const left = source.text.slice(0, amount.index);
-      if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(left.slice(start))) continue;
+      const amountLead = left.slice(start);
+      if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
+        || HISTORICAL_FUNDING.test(amountLead) || POST_DEAL_TOTAL.test(amountLead)) continue;
       if (TRANCHE_BEFORE.test(left) || TRANCHE_AFTER.test(source.text.slice(amount.end, end).trimStart())) continue;
       if (totals.some((total) => total.currency === amount.currency && (amount.value === null
         ? normalized(total.text) === normalized(amount.text) : total.value === amount.value))) return null;
@@ -184,12 +189,21 @@ function readAmount(title: string, deal: string, summary: string, lastRound: str
   const titleClauses = clauses(headline.text, CLAUSE);
   const summaryEnd = [...body.text.matchAll(/[。;]/g)][lastRound === null ? 0 : 1]?.index ?? body.text.length;
   const summaryClauses = clauses(body.text.slice(0, summaryEnd), lastRound === null ? SUMMARY_CLAUSE : /[,。;]/g);
+  const namedRound = deal.match(NAMED_ROUND_CUE)?.[0];
   for (const [source, parts] of [[headline, titleClauses], [body, summaryClauses]] as const) {
     let lookingBack = false;
-    for (const part of parts) {
+    for (const [index, part] of parts.entries()) {
       if (/^(?:此前|之前|上一轮|前一轮)/.test(part.text) || part.text === "今年以来") lookingBack = true;
-      else if (/^(?:本轮|本次|此次)/.test(part.text)) lookingBack = false;
-      if (lookingBack || HISTORICAL_PERIOD.test(part.text) || hasStageList(part.text)) continue;
+      else if (/^(?:本轮|本次|此次)/.test(part.text)
+        || (parts[index - 1]?.text === "今年以来" && part.text.startsWith("首笔"))) lookingBack = false;
+      if (lookingBack || hasStageList(part.text)) continue;
+      if (HISTORICAL_PERIOD.test(part.text)) {
+        const next = parts[index + 1];
+        const contrastingHistory = next && source.text.slice(part.end, next.start) === "," && HISTORICAL_FUNDING.test(next.text);
+        const mentionedRound = part.text.match(NAMED_ROUND_CUE)?.[0];
+        if (!contrastingHistory || !part.text.startsWith("今年以来") || part.text.includes("至此")
+          || !namedRound || !mentionedRound || normalized(namedRound).toLowerCase() !== normalized(mentionedRound).toLowerCase()) continue;
+      }
       const relevant = lastRound !== null ? !!lastRoundPrefix(part.text, lastRound)
         : source === headline ? part.text === deal || /^(?:本轮)?金额/.test(part.text)
         : AMOUNT_CONTEXT.test(part.text);
