@@ -609,7 +609,7 @@ test("publication action-tail punctuation preserves the row and its confirmation
   ] as const;
   for (const [index, [boundary, label]] of boundaries.entries()) {
     await t.test(label, async () => {
-      const day = `2025-11-${String(10 + index).padStart(2, "0")}`;
+      const day = `2025-06-${String(10 + index).padStart(2, "0")}`;
       const at = (hour: string) => `${day}T${hour}:00:00Z`;
       const issuer = `云岭${index}:Atlas（苏州）科技有限公司`;
       const normalized = issuer.normalize("NFKC");
