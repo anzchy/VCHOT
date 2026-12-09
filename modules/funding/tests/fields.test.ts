@@ -565,7 +565,7 @@ test("audit investor probes require a named organization in an explicit investme
     ["由红杉中国领投，公司创始人兼CEO李四表示资金将用于研发。", ["红杉中国"]],
     ["此次融资由深创投领投，北京国资跟投。", ["深创投"]],
     ["此次融资由红杉中国领投，3亿元B轮正在洽谈。", ["红杉中国"]],
-    ["投资方包括长鑫芯越及产业链项目直接股权投资、具身智能相关方。", ["长鑫芯越"]],
+    ["投资方包括「长鑫芯越」及产业链项目直接股权投资、具身智能相关方。", ["长鑫芯越"]],
     ["同创伟业作为老股东继续追加，北京一轻控股作为产业战略投资方参与。", ["同创伟业", "北京一轻控股"]],
     ["由千骥资本领投、多家全球知名创投机构跟投。", ["千骥资本"]],
     ["由上海国投、合肥产投、南京创投基金、元禾原点、金沙江联合资本共同领投。", ["上海国投", "合肥产投", "南京创投基金", "元禾原点", "金沙江联合资本"]],
@@ -1011,7 +1011,7 @@ test("weak investor joins preserve organization names and reject generic co-part
     ["由公司和员工持股平台跟投", []],
     ["由境内和境外投资人共同认购", []],
     ["由高瓴和高管跟投", ["高瓴"]],
-    ["由员工和小米参投", ["小米"]],
+    ["由员工和「小米」参投", ["小米"]],
     ["由红杉中国领投，公司和员工持股平台跟投", ["红杉中国"]],
     ["由小米和华为联合领投", ["小米", "华为"]],
     ["由华为和腾讯联合投资", ["华为", "腾讯"]],
@@ -1047,6 +1047,36 @@ test("weak investor joins preserve organization names and reject generic co-part
   const ids: string[] = [];
   for (const [i, [clause]] of cases.entries()) {
     const title = `弱连接测试公司${i}完成A轮融资`;
+    ids.push(await publish({ at: "2026-06-01T02:00:00Z", title, summary: `${title}，${clause}。` }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([clause, expected], i) => {
+    const actual = rows.get(ids[i]!)?.investors;
+    return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [[clause, expected, actual]];
+  }), []);
+});
+
+test("discarding an unnamed join side still requires positive evidence for the survivor", async () => {
+  const cases: [string, string[]][] = [
+    ["由国家和地方引导基金领投", []],
+    ["由政府和社会资本合作基金领投", []],
+    ["由管理团队和员工持股平台跟投", []],
+    ["由政府和企业共同出资", []],
+    ["由国资和民营资本共同出资", []],
+    ["由产业资本和财务资本共同参与", []],
+    ["由公司员工和高管跟投", []],
+    ["由央企和地方国资联合投资", []],
+    ["由创始人和高管跟投", []],
+    ["由地方引导基金和苏州产投领投", ["苏州产投"]],
+    ["由员工和小米参投", []],
+    ["由员工和「小米」参投", ["小米"]],
+    ["投资方包括「长鑫芯越」及产业链项目直接股权投资", ["长鑫芯越"]],
+    ["由小米和华为领投", ["小米", "华为"]],
+  ];
+  const ids: string[] = [];
+  for (const [i, [clause]] of cases.entries()) {
+    const title = `具名证据测试公司${i}完成A轮融资`;
     ids.push(await publish({ at: "2026-06-01T02:00:00Z", title, summary: `${title}，${clause}。` }));
   }
   await rebuildFundingRounds();

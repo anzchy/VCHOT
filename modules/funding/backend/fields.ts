@@ -334,6 +334,16 @@ function excludedParty(party: string) {
   return UNKNOWN_INVESTOR.test(party) || NARRATION.test(party) || genericInvestor(party.replace(/^旗下/, ""));
 }
 
+const GENERIC_CAPITAL_STEM = /^(?:国家|地方|政府|国有|国资|社会|民营|财务|产业)(?:资本|合作|引导|投资)*$/;
+
+function explicitlyNamed(name: string, source: string): boolean {
+  const core = name.replace(TRAILING_NAME_NOTE, "").trim();
+  const stem = core.replace(ORGANIZATION_SUFFIXES, "");
+  return SHORT_ORGANIZATIONS.has(core)
+    || (stem !== core && stem.length >= 2 && !GENERIC_CAPITAL_STEM.test(stem))
+    || Object.entries(QUOTE_END).some(([open, close]) => !!open && source.includes(open + name + close));
+}
+
 function internalNameJoin(left: string | null, join: string, right: string): boolean {
   const head = (right.split(/[和及]/, 1)[0] || right).replace(TRAILING_NAME_NOTE, "").trim();
   const stem = head.replace(ORGANIZATION_SUFFIXES, "");
@@ -360,6 +370,11 @@ function* organizations(candidate: string): Generator<string> {
     if (!(first ? weakJoin || strongName(first) : excludedParty(left))) continue;
     const rest = [...organizations(right)];
     if (!(rest.length ? weakJoin || rest.every(strongName) : excludedParty(right))) continue;
+    if (weakJoin && (!first || !rest.length)) {
+      if (first && explicitlyNamed(first, left)) yield first;
+      yield* rest.filter((name) => explicitlyNamed(name, right));
+      return;
+    }
     if (first) yield first;
     yield* rest;
     return;
