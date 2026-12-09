@@ -926,7 +926,7 @@ test("an independently described shorter issuer cannot corroborate the title's l
     const boundary = await publish({ at: token("03"), source: 1,
       title: "今日：" + base + "完成B轮融资", summary: "本轮由松浦创投领投。" });
     const matched = await publish({ at: token("04"), source: 1,
-      title: "今日" + base + "完成B轮融资", summary: base + "完成B轮融资。" });
+      title: "今日" + base + "完成4亿元B轮融资", summary: base + "完成4亿元B轮融资。" });
     expected.set(long, { company: full.normalize("NFKC"), amount: "3亿元", disclosures: [],
       investors: [], members: [long] });
     expected.set(short, { company: base.normalize("NFKC"), amount: "4亿元", disclosures: [],
@@ -971,4 +971,40 @@ test("a calendar dateline uses the publication day without entering the issuer k
     [primary, { company: normalized, roundKey: "B", amount: "4亿元", investors: ["松浦创投"], members: [primary, ...todays].sort() }],
     [distinct, { company: "今日" + normalized, roundKey: "B", amount: "3亿元", investors: [], members: [distinct] }],
   ]));
+});
+
+test("shortening an undelimited time-like issuer requires evidence of the same round", async () => {
+  const day = "2026-01-05";
+  const expected = new Map();
+  for (const [i, [amount, additional, reverse]] of [
+    ["4亿元", "", false],
+    ["3亿元", "与完整主体不存在股权或业务关系。", true],
+    ["", "两笔融资分别完成。", false],
+    ["", "", true],
+    ["4亿元", "本轮", true],
+    ["3亿元", "", false],
+  ].entries()) {
+    const shorter = `梧屿${i}（苏州）控股有限公司`;
+    const whole = "今日" + shorter;
+    const at = (hour: string) => day + "T" + hour + ":00:00Z";
+    const short = await publish({ at: at(reverse ? "02" : "01"), source: 2,
+      title: shorter + "完成" + (i === 5 ? "3亿元" : "4亿元") + "B轮融资", summary: "本轮由松浦创投领投。" });
+    const lead = additional === "本轮" ? shorter + "披露本轮融资金额为" + amount
+      : shorter + "完成" + amount + "B轮融资。";
+    const long = await publish({ at: at(reverse ? "01" : "02"),
+      title: whole + "宣布：完成3亿元B轮融资", summary: lead + additional.replace("完整主体", whole).replace(/^本轮$/, "") });
+    if (i === 5) {
+      expected.set(short, { company: shorter.normalize("NFKC"), amount: "3亿元", investors: ["松浦创投"], members: [short, long].sort() });
+    } else {
+      expected.set(short, { company: shorter.normalize("NFKC"), amount: "4亿元", investors: ["松浦创投"], members: [short] });
+      expected.set(long, { company: whole.normalize("NFKC"), amount: "3亿元", investors: [], members: [long] });
+    }
+  }
+  await rebuildFundingRounds();
+  const members = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  assert.deepEqual(new Map((await daily()).rows.map(({ id, company, amount, investors }) => [id, {
+    company, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), expected);
 });
