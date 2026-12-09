@@ -50,14 +50,14 @@ export function FundingDisclosures({ row }: { row: FundingWindowRow }) {
 export function FundingCards({ rows, requestedDay }: { rows: FundingWindowRow[]; requestedDay: string }) {
   const t = useT();
   const locale = useLocale();
-  const [selection, setSelection] = useState<{ row: FundingWindowRow; section: "round" | "sources" | "amount" } | null>(null);
+  const [selection, setSelection] = useState<{ id: string; section: "round" | "sources" | "amount" } | null>(null);
   const [open, setOpen] = useState(false);
   function show(opener: HTMLButtonElement, row: FundingWindowRow, section: "round" | "sources" | "amount") {
     opener.focus({ preventScroll: true });
-    setSelection({ row, section });
+    setSelection({ id: row.id, section });
     setOpen(true);
   }
-  const row = selection?.row;
+  const row = rows.find(({ id }) => id === selection?.id);
   const sectors = (row: FundingWindowRow) => row.sectors.map((sector) => displayTagIn(sector, locale)).join(t("、", ", "));
 
   return (

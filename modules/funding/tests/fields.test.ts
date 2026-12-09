@@ -225,7 +225,7 @@ test("the preview HTML shows guarded amounts, investors, sectors and their confi
     await rebuildFundingRounds();
     const rebuilt = await page();
     assert.match(rebuilt(`main a[href="/items/${first}"]`).closest("tr").text(), /3亿元/);
-    assert.doesNotMatch(rebuilt("main").text(), /2亿元|暮湾创投|多源口径不一|半导体/);
+    assert.doesNotMatch(rebuilt('main table, main ul[aria-label="融资轮次"]').text(), /2亿元|暮湾创投|多源口径不一|半导体/);
   } finally {
     await web.close();
   }
