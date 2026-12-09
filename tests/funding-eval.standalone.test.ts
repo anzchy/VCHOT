@@ -187,13 +187,17 @@ test("the archived rumours include the proposed DeepSeek raise", async () => {
 
 const engine = path.join(path.dirname(script), "eval-funding-engine.ts");
 
+async function runEngineFile(input: string, ...args: string[]) {
+  const { stdout: head } = await exec("git", ["rev-parse", "HEAD"], { cwd: path.dirname(script) });
+  return JSON.parse((await exec(process.execPath, [engine, "--candidate", head.trim(), "--input", input, ...args])).stdout);
+}
+
 async function runEngine(items: object[], ...args: string[]) {
   const temp = await mkdtemp(path.join(os.tmpdir(), "funding-engine-"));
   try {
     const input = path.join(temp, "input.json");
-    const { stdout: head } = await exec("git", ["rev-parse", "HEAD"], { cwd: path.dirname(script) });
     await writeFile(input, JSON.stringify({ items }));
-    return JSON.parse((await exec(process.execPath, [engine, "--candidate", head.trim(), "--input", input, ...args])).stdout);
+    return await runEngineFile(input, ...args);
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
@@ -375,4 +379,30 @@ test("production evaluation applies the ten-merge minimum to holdout but not dev
   const holdout = await runEngine(independent, "--suite", "holdout");
   assert.equal(holdout.grouping.wrongMerges.d, 0);
   assert.equal(holdout.verdict, "样本不足");
+});
+
+test("production evaluation identifies only the pinned historical audit evidence", async () => {
+  const custom = await runEngine(evaluationControls(), "--suite", "audit");
+  assert.equal(custom.grouping.wrongMerges.d, 10);
+  assert.equal(custom.verdict, "通过");
+  assert.equal(custom.auditScope, "custom");
+
+  const fixtures = path.join(import.meta.dirname, "fixtures", "funding");
+  const input = path.join(fixtures, "snapshot-2026-12-06.json");
+  const labels = path.join(fixtures, "labels.json");
+  const historical = await runEngineFile(input, "--suite", "audit", "--labels", labels);
+  assert.equal(historical.reports, 122);
+  assert.equal(historical.grouping.wrongMerges.d, 26);
+  assert.equal(historical.auditScope, "historical-122");
+
+  const temp = await mkdtemp(path.join(os.tmpdir(), "funding-audit-"));
+  try {
+    const altered = path.join(temp, "labels.json");
+    await writeFile(altered, (await readFile(labels, "utf8")) + "\n");
+    const preflight = await runEngineFile(input, "--suite", "audit", "--labels", altered, "--validate-only");
+    assert.equal(preflight.coverage.reports, 122);
+    assert.equal(preflight.auditScope, "custom");
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
 });
