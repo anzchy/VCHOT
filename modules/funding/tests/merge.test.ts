@@ -976,14 +976,14 @@ test("a calendar dateline uses the publication day without entering the issuer k
 test("shortening an undelimited time-like issuer requires evidence of the same round", async () => {
   const day = "2026-01-05";
   const expected = new Map();
-  for (const [i, [amount, additional, reverse]] of [
+  for (const [i, [amount, additional, reverse]] of ([
     ["4亿元", "", false],
     ["3亿元", "与完整主体不存在股权或业务关系。", true],
     ["", "两笔融资分别完成。", false],
     ["", "", true],
     ["4亿元", "本轮", true],
     ["3亿元", "", false],
-  ].entries()) {
+  ] as const).entries()) {
     const shorter = `梧屿${i}（苏州）控股有限公司`;
     const whole = "今日" + shorter;
     const at = (hour: string) => day + "T" + hour + ":00:00Z";
