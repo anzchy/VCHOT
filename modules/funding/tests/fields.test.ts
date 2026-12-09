@@ -1335,7 +1335,7 @@ test("a negated completion or settlement removes only the amount for its own fin
       "并已完成资金交割",
     ].map((suffix): [string, string] => [completed + suffix + "。", "1亿元"]),
   ];
-  const ids = [];
+  const ids: string[] = [];
   for (const [i, [summary]] of cases.entries()) {
     const company = `云湾${i}科技`;
     ids.push(await publish({
