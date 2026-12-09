@@ -690,3 +690,21 @@ test("a joint disclosure with the same full issuer repeated keeps last-round fie
     [unscoped, { company: "雪岭能源", roundKey: "B", amount: null, investors: [] }],
   ]));
 });
+
+test("joint disclosures use an independently completed last-round amount in the headline", async () => {
+  const at = "2025-12-26T02:00:00Z";
+  const cases = [
+    ["松灯光电", "松灯光电获得2亿元A轮融资；该公司同日获6亿元B轮融资", "A轮由柏川资本领投。B轮由青溪资本领投。", "6亿元", ["青溪资本"]],
+    ["晚峦能源", "晚峦能源获得2亿元A轮融资；晚峦能源同日获7亿元B轮融资", "B轮由青溪资本领投。", "7亿元", ["青溪资本"]],
+    ["鹭汀材料", "鹭汀材料获得2亿元A轮融资；该公司同日获B轮融资", "B轮融资金额为8亿元，B轮由青溪资本领投。", "8亿元", ["青溪资本"]],
+    ["玄柳光电", "玄柳光电获得2亿元A轮融资；该公司同日获B轮融资；累计融资总额9亿元", "A轮融资金额为2亿元，A轮由柏川资本领投。", null, []],
+  ] as const;
+  const expected = new Map();
+  for (const [company, title, summary, amount, investors] of cases) {
+    const id = await publish({ at, title: "硬件月报｜" + title, summary, composite: true });
+    expected.set(id, { company, roundKey: "B", amount, investors });
+  }
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily()).rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }])), expected);
+});
