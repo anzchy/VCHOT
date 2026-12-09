@@ -5,6 +5,8 @@
 // rules keep and drop what the parse cases say, and the frozen sets are not run by accident.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
@@ -12,6 +14,30 @@ import { promisify } from "node:util";
 const exec = promisify(execFile);
 const script = path.join(import.meta.dirname, "..", "scripts", "eval-funding.ts");
 const run = async (...args: string[]) => JSON.parse((await exec(process.execPath, [script, ...args, "--json"])).stdout);
+
+// Exercise the CLI with fictional input, without replacing or consuming a real evaluation set.
+async function runFixture(file: string, data: object, ...args: string[]): Promise<string> {
+  const temp = await mkdtemp(path.join(os.tmpdir(), "funding-eval-"));
+  try {
+    const scripts = path.join(temp, "scripts");
+    const fixtures = path.join(temp, "tests", "fixtures", "funding");
+    await mkdir(scripts);
+    await mkdir(fixtures, { recursive: true });
+    await symlink(path.join(import.meta.dirname, "..", "node_modules"), path.join(temp, "node_modules"), "junction");
+    for (const name of ["eval-funding.ts", "funding-prototype.ts"]) {
+      await copyFile(path.join(path.dirname(script), name), path.join(scripts, name));
+    }
+    await writeFile(path.join(fixtures, file), JSON.stringify(data));
+    return (await exec(process.execPath, [path.join(scripts, "eval-funding.ts"), ...args])).stdout;
+  } finally {
+    await rm(temp, { recursive: true, force: true });
+  }
+}
+
+const report = (id: string, title: string, round: string, company = "澄岭", label = "未标注", amount: string | null = null) => ({
+  id, title, summary: "", source: { id, name: id }, publishedAt: "2026-12-01T09:00:00+08:00",
+  gold: { round, company, label, kind: "confirmed", amount },
+});
 
 test("the development split passes the hard gates with their minimum denominators", async () => {
   const dev = await run("--set", "dev");
@@ -22,7 +48,7 @@ test("the development split passes the hard gates with their minimum denominator
   for (const field of ["company", "label", "amount", "investors"]) assert.equal(dev.precision[field].verdict, "通过", field);
 });
 
-test("too few samples is never a pass, and an observed zero-tolerance error fails at any size", async () => {
+test("too few samples is never a pass", async () => {
   const old = await run("--set", "holdout-r1");
   assert.equal(old.grouping.wrongMerges.n, 0);
   assert.ok(old.grouping.wrongMerges.d < 10);
@@ -54,7 +80,107 @@ test("a rumour is paired only with its own deal's confirmation", async () => {
 });
 
 test("the frozen sets refuse to run without --final", async () => {
-  for (const set of ["holdout-r2", "rumours-r2", "negatives-r2", "roundups-r2"]) {
-    await assert.rejects(exec(process.execPath, [script, "--set", set]), (error: { code?: number }) => error.code === 2);
+  for (const set of ["holdout-r3", "rumours-r3", "negatives-r3", "roundups-r3"]) {
+    await assert.rejects(exec(process.execPath, [script, "--set", set]), (error: { code?: number; stderr?: string }) => error.code === 2 && /frozen evaluation/.test(error.stderr ?? ""));
   }
+});
+
+test("A gold cluster needs two members with built rows to judge splits", async () => {
+  const items = Array.from({ length: 10 }, (_, i) => [
+    report(`c${i}`, `澄岭${i}完成A轮融资`, `round${i}`, `澄岭${i}`, "A"),
+    report(`m${i}`, `澄岭${i}`, `round${i}`, `澄岭${i}`, "A"),
+  ]).flat();
+  const out = JSON.parse(await runFixture("holdout-r2.json", { items }, "--set", "holdout-r2", "--final", "--json"));
+  assert.equal(out.grouping.misSplit.verdict, "样本不足");
+  assert.equal(out.grouping.misSplit.d, 0);
+  assert.equal(out.grouping.splits.length, 10);
+});
+
+test("A confirmation before a rumour is outside the calibration window", async () => {
+  const event = (date: string, kind: string, deal: string) =>
+    ({ date, kind, deal, round: "A", title: kind === "rumour" ? "澄岭洽谈A轮融资" : "澄岭完成A轮融资", source: "示例快讯" });
+  const data = { companies: [{ company: "澄岭", events: [
+    event("2026-01-01", "confirmed", "first"),
+    event("2026-01-02", "rumour", "first"),
+    event("2026-01-05", "rumour", "next"),
+    event("2026-01-05", "confirmed", "next"),
+  ] }] };
+  const out = JSON.parse(await runFixture("history.json", data, "--set", "history", "--json"));
+  assert.equal(out.windows[2].rumourConfirmedWithin.n, 1);
+  assert.equal(out.windows[2].rumourConfirmedWithin.d, 2);
+});
+
+test("A mixed confirmation row cannot score as the rumour's own deal", async () => {
+  const data = { companies: [{ company: "澄岭", events: [
+    { date: "2026-01-01", kind: "rumour", deal: "first", title: "澄岭洽谈A轮融资", source: "示例快讯" },
+    { date: "2026-01-02", kind: "confirmed", deal: "first", title: "澄岭完成A轮融资", source: "示例快讯" },
+    { date: "2026-01-05", kind: "confirmed", deal: "next", title: "澄岭完成A轮融资", source: "示例日报" },
+  ] }] };
+  const out = JSON.parse(await runFixture("history.json", data, "--set", "history", "--json"));
+  assert.equal(out.checks[1].absorbedRight, 0);
+  assert.equal(out.checks[1].absorbedWrong, 1);
+});
+
+test("Evaluate 美金 and 美元 as the same disclosed amount", async () => {
+  const items = [report("usd", "澄岭完成5亿美金A轮融资", "usd", "澄岭", "A", "5亿美金"),
+    report("eur", "澄岭完成5亿美元B轮融资", "eur", "澄岭", "B", "5亿欧元")];
+  const out = JSON.parse(await runFixture("holdout-r2.json", { items }, "--set", "holdout-r2", "--final", "--json"));
+  assert.equal(out.precision.amount.n, 1);
+  assert.equal(out.precision.amount.d, 2);
+});
+
+test("An observed wrong merge fails even below the minimum", async () => {
+  const items = [
+    report("a", "澄岭完成新一轮融资", "first"),
+    report("b", "澄岭完成新一轮融资", "second"),
+  ];
+  const out = JSON.parse(await runFixture("holdout-r2.json", { items }, "--set", "holdout-r2", "--final", "--json"));
+  assert.equal(out.grouping.wrongMerges.d, 1);
+  assert.equal(out.grouping.wrongMerges.n, 1);
+  assert.equal(out.grouping.wrongMerges.verdict, "失败");
+});
+
+test("Final output includes correct and incorrect reports in both formats", async () => {
+  const items = [
+    report("right", "澄岭完成A轮融资", "a", "澄岭", "A"),
+    report("wrong", "云峰完成B轮融资", "b", "云峰", "C"),
+  ];
+  for (const format of [[], ["--json"]]) {
+    const out = JSON.parse(await runFixture("holdout-r2.json", { items }, "--set", "holdout-r2", "--final", ...format));
+    assert.deepEqual(out.detail.map((entry: { id: string }) => entry.id), ["right", "wrong"]);
+    assert.equal(out.detail[0].called.label, "A");
+    assert.equal(out.detail[1].called.label, "B");
+    assert.equal(out.detail[1].gold.label, "C");
+  }
+  for (const [set, gold] of [["rumours-r2", "confirmed"], ["negatives-r2", "control"], ["roundups-r2", "single"]]) {
+    const item = { ...items[0], source: "示例快讯", gold, company: "澄岭" };
+    const out = JSON.parse(await runFixture(`${set}.json`, { items: [item] }, "--set", set, "--final", "--json"));
+    assert.equal(out.detail[0].id, "right");
+  }
+});
+
+test("A planned B round does not link to an unrelated A confirmation", async () => {
+  const data = { companies: [{ company: "澄岭", events: [
+    { date: "2026-01-01", kind: "rumour", deal: "b", title: "澄岭拟完成B轮融资", source: "示例快讯" },
+    { date: "2026-01-02", kind: "confirmed", deal: "a", title: "澄岭完成A轮融资", source: "示例日报" },
+  ] }] };
+  const out = JSON.parse(await runFixture("history.json", data, "--set", "history", "--json"));
+  assert.deepEqual(out.checks[1], { rumourDays: 60, absorbedRight: 0, absorbedWrong: 0, notAbsorbed: 1 });
+});
+
+test("Final output identifies the members of correctly merged rounds", async () => {
+  const items = [
+    report("a", "澄岭完成A轮融资", "first", "澄岭", "A"),
+    report("b", "澄岭完成A轮融资", "first", "澄岭", "A"),
+    report("c", "澄岭完成B轮融资", "second", "澄岭", "B"),
+  ];
+  const out = JSON.parse(await runFixture("holdout-r2.json", { items }, "--set", "holdout-r2", "--final", "--json"));
+  assert.equal(out.grouping.wrongMerges.n, 0);
+  assert.deepEqual(out.grouping.mergedRows, [{ company: "澄岭", label: "A", members: ["a", "b"] }]);
+});
+
+test("the archived rumours include the proposed DeepSeek raise", async () => {
+  const out = await run("--set", "rumours-r1");
+  assert.equal(out.rumourRecall.n, 33);
+  assert.equal(out.rumourRecall.d, 33);
 });

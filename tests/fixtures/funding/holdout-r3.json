@@ -1,0 +1,800 @@
+{
+  "collection": "本站公开 RSS all 与 /api/v1/items 的七天融资快照，留存于 2026-12-08 22:55–22:56（北京时间）。正文使用站点标题和原样摘要；从两出口合并时优先 API。",
+  "protocol": "按公开 ID、原文 URL 和标题去除重复档案，再核对公司、金额、日期、领投/跟投、描述以排除与已见开发数据同一笔（含兄弟报道和传闻/确认）；不确定的关联保守排除。每套交易不跨其他评估套。",
+  "scope": "10 组多报道轮次，另有一组同公司不同交易的单篇。快照曾被 #22 对照；报告点名交易整组排除，本批与 #33 开发数据独立但没有全程盲评凭证。",
+  "items": [
+    {
+      "id": "wtb7obxkqow14li1fwakh0ki0",
+      "title": "华威科完成数亿元B轮融资，推进柔性触觉传感器量产交付",
+      "summary": "武汉华威科智能技术有限公司近日完成数亿元B轮融资，由国科投资领投，农银资本、中兵顺景等跟投，老股东因时机器人、光谷产投追加投资。本轮资金将用于核心技术研发、扩充IDM制造平台产能，以及建设TIP触觉智能平台。",
+      "source": {
+        "id": "投资界快讯（投融资 第1页）",
+        "name": "投资界快讯（投融资 第1页）"
+      },
+      "url": "https://www.pedaily.cn/first/199120.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/wtb7obxkqow14li1fwakh0ki0",
+      "publishedAt": "2026-12-08T02:30:00.000Z",
+      "timelineAt": "2026-12-08T14:31:44.995Z",
+      "basis": "同日附近，B轮数亿元、国科投资领投，老股东追加。",
+      "gold": {
+        "round": "华威科|B",
+        "kind": "confirmed",
+        "company": "华威科",
+        "label": "B",
+        "amount": "数亿元",
+        "investors": [
+          "国科投资",
+          "农银资本",
+          "中兵顺景",
+          "因时机器人",
+          "光谷产投"
+        ]
+      }
+    },
+    {
+      "id": "coser7boiswzfqaajzbh24wmm",
+      "title": "华威科完成B轮融资数亿元交割，国科投资领投",
+      "summary": "华威科完成B轮融资数亿元资金交割，由国科投资领投，农银资本、中兵顺景、基石资本、申万创新、楚昌基金等机构跟投，老股东因时机器人、光谷产投追加投资。",
+      "source": {
+        "id": "投中网 24小时快讯",
+        "name": "投中网 24小时快讯"
+      },
+      "url": "https://www.chinaventure.com.cn/flash/20261208-90338.html",
+      "siteUrl": "https://vchot.jackcheng.tech/items/coser7boiswzfqaajzbh24wmm",
+      "publishedAt": "2026-12-08T07:00:43.730Z",
+      "timelineAt": "2026-12-08T13:00:43.779Z",
+      "basis": "同日附近，B轮数亿元、国科投资领投，老股东追加。",
+      "gold": {
+        "round": "华威科|B",
+        "kind": "confirmed",
+        "company": "华威科",
+        "label": "B",
+        "amount": "数亿元",
+        "investors": [
+          "国科投资",
+          "农银资本",
+          "中兵顺景",
+          "基石资本",
+          "申万创新",
+          "楚昌基金",
+          "因时机器人",
+          "光谷产投"
+        ]
+      }
+    },
+    {
+      "id": "lmh19us1tji6za1p5im09j6xn",
+      "title": "华威科完成数亿元B轮融资，推进柔性触觉传感器量产交付",
+      "summary": "武汉柔性触觉企业华威科完成数亿元B轮融资，由国科投资领投，农银资本、中兵顺景、基石资本、申万创新等跟投。本轮资金将用于推进柔性触觉传感器的量产交付。",
+      "source": {
+        "id": "Koocool 投融资事件",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/16585",
+      "siteUrl": "https://vchot.jackcheng.tech/items/lmh19us1tji6za1p5im09j6xn",
+      "publishedAt": "2026-12-07T16:00:00.000Z",
+      "timelineAt": "2026-12-08T13:00:43.241Z",
+      "basis": "同日附近，B轮数亿元、国科投资领投，老股东追加。",
+      "gold": {
+        "round": "华威科|B",
+        "kind": "confirmed",
+        "company": "华威科",
+        "label": "B",
+        "amount": "数亿元",
+        "investors": [
+          "国科投资",
+          "农银资本",
+          "中兵顺景",
+          "基石资本",
+          "申万创新"
+        ]
+      }
+    },
+    {
+      "id": "w3q72faza60ixb9r3cvu3kihd",
+      "title": "博辉合生完成数千万元Pre-A轮融资，专注AI+合成生物",
+      "summary": "杭州市博辉合生科技有限公司完成数千万元Pre-A轮融资，由兴湘资本领投，东方嘉富等跟投，天使轮投资方继续跟投。该公司为AI合成生物硬科技企业，聚焦生物色素研发生产应用，产品覆盖多场景，累计融资已突破亿元。",
+      "source": {
+        "id": "投资界快讯（投融资 第1页）",
+        "name": "投资界快讯（投融资 第1页）"
+      },
+      "url": "https://www.pedaily.cn/first/199144.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/w3q72faza60ixb9r3cvu3kihd",
+      "publishedAt": "2026-12-08T03:29:00.000Z",
+      "timelineAt": "2026-12-08T14:31:44.980Z",
+      "basis": "Pre-A 数千万元，兴湘资本领投；汇总的累计额不算。",
+      "gold": {
+        "round": "博辉合生|Pre-A",
+        "kind": "confirmed",
+        "company": "博辉合生",
+        "label": "Pre-A",
+        "amount": "数千万元",
+        "investors": [
+          "兴湘资本",
+          "东方嘉富"
+        ]
+      }
+    },
+    {
+      "id": "q18wpkq9amvcsxm6u8bzhi20x",
+      "title": "博辉合生完成数千万元Pre-A轮融资",
+      "summary": "杭州市博辉合生科技有限公司近日完成数千万元Pre-A轮融资，由兴湘资本领投，东方嘉富等参与。天使轮投资方中科创星、华熙元祐继续支持。",
+      "source": {
+        "id": "投中网 24小时快讯",
+        "name": "投中网 24小时快讯"
+      },
+      "url": "https://www.chinaventure.com.cn/flash/20261208-90339.html",
+      "siteUrl": "https://vchot.jackcheng.tech/items/q18wpkq9amvcsxm6u8bzhi20x",
+      "publishedAt": "2026-12-08T07:00:43.729Z",
+      "timelineAt": "2026-12-08T13:00:43.766Z",
+      "basis": "Pre-A 数千万元，兴湘资本领投；汇总的累计额不算。",
+      "gold": {
+        "round": "博辉合生|Pre-A",
+        "kind": "confirmed",
+        "company": "博辉合生",
+        "label": "Pre-A",
+        "amount": "数千万元",
+        "investors": [
+          "兴湘资本",
+          "东方嘉富",
+          "中科创星",
+          "华熙元祐"
+        ]
+      }
+    },
+    {
+      "id": "n8t0ivxmjapkxtl5zt1w22826",
+      "title": "博辉合生完成数千万元 Pre-A 轮融资，兴湘资本领投",
+      "summary": "“AI+合成生物”硬科技企业博辉合生完成数千万元 Pre-A 轮融资，由兴湘资本领投。公司全称杭州市博辉合生科技有限公司，成立于 2025 年 3 月，成立一年内已连获两轮融资，累计融资过亿元。",
+      "source": {
+        "id": "Koocool 投融资事件",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/16584",
+      "siteUrl": "https://vchot.jackcheng.tech/items/n8t0ivxmjapkxtl5zt1w22826",
+      "publishedAt": "2026-12-07T16:00:00.000Z",
+      "timelineAt": "2026-12-08T13:00:43.257Z",
+      "basis": "Pre-A 数千万元，兴湘资本领投；汇总的累计额不算。",
+      "gold": {
+        "round": "博辉合生|Pre-A",
+        "kind": "confirmed",
+        "company": "博辉合生",
+        "label": "Pre-A",
+        "amount": "数千万元",
+        "investors": [
+          "兴湘资本"
+        ]
+      }
+    },
+    {
+      "id": "vb1f4kz5q6prdbyd9l3o1t07h",
+      "title": "雷鸟创新完成数亿元C轮融资，德礼高入局智能眼镜赛道",
+      "summary": "雷鸟创新完成由德礼高、广发信德等机构投资的数亿元C轮融资，既有股东超额追投，公司跻身全球科技独角兽。其智能眼镜出货量已破百万台，成为全球第二、中国首个达此成绩的消费级AR品牌，并计划于2026年12月11日发布第四代全彩AR显示技术。",
+      "source": {
+        "id": "投资界快讯（投融资 第1页）",
+        "name": "投资界快讯（投融资 第1页）"
+      },
+      "url": "https://www.pedaily.cn/first/199146.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/vb1f4kz5q6prdbyd9l3o1t07h",
+      "publishedAt": "2026-12-08T03:32:00.000Z",
+      "timelineAt": "2026-12-08T14:31:44.941Z",
+      "basis": "C轮数亿元、德礼高和广发信德参与、出货量破百万。",
+      "gold": {
+        "round": "雷鸟创新|C",
+        "kind": "confirmed",
+        "company": "雷鸟创新",
+        "label": "C",
+        "amount": "数亿元",
+        "investors": [
+          "德礼高",
+          "广发信德"
+        ]
+      }
+    },
+    {
+      "id": "z72ulaoth1zoz8c6cdz50clvq",
+      "title": "雷鸟创新完成数亿元 C 轮融资",
+      "summary": "雷鸟创新完成数亿元 C 轮融资，由德礼高（DE RIGO）、广发信德、香江智景等机构共同投资。长飞基金、联通创新、金雨茂物、燕创资本、野草创投、鼎兴量子、英诺天使、容亿投资、TCL 等既有股东超额追投，义柏担任独家财务顾问。",
+      "source": {
+        "id": "投中网 24小时快讯",
+        "name": "投中网 24小时快讯"
+      },
+      "url": "https://www.chinaventure.com.cn/flash/20261208-90340.html",
+      "siteUrl": "https://vchot.jackcheng.tech/items/z72ulaoth1zoz8c6cdz50clvq",
+      "publishedAt": "2026-12-08T07:00:43.729Z",
+      "timelineAt": "2026-12-08T13:00:43.753Z",
+      "basis": "C轮数亿元、德礼高和广发信德参与、出货量破百万。",
+      "gold": {
+        "round": "雷鸟创新|C",
+        "kind": "confirmed",
+        "company": "雷鸟创新",
+        "label": "C",
+        "amount": "数亿元",
+        "investors": [
+          "德礼高",
+          "广发信德",
+          "香江智景",
+          "长飞基金",
+          "联通创新",
+          "金雨茂物",
+          "燕创资本",
+          "野草创投",
+          "鼎兴量子",
+          "英诺天使",
+          "容亿投资",
+          "TCL"
+        ]
+      }
+    },
+    {
+      "id": "v70wbmfn6nulg7c6rkyly97ng",
+      "title": "雷鸟创新完成数亿元C轮融资，估值突破10亿美元",
+      "summary": "雷鸟创新完成数亿元C轮融资，估值突破10亿美元，跻身独角兽。本轮投资方包括长飞基金、联通创新、金雨茂物、燕创资本、野草创投、鼎兴量子、英诺天使、广发信德、香江智景，欧洲老牌德礼高入局智能眼镜赛道，多名老股东超额追投。",
+      "source": {
+        "id": "Koocool 投融资事件",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/16594",
+      "siteUrl": "https://vchot.jackcheng.tech/items/v70wbmfn6nulg7c6rkyly97ng",
+      "publishedAt": "2026-12-07T16:00:00.000Z",
+      "timelineAt": "2026-12-08T13:00:43.219Z",
+      "basis": "C轮数亿元、德礼高和广发信德参与、出货量破百万。",
+      "gold": {
+        "round": "雷鸟创新|C",
+        "kind": "confirmed",
+        "company": "雷鸟创新",
+        "label": "C",
+        "amount": "数亿元",
+        "investors": [
+          "长飞基金",
+          "联通创新",
+          "金雨茂物",
+          "燕创资本",
+          "野草创投",
+          "鼎兴量子",
+          "英诺天使",
+          "广发信德",
+          "香江智景",
+          "德礼高"
+        ]
+      }
+    },
+    {
+      "id": "i31prfo27hmqiypre7j8s7sao",
+      "title": "雷鸟创新完成数亿元 C 轮融资，智能眼镜全球出货量破 100 万台",
+      "summary": "雷鸟创新（RayNeo）宣布完成由德礼高、广发信德、香江智景等机构共同投资的数亿元 C 轮融资，既有股东超额追投，公司已跻身全球科技独角兽行列。截至 2026 年第三季度，其智能眼镜出货量突破 100 万台，成为继 Meta 之后全球第二家、首个达成该里程碑的中国智能眼镜品牌。",
+      "source": {
+        "id": "雷峰网",
+        "name": "雷峰网"
+      },
+      "url": "https://www.leiphone.com/category/weiwu/yrMhEwjMVE9taYIz.html",
+      "siteUrl": "https://vchot.jackcheng.tech/items/i31prfo27hmqiypre7j8s7sao",
+      "publishedAt": "2026-12-08T03:06:00.000Z",
+      "timelineAt": "2026-12-08T05:36:42.560Z",
+      "basis": "C轮数亿元、德礼高和广发信德参与、出货量破百万。",
+      "gold": {
+        "round": "雷鸟创新|C",
+        "kind": "confirmed",
+        "company": "雷鸟创新",
+        "label": "C",
+        "amount": "数亿元",
+        "investors": [
+          "德礼高",
+          "广发信德",
+          "香江智景"
+        ]
+      }
+    },
+    {
+      "id": "jskoa8pfmub89b544pbh636gm",
+      "title": "鹏脑科技完成千万元天使+轮融资，长鹏投资独家投资",
+      "summary": "国内消费级无创脑机接口企业鹏脑科技完成千万元天使+轮融资，本轮由长鹏投资独家投资。这是继同创伟业、肆贰伍投资之后的又一轮融资。",
+      "source": {
+        "id": "投中网 24小时快讯",
+        "name": "投中网 24小时快讯"
+      },
+      "url": "https://www.chinaventure.com.cn/flash/20261208-90341.html",
+      "siteUrl": "https://vchot.jackcheng.tech/items/jskoa8pfmub89b544pbh636gm",
+      "publishedAt": "2026-12-08T07:00:43.728Z",
+      "timelineAt": "2026-12-08T13:00:43.741Z",
+      "basis": "千万元，长鹏投资独家投资。",
+      "gold": {
+        "round": "鹏脑科技|天使+",
+        "kind": "confirmed",
+        "company": "鹏脑科技",
+        "label": "天使+",
+        "amount": "千万元",
+        "investors": [
+          "长鹏投资"
+        ]
+      }
+    },
+    {
+      "id": "bfbas6ffd8kwp13btl68pw7qg",
+      "title": "鹏脑科技完成千万元天使+轮融资，长鹏投资独家投资",
+      "summary": "创维生态孵化的消费级无创脑机接口企业鹏脑科技完成千万元天使+轮融资，由长鹏投资独家投资。资金将用于自研EEG脑电算法迭代、居家睡眠大数据体系建设、产品体验优化及消费级脑机产品矩阵升级。公司2024年成立于深圳。",
+      "source": {
+        "id": "投资界快讯（投融资 第1页）",
+        "name": "投资界快讯（投融资 第1页）"
+      },
+      "url": "https://www.pedaily.cn/first/198950.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/bfbas6ffd8kwp13btl68pw7qg",
+      "publishedAt": "2026-12-07T08:20:00.000Z",
+      "timelineAt": "2026-12-07T14:31:27.961Z",
+      "basis": "千万元，长鹏投资独家投资。",
+      "gold": {
+        "round": "鹏脑科技|天使+",
+        "kind": "confirmed",
+        "company": "鹏脑科技",
+        "label": "天使+",
+        "amount": "千万元",
+        "investors": [
+          "长鹏投资"
+        ]
+      }
+    },
+    {
+      "id": "qe4remrumsvmedhfva1fq8wic",
+      "title": "零差云控完成数亿元C++++轮融资，推进机器人关节核心部件量产",
+      "summary": "机器人关节核心部件研发商零差云控完成数亿元C++++轮融资，由鲁信创投、海汇投资、国元创新、唐兴资本投资，一苇资本与源式资本担任顾问。公司全称为北京零差云控科技有限公司，成立于2016年，本轮资金将用于推进机器人核心部件量产。",
+      "source": {
+        "id": "Koocool 投融资事件",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/16284",
+      "siteUrl": "https://vchot.jackcheng.tech/items/qe4remrumsvmedhfva1fq8wic",
+      "publishedAt": "2026-12-06T16:00:00.000Z",
+      "timelineAt": "2026-12-08T13:00:43.432Z",
+      "basis": "同写 C++++、数亿元、鲁信创投和海汇投资；按原文的四个加号。",
+      "unsure": "两篇摘要给出不同地点的全称，报道的简称及交易细节一致，工商主体全称待使用者确认。",
+      "gold": {
+        "round": "零差云控|C++++",
+        "kind": "confirmed",
+        "company": "零差云控",
+        "label": "C++++",
+        "amount": "数亿元",
+        "investors": [
+          "鲁信创投",
+          "海汇投资",
+          "国元创新",
+          "唐兴资本"
+        ]
+      }
+    },
+    {
+      "id": "xa8q7970bv6vxomhgancih3ln",
+      "title": "零差云控完成数亿元 C++++ 轮融资，加码机器人关节研发与全球化布局",
+      "summary": "零差云控（深圳）科技股份有限公司完成数亿元 C++++ 轮融资，投资方含鲁信创投、海汇投资等。资金将用于核心技术研发、产能扩建与自动化升级，并推进全球市场布局。该公司成立于2016年，聚焦高精度一体化谐波关节模组等研发制造，2025年营收同比增长100%，人形机器人订单快速放量。",
+      "source": {
+        "id": "投资界快讯（投融资 第1页）",
+        "name": "投资界快讯（投融资 第1页）"
+      },
+      "url": "https://www.pedaily.cn/first/198917.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/xa8q7970bv6vxomhgancih3ln",
+      "publishedAt": "2026-12-07T07:20:00.000Z",
+      "timelineAt": "2026-12-07T14:31:27.986Z",
+      "basis": "同写 C++++、数亿元、鲁信创投和海汇投资；按原文的四个加号。",
+      "unsure": "两篇摘要给出不同地点的全称，报道的简称及交易细节一致，工商主体全称待使用者确认。",
+      "gold": {
+        "round": "零差云控|C++++",
+        "kind": "confirmed",
+        "company": "零差云控",
+        "label": "C++++",
+        "amount": "数亿元",
+        "investors": [
+          "鲁信创投",
+          "海汇投资"
+        ]
+      }
+    },
+    {
+      "id": "wupfjs19do7xhtixqvjpw2p5y",
+      "title": "开物纪完成近1亿美元Pre-A轮融资，以AI重构材料创新产业链",
+      "summary": "开物纪12月7日宣布完成近1亿美元Pre-A轮融资，由北京市人工智能基金、北京市新材料产业基金领投，多家机构跟投及老股东加注。资金将用于强化AI4Materials技术优势、推进研发装备建设及材料产业化，并将与北京一轻控股在半导体关键材料领域合作。",
+      "source": {
+        "id": "投资界快讯（投融资 第1页）",
+        "name": "投资界快讯（投融资 第1页）"
+      },
+      "url": "https://www.pedaily.cn/first/198877.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/wupfjs19do7xhtixqvjpw2p5y",
+      "publishedAt": "2026-12-07T05:39:00.000Z",
+      "timelineAt": "2026-12-07T14:31:28.098Z",
+      "basis": "近1亿美元、北京两家基金领投；同公司天使轮金额与领投不同，另立一簇。",
+      "gold": {
+        "round": "开物纪|Pre-A",
+        "kind": "confirmed",
+        "company": "开物纪",
+        "label": "Pre-A",
+        "amount": "近1亿美元",
+        "investors": [
+          "北京市人工智能基金",
+          "北京市新材料产业基金"
+        ]
+      }
+    },
+    {
+      "id": "mrpitglbxafpxiuwufpyunyv5",
+      "title": "开物纪完成近1亿美元Pre-A轮融资，北京一轻控股战略投资",
+      "summary": "AI材料创企开物纪（Kairos Materials）完成近1亿美元Pre-A轮融资，由北京市人工智能基金和北京市新材料产业基金领投，北京一轻控股作为产业战略投资方参与。资金将用于材料AI技术研发、AI原生研发装备体系建设及高价值材料产业化。开物纪已构建约2.1亿个计算构型的材料数据集ELEMENTA，其材料预测基础模型Prophet登顶Matbench Discovery榜单。",
+      "source": {
+        "id": "智东西",
+        "name": "智东西"
+      },
+      "url": "https://zhidx.com/p/617883.html",
+      "siteUrl": "https://vchot.jackcheng.tech/items/mrpitglbxafpxiuwufpyunyv5",
+      "publishedAt": "2026-12-07T08:27:05.000Z",
+      "timelineAt": "2026-12-07T14:28:26.374Z",
+      "basis": "近1亿美元、北京两家基金领投；同公司天使轮金额与领投不同，另立一簇。",
+      "gold": {
+        "round": "开物纪|Pre-A",
+        "kind": "confirmed",
+        "company": "开物纪",
+        "label": "Pre-A",
+        "amount": "近1亿美元",
+        "investors": [
+          "北京市人工智能基金",
+          "北京市新材料产业基金",
+          "北京一轻控股"
+        ]
+      }
+    },
+    {
+      "id": "v1ruybahi3zzcb6wkolhifgrr",
+      "title": "开物纪（Kairos Materials）完成近1亿美元Pre-A轮融资",
+      "summary": "开物纪（Kairos Materials）完成近1亿美元Pre-A轮融资，由北京市人工智能基金和北京市新材料产业基金领投。中关村科学城基金、临港科创、信宸资本、中金资本旗下基金、中科创星、元禾控股、普洛斯隐山、华夏瓴投、领阳投资等机构跟投，老股东Monolith、光合创投、BV百度风投持续加注，光源资本担任独家财务顾问。",
+      "source": {
+        "id": "投中网 24小时快讯",
+        "name": "投中网 24小时快讯"
+      },
+      "url": "https://www.chinaventure.com.cn/flash/20261207-90335.html",
+      "siteUrl": "https://vchot.jackcheng.tech/items/v1ruybahi3zzcb6wkolhifgrr",
+      "publishedAt": "2026-12-07T09:00:30.464Z",
+      "timelineAt": "2026-12-07T13:00:30.518Z",
+      "basis": "近1亿美元、北京两家基金领投；同公司天使轮金额与领投不同，另立一簇。",
+      "gold": {
+        "round": "开物纪|Pre-A",
+        "kind": "confirmed",
+        "company": "开物纪",
+        "label": "Pre-A",
+        "amount": "近1亿美元",
+        "investors": [
+          "北京市人工智能基金",
+          "北京市新材料产业基金",
+          "中关村科学城基金",
+          "临港科创",
+          "信宸资本",
+          "中金资本旗下基金",
+          "中科创星",
+          "元禾控股",
+          "普洛斯隐山",
+          "华夏瓴投",
+          "领阳投资",
+          "Monolith",
+          "光合创投",
+          "BV百度风投"
+        ]
+      }
+    },
+    {
+      "id": "tyqwos0hojktnuxi6zmka1muw",
+      "title": "开物纪完成近1亿美元Pre-A轮融资，以AI重构材料创新产业链",
+      "summary": "开物纪完成近1亿美元Pre-A轮融资，以AI重构材料创新产业链。本轮由中关村科学城基金、临港科创等参与，光合创投与百度风投跟投。",
+      "source": {
+        "id": "Koocool 投融资事件",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/16301",
+      "siteUrl": "https://vchot.jackcheng.tech/items/tyqwos0hojktnuxi6zmka1muw",
+      "publishedAt": "2026-12-06T16:00:00.000Z",
+      "timelineAt": "2026-12-07T13:00:28.111Z",
+      "basis": "近1亿美元、北京两家基金领投；同公司天使轮金额与领投不同，另立一簇。",
+      "gold": {
+        "round": "开物纪|Pre-A",
+        "kind": "confirmed",
+        "company": "开物纪",
+        "label": "Pre-A",
+        "amount": "近1亿美元",
+        "investors": [
+          "中关村科学城基金",
+          "临港科创",
+          "光合创投",
+          "百度风投"
+        ]
+      }
+    },
+    {
+      "id": "ttgutugxj25hpaqpw9gqat6h8",
+      "title": "开物纪完成亿元级天使轮融资，IDG资本、蓝驰创投联合领投",
+      "summary": "开物纪完成亿元级天使轮融资，由IDG资本、蓝驰创投联合领投，BV百度风投、L2F光源创业者基金、高瓴创投跟投，光源资本担任财务顾问。该公司全称北京开物纪创材智能科技有限公司，定位为AI4Materials科技公司，以人工智能开发关键材料。",
+      "source": {
+        "id": "Koocool 投融资事件",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/16266",
+      "siteUrl": "https://vchot.jackcheng.tech/items/ttgutugxj25hpaqpw9gqat6h8",
+      "publishedAt": "2026-12-06T16:00:00.000Z",
+      "timelineAt": "2026-12-07T13:00:28.055Z",
+      "basis": "亿元级天使轮，IDG和蓝驰联合领投；独立于 Pre-A。",
+      "gold": {
+        "round": "开物纪|天使",
+        "kind": "confirmed",
+        "company": "开物纪",
+        "label": "天使",
+        "amount": "亿元级",
+        "investors": [
+          "IDG资本",
+          "蓝驰创投",
+          "BV百度风投",
+          "L2F光源创业者基金",
+          "高瓴创投"
+        ]
+      }
+    },
+    {
+      "id": "ijuzoudb1u9y6148ixkako5yx",
+      "title": "柘飞航空完成数千万元新一轮融资，加速机载系统商业化",
+      "summary": "上海柘飞航空科技12月7日宣布完成数千万元新一轮融资，由国家级基金中网投领投，多家新老股东跟投。本轮资金将主要用于飞控、飞管系统的适航验证迭代、核心产品线研发及产业生态拓展，以强化工程交付能力。",
+      "source": {
+        "id": "投资界快讯（投融资 第1页）",
+        "name": "投资界快讯（投融资 第1页）"
+      },
+      "url": "https://www.pedaily.cn/first/198893.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/ijuzoudb1u9y6148ixkako5yx",
+      "publishedAt": "2026-12-07T06:25:00.000Z",
+      "timelineAt": "2026-12-07T14:31:28.036Z",
+      "basis": "同公司数千万元未标注轮，领投或跟投交叠；白云金控、顺为资本及浦东创投三方。",
+      "gold": {
+        "round": "柘飞航空|2026-12",
+        "kind": "confirmed",
+        "company": "柘飞航空",
+        "label": "未标注",
+        "amount": "数千万元",
+        "investors": [
+          "中网投"
+        ]
+      }
+    },
+    {
+      "id": "okme2sdtboqujkbqr7xqinca5",
+      "title": "柘飞航空完成数千万元新一轮融资，中网投领投",
+      "summary": "航空核心机载系统厂商柘飞航空完成数千万元新一轮融资，由国家级基金中网投领投，白云金控、顺为资本、浦东创投等新老股东跟投。",
+      "source": {
+        "id": "投中网 24小时快讯",
+        "name": "投中网 24小时快讯"
+      },
+      "url": "https://www.chinaventure.com.cn/flash/20261207-90334.html",
+      "siteUrl": "https://vchot.jackcheng.tech/items/okme2sdtboqujkbqr7xqinca5",
+      "publishedAt": "2026-12-07T09:00:30.465Z",
+      "timelineAt": "2026-12-07T13:00:30.531Z",
+      "basis": "同公司数千万元未标注轮，领投或跟投交叠；白云金控、顺为资本及浦东创投三方。",
+      "gold": {
+        "round": "柘飞航空|2026-12",
+        "kind": "confirmed",
+        "company": "柘飞航空",
+        "label": "未标注",
+        "amount": "数千万元",
+        "investors": [
+          "中网投",
+          "白云金控",
+          "顺为资本",
+          "浦东创投"
+        ]
+      }
+    },
+    {
+      "id": "oddo1uugmwmpqapwh5w90aai8",
+      "title": "柘飞航空完成数千万元新一轮融资，浦东创投、白云金控、顺为资本参投",
+      "summary": "上海柘飞航空完成数千万元新一轮融资，投资方包括浦东创投、白云金控和顺为资本。该公司成立于2022年，总部位于上海张江，为商业航空器提供适航级飞控、飞管、智能飞行与能源管理系统。",
+      "source": {
+        "id": "Koocool 投融资事件",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/16324",
+      "siteUrl": "https://vchot.jackcheng.tech/items/oddo1uugmwmpqapwh5w90aai8",
+      "publishedAt": "2026-12-06T16:00:00.000Z",
+      "timelineAt": "2026-12-07T13:00:28.089Z",
+      "basis": "同公司数千万元未标注轮，领投或跟投交叠；白云金控、顺为资本及浦东创投三方。",
+      "gold": {
+        "round": "柘飞航空|2026-12",
+        "kind": "confirmed",
+        "company": "柘飞航空",
+        "label": "未标注",
+        "amount": "数千万元",
+        "investors": [
+          "浦东创投",
+          "白云金控",
+          "顺为资本"
+        ]
+      }
+    },
+    {
+      "id": "yf17dksejybxs9pj8bo5hntx6",
+      "title": "鲁欧智造完成A++轮融资，构建电子产品国产热数字孪生整体解决方案",
+      "summary": "鲁欧智造12月7日宣布完成A++轮融资，由中芯聚源、中车资本联合领投，山东发展集团跟投，老股东追加投资。本轮募集资金将重点投向核心技术研发，加速产品产业化落地与海内外市场拓展。",
+      "source": {
+        "id": "投资界快讯（投融资 第1页）",
+        "name": "投资界快讯（投融资 第1页）"
+      },
+      "url": "https://www.pedaily.cn/first/198914.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/yf17dksejybxs9pj8bo5hntx6",
+      "publishedAt": "2026-12-07T07:17:00.000Z",
+      "timelineAt": "2026-12-07T14:31:28.005Z",
+      "basis": "同轮 A++，中芯聚源与中车资本联合领投、山东发展集团跟投。",
+      "gold": {
+        "round": "鲁欧智造|A++",
+        "kind": "confirmed",
+        "company": "鲁欧智造",
+        "label": "A++",
+        "amount": null,
+        "investors": [
+          "中芯聚源",
+          "中车资本",
+          "山东发展集团"
+        ]
+      }
+    },
+    {
+      "id": "bvkcc6wkw5sk071gbyjpsw544",
+      "title": "鲁欧智造宣布完成A++轮融资，中芯聚源、中车资本联合领投",
+      "summary": "鲁欧智造宣布完成A++轮融资，由中芯聚源、中车资本联合领投，山东发展集团跟投，老股东中关村发展集团启航投资、长兴基金继续追投。此前深创投、中科创星、中关村发展集团启航投资、源禾资本已先期投资。",
+      "source": {
+        "id": "投中网 24小时快讯",
+        "name": "投中网 24小时快讯"
+      },
+      "url": "https://www.chinaventure.com.cn/flash/20261207-90332.html",
+      "siteUrl": "https://vchot.jackcheng.tech/items/bvkcc6wkw5sk071gbyjpsw544",
+      "publishedAt": "2026-12-07T09:00:30.466Z",
+      "timelineAt": "2026-12-07T13:00:30.573Z",
+      "basis": "同轮 A++，中芯聚源与中车资本联合领投、山东发展集团跟投。",
+      "gold": {
+        "round": "鲁欧智造|A++",
+        "kind": "confirmed",
+        "company": "鲁欧智造",
+        "label": "A++",
+        "amount": null,
+        "investors": [
+          "中芯聚源",
+          "中车资本",
+          "山东发展集团",
+          "中关村发展集团启航投资",
+          "长兴基金"
+        ]
+      }
+    },
+    {
+      "id": "uv5nfgxwmyzb8ujk2ies652jk",
+      "title": "蓝戒科技完成千万级别天使轮融资，打造面向女性的智能饰品品牌Riingvo",
+      "summary": "上海蓝戒科技旗下智能饰品品牌Riingvo于12月7日完成千万级别天使轮融资，投资方为希扬资本。该品牌融合珠宝工艺与智能科技，已推出智能情绪戒指系列，本轮资金将用于产品研发、产能升级、AI能力打磨及品牌建设。",
+      "source": {
+        "id": "投资界快讯（投融资 第1页）",
+        "name": "投资界快讯（投融资 第1页）"
+      },
+      "url": "https://www.pedaily.cn/first/198909.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/uv5nfgxwmyzb8ujk2ies652jk",
+      "publishedAt": "2026-12-07T06:54:00.000Z",
+      "timelineAt": "2026-12-07T14:31:28.020Z",
+      "basis": "同一品牌 Riingvo、天使轮千万级、希扬资本。",
+      "gold": {
+        "round": "蓝戒科技|天使",
+        "kind": "confirmed",
+        "company": "蓝戒科技",
+        "label": "天使",
+        "amount": "千万级",
+        "investors": [
+          "希扬资本"
+        ]
+      }
+    },
+    {
+      "id": "t6j7hh93giagsdhmyc9y1cvw1",
+      "title": "蓝戒科技完成千万级天使轮融资，希扬资本投资",
+      "summary": "上海蓝戒科技有限公司（品牌 Riingvo）完成千万级别天使轮融资，投资方为希扬资本。该公司打造面向女性的新一代智能饰品品牌，以“贴身饰品的智能化升级”为定位，融合珠宝工艺、设计审美与智能科技。",
+      "source": {
+        "id": "Koocool 投融资事件",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/16007",
+      "siteUrl": "https://vchot.jackcheng.tech/items/t6j7hh93giagsdhmyc9y1cvw1",
+      "publishedAt": "2026-12-05T16:00:00.000Z",
+      "timelineAt": "2026-12-07T13:00:28.194Z",
+      "basis": "同一品牌 Riingvo、天使轮千万级、希扬资本。",
+      "gold": {
+        "round": "蓝戒科技|天使",
+        "kind": "confirmed",
+        "company": "蓝戒科技",
+        "label": "天使",
+        "amount": "千万级",
+        "investors": [
+          "希扬资本"
+        ]
+      }
+    },
+    {
+      "id": "jutcggujefckzq3tuj2wcfl9k",
+      "title": "鹿明机器人完成数亿元A轮融资，打造可复用机器人技能基础设施",
+      "summary": "鹿明机器人科技（深圳）有限公司完成数亿元A轮融资，由中泰资本、锡洲国际、柯力传感、盛堃投资、雄安未来产业基金联合投资。资金将用于机器人技能生产系统研发、本体量产及高价值产业场景拓展，公司以自研Lumos NexCore引擎推动机器人技能标准化落地。",
+      "source": {
+        "id": "投资界快讯（投融资 第1页）",
+        "name": "投资界快讯（投融资 第1页）"
+      },
+      "url": "https://www.pedaily.cn/first/198971.shtml",
+      "siteUrl": "https://vchot.jackcheng.tech/items/jutcggujefckzq3tuj2wcfl9k",
+      "publishedAt": "2026-12-07T08:57:00.000Z",
+      "timelineAt": "2026-12-07T14:31:27.941Z",
+      "basis": "金额、五家投资方与资金用途一致，按同一笔聚簇；只按本篇读 A 或 A+，两条 A+ 可合并。",
+      "unsure": "一篇写 A，两篇写 A+；同轮与轮次命名待使用者确认。",
+      "gold": {
+        "round": "鹿明机器人|2026-12",
+        "kind": "confirmed",
+        "company": "鹿明机器人",
+        "label": "A",
+        "amount": "数亿元",
+        "investors": [
+          "中泰资本",
+          "锡洲国际",
+          "柯力传感",
+          "盛堃投资",
+          "雄安未来产业基金"
+        ]
+      }
+    },
+    {
+      "id": "rhm1smo4uvt1da112xrjd82il",
+      "title": "鹿明机器人完成数亿元A+轮融资",
+      "summary": "鹿明机器人完成数亿元A+轮融资，由中泰资本、锡洲国际、柯力传感、盛堃投资、雄安未来产业基金等联合投资。本轮资金将主要用于机器人相关业务，加速具身智能规模化落地与机器人本体量产及新产品开发。",
+      "source": {
+        "id": "Koocool 投融资事件",
+        "name": "Koocool 投融资事件"
+      },
+      "url": "https://www.koocool.cn/event/16014",
+      "siteUrl": "https://vchot.jackcheng.tech/items/rhm1smo4uvt1da112xrjd82il",
+      "publishedAt": "2026-12-05T16:00:00.000Z",
+      "timelineAt": "2026-12-07T13:00:28.170Z",
+      "basis": "金额、五家投资方与资金用途一致，按同一笔聚簇；只按本篇读 A 或 A+，两条 A+ 可合并。",
+      "unsure": "与 A 报道是否同轮待使用者确认。",
+      "gold": {
+        "round": "鹿明机器人|2026-12",
+        "kind": "confirmed",
+        "company": "鹿明机器人",
+        "label": "A+",
+        "amount": "数亿元",
+        "investors": [
+          "中泰资本",
+          "锡洲国际",
+          "柯力传感",
+          "盛堃投资",
+          "雄安未来产业基金"
+        ]
+      }
+    },
+    {
+      "id": "nlpt0boqds6fnbyv97igqh9xo",
+      "title": "鹿明机器人完成数亿元A+轮融资",
+      "summary": "具身智能公司鹿明机器人宣布完成数亿元A+轮融资，由中泰资本、锡洲国际、柯力传感、盛堃投资、雄安未来产业基金等联合投资。资金将用于机器人技能生产系统研发、机器人本体量产与新产品开发，以及高价值产业场景的规模化拓展。本轮未披露具体估值和投资方各自出资额。",
+      "source": {
+        "id": "太空日报 融资库",
+        "name": "太空日报 融资库"
+      },
+      "url": "https://news.qq.com/rain/a/20261207A05RNT00",
+      "siteUrl": "https://vchot.jackcheng.tech/items/nlpt0boqds6fnbyv97igqh9xo",
+      "publishedAt": "2026-12-05T16:00:00.000Z",
+      "timelineAt": "2026-12-07T13:00:28.060Z",
+      "basis": "金额、五家投资方与资金用途一致，按同一笔聚簇；只按本篇读 A 或 A+，两条 A+ 可合并。",
+      "unsure": "与 A 报道是否同轮待使用者确认。",
+      "gold": {
+        "round": "鹿明机器人|2026-12",
+        "kind": "confirmed",
+        "company": "鹿明机器人",
+        "label": "A+",
+        "amount": "数亿元",
+        "investors": [
+          "中泰资本",
+          "锡洲国际",
+          "柯力传感",
+          "盛堃投资",
+          "雄安未来产业基金"
+        ]
+      }
+    }
+  ]
+}
