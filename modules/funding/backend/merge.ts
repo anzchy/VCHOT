@@ -287,12 +287,12 @@ function titleClauses(title: string) {
 const FINANCE_COLUMN = /^(?:融资|投融资|融资(?:快讯|动态|速递|观察|消息)|投融资(?:快讯|动态|观察))\s*[|｜丨]\s*/;
 const FUNDING_COUNT_LEAD = /^(?:近|过去)?\s*[0-9一二两三四五六七八九十]+\s*(?:年|个月|月|周)(?:内|间)?\s*(?:连|已|完成|拿下|融|获)/;
 const ANONYMOUS_DESCRIPTION = /(?:一家|的)([\p{Script=Han}]{2,12}?)(?:公司|企业|初创)/u;
-const NAMED_FINANCING_OBJECT = /(?:融资|募资|增资)/;
 
 function independentFinancing(clause: string) {
-  if (!NAMED_FINANCING_OBJECT.test(clause) || negativeProgress(clause)) return null;
+  if (negativeProgress(clause)) return null;
   const done = doneIn(clause);
   if (!done || done.index === 0 || pendingMatches(clause, done, "").some((match) => match.index < done.index)) return null;
+  if (!DIRECT_FINANCING_OBJECT.test(clause.slice(done.index + done[0].length))) return null;
   const subject = leadSubjectName(clause.slice(0, done.index));
   return subject.length >= 2 && !UNNAMED_SUBJECT.test(subject) ? { subject, done } : null;
 }
@@ -875,6 +875,7 @@ function readCompany(text: string, evidence: DealEvidence): { name: string | nul
 
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
 const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
+const DIRECT_FINANCING_OBJECT = new RegExp(String.raw`^\s*(?:了\s*)?(?:(?:总额|金额|规模)?\s*(?:人民币\s*)?(?:${AMOUNT.source})\s*(?:的\s*)?)?(?:(?:${ONE_LABEL}(?:${SEP}${ONE_LABEL})*|首|新一?|第一|数|多)\s*轮\s*)?(?:股权|战略)?(?:融资|募资|增资)`, "i");
 const AMOUNT_BEFORE_PARTICIPATION = new RegExp(String.raw`^(?:${AMOUNT.source})\s*参与\s*`);
 
 function hasAmount(text: string): boolean {
