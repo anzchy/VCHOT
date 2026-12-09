@@ -1723,3 +1723,44 @@ test("relative dates preserve the historical financing topic only when anchored 
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("relative years use the date of the financing event within a historical clause", async () => {
+  const dated = "2025年12月A轮融资金额为1亿元";
+  const confirmed = "公司完成A轮融资";
+  const cases: [string, string | null][] = [
+    ...[
+      "此前公司于2022年成立并于2025年完成种子轮融资",
+      "此前公司于2023年完成种子轮融资并于2025年完成Pre-A轮融资",
+      "此前公司于2025年完成种子轮融资并于2024年启动研发",
+      "此前公司于2024年启动研发并于2025年完成种子轮融资",
+      "此前公司于2022年成立，2025年完成种子轮融资",
+      "此前公司于2022年成立，种子轮融资发生于2025年",
+      "此前公司于2022年成立并完成种子轮融资",
+      "此前公司完成种子轮融资并于2022年启动研发",
+      "此前公司于2022年完成种子轮融资并完成Pre-A轮融资",
+    ].flatMap((history): [string, string | null][] => [
+      [`${dated}。${history}，次年公司又完成B轮融资，本轮融资金额为3亿元。`, "1亿元"],
+      [`${dated}。${history}，次年北湾科技宣布完成B轮融资，本轮融资金额未披露。`, "1亿元"],
+      [`${confirmed}，${history}，次年公司又完成B轮融资，本轮融资金额为3亿元。`, null],
+    ]),
+    ["2025年12月A轮融资金额为3亿元。此前公司于2022年成立并于2024年完成种子轮融资，次年公司又完成Pre-A轮融资，本轮融资金额为1亿元。", "1亿元"],
+    ["2025年12月A轮融资金额为3亿元。此前公司于2023年完成种子轮融资并于2025年启动研发，次年公司又完成Pre-A轮融资，本轮融资金额未披露。", null],
+    ["2025年12月A轮融资金额为3亿元。此前公司于2023年完成种子轮融资并于2025年启动研发，同年公司又完成Pre-A轮融资，本轮融资金额为1亿元。", "1亿元"],
+    ["2025年12月A轮融资金额为3亿元。此前公司于2023年完成种子轮融资并于2022年完成Pre-A轮融资，次年公司又完成B轮融资，本轮融资金额为1亿元。", "1亿元"],
+    [`${dated}，此前公司于2022年成立并于2025年完成种子轮融资。次年公司又完成B轮融资，本轮融资金额为3亿元。`, "1亿元"],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    ids.push(await publish({
+      at: "2026-01-03T02:00:00Z",
+      title: `桂屿${i}科技完成A轮融资`,
+      summary,
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily("2026-01-03")).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
