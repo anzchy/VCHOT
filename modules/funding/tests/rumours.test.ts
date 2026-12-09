@@ -672,6 +672,35 @@ test("directed investment preserves bounded trade names and rejects anonymous ta
   assert.equal(skipped["读不出公司"], before + rejected.length);
 });
 
+test("directed investment reads transaction modifiers outside investor and recipient names", async () => {
+  const day = "2024-12-29";
+  const at = day + "T01:00:00Z";
+  // Audit rewrite of the reported financing, followed by constructed transaction-boundary controls.
+  const expected = new Map([
+    [await publish("“东莞科创集团”完成对华拟智能的天使轮投资", at), "华拟智能"],
+    [await publish("“中金资本”完成对拟上市企业星河科技的B轮投资", at), "星河科技"],
+    [await publish("“中国信达控股有限公司”完成对岬湾芯片的战略投资", at), "岬湾芯片"],
+    [await publish("“阿里巴巴”完成对北京居然之家投资控股集团有限公司的战略投资", at), "北京居然之家投资控股集团有限公司"],
+    [await publish("“华拟投资公司”完成对云岬光学的战略投资", at), "云岬光学"],
+    [await publish("“某机构”完成对岸岬控股的投资", at), "岸岬控股"],
+  ]);
+  const before = (await rebuildFundingRounds()).skipped["读不出公司"] ?? 0;
+  const pending = await publish("“中国信达控股有限公司”完成对华拟智能B轮的拟议投资", at);
+  const rejected = [
+    "“腾讯”完成对华拟智能的收购投资",
+    "“青湾资本”完成对岸岬控股的控股投资",
+    "“红杉中国”完成对星河科技的并购投资",
+    "“青湾资本”完成对新基金的认缴投资",
+  ];
+  for (const title of rejected) await publish(title, at);
+  const { skipped } = await rebuildFundingRounds();
+
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company }) => [id, company])), expected);
+  assert.deepEqual(answer.rumours.map(({ id, confirmation }) => ({ id, confirmation })), [{ id: pending, confirmation: null }]);
+  assert.equal(skipped["读不出公司"], before + rejected.length);
+});
+
 test("a listing after a planned financing does not confirm the financing", async () => {
   const day = "2025-01-28";
   const id = await publish("星河智造拟完成融资后赴港上市", day + "T01:00:00Z");
