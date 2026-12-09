@@ -545,3 +545,30 @@ test("headline boundaries recover a named issuer without altering its company ke
   await rebuildFundingRounds();
   assert.ok((await daily()).rows.some(({ id }) => id === plain));
 });
+
+test("digest evidence resolves same-company references before counting independent deals", async () => {
+  const at = "2025-12-21T02:00:00Z";
+  const joint = await publish({ at, composite: true,
+    title: "产业周报｜岩蛩微电完成A轮融资；该公司随后完成B轮融资",
+    summary: "B轮融资金额为8亿元，B轮由青麓资本领投。" });
+  const legacyJoint = await publish({ at, composite: true,
+    title: "制造周报｜芦岩科技完成A轮融资；该公司随后完成B轮融资",
+    summary: "B轮融资金额为2亿元。B轮融资由雪湾创投领投。" });
+  await publish({ at, title: "泊屿科技完成A轮融资，旷江智造完成B轮融资",
+    summary: "两笔融资交易分别公告。" });
+  await publish({ at, title: "岫霖材料完成A轮融资，檀江智能完成B轮融资",
+    summary: "岫霖材料完成A轮融资。檀江智能宣布完成B轮融资。" });
+  const single = await publish({ at, title: "行业周报｜苇湾软件完成C轮融资，青麓资本和雪湾创投领投",
+    summary: "青麓资本和雪湾创投领投。" });
+  await rebuildFundingRounds();
+
+  const answer = await daily();
+  assert.deepEqual(answer.rumours, []);
+  const rows = new Map(answer.rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }]));
+  assert.deepEqual(rows, new Map([
+    [joint, { company: "岩蛩微电", roundKey: "B", amount: "8亿元", investors: ["青麓资本"] }],
+    [legacyJoint, { company: "芦岩科技", roundKey: "B", amount: "2亿元", investors: [] }],
+    [single, { company: "苇湾软件", roundKey: "C", amount: null, investors: ["青麓资本", "雪湾创投"] }],
+  ]));
+});
