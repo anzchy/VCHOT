@@ -911,7 +911,8 @@ function isPendingInvestor(rest: string) {
 }
 
 function cleanCompanyName(candidate: string) {
-  return candidate.replace(/^[“"]([^”"]{1,12})[”"]/, "").replace(DESCRIPTOR, "").replace(TRAILING_NOISE, "").trim().replace(/[·•‧]$/, "").trimEnd()
+  return candidate.replace(/^[“"]([^”"]{1,12})[”"]/, "").replace(DESCRIPTOR, "").trimEnd().replace(/\s*:\s*$/, "")
+    .replace(TRAILING_NOISE, "").trim().replace(/[:·•‧]$/, "").trimEnd()
     .replace(/^[“"「『]|[”"」』]$/g, "").trim();
 }
 
