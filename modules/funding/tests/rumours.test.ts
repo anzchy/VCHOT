@@ -1728,6 +1728,8 @@ test("historical time and issuer share the same pre-action punctuation boundary"
       }
       const name = `白芦${index}科技`;
       const fresh = await publish(`旧轮融资取消；${name}于2025年10月${10 + index}日${boundary}完成3亿元B轮融资`, at);
+      const relative = `杉蒲${index}科技`;
+      const today = await publish(`旧轮融资取消；${relative}今日${boundary}完成2亿元B轮融资`, at);
       const legal = `先前科技${index}有限公司`;
       const affirmed = await publish(`旧轮融资终止；${legal}${boundary}完成1亿元C轮融资`, at, 1,
         `${legal}披露本轮融资。`);
@@ -1736,6 +1738,7 @@ test("historical time and issuer share the same pre-action punctuation boundary"
       assert.deepEqual(answer.rumours, []);
       assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount }) => [id, { company, roundKey, amount }])),
         new Map([[fresh, { company: name, roundKey: "B", amount: "3亿元" }],
+          [today, { company: relative, roundKey: "B", amount: "2亿元" }],
           [affirmed, { company: legal, roundKey: "C", amount: "1亿元" }]]));
     });
   }
