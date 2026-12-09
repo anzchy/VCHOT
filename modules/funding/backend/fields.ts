@@ -224,13 +224,19 @@ function roundObjectStatus(tail: string, amountRound: string | undefined, compan
   let status: "completed" | "other-round" | "unknown" =
     !rest || supplement !== rest || ROUND_ADJUNCT.test(rest) ? "completed" : "unknown";
   const amountStage = amountRound?.match(STAGE_AT_START)?.[0];
+  let lastNamedStage = amountStage;
   while (supplement) {
     const predicate = supplement.startsWith(company) ? supplement.slice(company.length).trimStart()
       : supplement.replace(ISSUER_REFERENCE, "");
     const match = FINANCING_DENIALS.map((denial) => denial.exec(predicate)).find(Boolean);
     if (!match) break;
-    const deniedStage = (match[1] ?? match[2])?.trimStart().match(STAGE_AT_START)?.[0];
+    const object = (match[1] ?? match[2])?.trimStart();
+    const namedStage = object?.match(STAGE_AT_START)?.[0];
+    // 该轮 refers to the last named round in this chain. 本轮 still
+    // refers to the candidate round, as does a denial with no qualifier.
+    const deniedStage = namedStage ?? (object?.startsWith("该轮") ? lastNamedStage : amountStage);
     if (!deniedStage || !amountStage || sameNamedRound(amountStage, deniedStage)) return "excluded";
+    lastNamedStage = namedStage ?? lastNamedStage;
 
     // A denial of another round does not settle the status of this round.
     // Continue at the boundary of the matched predicate with the next subject.
