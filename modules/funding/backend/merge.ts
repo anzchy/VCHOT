@@ -3,7 +3,7 @@
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
 import { addFundingFields, fundingInvestorNames, fundingSectors, type FundingFields, type InvestorObjectEvidence } from "./fields.ts";
-import { doneIn, REGIONS, REGION_NOTE } from "./report-text.ts";
+import { COMPLETED_ACTION_TAIL, doneIn, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE } from "./report-text.ts";
 
 export interface FundingReport {
   article_id: string;
@@ -331,6 +331,7 @@ const FINANCING_DATE = String.raw`(?:[在于]\s*)?((?:19|20)\d{2})\s*年(?:\s*(\
 const DATE_AT_LEAD_START = new RegExp("^" + FINANCING_DATE);
 const DATE_AT_LEAD_END = new RegExp(FINANCING_DATE + String.raw`(?:\s*(?:已(?:经)?|宣布|正式|成功|顺利))*\s*$`);
 
+const DAY_WITHOUT_YEAR_AT_END = /(?:[在于]\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]\s*$/;
 function historicalFinancingLead(lead: string, subject: string, summary: string, day?: string) {
   if (PAST_RELATIVE.test(lead)) return true;
   const date = DATE_AT_LEAD_END.exec(lead) ?? DATE_AT_LEAD_START.exec(lead);
@@ -338,6 +339,11 @@ function historicalFinancingLead(lead: string, subject: string, summary: string,
     const [, year, month, dateOfMonth] = date;
     const dateKey = [year, month?.padStart(2, "0"), dateOfMonth?.padStart(2, "0")].filter(Boolean).join("-");
     if (dateKey < day.slice(0, dateKey.length)) return true;
+  }
+  const monthDay = DAY_WITHOUT_YEAR_AT_END.exec(lead);
+  if (!date && monthDay && day) {
+    const calendar = monthDay.slice(1).map((part) => part.padStart(2, "0")).join("-");
+    if (calendar !== day.slice(5)) return true;
   }
   if (!LOOK_BACK_OPENER.test(lead)) return false;
   // The article can independently repeat a legal name that begins with a time word.
@@ -1041,11 +1047,6 @@ function isPendingInvestor(rest: string) {
 }
 
 // Consume the publication action and its separators before the company-suffix descriptor rule.
-const PUBLICATION_ACTION = /\s*:?\s*(?:(?:已(?:经)?|正式|近日)\s*)*(?:公布|宣布|披露)/;
-const PUBLICATION_ACTION_TAIL = new RegExp(PUBLICATION_ACTION.source + "\\s*:?\\s*$");
-const COMPLETED_ACTION_TAIL = new RegExp(PUBLICATION_ACTION.source
-  + "\\s*(?::\\s*(?:(?:其|该公司|该企业)\\s*(?:(?:已(?:经)?|正式|成功|顺利)\\s*)*)?)?\\s*$|\\s*:\\s*$");
-
 function cleanCompanyName(candidate: string) {
   return candidate.replace(PUBLICATION_ACTION_TAIL, "").replace(DATE_AT_LEAD_END, "").replace(/^[“"]([^”"]{1,12})[”"]/, "")
     .replace(DESCRIPTOR, "").replace(TRAILING_NOISE, "").trim().replace(/[·•‧]$/, "").trimEnd()
