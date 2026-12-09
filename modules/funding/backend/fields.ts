@@ -194,6 +194,23 @@ const RELATIVE_FINANCING_TIME = /^(同年|当年|次年|当时)(?:\s*\d{1,2}\s*�
 const INDEPENDENT_FUNDING_ACTION = /宣布|又|(?:确认|披露)$/;
 const FUNDING_TOPIC = new RegExp(String.raw`^(?:(?<action>(?:已|又|也|宣布|正式|刚刚|成功)*(?:完成|获(?:得)?|拿下|确认|披露))\s*(?:本轮\s*)?(?:${CANDIDATE.source}\s*)?)?(?<stage>${NAMED_STAGE.source}|新一轮)?\s*(?:融资|投资|募资|增资)`, "i");
 const FUNDING_TOPIC_SUBJECT = new RegExp(String.raw`^(?!\d)[^,。;]{0,32}?${COMPANY_NAME_KIND}\s*(?=${FUNDING_TOPIC.source.slice(1)}|${CURRENT_DISCLOSURE.source.slice(1)}|${HISTORY_FRAME.source.slice(1)}|${RELATIVE_FINANCING_TIME.source.slice(1)})`, "i");
+const FINANCING_EVENTS = new RegExp(FUNDING_TOPIC.source.slice(1), "gi");
+const YEAR_BEFORE_FINANCING = new RegExp(String.raw`${FINANCING_YEAR.source}(?:\s*\d{1,2}\s*月)?\s*(?:的\s*)?(?:(?:公司|该公司|其)\s*)?$`);
+const YEAR_AFTER_FINANCING = new RegExp(String.raw`^\s*(?:(?:发生|完成|交割)\s*于|时间(?:为|是))\s*${FINANCING_YEAR.source}`);
+
+function historicalFinancingYear(text: string): number | null | undefined {
+  let year: number | null | undefined;
+  for (const event of text.matchAll(FINANCING_EVENTS)) {
+    if (!event.groups?.action && !event.groups?.stage) continue;
+    const before = text.slice(0, event.index);
+    const after = text.slice(event.index + event[0].length);
+    const statedYear = before.match(YEAR_BEFORE_FINANCING)?.[1] ?? after.match(YEAR_AFTER_FINANCING)?.[1];
+    // An undated financing supersedes the previous event without supplying a
+    // new year. Background milestones do not supply an event or a year.
+    year = statedYear ? Number(statedYear) : null;
+  }
+  return year;
+}
 
 function financingTimeReference(text: string, issuerPrefix = text.match(FUNDING_TOPIC_SUBJECT)?.[0] ?? "") {
   const initialTime = text.match(RELATIVE_FINANCING_TIME);
@@ -376,7 +393,6 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const timing = financingTimeReference(part.text, issuerPrefix);
       const referencedYear: number | undefined = timing.reference && historicalYear !== undefined
         ? historicalYear + Number(timing.reference === "次年") : undefined;
-      const statedYear = AMOUNT_CONTEXT.test(part.text) ? part.text.match(FINANCING_YEAR)?.[1] : undefined;
       const earlierReference = referencedYear !== undefined && referencedYear < reportYear;
       const previous = parts[index - 1];
       const startsSentence = previous && /[。;]/.test(source.text.slice(previous.end, part.start));
@@ -386,7 +402,8 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       // Resolve time before the completion verb can establish a new topic,
       // including a relative reference at the start of the next sentence.
       if (earlierReference || HISTORY_FRAME.test(disclosure) || HISTORY_FRAME.test(afterIssuer)) {
-        historicalYear = statedYear ? Number(statedYear) : referencedYear ?? historicalYear;
+        const statedYear = historicalFinancingYear(part.text);
+        historicalYear = statedYear === undefined ? referencedYear ?? historicalYear : statedYear ?? referencedYear;
         lookBack = "history";
         continue;
       } else if (part.text === "今年以来") {
@@ -406,7 +423,8 @@ function readAmount(title: string, deal: string, summary: string, company: strin
         // The clause governed by a standalone look-back remains historical.
         // A later independent announcement can start a new topic mid-sentence.
         if (followsHistoryIntro || !topic?.stage || !INDEPENDENT_FUNDING_ACTION.test(topic.action ?? "")) {
-          if (statedYear) historicalYear = Number(statedYear);
+          const statedYear = historicalFinancingYear(part.text);
+          if (statedYear !== undefined) historicalYear = statedYear ?? referencedYear;
           continue;
         }
         lookBack = null;
