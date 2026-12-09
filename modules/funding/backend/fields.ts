@@ -47,11 +47,14 @@ const ROUND_COORDINATION = /^(?:并(?:且)?|且|但(?:是)?|同时|随后)\s*(?=
 const ROUND_ADJUNCT = /^(?:由(?!于)|(?:(?:本轮|融资|募集)?资金)?(?:将)?用于)\s*(?=\S)/;
 const ROUND_CLOSURE = /^(?:已)?(?:完成|交割|到账|落地)/;
 const ROUND_REFERENCE = "(?:该轮|本轮|此次|本次|这(?:笔|轮)|上述|该笔)";
+const DENIAL_PREDICATE = String.raw`(?:公司|该公司|其)?\s*否认(?:已经|已|曾|此前|完成|获(?:得)?|${ROUND_REFERENCE}|\s)*`;
+const INCOMPLETE_PREDICATE = String.raw`(?:尚|仍|实际)?\s*未(?:曾|能)?`;
 const DENIED_ROUND = new RegExp([
   String.raw`^(?:的\s*)?(?:消息|报道)(?:并)?不实`,
-  String.raw`^(?:公司|该公司|其)?\s*否认(?:已经|已|曾|此前|完成|获(?:得)?|${ROUND_REFERENCE}|\s)*(?:融资|交易)`,
-  String.raw`^(?:尚|仍|实际)?\s*未(?:曾|能)?(?:交割|到账|落地|完成(?=$|\s*(?:${ROUND_REFERENCE}|融资|交易|交割|到账|落地)))`,
+  String.raw`^${DENIAL_PREDICATE}(?:融资|交易)`,
+  String.raw`^${INCOMPLETE_PREDICATE}(?:交割|到账|落地|完成(?=$|\s*(?:${ROUND_REFERENCE}|融资|交易|交割|到账|落地)))`,
 ].join("|"));
+const DENIED_NAMED_ROUND = new RegExp(String.raw`^(?:${DENIAL_PREDICATE}|${INCOMPLETE_PREDICATE}完成\s*)(${NAMED_ROUND_CUE.source})`, "i");
 const DIRECT_COMPLETION = /^(?:今年以来\s*)?(?<subject>.*?)(?:\s|已|又|也|宣布|正式|刚刚|成功)*(?:完成|获得?|拿下)\s*(?:(?<measure>(?:融资)?(?:总额|总金额|总规模|规模|金额))\s*为?\s*)?$/;
 const COMPANY_NAME_KIND = "(?:公司|集团|科技|股份|资本|银行|企业)";
 const COMPANY_NAME_END = new RegExp(`${COMPANY_NAME_KIND}$`);
@@ -201,11 +204,12 @@ function sameNamedRound(expected: string | undefined, found: string | undefined)
   return !!expected && !!found && normalized(expected).toLowerCase() === normalized(found).toLowerCase();
 }
 
-function roundObjectStatus(tail: string): "completed" | "excluded" | "unknown" {
+function roundObjectStatus(tail: string, amountRound: string | undefined): "completed" | "excluded" | "unknown" {
   const rest = tail.replace(ROUND_CLOSURE, "").trimStart();
   const coordination = ROUND_COORDINATION.exec(rest);
   const predicate = coordination ? rest.slice(coordination[0].length) : rest;
-  if (ROUND_ACTIVITY.test(rest) || DENIED_ROUND.test(predicate)) return "excluded";
+  if (ROUND_ACTIVITY.test(rest) || DENIED_ROUND.test(predicate)
+    || sameNamedRound(amountRound, DENIED_NAMED_ROUND.exec(predicate)?.[1])) return "excluded";
   return !rest || coordination || ROUND_ADJUNCT.test(rest) ? "completed" : "unknown";
 }
 
@@ -228,7 +232,7 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       if (OTHER_AMOUNT.test(left) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
         || HISTORICAL_FUNDING.test(amountLead) || LONGER_AMOUNT_PERIOD.test(amountLead)
         || (historicalYear && Number(historicalYear) < reportYear)) continue;
-      const objectStatus = roundObjectStatus(roundEnd);
+      const objectStatus = roundObjectStatus(roundEnd, amountRound);
       if (DENIED_AMOUNT_LEAD.test(amountLead) || objectStatus === "excluded") continue;
       const aggregate = AGGREGATE_AMOUNT.test(amountLead);
       if (aggregate && (POST_DEAL_CONTEXT.test(amountLead) || YEARLY_TOTAL_PERIOD.test(amountLead))) continue;
