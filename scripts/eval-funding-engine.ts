@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { beijingMidnight } from "@aihot/contracts/time";
 import type { FundingReport } from "../modules/funding/backend/merge.ts";
@@ -157,7 +157,7 @@ function coverageOf(samples: readonly Sample[], suite: Suite) {
   const required = {
     dev: ["company", "label", "amount", "investors", "multiRounds"],
     holdout: ["company", "label", "amount", "investors", "rounds", "multiRounds"],
-    audit: [],
+    audit: ["multiRounds"],
     rumours: ["rumours", "confusers"],
     negatives: ["negatives", "controls"],
     roundups: ["roundups", "controls", "company"],
@@ -187,6 +187,7 @@ async function main() {
   const candidate = git(["rev-parse", "HEAD"]);
   if (values.candidate !== candidate) throw new Error("--candidate 必须为当前工作树的完整 HEAD SHA");
   if (values.labels && !["dev", "audit"].includes(suite)) throw new Error("--labels 仅用于历史 dev/audit");
+  if (values.output && existsSync(values.output)) throw new Error("报告已存在: " + values.output);
   if (values.final) {
     if (["dev", "audit"].includes(suite) || values["validate-only"] || !values.output ||
         !/^[a-f0-9]{64}$/.test(values["input-sha256"] ?? "")) {
