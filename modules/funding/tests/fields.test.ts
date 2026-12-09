@@ -175,6 +175,58 @@ test("each confirmed round joins every tagged sector once in taxonomy order", as
   assert.deepEqual(rows.get("青湾")?.sectors, []);
 });
 
+test("a rumour links to the visible last round with fields from its confirmed members only", async () => {
+  const day = "2025-07-11";
+  const rumour = await publish({ at: `${day}T02:00:00Z`, title: "鹭岑光学洽谈A++轮融资", tags: ["具身智能"] });
+  const pending = await publish({ at: `${day}T03:00:00Z`, title: "群屿科技洽谈B轮融资" });
+  await publish({
+    at: "2025-07-12T01:00:00Z", title: "“南湾资本”完成对「群屿科技」的股权及B轮投资",
+    summary: "群屿科技成立于2020年。B轮拟于5至10个工作日内完成融资。",
+  });
+  const first = await publish({
+    at: "2025-07-12T02:00:00Z", title: "鹭岑光学完成A+/A++轮融资", tags: ["半导体"],
+    summary: "A+轮融资8亿元。A++轮融资2亿元。",
+  });
+  const supplement = await publish({
+    at: "2025-07-13T02:00:00Z", title: "鹭岑光学完成3亿元A++轮融资", source: 2,
+    summary: "本轮由北岭创投跟投。", tags: ["人工智能"],
+  });
+  await rebuildFundingRounds();
+
+  const links = async () => new Map((await daily(day)).rumours.map(({ id, confirmation }) => [id, confirmation]));
+  const confirmation = { id: first, disclosedOn: "2025-07-12" };
+  const target = await daily("2025-07-12");
+  assert.equal(target.rows.length, 1);
+  const row = target.rows[0]!;
+  assert.deepEqual({
+    id: row.id, roundKey: row.roundKey, amount: row.amount, amountTier: row.amountTier,
+    investors: row.investors, sectors: row.sectors, supplementedOn: row.supplementedOn,
+    amountDisclosures: row.amountDisclosures,
+  }, {
+    id: first, roundKey: "A++", amount: "2亿元", amountTier: "exact",
+    investors: ["北岭创投"], sectors: ["半导体", "人工智能"], supplementedOn: "2025-07-13",
+    amountDisclosures: [
+      { articleId: first, publisher: "虚构创投报", amount: "2亿元" },
+      { articleId: supplement, publisher: "虚构商业报", amount: "3亿元" },
+    ],
+  });
+  assert.deepEqual(await links(), new Map([[rumour, confirmation], [pending, null]]));
+
+  await setVisibility(supplement, { visibility: "withdrawn", reason: "撤回补充披露", version: 0 }, "test");
+  assert.deepEqual((await daily("2025-07-12")).rows, []);
+  assert.deepEqual(await links(), new Map([[rumour, null], [pending, null]]));
+
+  await rebuildFundingRounds();
+  const rebuilt = (await daily("2025-07-12")).rows[0]!;
+  assert.equal(rebuilt.id, first);
+  assert.equal(rebuilt.amount, "2亿元");
+  assert.deepEqual(rebuilt.amountDisclosures, []);
+  assert.deepEqual(rebuilt.investors, []);
+  assert.deepEqual(rebuilt.sectors, ["半导体"]);
+  assert.equal(rebuilt.supplementedOn, null);
+  assert.deepEqual(await links(), new Map([[rumour, confirmation], [pending, null]]));
+});
+
 test("the preview HTML shows guarded amounts, investors, sectors and their confirmation sources", async () => {
   const first = await publish({
     at: "2026-01-01T03:00:00Z", title: "灯涧完成A轮融资", tags: ["人工智能"],
@@ -922,6 +974,7 @@ test("currency equivalents cannot replace the disclosed original amount", async 
     ["完成A轮融资", "完成A轮融资，融资1亿新台币，约合2200万元人民币。", null],
     ["完成A轮融资", "完成A轮融资，本轮融资金额约合1亿元。", null],
     ["完成约1亿元A轮融资", "", "约1亿元"],
+    ["完成30亿美元战略融资：估值升至1880亿美元", "", "30亿美元"],
   ];
   const ids: string[] = [];
   for (const [i, [title, summary]] of examples.entries()) {

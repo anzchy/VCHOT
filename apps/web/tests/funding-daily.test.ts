@@ -15,10 +15,10 @@ const row = (id: string, title: string, fields: Partial<FundingWindowRow> = {}):
   source: { name: "融资测试源" }, publishers: ["融资测试源"], amount: null, amountTier: null,
   amountDisclosures: [], investors: [], supplementedOn: null, sectors: [], ...fields,
 });
-const windowFields: Pick<FundingWindow, "previousDisclosureDay" | "requestedDay" | "window" | "availableKeys"> = {
-  previousDisclosureDay: null, requestedDay: "2025-03-02", window: { kind: "daily", key: "2025-03-02", start: "2025-03-02", end: "2025-03-02" }, availableKeys: ["2025-03-02"],
+const windowFields: Pick<FundingWindow, "previousDisclosureDay" | "requestedDay" | "window" | "availableKeys" | "rumours"> = {
+  rumours: [], previousDisclosureDay: null, requestedDay: "2025-03-02", window: { kind: "daily", key: "2025-03-02", start: "2025-03-02", end: "2025-03-02" }, availableKeys: ["2025-03-02"],
 };
-let answer: Pick<FundingWindow, "day" | "count" | "rows"> = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
+let answer: Pick<FundingWindow, "day" | "count" | "rows"> & Partial<Pick<FundingWindow, "rumours" | "requestedDay">> = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
 let reads = 0;
 const api = fakeApi((url, res, req) => {
   const previewer = req.headers.cookie === PREVIEWER;
@@ -117,4 +117,34 @@ test("joint reports with an unknown last round show an unspecified round and a s
   assert.doesNotMatch(first.text(), /天使轮/);
   assert.match(second.text(), /轮次未标注/);
   assert.doesNotMatch(second.text(), /多轮|标签来自模型/);
+});
+
+test("a rumour-only preview renders closed details and only the supplied confirmation link", async () => {
+  answer = { day: "2025-03-02", requestedDay: "2025-03-03", count: 0, rows: [], rumours: [
+    {
+      id: "rumour-linked", title: "雾屿科技洽谈A轮融资", disclosedOn: "2025-03-02",
+      publishers: ["虚构创投报", "虚构商业报"], confirmation: { id: "confirmation", disclosedOn: "2025-03-03" },
+    },
+    {
+      id: "rumour-open", title: "雪岬科技洽谈B轮融资", disclosedOn: "2025-03-02",
+      publishers: ["虚构创投报"], confirmation: null,
+    },
+  ] };
+  const res = await get("/preview/daily", PREVIEWER);
+  assert.equal(res.status, 200, web.logs());
+  const $ = cheerio.load(await res.text());
+  const block = $("main details").filter((_, el) => $(el).children("summary").text().includes("传闻"));
+  assert.equal(block.length, 1);
+  assert.equal(block.attr("open"), undefined);
+  assert.equal(block.find("li").length, 2);
+  const linked = block.find('a[href="/items/rumour-linked"]').closest("li");
+  assert.match(linked.text(), /雾屿科技洽谈A轮融资.*虚构创投报、虚构商业报/s);
+  assert.match(linked.find('a[href="/items/confirmation"]').text(), /已于.*确认/);
+  const pending = block.find('a[href="/items/rumour-open"]').closest("li");
+  assert.match(pending.text(), /雪岬科技洽谈B轮融资/);
+  assert.equal(pending.find("a").length, 1);
+  assert.doesNotMatch(pending.text(), /已于.*确认/);
+  assert.match($("main").text(), /0 笔融资.*所选时段仅有传闻/s);
+  assert.match($("main").text(), /显示的是 3月2日/);
+  assert.doesNotMatch($("main").text(), /今天还没有新的融资轮次/);
 });

@@ -12,7 +12,7 @@ const row: FundingWindow["rows"][number] = {
   roundLabel: "未标注", roundKey: "未标注", filterBucket: "未标注", publishers: ["窗口测试源"], amount: null, amountTier: null, amountDisclosures: [], investors: [], supplementedOn: null, sectors: [],
 };
 const daily: FundingWindow = {
-  requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row],
+  requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row], rumours: [],
   window: { kind: "daily", key: "2025-01-02", start: "2025-01-02", end: "2025-01-02" },
   availableKeys: ["2025-01-02", "2024-12-29"],
 };
@@ -151,7 +151,7 @@ test("changing the date picker stays on the page until the reader submits it", a
     const page = await context.newPage();
     const current = `${web.origin}/preview/daily`;
     await visit(page, current);
-    const picker = page.getByRole("combobox", { name: "选择有融资的日期" });
+    const picker = page.getByRole("combobox", { name: "选择有融资或传闻的日期" });
     await picker.selectOption("2024-12-29");
     // Changing the selection used to start an asynchronous navigation.
     const unexpected = await page.waitForURL("**/preview/daily/2024-12-29", { timeout: 500 })

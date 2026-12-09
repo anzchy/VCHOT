@@ -6,6 +6,7 @@ import { publicSourceName } from "@aihot/backend/publication/rules";
 import { compositeCondition, listedCondition } from "@aihot/backend/publication/scope";
 import type { FundingBucket, FundingWindow, FundingWindowRow } from "../contract.ts";
 import { mergeFundingReports, type FundingReport } from "./merge.ts";
+import { mergeFundingRumours } from "./rumours.ts";
 import { fundingKey, fundingRange, type FundingWindowKind } from "../windows.ts";
 
 /** The category the table is built from (industry/taxonomy.ts). */
@@ -75,10 +76,27 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
           VALUES (${round!.id}, ${member.article_id}, ${member.revision}, ${member.date_only}, ${member.composite})`;
       }
     }
+    await tx`DELETE FROM funding_rumours`;
+    for (const { day, main, members, confirmationArticleId } of mergeFundingRumours(input, rounds)) {
+      await tx`INSERT INTO funding_rumours (primary_article_id, disclosed_on, confirmation_article_id)
+        VALUES (${main.article_id}, ${day}, ${confirmationArticleId})`;
+      for (const member of members) {
+        await tx`INSERT INTO funding_rumour_articles (rumour_id, article_id, revision, date_only, composite)
+          VALUES (${main.article_id}, ${member.article_id}, ${member.revision}, ${member.date_only}, ${member.composite})`;
+      }
+    }
     await tx`INSERT INTO funding_rebuild_state (applied) VALUES (${requested})
       ON CONFLICT (id) DO UPDATE SET applied = excluded.applied`;
     return { rows: rounds.length, skipped };
   });
+}
+
+// Both member tables stand in for m here. Missing publications fail the same guard.
+function memberIsCurrent(now: Date) {
+  return sql`EXISTS (
+    SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id JOIN articles a ON a.id = p.article_id
+    WHERE p.article_id = m.article_id AND p.revision = m.revision
+      AND m.date_only = ${dateOnly} AND m.composite = ${compositeCondition()} AND ${fundingArticleCondition(now)})`;
 }
 
 interface WindowRead {
@@ -86,6 +104,10 @@ interface WindowRead {
   opened: string;
   previous_day: string | null;
   options: string[];
+  rumours: Array<{
+    id: string; title: string; day: string; source_name: string; member_sources: string[];
+    confirmation_id: string | null; confirmation_day: string | null;
+  }>;
   selected: Array<{
     day: string; disclosed_at: string; title: string; summary: string | null; id: string; source_name: string;
     company_name: string; round_key: string; round_label: string; filter_bucket: FundingBucket; date_only: boolean;
@@ -106,25 +128,33 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
   const unit = { daily: "day", weekly: "week", monthly: "month" }[kind];
   const [result] = await sql<WindowRead[]>`
     WITH visible AS MATERIALIZED (
-      SELECT r.id, r.disclosed_on, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
+      SELECT r.id, r.primary_article_id, r.disclosed_on, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
       FROM funding_rounds r
       WHERE r.disclosed_on <= ${requestedDay}::date
         AND r.primary_article_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND m.article_id = r.primary_article_id)
         AND NOT EXISTS (
           SELECT 1 FROM funding_round_articles m
-          WHERE m.round_id = r.id AND NOT EXISTS (
-            SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id JOIN articles a ON a.id = p.article_id
-            WHERE p.article_id = m.article_id AND p.revision = m.revision
-              AND m.date_only = ${dateOnly} AND m.composite = ${compositeCondition()} AND ${fundingArticleCondition(now)}))
+          WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})
+    ), visible_rumours AS MATERIALIZED (
+      SELECT r.primary_article_id, r.confirmation_article_id, r.disclosed_on, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
+      FROM funding_rumours r
+      WHERE r.disclosed_on <= ${requestedDay}::date
+        AND EXISTS (SELECT 1 FROM funding_rumour_articles m WHERE m.rumour_id = r.primary_article_id AND m.article_id = r.primary_article_id)
+        AND NOT EXISTS (
+          SELECT 1 FROM funding_rumour_articles m
+          WHERE m.rumour_id = r.primary_article_id AND NOT ${memberIsCurrent(now)})
+    ), disclosure_days AS (
+      SELECT disclosed_on, bucket FROM visible
+      UNION ALL
+      SELECT disclosed_on, bucket FROM visible_rumours
     ), target AS (
       SELECT min(disclosed_on) AS first_day,
              coalesce(${requested?.start ?? null}::date, max(bucket),
                       date_trunc(${unit}, ${requestedDay}::date::timestamp)::date) AS opened
-      FROM visible
+      FROM disclosure_days
     ), populated AS (
-      -- Include guarded rumor disclosure dates in the window navigation when #25 introduces them.
-      SELECT bucket, max(disclosed_on) AS last_day FROM visible GROUP BY bucket
+      SELECT bucket, max(disclosed_on) AS last_day FROM disclosure_days GROUP BY bucket
     ), options AS (
       (SELECT bucket FROM populated, target WHERE bucket < opened ORDER BY bucket DESC LIMIT 15)
       UNION ALL
@@ -152,14 +182,31 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
       JOIN funding_round_articles main ON main.round_id = r.id AND main.article_id = r.primary_article_id
       JOIN publications p ON p.article_id = main.article_id
       JOIN sources s ON s.id = p.source_id
+    ), selected_rumours AS (
+      SELECT v.primary_article_id AS id, v.disclosed_on::text AS day, p.title, p.published_at, p.discovered_at,
+             main.date_only, s.name AS source_name,
+             confirmation.primary_article_id AS confirmation_id, confirmation.disclosed_on::text AS confirmation_day, ARRAY(
+               SELECT ss.name FROM funding_rumour_articles m
+               JOIN publications pp ON pp.article_id = m.article_id
+               JOIN sources ss ON ss.id = pp.source_id
+               WHERE m.rumour_id = v.primary_article_id ORDER BY ss.name, ss.id
+             ) AS member_sources
+      FROM visible_rumours v
+      JOIN target t ON v.bucket = t.opened
+      LEFT JOIN visible confirmation ON confirmation.primary_article_id = v.confirmation_article_id
+      JOIN funding_rumour_articles main ON main.rumour_id = v.primary_article_id AND main.article_id = v.primary_article_id
+      JOIN publications p ON p.article_id = main.article_id
+      JOIN sources s ON s.id = p.source_id
     )
     SELECT first_day::text, opened::text,
            (SELECT last_day::text FROM populated WHERE bucket < opened ORDER BY bucket DESC LIMIT 1) AS previous_day,
            ARRAY(SELECT bucket::text FROM options ORDER BY bucket DESC) AS options,
-           coalesce((SELECT jsonb_agg(selected ORDER BY day DESC, date_only, disclosed_at DESC, discovered_at DESC, id) FROM selected), '[]'::jsonb) AS selected
+           coalesce((SELECT jsonb_agg(selected ORDER BY day DESC, date_only, disclosed_at DESC, discovered_at DESC, id) FROM selected), '[]'::jsonb) AS selected,
+           coalesce((SELECT jsonb_agg(selected_rumours ORDER BY day DESC, date_only, published_at DESC, discovered_at DESC, id)
+                     FROM selected_rumours), '[]'::jsonb) AS rumours
     FROM target`;
 
-  const { first_day: firstDay, opened, previous_day: previousDisclosureDay, options, selected } = result!;
+  const { first_day: firstDay, opened, previous_day: previousDisclosureDay, options, selected, rumours: selectedRumours } = result!;
   const earliest = fundingKey(kind, firstDay ?? requestedDay);
   if (key !== undefined && key < earliest) return null;
 
@@ -178,8 +225,15 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
       publishers: [...new Set([source, ...r.member_sources.map(publicSourceName)])],
     };
   });
+  const rumours = selectedRumours.map((r) => ({
+    id: r.id, title: r.title, disclosedOn: r.day,
+    publishers: [...new Set([r.source_name, ...r.member_sources].map(publicSourceName))],
+    confirmation: r.confirmation_id && r.confirmation_day ? { id: r.confirmation_id, disclosedOn: r.confirmation_day } : null,
+  }));
+  const day = [rows[0]?.disclosedOn, rumours[0]?.disclosedOn]
+    .reduce<string | null>((latest, date) => date && (!latest || date > latest) ? date : latest, null);
   return {
-    requestedDay, day: selected[0]?.day ?? null, previousDisclosureDay, window: { kind, key: resolved, start, end },
-    availableKeys: options.map((date) => fundingKey(kind, date)), count: rows.length, rows,
+    requestedDay, day, previousDisclosureDay, window: { kind, key: resolved, start, end },
+    availableKeys: options.map((date) => fundingKey(kind, date)), count: rows.length, rows, rumours,
   };
 }
