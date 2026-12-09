@@ -774,6 +774,7 @@ test("investment connectors preserve trade-name endings and do not hide acquisit
   const ji = await publish("“南湾资本”完成对青及的战略投资", nextDay + "T07:00:00Z");
   const legal = await publish("“南湾资本”完成对北京居然之家投资控股集团有限公司的战略投资", nextDay + "T07:10:00Z");
   const combined = await publish("“中国信达控股有限公司”完成对独立对照科技的B轮和战略投资", nextDay + "T07:20:00Z");
+  const quotedTradeName = await publish("“南湾资本”完成对「远洋并购和」的战略投资", nextDay + "T07:30:00Z");
   const before = (await rebuildFundingRounds()).skipped;
 
   const rejected = [
@@ -789,6 +790,8 @@ test("investment connectors preserve trade-name endings and do not hide acquisit
     "“南湾资本”完成对「星河科技」的并购整合与战略投资",
     "“南湾资本”完成对新基金认缴出资及财务投资",
     "“南湾资本”完成对「新基金」的认缴出资及财务投资",
+    "“南湾资本”完成对星河科技股份受让登记和战略投资",
+    "“南湾资本”完成对「星河科技」的并购审查以及战略投资",
     "“南湾资本”完成对等数个项目的投资",
     "“南湾资本”完成对某机器人公司的战略投资",
   ];
@@ -810,6 +813,7 @@ test("investment connectors preserve trade-name endings and do not hide acquisit
       [ji, { company: "青及", roundKey: "战略", publishers: ["虚构创投报"] }],
       [legal, { company: "北京居然之家投资控股集团有限公司", roundKey: "战略", publishers: ["虚构创投报"] }],
       [combined, { company: "独立对照科技", roundKey: "战略", publishers: ["虚构创投报"] }],
+      [quotedTradeName, { company: "远洋并购和", roundKey: "战略", publishers: ["虚构创投报"] }],
     ]),
     links: [{ id: pending, confirmation: { id: main, disclosedOn: nextDay } }],
   });
