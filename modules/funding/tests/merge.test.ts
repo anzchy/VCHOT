@@ -905,3 +905,40 @@ test("the scoped investor object survives a summary-derived stage and an initial
   assert.deepEqual(new Map((await daily()).rows.map(({ id, company, roundKey, amount, investors }) =>
     [id, { company, roundKey, amount, investors }])), expected);
 });
+
+test("an independently described shorter issuer cannot corroborate the title's longer legal name", async () => {
+  const day = "2026-01-04";
+  const expected = new Map();
+  for (const [i, [verb, reverse, evidence]] of [
+    ["宣布", false, "same-round-other"],
+    ["公布", true, "different-round-other"],
+    ["披露", true, "different-round-only"],
+  ].entries()) {
+    const base = `岩衡${i}（南通）材料有限公司`;
+    const full = "今日" + base;
+    const lead = evidence === "different-round-only" ? "" : full + "专注新材料。";
+    const unrelated = base + "完成" + (evidence === "same-round-other" ? "B" : "A") + "轮融资。";
+    const token = (hour: string) => day + "T" + hour + ":00:00Z";
+    const long = await publish({ at: token(reverse ? "02" : "01"),
+      title: full + verb + "：完成3亿元B轮融资", summary: lead + unrelated });
+    const short = await publish({ at: token(reverse ? "01" : "02"), source: 2,
+      title: base + "完成4亿元B轮融资", summary: "本轮由松浦创投领投。" });
+    const boundary = await publish({ at: token("03"), source: 1,
+      title: "今日：" + base + "完成B轮融资", summary: "本轮由松浦创投领投。" });
+    const matched = await publish({ at: token("04"), source: 1,
+      title: "今日" + base + "完成B轮融资", summary: base + "完成B轮融资。" });
+    expected.set(long, { company: full.normalize("NFKC"), amount: "3亿元", disclosures: [],
+      investors: [], members: [long] });
+    expected.set(short, { company: base.normalize("NFKC"), amount: "4亿元", disclosures: [],
+      investors: ["松浦创投"], members: [short, boundary, matched].sort() });
+  }
+  await rebuildFundingRounds();
+  const members = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  const answer = await daily();
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, amount, amountDisclosures, investors }) => [id, {
+    company, amount, disclosures: amountDisclosures, investors,
+    members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
+  }])), expected);
+});
