@@ -430,16 +430,20 @@ function directedCapitalEvidence(summary: string, recipient: string, roundKey: s
     }
     const quote = COMPANY_QUOTE.exec(clause);
     const legal = CAPITAL_LEGAL_SUBJECT.exec(clause);
+    const legalName = legal?.[1];
+    const explicitLegalName = legalName !== undefined && names.has(nameKey(legalName));
     const afterLegal = legal ? clause.slice(legal[0].length).trim() : "";
-    if (legal && [afterLegal, clauses[index + 1] ?? ""]
+    // Relationship evidence can veto this introduction's inferred name, before it becomes the active subject.
+    const sameIntroduction = !explicitLegalName && legalName?.endsWith("股份有限公司")
+      && priorIndustryName && COMPANY_BACKGROUND.test(afterLegal)
+      && (nameKey(legalName) === priorIndustryName || nameKey(legalName.replace(LEGAL_REGION_PREFIX, "")) === priorIndustryName);
+    if (sameIntroduction && [afterLegal, clauses[index + 1] ?? ""]
       .some((description) => description.split(/(?:且|但|并)(?=与|同|和|为|系|是|并?非)/).some((part) => DISTINCT_SUBJECT.test(part)))) {
       own = false;
       continue;
     }
     // An inferred name applies to this introduction alone. Only explicit aliases are remembered.
-    const sameIntroduction = legal?.[1]?.endsWith("股份有限公司") && priorIndustryName && COMPANY_BACKGROUND.test(afterLegal)
-      && (nameKey(legal[1]) === priorIndustryName || nameKey(legal[1].replace(LEGAL_REGION_PREFIX, "")) === priorIndustryName);
-    const statedName = legal?.[1] && (sameIntroduction || names.has(nameKey(legal[1]))) ? legal[0]
+    const statedName = legal && (sameIntroduction || explicitLegalName) ? legal[0]
       : quote?.index === 0 && names.has(nameKey((quote[1] ?? quote[2])!)) ? quote[0] : recipient;
     const afterName = clause.startsWith(statedName) ? clause.slice(statedName.length).trim() : undefined;
     if (afterName !== undefined && (!afterName || /^[（(:：]/.test(afterName) || COMPANY_BACKGROUND.test(afterName)
