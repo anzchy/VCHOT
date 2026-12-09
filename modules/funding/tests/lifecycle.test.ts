@@ -670,3 +670,97 @@ test("funding health preserves the timestamp of a publication newer than the app
   await rebuildFundingRounds();
   assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
 });
+
+test("funding health follows the source change from isolation commit through retry and rebuild", async (t) => {
+  const sourceId = "test-funding-health-isolation";
+  const day = "2025-08-27";
+  const { articleId } = await fixture("health-isolation", day, "funding", sourceId);
+  const unrelated = await fixture("health-policy-isolation", day, "policy", "health-policy-isolation");
+  await rebuildFundingRounds();
+
+  async function changeSource(id: string, participation_mode: "editorial" | "isolated") {
+    const [source] = await sql<{ updated_at: Date }[]>`SELECT updated_at FROM sources WHERE id = ${id}`;
+    await updateSource(id, { patch: { participation_mode }, version: source!.updated_at.toISOString() }, "test");
+  }
+
+  await changeSource(unrelated.sourceId, "isolated");
+  await changeSource(sourceId, "editorial");
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, null, "unrelated and unchanged inputs leave the time empty");
+  const before = Date.now();
+  await changeSource(sourceId, "isolated");
+  const after = Date.now();
+  const [queued] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+  assert.equal(queued?.status, "queued");
+  assert.ok(!(await readDaily()).rows.some(row => row.id === articleId), "the source commit already changed what readers can see");
+  const oldest = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(oldest, "the source commit is pending before the worker starts");
+  assert.ok(Date.parse(oldest) >= before - 1 && Date.parse(oldest) <= after);
+
+  let renderOldest: (() => Promise<string | undefined>) | undefined;
+  if (process.env.FUNDING_TEST_SSR) {
+    const { startWebServer } = await import("../../../apps/web/tests/web-server.ts");
+    const { load } = await import("cheerio");
+    await app.ready();
+    const web = await startWebServer(app.server);
+    t.after(() => web.stop());
+    renderOldest = async () => {
+      const response = await fetch(`${web.origin}/admin/runs`, { headers: { cookie: adminCookie! } });
+      assert.equal(response.status, 200, web.logs());
+      const $ = load(await response.text());
+      return $("dt").filter((_, el) => $(el).text() === "最旧未处理变化").next().find("time").attr("datetime");
+    };
+    assert.equal(await renderOldest(), oldest);
+  }
+
+  await rebuildFundingRounds();
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, oldest, "a separate rebuild cannot consume an unprojected source");
+
+  const boss = await getBoss();
+  await sql.unsafe(`CREATE FUNCTION fail_funding_source_projection() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.source_id = 'test-funding-health-isolation' THEN RAISE EXCEPTION 'fixture source projection failure'; END IF;
+    RETURN NEW; END $$`);
+  await sql.unsafe(`CREATE TRIGGER fail_funding_source_projection BEFORE UPDATE ON publications
+    FOR EACH ROW EXECUTE FUNCTION fail_funding_source_projection()`);
+  await registerPublicationJobs(boss);
+  let worker = true;
+  t.after(async () => { if (worker) await boss.offWork(QUEUES.republishSource, { wait: true }); });
+  try {
+    await pollFor(async () => {
+      const [job] = await sql`SELECT id FROM pgboss.job
+        WHERE name = ${QUEUES.republishSource} AND data->>'sourceId' = ${sourceId} AND state = 'retry'`;
+      return job;
+    }, "the source batch to fail and be held for retry", 12_000);
+    await rebuildFundingRounds();
+    assert.equal((await readFundingHealth()).oldestPendingChangeAt, oldest);
+  } finally {
+    await sql`DROP TRIGGER fail_funding_source_projection ON publications`;
+    await sql`DROP FUNCTION fail_funding_source_projection()`;
+  }
+  await sql`UPDATE pgboss.job SET start_after = now() WHERE name = ${QUEUES.republishSource}
+    AND data->>'sourceId' = ${sourceId} AND state = 'retry'`;
+  await pollFor(async () => {
+    const [row] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+    return row?.status === "done";
+  }, "the successful source projection retry", 12_000);
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, oldest, "the projection hands off the original timestamp");
+  if (renderOldest) assert.equal(await renderOldest(), oldest);
+  await boss.offWork(QUEUES.republishSource, { wait: true });
+  worker = false;
+
+  await changeSource(sourceId, "editorial");
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, oldest);
+  await rebuildFundingRounds();
+  const later = (await readFundingHealth()).oldestPendingChangeAt;
+  assert.ok(later && Date.parse(later) > Date.parse(oldest), "only the projected source request is cleared");
+  await registerPublicationJobs(boss);
+  worker = true;
+  await pollFor(async () => {
+    const [row] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+    return row?.status === "done";
+  }, "the later restoration to finish projecting", 12_000);
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, later);
+  await rebuildFundingRounds();
+  assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
+  assert.ok((await readDaily()).rows.some(row => row.id === articleId));
+  if (renderOldest) assert.equal(await renderOldest(), undefined);
+});
