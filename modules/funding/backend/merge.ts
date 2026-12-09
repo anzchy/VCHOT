@@ -262,11 +262,13 @@ export function readLabel(title: string, summary: string, company?: string, rumo
   return { display: leadRuns[0]!.display, key: leadRuns[0]!.keys[0]! };
 }
 
-const PENDING = /(?:正在|正|或(?=拟))?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟(?:议)?|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近|(?:尚未|未|没有)(?=\s*(?:正式|宣布|成功|顺利)?(?:完成|获)))/;
+const PENDING = /(?:正在|正|或(?=拟))?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟(?:议)?|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近|(?:尚未|未能|未|没有)(?=\s*(?:正式|宣布|成功|顺利)?(?:完成|获)))/;
 /** A source word opening the deal clause. A bare 传 only before a latin name within a few characters (传OpenAI, 传国防科技新贵Anduril; 传音 stays a name). */
 const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透露)?|据报道|报道称|据传|传闻|传(?=[^，,\s完获融轮]{0,8}[A-Za-z]{2}))[，,：:\s]*/;
 const NEGATIVE = /(?:融资|投资|交易|增资|募资|上市|IPO)[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|告吹|泡汤|撤销|取消|终止|叫停|破裂|生变|失败|流产|暂停|拦路虎|难以到位|砍掉|暴雷)|(?:遇阻|受阻|搁浅|告吹|叫停|破裂|生变|推迟)[^，,。；;]{0,4}(?:融资|投资|交易|增资|上市|IPO)|下调[^，,。；;]{0,6}融资(?:目标|规模|额)/;
 const INCOMPLETE_DEAL = /(?:融资|募资|增资|交易)\s*(?:手续|工作|事宜)?\s*(?:尚未|未能|未|没有)\s*(?:正式|成功|顺利)?(?:完成|交割|落地)/;
+const FAILED_COMPLETION = /未能\s*(?:正式|成功|顺利)?(?:完成|交割|获得?)/;
+const FINANCING_STATUS = /^(?:(?:本|该)(?:轮|次))?(?:融资|募资|增资|交易)(?:谈判|洽谈|磋商|工作|手续)?/;
 const ONGOING_DEAL = /(?:仍在|继续|正在|仍然在)\s*(?:洽谈|谈判|磋商|商谈)/;
 const UNNAMED_SUBJECT = /^(?:(?:后来|随后|目前|近日|此前|其后|之后)\s*)*(?:$|(?:其|他|她|它|公司|该公司|本公司|项目|本轮|该轮)(?:$|[再又也就])|(?:[0-9.一二两三四五六七八九十百千万亿]+)(?:年|月|家|笔|轮|元|融资|$))/;
 
@@ -288,12 +290,17 @@ const FINANCE_COLUMN = /^(?:融资|投融资|融资(?:快讯|动态|速递|观�
 const FUNDING_COUNT_LEAD = /^(?:近|过去)?\s*[0-9一二两三四五六七八九十]+\s*(?:年|个月|月|周)(?:内|间)?\s*(?:连|已|完成|拿下|融|获)/;
 const ANONYMOUS_DESCRIPTION = /(?:一家|的)([\p{Script=Han}]{2,12}?)(?:公司|企业|初创)/u;
 
+// Match time modifiers in the predicate lead. A time word inside a company name is not a historical cue.
+const PAST_FINANCING_LEAD = /(?:^|[」”")\s])(?:此前|先前|早前|此前曾|曾经|曾)(?=\s*(?:已|于|宣布|正式|$))|(?:此前|先前|早前|去年|前年|往年|曾经|曾)(?:\s*(?:已(?:经)?|于|宣布|正式|成功|顺利))*\s*$/;
+
 function independentFinancing(clause: string) {
   if (negativeProgress(clause)) return null;
   const done = doneIn(clause);
   if (!done || done.index === 0 || pendingMatches(clause, done, "").some((match) => match.index < done.index)) return null;
   if (!DIRECT_FINANCING_OBJECT.test(clause.slice(done.index + done[0].length))) return null;
-  const subject = leadSubjectName(clause.slice(0, done.index));
+  const lead = clause.slice(0, done.index);
+  if (PAST_FINANCING_LEAD.test(lead)) return null;
+  const subject = leadSubjectName(lead);
   return subject.length >= 2 && !UNNAMED_SUBJECT.test(subject) ? { subject, done } : null;
 }
 
@@ -323,14 +330,15 @@ function dealClause(title: string, summary = ""): string {
       && !UNNAMED_SUBJECT.test(previous) && LEADING_NI_NAME_END.test(previous)) {
     return previous + " " + first;
   }
-  if (negativeProgress(first) || FUNDING_COUNT_LEAD.test(first)) {
+  const next = clauses[index + 1];
+  const unfinished = INCOMPLETE_DEAL.test(first) || FAILED_COMPLETION.test(first);
+  const closed = unfinished && next && FINANCING_STATUS.test(next) && NEGATIVE.test(next);
+  const ongoing = unfinished && next && ONGOING_DEAL.exec(next)?.index === 0;
+  if (negativeProgress(first) || closed || ongoing || FUNDING_COUNT_LEAD.test(first)) {
     const named = clauses.slice(index + 1).find((clause) => independentFinancing(clause));
     if (named) return named;
     if (FUNDING_COUNT_LEAD.test(first)) return namedSummaryDeal(text, summary) ?? first;
-    const next = clauses[index + 1];
-    if (next && INCOMPLETE_DEAL.test(first) && !NEGATIVE.test(first) && ONGOING_DEAL.exec(next)?.index === 0) {
-      return first + " " + next;
-    }
+    if (closed || (ongoing && !NEGATIVE.test(first))) return first + " " + next;
   }
   return first;
 }
