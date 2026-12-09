@@ -953,7 +953,7 @@ function isPendingInvestor(rest: string) {
 }
 
 // Consume the publication action and its separators before the company-suffix descriptor rule.
-const PUBLICATION_ACTION_TAIL = /\s*:?\s*(?:(?:已(?:经)?|正式|近日)\s*)*公布\s*:?\s*$/;
+const PUBLICATION_ACTION_TAIL = /\s*:?\s*(?:(?:已(?:经)?|正式|近日)\s*)*(?:公布|宣布|披露)\s*:?\s*$/;
 const COMPLETED_ACTION_TAIL = new RegExp(PUBLICATION_ACTION_TAIL.source + "|\\s*:\\s*$");
 
 function cleanCompanyName(candidate: string) {
