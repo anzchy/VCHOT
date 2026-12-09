@@ -9,7 +9,9 @@ const PREVIEWER = "funding-previewer=yes";
 const row: FundingWindow["rows"][number] = {
   id: "window-test", title: "星河公司完成融资", company: "星河公司", summary: null,
   disclosedOn: "2025-01-02", publishedAt: "2025-01-02T01:00:00Z", dateOnly: false, source: { name: "窗口测试源" },
-  roundLabel: "未标注", roundKey: "未标注", filterBucket: "未标注", publishers: ["窗口测试源"], amount: null, amountTier: null, amountDisclosures: [], investors: [], supplementedOn: null, sectors: [],
+  roundLabel: "A轮", roundKey: "A", filterBucket: "A轮", publishers: ["窗口测试源", "补充测试源"], amount: "2亿元", amountTier: "exact",
+  amountDisclosures: [{ articleId: "window-test", publisher: "窗口测试源", amount: "2亿元" }, { articleId: "window-other", publisher: "补充测试源", amount: "3亿元" }],
+  investors: [], supplementedOn: null, sectors: ["半导体"],
 };
 const daily: FundingWindow = {
   requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row],
@@ -22,6 +24,7 @@ const weekly: FundingWindow = {
     {
       ...row, id: "window-older", company: "溪湾装备", title: "溪湾装备完成融资",
       dateOnly: true, disclosedOn: "2024-12-31", publishedAt: "2024-12-30T16:00:00Z",
+      roundLabel: "B轮", roundKey: "B", filterBucket: "B轮", sectors: ["人工智能"],
     },
   ], window: { kind: "weekly", key: "2025-W01", start: "2024-12-30", end: "2025-01-05" },
   availableKeys: ["2025-W01", "2024-W52"],
@@ -30,6 +33,7 @@ const monthly: FundingWindow = {
   ...daily, window: { kind: "monthly", key: "2025-01", start: "2025-01-01", end: "2025-01-31" },
   availableKeys: ["2025-01", "2024-12"],
 };
+let weeklyQuery = new URLSearchParams();
 const api = fakeApi((url, res, req) => {
   if (url.pathname === "/api/site/reports/daily") return { kind: "daily", items: [] };
   if (url.pathname === "/api/admin/preview" || url.pathname.startsWith("/api/funding/")) {
@@ -43,7 +47,14 @@ const api = fakeApi((url, res, req) => {
         return { ...daily, day: null, count: 0, rows: [], window: { kind: "daily", key, start: key, end: key } };
       }
     }
-    if (url.pathname === "/api/funding/weekly" && (key === null || key === weekly.window.key)) return weekly;
+    if (url.pathname === "/api/funding/weekly" && (key === null || key === weekly.window.key)) {
+      weeklyQuery = url.searchParams;
+      const rounds = url.searchParams.get("round")?.split(",");
+      const sectors = url.searchParams.get("sector")?.split(",");
+      const rows = weekly.rows.filter((row) => (!rounds || rounds.includes(row.filterBucket))
+        && (!sectors || row.sectors.some((sector) => sectors.includes(sector))));
+      return { ...weekly, rows, filteredCount: rows.length };
+    }
     if (url.pathname === "/api/funding/monthly" && (key === null || key === monthly.window.key)) return monthly;
     if (url.pathname === "/api/funding/weekly" && key === "2025-W02") {
       return {
@@ -185,10 +196,10 @@ test("date-only disclosures in a week each show their own Beijing date", async (
   const res = await get("/preview/weekly/2025-W01", PREVIEWER);
   assert.equal(res.status, 200, web.logs());
   const $ = cheerio.load(await res.text());
-  assert.deepEqual($("main time").map((_, time) => $(time).attr("datetime")).get(), ["2025-01-02", "2024-12-31"]);
+  assert.deepEqual($("main table time").map((_, time) => $(time).attr("datetime")).get(), ["2025-01-02", "2024-12-31"]);
 });
 
-test("the funding table uses the desktop content width and scrolls within its region on phones", async () => {
+test("the funding table fills its desktop reading column and gives way to cards on phones", async () => {
   const browser = await chromium.launch({ channel: "chromium" });
   try {
     const context = await browser.newContext();
@@ -216,9 +227,61 @@ test("the funding table uses the desktop content width and scrolls within its re
     }
 
     await page.setViewportSize({ width: 320, height: 900 });
-    const phone = await dimensions();
-    assert.ok(phone.scroll > phone.table, "the phone can scroll to the later columns");
-    assert.ok(phone.page <= 320, "the table does not make the phone page scroll sideways");
+    assert.equal(await table.isVisible(), false);
+    await page.getByRole("button", { name: "星河公司", exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  } finally {
+    await browser.close();
+  }
+});
+
+test("filter addresses restore selections, silently drop invalid values, and keep navigation and the window total", async () => {
+  const query = new URLSearchParams({ round: "A轮,B轮,invalid", sector: "半导体,新材料,invalid" });
+  query.append("round", "C轮及以后");
+  const res = await get(`/preview/weekly/2025-W01?${query}`, PREVIEWER);
+  assert.equal(res.status, 200, web.logs());
+  const $ = cheerio.load(await res.text());
+  assert.equal(weeklyQuery.get("round"), "A轮,B轮");
+  assert.equal(weeklyQuery.get("sector"), "半导体,新材料");
+  assert.deepEqual($('input[name="round"][checked]').map((_, node) => $(node).val()).get(), ["A轮", "B轮"]);
+  assert.deepEqual($('input[name="sector"][checked]').map((_, node) => $(node).val()).get(), ["半导体", "新材料"]);
+  assert.match($("main").text(), /2 笔融资/);
+  assert.match($("main").text(), /筛选后 1 笔/);
+  assert.match($("table tbody").text(), /星河公司/);
+  assert.doesNotMatch($("table tbody").text(), /溪湾装备/);
+  assert.match(res.headers.get("x-robots-tag") ?? "", /noindex/);
+  assert.equal(new URL($('link[rel="canonical"]').attr("href")!).search, "");
+  const older = new URL($('main a').filter((_, node) => $(node).text() === "上一个").attr("href")!, web.origin);
+  assert.equal(older.pathname, "/preview/weekly/2024-W52");
+  assert.equal(older.searchParams.get("round"), "A轮,B轮");
+  assert.equal(older.searchParams.get("sector"), "半导体,新材料");
+});
+
+test("phone funding details open by keyboard and return focus after Escape or close", async () => {
+  const browser = await chromium.launch({ channel: "chromium" });
+  try {
+    const context = await browser.newContext({ viewport: { width: 320, height: 760 } });
+    await context.addCookies([{ url: web.origin, name: "funding-previewer", value: "yes" }]);
+    const page = await context.newPage();
+    await visit(page, `${web.origin}/preview/daily`);
+    const company = page.getByRole("button", { name: "星河公司", exact: true });
+    await company.focus();
+    await page.keyboard.press("Enter");
+    const sheet = page.getByRole("dialog", { name: "星河公司" });
+    await sheet.getByRole("link", { name: "查看确认报道" }).waitFor();
+    const focused = await sheet.evaluate((element) => element.contains(document.activeElement));
+    assert.equal(focused, true);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+    assert.equal(await company.evaluate((element) => element === document.activeElement), true);
+
+    const sources = page.getByRole("button", { name: "2 家报道", exact: true });
+    await sources.focus();
+    await page.keyboard.press("Space");
+    await sheet.getByText("补充测试源", { exact: true }).waitFor();
+    await sheet.getByRole("button", { name: "关闭", exact: true }).click();
+    await sheet.waitFor({ state: "hidden" });
+    assert.equal(await sources.evaluate((element) => element === document.activeElement), true);
   } finally {
     await browser.close();
   }

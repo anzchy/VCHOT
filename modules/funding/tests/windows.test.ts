@@ -65,19 +65,48 @@ async function fundingArticles(t: TestContext) {
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
             VALUES (${source}, '窗口测试源', 'rss', 'T2', 'editorial', '2100-01-01')`;
   t.after(async () => { await sql`UPDATE sources SET participation_mode = 'isolated' WHERE id = ${source}`; });
-  async function article(name: string, at: string, title = `${name}完成天使轮融资`) {
+  async function article(name: string, at: string, title = `${name}完成天使轮融资`, tags: string[] = []) {
     const { articleId } = await upsertMaterial({
       sourceId: source, url: `https://example.com/funding-windows-${T}-${name}`, title,
       bodyText: "正文", bodyHtml: "<p>正文</p>", bodyStatus: "ok", via: "fetch",
       publishedAt: new Date(at), discoveredAt: new Date(at),
     });
-    await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected)
-              VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, '摘要', '理由', 60, false)`;
+    await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected, tags)
+              VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, '摘要', '理由', 60, false, ${tags})`;
     await publishArticle(articleId);
     return articleId;
   }
   return article;
 }
+
+test("funding filters match any selected value within each group and keep the full window totals", async (t) => {
+  const article = await fundingArticles(t);
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2025-01-06T00:00:00Z") });
+  const first = await article("澄湾科技", "2025-01-02T04:00:00Z", "澄湾科技完成A轮融资", ["半导体"]);
+  const second = await article("春屿科技", "2025-01-02T03:00:00Z", "春屿科技完成B轮融资", ["人工智能"]);
+  await article("青浦科技", "2025-01-02T02:00:00Z", "青浦科技完成B轮融资", ["新材料"]);
+  await article("柏湖科技", "2025-01-02T01:00:00Z", "柏湖科技完成C轮融资", ["半导体"]);
+  await article("松山科技", "2024-12-28T01:00:00Z");
+  await rebuildFundingRounds();
+
+  for (const path of ["daily", "weekly", "monthly"]) {
+    const query = new URLSearchParams({ round: "A轮,B轮", sector: "半导体,人工智能" });
+    query.append("round", "bad");
+    const plain = (await get(path)).json();
+    const response = await get(`${path}?${query}`);
+    assert.equal(response.statusCode, 200, response.body);
+    const { rows, filteredCount, ...window } = response.json();
+    const { rows: full, filteredCount: _count, ...fullWindow } = plain;
+    assert.equal(full.length, 4, path);
+    assert.deepEqual(window, fullWindow, "filters do not change the window, its total or navigation");
+    assert.deepEqual(rows.map((row: { id: string }) => row.id), [first, second], path);
+    assert.equal(filteredCount, 2);
+  }
+  for (const query of ["round=bogus", "sector=bogus", "round=A%E8%BD%AE,bogus", "sector=A%E8%BD%AE", "round=%00"]) {
+    assert.equal((await get(`daily?${query}`, {})).statusCode, 401, query);
+    assert.equal((await get(`daily?${query}`)).statusCode, 400, query);
+  }
+});
 
 test("windows, navigation and their ETag follow the guarded disclosure days", async (t) => {
   const article = await fundingArticles(t);
