@@ -191,7 +191,13 @@ function leadBrand(name: string) {
     .replace(/(?:科技|控股)$/, "");
 }
 
-function summaryLead(summary: string, company?: string, day?: string): string {
+function summaryFinancing(clause: string, summary: string, day?: string, referenceIssuer?: string) {
+  // Only the opening summary clause can refer back to the title without an intervening subject.
+  const first = nfkc(summary).split(/[，,。；;]/, 1)[0]?.trim();
+  return independentFinancing(clause, summary, day, clause === first ? referenceIssuer : undefined);
+}
+
+function summaryLead(summary: string, company?: string, day?: string, referenceIssuer?: string): string {
   const lead = nfkc(summary).split(/[。；;]/)[0] ?? "";
   if (!company) return lead;
   const names = new Set(namesOf(company, summary));
@@ -209,7 +215,7 @@ function summaryLead(summary: string, company?: string, day?: string): string {
       own = false;
       continue;
     }
-    const financing = independentFinancing(disclosed, summary, day);
+    const financing = summaryFinancing(disclosed, summary, day, referenceIssuer);
     const participation = financing?.investorObject ? null : /(?:参与|领投|跟投|参投)/.exec(disclosed);
     const recipient = participation && investeeAfterVerb(disclosed.slice(participation.index + participation[0].length));
     if (recipient) {
@@ -244,11 +250,12 @@ function summaryLead(summary: string, company?: string, day?: string): string {
 export function readLabel(title: string, summary: string, company?: string, rumour = false, day?: string): RoundLabel {
   const { text, stageText = text, lastHeadline } = selectDeal(nfkc(title), summary, day);
   const deal = stageText;
-  const summaryClauses = summaryLead(summary, company, day).split(/[，,]/).map((clause) =>
-    ({ clause, event: independentFinancing(clause, summary, day) }));
+  const titleRuns = labelRuns(deal, !rumour);
+  const referenceIssuer = !rumour && titleRuns.length ? company : undefined;
+  const summaryClauses = summaryLead(summary, company, day, referenceIssuer).split(/[，,]/).map((clause) =>
+    ({ clause, event: summaryFinancing(clause, summary, day, referenceIssuer) }));
   const lead = summaryClauses.map(({ clause, event }) => event?.stageText ?? clause).join("，");
   const leadAnnounces = !LOOKING_BACK.test(lead);
-  const titleRuns = labelRuns(deal, !rumour);
   const titleKeys = titleRuns.flatMap((r) => r.keys);
   const leadRuns = leadAnnounces ? labelRuns(lead, !rumour) : [];
   const leadKeys = leadRuns.flatMap((r) => r.keys);
@@ -286,7 +293,8 @@ export function readLabel(title: string, summary: string, company?: string, rumo
   // 新一轮 in the title says the source does not know the stage; the summary is not asked.
   if (/新一?轮/.test(deal)) return { display: "新一轮", key: "未标注" };
   if (!leadRuns.length) return { display: "未标注", key: "未标注" };
-  return { display: leadRuns[0]!.display, key: leadRuns[0]!.keys[0]! };
+  const key = leadKeys[0]!;
+  return { display: leadRuns[0]!.display, key, ...objectFields(key) };
 }
 
 const PENDING = /(?:正在|正|或(?=拟))?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟(?:议)?|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近|(?:尚未|未能|未|没有)(?=\s*(?:正式|宣布|成功|顺利)?(?:完成|获)))/;
@@ -337,7 +345,7 @@ function historicalFinancingLead(lead: string, subject: string, summary: string,
     part.startsWith(subject) && /^\s*(?:公布|披露|宣布|表示|获|完成|\(|:|$)/.test(part.slice(subject.length)));
 }
 
-function independentFinancing(clause: string, summary = "", day?: string) {
+function independentFinancing(clause: string, summary = "", day?: string, referenceIssuer?: string) {
   if (negativeProgress(clause)) return null;
   const done = doneIn(clause);
   if (!done || done.index === 0 || pendingMatches(clause, done, "").some((match) => match.index < done.index)) return null;
@@ -347,7 +355,8 @@ function independentFinancing(clause: string, summary = "", day?: string) {
   const object = tail.slice(modifier?.[0].length ?? 0);
   if (!DIRECT_FINANCING_OBJECT.test(object)) return null;
   const lead = clause.slice(0, done.index).replace(COMPLETED_ACTION_TAIL, "");
-  const subject = leadSubjectName(lead);
+  const named = leadSubjectName(lead);
+  const subject = modifier && named === "该公司" && referenceIssuer ? referenceIssuer : named;
   if (historicalFinancingLead(lead, subject, summary, day)) return null;
   if (subject.length < 2 || UNNAMED_SUBJECT.test(subject)) return null;
   const investorObject: InvestorObjectEvidence | undefined = modifier ? {
