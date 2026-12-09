@@ -720,6 +720,14 @@ test("investor-qualified financing distinguishes completed roundups from current
     await publish({ title, at, composite: title.includes("月报"),
       summary: title.includes("月报") ? "曲屿光电完成A轮融资。青湾材料本轮由岑沚创投领投。" : "两笔融资分别公告。" });
   }
+  for (const investor of ["Vireo:Capital", "Vireo：Capital"]) {
+    const qualified = `栖屿材料获得由${investor}领投的B轮融资`;
+    const plain = "榛湾光电完成A轮融资";
+    for (const deals of [[plain, qualified], [qualified, plain]]) {
+      await publish({ title: "硬件月报｜" + deals.join("；"), at, composite: true,
+        summary: `榛湾光电完成A轮融资。栖屿材料本轮由${investor}领投。` });
+    }
+  }
   const planned = await publish({ at, composite: true,
     title: "硬件月报｜朔谷医药完成A轮融资；远浦生物拟获得由岑沚创投领投的B轮融资",
     summary: "本轮由青溪资本领投。远浦生物拟由岑沚创投领投。" });
