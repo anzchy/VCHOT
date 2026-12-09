@@ -454,6 +454,7 @@ function isListingPlan(title: string, body: string): boolean {
 
 const DIGEST_HEADING = /(?:周报|月报|周刊|投融资报告)(?=\s*(?:vol\.?\s*\d+|第\d+[周期]|[\]】〕〗|｜丨:：]|$))/i;
 const MARKET_TOTAL = /(?:发生|共计|合计|统计|披露)\s*(?:股权)?(?:投?融资(?:事件)?\s*\d+\s*(?:起|笔|宗|件|个)|\d+\s*(?:起|笔|宗|件)\s*(?:股权)?(?:投?融资|交易))|(?:多|数|\d+)\s*(?:起|笔|宗)[^，,；;。|｜丨/]{0,18}(?:投?融资事件|交易)/;
+const MARKET_DIGEST_LEAD = /^(?:本周|上周|本月|上月|本季度|上季度)[，,\s]*(?:共|累计)?(?:披露|发生|统计)\s*(?:(?:股权)?投?融资(?:事件)?\s*(?:\d+|多|数)\s*(?:起|笔|宗|件|个)|(?:\d+|多|数)\s*(?:起|笔|宗|件)\s*(?:股权)?(?:投?融资|交易))/;
 const DIGEST_EVENT = /(?:完成|获得|获|拿下)[^，,；;。|｜丨/]{0,28}(?:融资|募资)|(?:收购|并购)[^，,；;。|｜丨/]{2,}|(?:拟设|设立)[^，,；;。|｜丨/]*基金/;
 
 function distinctDigestEvents(text: string) {
@@ -466,7 +467,7 @@ function distinctDigestEvents(text: string) {
 }
 
 function isDigestReport(title: string, summary: string, composite: boolean) {
-  if (MARKET_TOTAL.test(title)) return true;
+  if (MARKET_TOTAL.test(title) || (MARKET_DIGEST_LEAD.test(summary) && distinctDigestEvents(summary) >= 2)) return true;
   const heading = DIGEST_HEADING.test(title);
   if (distinctDigestEvents(title) >= 2 && (heading || composite || title.includes("/"))) return true;
   if (heading && !DIGEST_EVENT.test(title)) return true;
