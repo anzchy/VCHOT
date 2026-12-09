@@ -851,6 +851,8 @@ test("coordinated secondary transfers stay out of the confirmation table in eith
     "“南湾资本”完成对「星河科技」转让交割和战略投资",
     "“南湾资本”完成对星河科技股权受让及战略投资",
     "“南湾资本”完成对「星河科技」股权受让交割战略及财务投资",
+    "“南湾资本”完成对「星河科技」以协议方式转让老股以及战略投资",
+    "“南湾资本”完成对星河科技协议转让及战略投资",
   ]);
   for (const title of rejected) await publish(title, day + "T02:00:00Z", 0, "原股东转让存量股权，价款支付给原股东，公司未增资。");
   const { skipped } = await rebuildFundingRounds();
