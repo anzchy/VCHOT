@@ -1654,10 +1654,11 @@ test("failed funding stays out of both previews without hiding a named independe
   const recovered = await publish("旧笔千万融资泡汤，雪石精密获1亿元C轮融资", at, 1,
     "本轮融资由青涧资本领投。");
   const pending = await publish("澄岗医疗正在洽谈B轮融资", at);
+  const continuing = await publish("汐河材料B轮融资尚未完成，仍在洽谈", at);
   await rebuildFundingRounds();
 
   const answer = await window("daily?key=" + day);
-  assert.deepEqual(answer.rumours.map(({ id }) => id), [pending]);
+  assert.deepEqual(answer.rumours.map(({ id }) => id).sort(), [pending, continuing].sort());
   assert.deepEqual(answer.rows.map(({ id }) => id).sort(), [confirmed, recovered].sort());
   const row = answer.rows.find(({ id }) => id === recovered);
   assert.deepEqual(row && { company: row.company, round: row.roundKey, amount: row.amount, investors: row.investors },
