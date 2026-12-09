@@ -736,7 +736,7 @@ test("funding health follows the source change from isolation commit through ret
     await sql`DROP TRIGGER fail_funding_source_projection ON publications`;
     await sql`DROP FUNCTION fail_funding_source_projection()`;
   }
-  await sql`UPDATE pgboss.job SET start_after = now() WHERE name = ${QUEUES.republishSource}
+  await sql`UPDATE pgboss.job SET start_after = '2000-01-01T00:00:00Z' WHERE name = ${QUEUES.republishSource}
     AND data->>'sourceId' = ${sourceId} AND state = 'retry'`;
   await pollFor(async () => {
     const [row] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
@@ -763,6 +763,19 @@ test("funding health follows the source change from isolation commit through ret
   assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
   assert.ok((await readDaily()).rows.some(row => row.id === articleId));
   if (renderOldest) assert.equal(await renderOldest(), undefined);
+
+  // A fully applied isolation leaves no listed projection to mark on the later restore.
+  // The job still reports real funding work when that restoration actually publishes it.
+  for (const next of ["isolated", "editorial"] as const) {
+    await changeSource(sourceId, next);
+    await pollFor(async () => {
+      const [row] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
+      return row?.status === "done";
+    }, `the later ${next} projection to complete`, 12_000);
+    assert.ok((await readFundingHealth()).oldestPendingChangeAt, "a real restored projection still needs funding rebuild");
+    await rebuildFundingRounds();
+    assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
+  }
 });
 
 test("a rolled-back source edit leaves no health change and a later queued edit survives the older batch", async (t) => {
@@ -826,7 +839,7 @@ test("a rolled-back source edit leaves no health change and a later queued edit 
   assert.ok(later && Date.parse(later) > Date.parse(first), "a worker must not transfer a source generation queued after it started");
   const [queued] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
   assert.equal(queued?.status, "queued", "older progress must not replace the successor status");
-  await sql`UPDATE pgboss.job SET start_after = now() WHERE name = ${QUEUES.republishSource}
+  await sql`UPDATE pgboss.job SET start_after = '2000-01-01T00:00:00Z' WHERE name = ${QUEUES.republishSource}
     AND data->>'sourceId' = ${sourceId} AND state = 'created'`;
   await pollFor(async () => {
     const [row] = await sql<{ status: string }[]>`SELECT value->>'status' AS status FROM settings WHERE key = ${republishKey(sourceId)}`;
