@@ -672,3 +672,21 @@ test("digests count independent current completions rather than plans or history
     [dated, { company: "岚涯材料", roundKey: "C" }],
   ]));
 });
+
+test("a joint disclosure with the same full issuer repeated keeps last-round fields", async () => {
+  const at = "2025-12-25T02:00:00Z";
+  const scoped = await publish({ at, composite: true,
+    title: "硬件月报｜谷凫光电完成A轮融资；谷凫光电完成B轮融资",
+    summary: "A轮金额为1亿元。B轮融资金额为5亿元，B轮由青溪资本领投。" });
+  const unscoped = await publish({ at, composite: true,
+    title: "硬件月报｜雪岭能源完成A轮融资；雪岭能源完成B轮融资",
+    summary: "A轮融资3亿元，A轮由云岸资本领投。" });
+  await rebuildFundingRounds();
+
+  const answer = await daily();
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }])), new Map([
+    [scoped, { company: "谷凫光电", roundKey: "B", amount: "5亿元", investors: ["青溪资本"] }],
+    [unscoped, { company: "雪岭能源", roundKey: "B", amount: null, investors: [] }],
+  ]));
+});
