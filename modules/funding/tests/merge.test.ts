@@ -844,3 +844,23 @@ test("time-like words inside the named issuer are resolved before company keys m
   assert.deepEqual(new Map(answer.rows.map(({ id, company, amount, investors }) =>
     [id, { company, amount, investors, members: memberships.filter((m) => m.primary === id).map((m) => m.article).sort() }])), expected);
 });
+
+test("object investor lists split named investors without splitting their internal colons", async () => {
+  const at = "2025-12-31T05:00:00Z";
+  const cases = [
+    ["澄桥材料", "Quartz:Capital与霜原创投", ["Quartz:Capital", "霜原创投"]],
+    ["桦塘材料", "霜原创投与Quartz：Capital", ["霜原创投", "Quartz:Capital"]],
+    ["烟柳材料", "Quartz:Capital、霜原创投", ["Quartz:Capital", "霜原创投"]],
+    ["红崖材料", "Quartz:Capital", ["Quartz:Capital"]],
+    ["兰岸材料", "知名机构及Quartz:Capital", ["Quartz:Capital"]],
+    ["回洲材料", "柏原创投与霜原创投", ["柏原创投", "霜原创投"]],
+  ] as const;
+  const expected = new Map();
+  for (const [company, list, investors] of cases) {
+    const id = await publish({ at, title: `${company}获得由${list}领投的5亿元B轮融资`, summary: "公司披露本轮融资。" });
+    expected.set(id, { company, roundKey: "B", amount: "5亿元", investors });
+  }
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily()).rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }])), expected);
+});
