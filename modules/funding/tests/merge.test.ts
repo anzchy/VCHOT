@@ -751,3 +751,39 @@ test("investor-qualified financing distinguishes completed roundups from current
     [single, { company: "白濑仪器", roundKey: "C", amount: null, investors: ["山桥资本"] }],
   ]));
 });
+
+test("the completed financing object owns the stage, amount and investor across headline forms", async () => {
+  const day = "2025-12-28";
+  const at = day + "T02:00:00Z";
+  const cases = [
+    ["松澧光电", "松澧光电获得由岳谷医药C轮投资方青溪资本领投的5亿元B轮融资",
+      "公司披露本轮融资。", "B轮", "5亿元", ["青溪资本"]],
+    ["棠杉能源", "硬件月报｜棠杉能源完成A轮融资；棠杉能源获得由岳谷医药C轮投资方青溪资本领投的6亿元B轮融资",
+      "A轮由山桥资本领投。B轮由青溪资本领投。", "A轮、B轮", "6亿元", ["青溪资本"]],
+    ["竹玮材料", "硬件月报｜竹玮材料完成A轮融资；该公司同日获得由岳谷医药C轮投资方Vireo：Capital领投的7亿元B轮融资",
+      "A轮由山桥资本领投。", "A轮、B轮", "7亿元", ["Vireo:Capital"]],
+    ["涧汀光学", "硬件月报｜涧汀光学完成A轮融资；该公司同日获得由青溪资本跟投的5亿元B轮融资",
+      "A轮由山桥资本领投。B轮由青溪资本领投。", "A轮、B轮", "5亿元", ["青溪资本"]],
+  ] as const;
+  const expected = new Map();
+  for (const [company, title, summary, roundLabel, amount, investors] of cases) {
+    const id = await publish({ at, title, summary, composite: title.includes("月报") });
+    expected.set(id, { company, roundKey: "B", roundLabel, amount, investors });
+  }
+  const main = await publish({ at, title: "桦塘仪器完成B轮融资" });
+  const supplement = await publish({ at: day + "T03:00:00Z", source: 2,
+    title: "桦塘仪器获得由岳谷医药C轮投资方青溪资本领投的8亿元B轮融资", summary: "公司披露本轮融资。" });
+  await rebuildFundingRounds();
+  const first = await daily();
+  const row = first.rows.find(({ id }) => id === main)!;
+  assert.deepEqual(new Map(first.rows.filter(({ id }) => id !== main).map(({ id, company, roundKey, roundLabel, amount, investors }) =>
+    [id, { company, roundKey, roundLabel, amount, investors }])), expected);
+  assert.deepEqual([row.roundKey, row.amount, row.investors, row.publishers],
+    ["B", "8亿元", ["青溪资本"], ["虚构创投报", "虚构商业报"]]);
+
+  await setVisibility(supplement, { visibility: "withdrawn", reason: "撤回虚构补充披露", version: 0 }, "test");
+  assert.ok(!(await daily()).rows.some(({ id }) => id === main));
+  await rebuildFundingRounds();
+  const restored = (await daily()).rows.find(({ id }) => id === main)!;
+  assert.deepEqual([restored.roundKey, restored.amount, restored.investors, restored.publishers], ["B", null, [], ["虚构创投报"]]);
+});
