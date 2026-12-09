@@ -322,7 +322,7 @@ function independentFinancing(clause: string, summary = "", day?: string) {
   if (!done || done.index === 0 || pendingMatches(clause, done, "").some((match) => match.index < done.index)) return null;
   if (!DIRECT_FINANCING_OBJECT.test(clause.slice(done.index + done[0].length))) return null;
   const lead = clause.slice(0, done.index);
-  const subject = leadSubjectName(lead);
+  const subject = leadSubjectName(lead.replace(COMPLETED_ACTION_TAIL, ""));
   if (historicalFinancingLead(lead, subject, summary, day)) return null;
   return subject.length >= 2 && !UNNAMED_SUBJECT.test(subject) ? { subject, done } : null;
 }
@@ -930,7 +930,11 @@ function companyCandidate(text: string, { done, inline, pending: hedges, summary
     const afterQuote = text.slice(quoted.index + quoted[0].length).trimStart();
     return leadingInvestee(afterQuote) ?? { name: quoted[1] ?? quoted[2]! };
   }
-  if (Number.isFinite(cut)) return { name: text.slice(0, cut).split(DEAL_NOUN, 1)[0] ?? null };
+  if (Number.isFinite(cut)) {
+    const lead = text.slice(0, cut);
+    const name = lead.split(DEAL_NOUN, 1)[0] ?? null;
+    return { name: name === lead && done?.index === cut ? name.replace(COMPLETED_ACTION_TAIL, "") : name };
+  }
 
   const noun = DEAL_NOUN.exec(text);
   const investorVerb = INVESTOR_VERB.exec(text);
@@ -949,6 +953,7 @@ function isPendingInvestor(rest: string) {
 
 // Consume the publication action and its separators before the company-suffix descriptor rule.
 const PUBLICATION_ACTION_TAIL = /\s*:?\s*(?:(?:已(?:经)?|正式|近日)\s*)*公布\s*:?\s*$/;
+const COMPLETED_ACTION_TAIL = new RegExp(PUBLICATION_ACTION_TAIL.source + "|\\s*:\\s*$");
 
 function cleanCompanyName(candidate: string) {
   return candidate.replace(PUBLICATION_ACTION_TAIL, "").replace(DATE_AT_LEAD_END, "").replace(/^[“"]([^”"]{1,12})[”"]/, "")
