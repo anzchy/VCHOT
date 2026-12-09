@@ -814,3 +814,33 @@ test("modifier investor fallback does not duplicate a fuller bilingual name on t
     [earlier, ["砚谷创投（INK VALLEY）"]], [later, ["雪岭创投（SNOW RIDGE）"]],
   ]));
 });
+
+test("time-like words inside the named issuer are resolved before company keys merge", async () => {
+  const at = (hour: string) => `2025-12-30T${hour}:00:00Z`;
+  const expected = new Map();
+  for (const [i, [verb, boundary, reverse]] of [
+    ["宣布", "：", false], ["公布", ":", true], ["披露", "：", false], ["宣布", "", true],
+  ].entries()) {
+    const company = `柏霖${i}（苏州）科技有限公司`;
+    const named = "今日" + company;
+    const namedArticle = { title: named + verb + boundary + "完成3亿元B轮融资",
+      at: at(reverse ? "02" : "01"), summary: i === 3 ? "本轮由青溪资本领投。" : named + "完成B轮融资，本轮由青溪资本领投。" };
+    const plainArticle = { title: company + "完成4亿元B轮融资", at: at(reverse ? "01" : "02"),
+      source: 2, summary: "本轮由棠溪创投领投。" };
+    const id = await publish(namedArticle);
+    const other = await publish(plainArticle);
+    const supplemental = await publish({
+      title: (i % 2 === 0 ? "今日：" : "今日") + company + "完成B轮融资",
+      at: at("04"), source: 1, summary: company + "披露本轮融资。" });
+    expected.set(id, { company: named.normalize("NFKC"), amount: "3亿元", investors: ["青溪资本"], members: [id] });
+    expected.set(other, { company: company.normalize("NFKC"), amount: "4亿元", investors: ["棠溪创投"], members: [other, supplemental].sort() });
+  }
+  await rebuildFundingRounds();
+
+  const answer = await daily();
+  const memberships = await sql<{ primary: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, amount, investors }) =>
+    [id, { company, amount, investors, members: memberships.filter((m) => m.primary === id).map((m) => m.article).sort() }])), expected);
+});
