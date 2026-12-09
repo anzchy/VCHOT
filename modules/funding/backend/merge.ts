@@ -383,9 +383,10 @@ function directedInvestmentParts(target: string) {
     const connector = modifiers.length ? /(?:以及|及|与|和)$/.exec(name) : null;
     const before = connector ? name.slice(0, connector.index).trimEnd() : name;
     const suffix = DIRECTED_MODIFIER_END.exec(before);
-    // An explicit relation can bound a trade name such as 岸岬控股. 控股权 is a transaction term.
+    // A connector needs modifier evidence on both sides. Otherwise it stays
+    // in the candidate name, just as an explicitly delimited terminal 控股 does.
     if (!suffix || (hasRelation && suffix[1] === "控股")) {
-      return { name: connector ? "" : name, modifiers: modifiers.join("") };
+      return { name, modifiers: modifiers.join("") };
     }
     modifiers.unshift(suffix[1]!);
     name = before.slice(0, suffix.index).trimEnd();
