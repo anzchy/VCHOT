@@ -1237,6 +1237,15 @@ test("coordinated rounds distinguish future-dated financing from future-dated pr
     ["晴浦股份", "拟于明年第一季度之后完成融资", "拟于明年第一季度之后用于扩产"],
     ["南岬股份", "计划于未来半年以前交割", "计划于未来半年以前用于后续融资"],
     ["江浦股份", "拟于今年下半年后完成融资", "拟于今年下半年后用于扩产"],
+    ["澜沙股份", "拟于本月15日前后完成融资", "拟于本月15日前后用于研发"],
+    ["青泽股份", "计划于下周三前后交割", "计划于下周三前后用于研发"],
+    ["远泊股份", "拟于下月10日左右完成融资", "拟于下月10日左右用于研发"],
+    ["晴川股份", "拟于下周三过后完成融资", "拟于下周三过后用于研发"],
+    ["清浦股份", "计划于本周五左右交割", "计划于本周五左右用于研发"],
+    ["岭泽股份", "拟于本月下旬过后交割", "拟于本月下旬过后用于研发"],
+    ["白汀股份", "拟于今年下半年前后完成融资", "拟于今年下半年前后用于研发"],
+    ["澄汀股份", "计划于明年第一季度左右交割", "计划于明年第一季度左右用于研发"],
+    ["东汀股份", "拟于2027年第二季度过后完成融资", "拟于2027年第二季度过后用于研发"],
   ] as const;
   for (const [name, pending, purpose] of cases) {
     for (const [company, summary, confirmed] of [
@@ -1252,6 +1261,7 @@ test("coordinated rounds distinguish future-dated financing from future-dated pr
   for (const [company, sequence] of [
     ["栖港科技", "完成A轮后完成B轮"],
     ["临江科技", "完成A轮融资之后完成B轮融资"],
+    ["沅江科技", "完成A轮融资以后完成B轮融资"],
   ] as const) {
     const rumour = await publish(`${company}洽谈B轮融资`, day + "T01:00:00Z");
     const id = await publish(`“南湾资本”完成对「${company}」的A轮及B轮投资`, at, 0,
