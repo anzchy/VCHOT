@@ -1351,3 +1351,39 @@ test("a negated completion or settlement removes only the amount for its own fin
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("current-round denials take precedence in either order of the coordinated financing statements", async () => {
+  const claimed = "今年以来公司完成总额3亿元A轮融资";
+  const completed = "今年以来公司完成总额1亿元A轮融资";
+  const otherRound = "否认完成B轮融资";
+  const cases: [string, string | null][] = [
+    ...["否认完成A轮融资", "尚未完成A轮融资交割", "A轮融资资金尚未到账"].flatMap((currentRound) =>
+      [[otherRound, currentRound], [currentRound, otherRound]].flatMap(([first, second]): [string, string | null][] => [
+        [`${claimed}但${first}且${second}。`, null],
+        [`${claimed}但${first}且${second}，本轮融资1亿元。`, "1亿元"],
+      ])),
+    [`${claimed}但${otherRound}且否认完成C轮融资且云湾科技尚未完成A轮融资交割。`, null],
+    [`${claimed}但${otherRound}且公司并未完成本轮交割，本轮融资1亿元。`, "1亿元"],
+    [`${completed}但${otherRound}。`, "1亿元"],
+    [`${completed}但B轮融资资金尚未到账。`, "1亿元"],
+    [`${completed}但${otherRound}且已完成A轮融资交割。`, "1亿元"],
+    [`${completed}但${otherRound}且A轮融资资金已到账。`, "1亿元"],
+    [`${completed}但${otherRound}且北湾科技并未完成A轮融资交割。`, "1亿元"],
+    [`${completed}但${otherRound}且否认A轮融资的估值传闻。`, "1亿元"],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    const company = `浮屿${i}科技`;
+    ids.push(await publish({
+      at: "2026-06-09T02:00:00Z",
+      title: `${company}完成A轮融资`,
+      summary: summary.replace("云湾科技", company),
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
