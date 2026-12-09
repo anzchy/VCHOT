@@ -1929,3 +1929,23 @@ test("parity fields require last-round evidence and distinguish cumulative amoun
       ? [] : [{ title, amount, investors, actual }];
   }), []);
 });
+
+test("joint disclosures distinguish named final rounds from an earlier investor topic", async () => {
+  const cases = [
+    ["枫澄科技", "本次A+轮融资2亿元，本次A+轮由星湾资本领投。", "2亿元", ["星湾资本"]],
+    ["桦澄科技", "本轮A+轮融资2亿元，本轮A+轮由星湾资本领投。", "2亿元", ["星湾资本"]],
+    ["柏澄科技", "本次融资2亿元，本次由星湾资本领投。", null, []],
+    ["桂澄科技", "A+轮融资2亿元，A+轮由星湾资本领投。", "2亿元", ["星湾资本"]],
+    ["桃澄科技", "A轮投资方名单刚披露，最新投资方为星湾资本。", null, []],
+    ["榆澄科技", "A轮投资方名单刚披露，最新一轮投资方为星湾资本。", null, ["星湾资本"]],
+    ["松澄科技", "A轮投资方名单刚披露。A+轮融资2亿元，最新投资方为星湾资本。", "2亿元", ["星湾资本"]],
+    ["岬澄科技", "岬澄科技完成A轮及A+轮融资，最新产业投资方为星湾资本。", null, ["星湾资本"]],
+  ] as const;
+  const expected = new Map<string, [string | null, readonly string[]]>();
+  for (const [company, summary, amount, investors] of cases) {
+    const id = await publish({ at: "2018-05-06T02:00:00Z", title: company + "完成A轮及A+轮融资", summary });
+    expected.set(id, [amount, investors]);
+  }
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily("2018-05-06")).rows.map(({ id, amount, investors }) => [id, [amount, investors]])), expected);
+});
