@@ -1494,3 +1494,44 @@ test("a dated amount belongs to the confirmed funding round across the publicati
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("explicit current funding disclosure takes priority over dated same-label amounts", async () => {
+  const current = "本轮融资金额为1亿元";
+  const undisclosed = "本轮融资金额未披露";
+  const cases: [string, string | null][] = [
+    ...["2022年A轮融资金额为3亿元", "2025年12月A轮融资金额为3亿元"].flatMap((dated): [string, string | null][] => [
+      [`${dated}，${current}。`, "1亿元"],
+      [`${current}，${dated}。`, "1亿元"],
+      [`${undisclosed}，${dated}。`, null],
+      [`${dated}，${undisclosed}。`, null],
+    ]),
+    [`2022年A轮融资金额为3亿元（历史披露），${current}。`, "1亿元"],
+    ["2022年A轮融资金额为3亿元（上一次交割）。", null],
+    ["去年12月A轮融资金额为3亿元（历史披露）。", null],
+    [`2022年A轮融资金额为3亿元，以上为历史融资数据，${current}。`, "1亿元"],
+    ["2022年A轮融资金额为3亿元，以上为历史融资数据。", null],
+    [`2022年A轮融资金额为3亿元。以上为历史融资数据，${current}。`, "1亿元"],
+    ["2025年12月A轮融资金额为3亿元。上述为历史披露。", null],
+    [`2025年12月A轮融资金额为3亿元。${undisclosed}。`, null],
+    [`2025年12月A轮融资金额为3亿元。${current}。`, "1亿元"],
+    ["北湾科技2025年12月A轮融资金额为3亿元。", null],
+    [`北湾科技2025年12月A轮融资金额为3亿元，${current}。`, "1亿元"],
+    ["2025年12月A轮融资金额为1亿元（公司公告），2026年1月B轮融资金额为3亿元。", "1亿元"],
+    ["2025年12月A轮融资金额为1亿元，北湾科技本轮融资金额未披露。", "1亿元"],
+    ["2025年12月B轮融资金额为3亿元。", null],
+  ];
+  const ids: string[] = [];
+  for (const [i, [summary]] of cases.entries()) {
+    ids.push(await publish({
+      at: "2026-01-03T02:00:00Z",
+      title: `岚屿${i}科技完成A轮融资`,
+      summary,
+    }));
+  }
+  await rebuildFundingRounds();
+  const rows = new Map((await daily("2026-01-03")).rows.map((row) => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.amount;
+    return actual === expected ? [] : [[summary, expected, actual]];
+  }), []);
+});
