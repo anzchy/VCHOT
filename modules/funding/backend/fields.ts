@@ -1,7 +1,7 @@
 // Read only what the report attributes to the round (docs/funding-rules.md).
 import { ENTITY_TAGS, TOPIC_TAGS } from "@aihot/industry/taxonomy";
 import type { FundingWindowRow } from "../contract.ts";
-import { COMPLETED_ACTION_TAIL, REGION_NOTE } from "./report-text.ts";
+import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, REGION_NOTE } from "./report-text.ts";
 
 type Tier = NonNullable<FundingWindowRow["amountTier"]>;
 type Amount = { text: string; tier: Tier; currency: string; value: string | null };
@@ -77,7 +77,7 @@ const ROUND_REPORT_DENIED = /^(?:的\s*)?(?:消息|报道)(?:并)?不实/;
 const DIRECT_COMPLETION = /^(?:今年以来\s*)?(?<subject>.*?)(?:\s|已|又|也|宣布|正式|刚刚|成功)*(?:完成|获得?|拿下)\s*(?:(?<measure>(?:融资)?(?:总额|总金额|总规模|规模|金额))\s*为?\s*)?$/;
 const COMPANY_NAME_KIND = "(?:公司|集团|科技|股份|资本|银行|企业)";
 const COMPANY_NAME_END = new RegExp(`${COMPANY_NAME_KIND}$`);
-const SAME_CLAUSE_TIME = /^(?:|(?:已?于|在)?(?:今日|近日|日前|\d{4}年(?:\d{1,2}月(?:\d{1,2}[日号])?)?|\d{1,2}月\d{1,2}[日号]))$/;
+const SAME_CLAUSE_TIME = new RegExp(String.raw`^(?:|(?:已?于|在)?(?:${CURRENT_FINANCING_ADVERB}|\d{4}年(?:\d{1,2}月(?:\d{1,2}[日号])?)?|\d{1,2}月\d{1,2}[日号]))$`);
 const FINANCING_OWNER = new RegExp(`^(.*?${COMPANY_NAME_KIND})(?:的|本轮|本次|此次)?\\s*(?:融资|募资|增资)`);
 const DATED_OWNER = new RegExp(String.raw`^(.*?${COMPANY_NAME_KIND})\s*(?=(?:19|20)\d{2}\s*年|去年)`);
 const RELATED_SUBJECT = /旗下|子公司|母公司|关联公司|(?:其他|另一家)公司/;

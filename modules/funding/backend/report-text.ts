@@ -17,6 +17,8 @@ export function doneIn(text: string): RegExpExecArray | null {
   return null;
 }
 
+export const CURRENT_FINANCING_ADVERB = "(?:近期|近日|今日|日前|同日|刚刚|当日|当天)";
+
 // A reference after an evidenced disclosure verb still names the same issuer in this clause.
 const PUBLICATION_ACTION = /\s*:?\s*(?:(?:已(?:经)?|正式|近日)\s*)*(?:公布|宣布|披露)/;
 export const PUBLICATION_ACTION_TAIL = new RegExp(PUBLICATION_ACTION.source + "\\s*:?\\s*$");

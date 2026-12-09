@@ -3,7 +3,7 @@
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
 import { addFundingFields, exactFinancingAmount, fundingInvestorNames, fundingSectors, type FundingFields, type InvestorObjectEvidence } from "./fields.ts";
-import { COMPLETED_ACTION_TAIL, doneIn, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE } from "./report-text.ts";
+import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, doneIn, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE } from "./report-text.ts";
 
 export interface FundingReport {
   article_id: string;
@@ -160,7 +160,7 @@ function pendingStage(before: string, after: string): boolean {
 
 const LEAD_SOURCE = /^(?:(?:36氪|投资界|媒体)?(?:获悉|消息)|据了解|据悉)\s*$/;
 const LEAD_DESCRIPTION = /^(?:(?:成立于)?\d{4}年(?:成立)?的|专注[^，,。；;]{2,16}?的)/;
-const LEAD_TIMING = /(?:(?:已?于)?(?:近期|近日|今日|日前|同日)|(?:近|过去|最近)(?:[一二两三四五六七八九十\d]+|半)(?:年|个月|月|周)|\d{1,2}月(?:\d{1,2}日)?)$/;
+const LEAD_TIMING = new RegExp(String.raw`(?:(?:已?于)?${CURRENT_FINANCING_ADVERB}|(?:近|过去|最近)(?:[一二两三四五六七八九十\d]+|半)(?:年|个月|月|周)|\d{1,2}月(?:\d{1,2}日)?)$`);
 const LEAD_ALIAS_NOTE = /\((?:以下简称|下称|简称)[^()]+\)$/;
 
 function leadSubjectName(raw: string) {
@@ -333,14 +333,15 @@ const DATE_AT_LEAD_END = new RegExp(FINANCING_DATE + String.raw`(?:\s*(?:已(?:�
 
 const DAY_WITHOUT_YEAR_AT_END = /(?:[在于]\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]\s*$/;
 function historicalFinancingLead(lead: string, subject: string, summary: string, day?: string) {
-  if (PAST_RELATIVE.test(lead)) return true;
-  const date = DATE_AT_LEAD_END.exec(lead) ?? DATE_AT_LEAD_START.exec(lead);
+  const timeLead = lead.replace(/(?:刚刚|同日|当日|当天)\s*$/, "");
+  if (PAST_RELATIVE.test(timeLead)) return true;
+  const date = DATE_AT_LEAD_END.exec(timeLead) ?? DATE_AT_LEAD_START.exec(timeLead);
   if (date && day) {
     const [, year, month, dateOfMonth] = date;
     const dateKey = [year, month?.padStart(2, "0"), dateOfMonth?.padStart(2, "0")].filter(Boolean).join("-");
     if (dateKey < day.slice(0, dateKey.length)) return true;
   }
-  const monthDay = DAY_WITHOUT_YEAR_AT_END.exec(lead);
+  const monthDay = DAY_WITHOUT_YEAR_AT_END.exec(timeLead);
   if (!date && monthDay && day) {
     const calendar = monthDay.slice(1).map((part) => part.padStart(2, "0")).join("-");
     if (calendar !== day.slice(5)) return true;
