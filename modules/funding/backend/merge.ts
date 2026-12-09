@@ -368,8 +368,17 @@ function leadingInvestee(text: string): CompanyCandidate | undefined {
 }
 
 const DIRECTED_INVESTMENT = /^对\s*(.{2,40}?)(?:投资|融资|入股)$/i;
-const DIRECTED_MODIFIER = String.raw`(?:${ROUND_NOUN}|天使|种子|财务|追加|二次|战略|Pre-IPO|股权|拟议?|收购|并购|控股(?:权)?|认缴|出资承诺)`;
+const NON_FUNDING_ACTION = String.raw`(?:收购|并购|控股(?:权)?|认缴|出资承诺)`;
+const DIRECTED_MODIFIER = String.raw`(?:${ROUND_NOUN}|天使|种子|财务|追加|二次|战略|Pre-IPO|股权|拟议?|${NON_FUNDING_ACTION})`;
 const DIRECTED_MODIFIER_END = new RegExp(String.raw`\s*(${DIRECTED_MODIFIER})$`, "i");
+const RESIDUAL_DIRECTED_ACTION = /收购|并购|控股权|受让|认缴|出资承诺/;
+
+function hasResidualDirectedAction(candidate: string): boolean {
+  const quote = COMPANY_QUOTE.exec(candidate);
+  // Words inside a quoted or registered name are not transaction evidence.
+  if (quote?.index === 0) return RESIDUAL_DIRECTED_ACTION.test(candidate.slice(quote[0].length));
+  return !LEGAL_SUFFIX.test(candidate) && RESIDUAL_DIRECTED_ACTION.test(candidate);
+}
 
 function directedInvestmentParts(target: string) {
   let name = target;
@@ -386,6 +395,9 @@ function directedInvestmentParts(target: string) {
     // A connector needs modifier evidence on both sides. Otherwise it stays
     // in the candidate name, just as an explicitly delimited terminal 控股 does.
     if (!suffix || (hasRelation && suffix[1] === "控股")) {
+      // A compound action before the connector is still transaction text, even
+      // when its last word is not a standalone modifier.
+      if (!suffix && connector && hasResidualDirectedAction(before)) return { name: "", modifiers: modifiers.join("") };
       return { name, modifiers: modifiers.join("") };
     }
     modifiers.unshift(suffix[1]!);
