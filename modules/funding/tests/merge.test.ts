@@ -709,3 +709,37 @@ test("joint disclosures use an independently completed last-round amount in the 
   assert.deepEqual(new Map((await daily()).rows.map(({ id, company, roundKey, amount, investors }) =>
     [id, { company, roundKey, amount, investors }])), expected);
 });
+
+test("investor-qualified financing distinguishes completed roundups from current single and joint deals", async () => {
+  const at = "2025-07-22T02:00:00Z";
+  for (const title of [
+    "硬件月报｜曲屿光电完成A轮融资；青湾材料获得由岑沚创投领投的B轮融资",
+    "硬件月报｜青湾材料获得由岑沚创投领投的B轮融资；曲屿光电完成A轮融资",
+    "曲屿光电完成A轮融资；青湾材料获得由岑沚创投联合领投的B轮融资",
+  ]) {
+    await publish({ title, at, composite: title.includes("月报"),
+      summary: title.includes("月报") ? "曲屿光电完成A轮融资。青湾材料本轮由岑沚创投领投。" : "两笔融资分别公告。" });
+  }
+  const planned = await publish({ at, composite: true,
+    title: "硬件月报｜朔谷医药完成A轮融资；远浦生物拟获得由岑沚创投领投的B轮融资",
+    summary: "本轮由青溪资本领投。远浦生物拟由岑沚创投领投。" });
+  const historical = await publish({ at, composite: true,
+    title: "硬件月报｜银岑光电完成A轮融资；浦树材料去年获得由岑沚创投领投的B轮融资",
+    summary: "本轮由青溪资本领投。此前浦树材料由岑沚创投领投。" });
+  const joint = await publish({ at, composite: true,
+    title: "硬件月报｜枫洲光电完成A轮融资；该公司获得由岑沚创投领投的B轮融资",
+    summary: "A轮由山桥资本领投。B轮融资金额为5亿元，B轮由岑沚创投领投。" });
+  const single = await publish({ at,
+    title: "白濑仪器获得由山桥资本领投的C轮融资",
+    summary: "本轮由山桥资本领投。" });
+  await rebuildFundingRounds();
+  const answer = await daily();
+  assert.deepEqual(answer.rumours, []);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount, investors }) =>
+    [id, { company, roundKey, amount, investors }])), new Map([
+    [planned, { company: "朔谷医药", roundKey: "A", amount: null, investors: ["青溪资本"] }],
+    [historical, { company: "银岑光电", roundKey: "A", amount: null, investors: ["青溪资本"] }],
+    [joint, { company: "枫洲光电", roundKey: "B", amount: "5亿元", investors: ["岑沚创投"] }],
+    [single, { company: "白濑仪器", roundKey: "C", amount: null, investors: ["山桥资本"] }],
+  ]));
+});
