@@ -591,3 +591,60 @@ test("action-boundary colons fold source reports while internal punctuation stay
     [distinct, { company: "云岭Atlas(苏州)科技有限公司", publishers: ["虚构创投报"], amount: null, investors: [] }],
   ]));
 });
+
+test("publication action-tail punctuation preserves the row and its confirmation link", async (t) => {
+  const boundaries = [
+    ["公布完成", "无冒号"],
+    [":公布完成", "左 ASCII"],
+    ["公布:完成", "右 ASCII"],
+    [":公布:完成", "双 ASCII"],
+    [" ： 公布 完成", "左全角及空格"],
+    [" 公布 ： 完成", "右全角及空格"],
+    [" ： 公布 ： 完成", "双全角及空格"],
+    [" : 公布 ： 完成", "混合及空格"],
+    ["：正式公布完成", "左冒号与公告修饰语"],
+    [" : 已正式公布 ： 完成", "双冒号与公告修饰语"],
+    ["公布", "直接披露轮次，无完成动词"],
+  ] as const;
+  for (const [index, [boundary, label]] of boundaries.entries()) {
+    await t.test(label, async () => {
+      const day = `2025-11-${String(10 + index).padStart(2, "0")}`;
+      const at = (hour: string) => `${day}T${hour}:00:00Z`;
+      const issuer = `云岭${index}:Atlas（苏州）科技有限公司`;
+      const normalized = issuer.normalize("NFKC");
+      const otherPlace = issuer.replace("苏州", "杭州");
+      const noInternalColon = issuer.replace(":", "");
+      const pending = await publish({ at: at("01"), title: `${issuer}洽谈A轮融资` });
+      const earliest = await publish({ at: at("02"), title: `${issuer}完成A轮融资` });
+      const supplement = await publish({ at: at("03"), title: `融资丨${issuer}${boundary}A轮融资`,
+        source: 2, summary: "本轮金额为3亿元，由青麓资本领投。" });
+      const other = await publish({ at: at("04"), title: `${otherPlace}完成A轮融资` });
+      const distinct = await publish({ at: at("05"), title: `${noInternalColon}完成A轮融资` });
+      const read = async () => {
+        const response = await app.inject({ url: `/api/funding/daily?key=${day}`, headers: { cookie: COOKIE } });
+        assert.equal(response.statusCode, 200, label);
+        return response.json<FundingWindow>();
+      };
+      await rebuildFundingRounds();
+      const before = await read();
+      assert.deepEqual(new Set(before.rows.map(({ id }) => id)), new Set([earliest, other, distinct]), label);
+      const row = before.rows.find(({ id }) => id === earliest)!;
+      assert.deepEqual([row.company, row.roundKey, row.publishers, row.amount, row.investors],
+        [normalized, "A", ["虚构创投报", "虚构商业报"], "3亿元", ["青麓资本"]], label);
+      assert.equal(before.rows.find(({ id }) => id === other)?.company, otherPlace.normalize("NFKC"), label);
+      assert.equal(before.rows.find(({ id }) => id === distinct)?.company, noInternalColon.normalize("NFKC"), label);
+      assert.equal(before.rumours.find(({ id }) => id === pending)?.confirmation?.id, earliest, label);
+
+      await setVisibility(supplement, { visibility: "withdrawn", reason: "撤回虚构补充披露", version: 0 }, "test");
+      const withdrawn = await read();
+      assert.ok(!withdrawn.rows.some(({ id }) => id === earliest), label);
+      assert.equal(withdrawn.rumours.find(({ id }) => id === pending)?.confirmation, null, label);
+      await rebuildFundingRounds();
+      const rebuilt = await read();
+      const restored = rebuilt.rows.find(({ id }) => id === earliest)!;
+      assert.deepEqual([restored.company, restored.publishers, restored.amount, restored.investors],
+        [normalized, ["虚构创投报"], null, []], label);
+      assert.equal(rebuilt.rumours.find(({ id }) => id === pending)?.confirmation?.id, earliest, label);
+    });
+  }
+});
