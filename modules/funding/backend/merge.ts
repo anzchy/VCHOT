@@ -695,14 +695,16 @@ const SEPARATE_FINANCINGS = new RegExp(String.raw`(?:两|二|2)\s*(?:笔|次)\s*
 const CURRENT_EVENT_DETAIL = /^(?:本轮|本次|该轮|该笔|此次|这轮|这笔)(?:融资|募集|资金|交易|金额|投资方|由|将|用于)/;
 const AMOUNT_CONTINUATION = /^(?:(?:本轮|本次|该轮|该笔|此次|其)\s*)?(?:(?:融资|募资|增资|募集资金)\s*)?(?:总?金额|总额|规模|融资额|募资额)\s*(?:为|达|达到|约为|是|:)?/;
 
-function sameEventSummaryAmounts(summary: string, lead: string, stages: readonly string[]) {
+function sameEventSummaryAmounts(summary: string, lead: string, issuer: string, stages: readonly string[], day: string) {
   const parts = nfkc(summary).split(/([，,。；;!！|｜])/);
   const first = parts.findIndex((part, index) => index % 2 === 0 && part.trim().replace(ATTRIBUTION, "") === lead);
   const amounts: string[] = [];
   for (let index = first + 2; first >= 0 && index < parts.length; index += 2) {
     const clause = parts[index]!.trim();
     if (!clause) continue;
-    const named = labelRuns(clause).flatMap(({ keys }) => keys);
+    const event = independentFinancing(clause, summary, day);
+    if (event && nameKey(event.subject) !== nameKey(issuer)) break;
+    const named = labelRuns(event?.stageText ?? clause).flatMap(({ keys }) => keys);
     if (SEPARATE_FINANCINGS.test(clause) && (!named.length || named.some((key) => stages.includes(key)))) return null;
     if (named.some((key) => !stages.includes(key))) break;
     if (DISTINCT_SUBJECT.test(clause) || AFFILIATION_DENIAL.test(clause)) return null;
@@ -737,7 +739,7 @@ function trimHeadlinePrefix(text: string, summary: string, title: string, day: s
   const summaryStages = labelRuns(event?.stageText ?? disclosure).flatMap(({ keys }) => keys);
   const titleAmount = exactFinancingAmount(titleEvent.financingObject);
   const summaryAmount = exactFinancingAmount(event?.financingObject ?? disclosure);
-  const continuations = sameEventSummaryAmounts(summary, lead, titleStages);
+  const continuations = sameEventSummaryAmounts(summary, lead, shorter, titleStages, day);
   if (!continuations) return text;
   const summaryAmounts = new Set(summaryAmount ? [summaryAmount, ...continuations] : continuations);
   if (summaryAmounts.size > 1 || (titleAmount && summaryAmounts.size && !summaryAmounts.has(titleAmount))) return text;
