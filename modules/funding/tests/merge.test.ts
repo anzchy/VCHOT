@@ -926,7 +926,7 @@ test("an independently described shorter issuer cannot corroborate the title's l
     const boundary = await publish({ at: token("03"), source: 1,
       title: "今日：" + base + "完成B轮融资", summary: "本轮由松浦创投领投。" });
     const matched = await publish({ at: token("04"), source: 1,
-      title: "今日" + base + "完成4亿元B轮融资", summary: base + "完成4亿元B轮融资。" });
+      title: "今日" + base + "完成4亿元B轮融资", summary: base + "完成4亿元B轮融资。这笔B轮融资将用于研发。" });
     expected.set(long, { company: full.normalize("NFKC"), amount: "3亿元", disclosures: [],
       investors: [], members: [long] });
     expected.set(short, { company: base.normalize("NFKC"), amount: "4亿元", disclosures: [],
@@ -973,7 +973,7 @@ test("a calendar dateline uses the publication day without entering the issuer k
   ]));
 });
 
-test("shortening an undelimited time-like issuer requires evidence of the same round", async () => {
+test("shortening an undelimited time-like issuer requires evidence of the same transaction", async () => {
   const day = "2026-01-05";
   const expected = new Map();
   for (const [i, [amount, additional, reverse]] of ([
@@ -982,7 +982,7 @@ test("shortening an undelimited time-like issuer requires evidence of the same r
     ["", "两笔融资分别完成。", false],
     ["", "", true],
     ["4亿元", "本轮", true],
-    ["3亿元", "", false],
+    ["3亿元", "这笔B轮融资将用于研发。", false],
   ] as const).entries()) {
     const shorter = `梧屿${i}（苏州）控股有限公司`;
     const whole = "今日" + shorter;

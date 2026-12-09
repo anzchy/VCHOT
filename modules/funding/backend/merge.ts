@@ -715,7 +715,7 @@ function sameEventSummaryEvidence(summary: string, lead: string, issuer: string,
     while (predicateIndex < parts.length && /^[，,]$/.test(parts[predicateIndex - 1]!)) {
       const continuation = parts[predicateIndex]!.trim();
       predicate = continuation.replace(DISCLOSURE_ATTRIBUTION, "");
-      if (predicate || continuation === predicate) break;
+      if (predicate || !continuation) break;
       predicateIndex += 2;
     }
     const nextEvent = predicate && independentFinancing(predicate, summary, day);
