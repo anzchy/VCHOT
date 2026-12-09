@@ -1902,3 +1902,27 @@ test("a funding event date takes precedence over a date describing the issuer", 
     return actual === expected ? [] : [[summary, expected, actual]];
   }), []);
 });
+
+test("parity fields require last-round evidence and distinguish cumulative amounts and named investors", async () => {
+  const cases = [
+    { title: "澄岭科技完成A轮及A+轮融资", summary: "本轮融资3亿元。A+轮融资2亿元。", amount: "2亿元", investors: [] },
+    { title: "沧屿科技完成A轮及A+轮融资", summary: "本次由云峰基金投资，A+轮由星湾资本领投。", amount: null, investors: ["星湾资本"] },
+    { title: "松屿科技完成A轮及A+轮融资", summary: "本次融资3亿元，本轮由云峰基金投资。", amount: null, investors: [] },
+    { title: "雪屿科技完成A轮及A+轮融资", summary: "最新一轮融资2亿元，最新一轮由星湾资本领投。", amount: "2亿元", investors: ["星湾资本"] },
+    { title: "霁屿科技完成A轮及A+轮融资", summary: "最新一轮B轮将完成5亿元融资。", amount: null, investors: [] },
+    { title: "鹭屿科技完成C轮融资", summary: "鹭屿科技完成2亿元C轮融资，累计融资2亿元。", amount: "2亿元", investors: [] },
+    { title: "云岬科技完成1亿美金B轮融资", summary: "B轮融资2千万元，B轮系列融资合计1亿美元。", amount: "2千万元", investors: [] },
+    { title: "鲸湾科技完成1亿美金B轮融资", summary: "B轮系列融资合计1亿美元。", amount: null, investors: [] },
+    { title: "杉湾科技完成A轮融资", summary: "本轮由粤科联合产业基金、云峰资本联合创投基金和联合资本投资。", amount: null, investors: ["粤科联合产业基金", "云峰资本联合创投基金", "联合资本"] },
+    { title: "白榆科技完成A轮融资", summary: "本轮由星湾资本联合云峰基金领投，江北区三级基金和省市区三级基金跟投。", amount: null, investors: ["星湾资本", "云峰基金", "江北区三级基金"] },
+  ];
+  for (const { title, summary } of cases) await publish({ at: "2018-04-07T02:00:00Z", title, summary });
+  await rebuildFundingRounds();
+  const rows = new Map((await daily("2018-04-07")).rows.map((row) => [row.company, row]));
+  assert.deepEqual(cases.flatMap(({ title, amount, investors }) => {
+    const row = rows.get(title.slice(0, 4));
+    const actual = row && { amount: row.amount, investors: [...row.investors] };
+    return actual?.amount === amount && JSON.stringify(actual.investors) === JSON.stringify(investors)
+      ? [] : [{ title, amount, investors, actual }];
+  }), []);
+});
