@@ -910,9 +910,12 @@ function isPendingInvestor(rest: string) {
   return !/^(?:向)[^，,。；;]*?(?:融资|募资)/.test(rest) || /注资|投资|入股|增持|收购/.test(rest);
 }
 
+// Consume the publication action and its separators before the company-suffix descriptor rule.
+const PUBLICATION_ACTION_TAIL = /\s*:?\s*(?:(?:已(?:经)?|正式|近日)\s*)*公布\s*:?\s*$/;
+
 function cleanCompanyName(candidate: string) {
-  return candidate.replace(/^[“"]([^”"]{1,12})[”"]/, "").replace(DESCRIPTOR, "")
-    .replace(/\s*(?::\s*公布|公布\s*:)\s*$/, "").replace(TRAILING_NOISE, "").trim().replace(/[·•‧]$/, "").trimEnd()
+  return candidate.replace(PUBLICATION_ACTION_TAIL, "").replace(/^[“"]([^”"]{1,12})[”"]/, "")
+    .replace(DESCRIPTOR, "").replace(TRAILING_NOISE, "").trim().replace(/[·•‧]$/, "").trimEnd()
     .replace(/^[“"「『]|[”"」』]$/g, "").trim();
 }
 
