@@ -75,7 +75,9 @@ PR #<PR>（issue #<编号>），分支 <branch>。
 
 ```
 模式：confirm。回合 ID：audit-<PR>-r2，第 2 轮。
-PR #<PR>，上一轮头 <完整 SHA> → 这一轮头 <完整 SHA>，修复增量即二者之差。主检出与工作树同上。
+PR #<PR>（issue #<编号>），分支 <branch>。
+范围：基线 <第 1 轮用的基线完整 SHA>；上一轮头 <完整 SHA> → 这一轮头 <完整 SHA>，修复增量即二者之差。主检出与工作树同上。
+任务书：<BRIEF 路径>（同第 1 轮）。
 上一轮报告：.claude/worktrees/_audits/AUDIT-<PR>-r1.md
 上一轮阻塞项：F1 [high] <类别> <文件:行号> <一句话>；F2 …
 修一轮的 medium（只判有没有回归）：<清单>
