@@ -80,11 +80,13 @@ PR #<PR>（issue #<编号>），分支 <branch>。
 任务书：<BRIEF 路径>（同第 1 轮）。
 上一轮报告：.claude/worktrees/_audits/AUDIT-<PR>-r1.md
 上一轮阻塞项：F1 [high] <类别> <文件:行号> <一句话>；F2 …
-修一轮的 medium（只判有没有回归）：<清单>
-Still open（不重判）：<清单>
+修一轮的 medium（只判有没有回归）：<照抄修复任务书「修一轮」段>
+Still open（不重判）：<照抄上一轮报告 STILL-OPEN 段，加上没进修一轮的 medium 与 low>
 实施者修复回报：<REPORT 路径>
 报告路径：.claude/worktrees/_audits/AUDIT-<PR>-r2.md
 ```
+
+confirm 请求里的「修一轮」与「Still open」两项**从上一轮报告和修复任务书照抄**，不凭记忆写，也不写「无」，除非上一轮报告里确实没有非阻塞项。
 
 审计员会把报告原子发布到报告路径；读报告末尾的 `COUNT` 与 `AUDIT RESULT` 行。报告里写了「调用者要求与规则冲突」的，说明你的请求写错了——下一次照规则写，不要坚持。
 
