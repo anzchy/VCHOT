@@ -655,10 +655,28 @@ test("an analysis marked withdrawn publishes directly as withdrawn unless an adm
   assert.equal(pub!.visibility, "withdrawn");
 });
 
+test("mode=selected is refused with a 400 that names mode=all, on the API and the Agent address", async () => {
+  for (const url of ["/api/v1/items?mode=selected", "/api/v1/agent/latest?mode=selected"]) {
+    const res = await get(url);
+    assert.equal(res.status, 400, url);
+    assert.match(res.body, /mode/, url);
+    assert.match(res.body, /\ball\b/, `${url} points to mode=all`);
+  }
+});
+
+test("the selected sync is gone: its addresses answer 404 like any unknown v1 path", async () => {
+  for (const url of ["/api/v1/selected/snapshot", "/api/v1/selected/snapshot?fields=minimal&limit=10", "/api/v1/selected/changes?cursor=x"]) {
+    assert.equal((await get(url)).status, 404, url);
+  }
+});
+
 test("with only EXCLUDE_MP sources every public exit lists items by default", async () => {
+  // This file has its own database. Run last so earlier fixtures cannot mask the one-tier case.
+  await sql`TRUNCATE sources CASCADE`;
   const source = `${SOURCE}-exclude-mp`;
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, site_fulltext, syndicate_fulltext, next_fetch_at)
             VALUES (${source}, 'Exclude MP fixture', 'rss', 'EXCLUDE_MP', 'editorial', true, true, '2100-01-01')`;
+  assert.deepEqual((await sql`SELECT DISTINCT tier FROM sources ORDER BY tier`).map(({ tier }) => tier), ["EXCLUDE_MP"]);
   const minuteAgo = new Date(Date.now() - 60_000);
   const { articleId: id } = await upsertMaterial({
     sourceId: source, url: `https://example.com/${T}-exclude-mp`, title: `Exclude MP ${T}`, bodyText: BODY, bodyHtml: `<p>${BODY}</p>`, bodyStatus: "ok", via: "fetch", publishedAt: minuteAgo, discoveredAt: minuteAgo,
@@ -674,32 +692,17 @@ test("with only EXCLUDE_MP sources every public exit lists items by default", as
     assert.equal(res.status, 200, url);
     assert.ok(res.body.includes(id), `${url} lists the item`);
   }
-  const v1 = JSON.parse((await get("/api/v1/items?limit=50")).body);
-  assert.ok(v1.items.some((i: { id: string }) => i.id === id), "/api/v1/items lists the item by default");
-  const agent = await get("/api/v1/agent/latest?limit=30");
+  const v1 = await get("/api/v1/items");
+  assert.equal(v1.status, 200);
+  assert.deepEqual(JSON.parse(v1.body).items.map((i: { id: string }) => i.id), [id], "/api/v1/items lists the item by default");
+  const agent = await get("/api/v1/agent/latest");
   assert.equal(agent.status, 200);
   assert.ok(agent.body.includes(id), "Agent latest lists the item by default");
   const client = new Client({ name: "publication-test", version: "1.0.0" });
   try {
     await client.connect(new StreamableHTTPClientTransport(new URL("/api/mcp", await listening())));
-    // MCP keeps answers for 30 s: a limit no other test asks for reads afresh.
-    const result = await client.callTool({ name: MCP_TOOL_NAMES.latest, arguments: { limit: 29 } });
+    const result = await client.callTool({ name: MCP_TOOL_NAMES.latest, arguments: {} });
     assert.equal(result.isError, undefined);
-    assert.ok((result.structuredContent as { items: { id: string }[] }).items.some((i) => i.id === id), "MCP latest lists the item by default");
+    assert.deepEqual((result.structuredContent as { items: { id: string }[] }).items.map((i) => i.id), [id], "MCP latest lists the item by default");
   } finally { await client.close(); }
-});
-
-test("mode=selected is refused with a 400 that names mode=all, on the API and the Agent address", async () => {
-  for (const url of ["/api/v1/items?mode=selected", "/api/v1/agent/latest?mode=selected"]) {
-    const res = await get(url);
-    assert.equal(res.status, 400, url);
-    assert.match(res.body, /mode/, url);
-    assert.match(res.body, /\ball\b/, `${url} points to mode=all`);
-  }
-});
-
-test("the selected sync is gone: its addresses answer 404 like any unknown v1 path", async () => {
-  for (const url of ["/api/v1/selected/snapshot", "/api/v1/selected/snapshot?fields=minimal&limit=10", "/api/v1/selected/changes?cursor=x"]) {
-    assert.equal((await get(url)).status, 404, url);
-  }
 });
