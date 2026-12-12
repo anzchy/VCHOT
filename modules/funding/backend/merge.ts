@@ -3,7 +3,7 @@
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
 import { addFundingFields, fundingInvestorNames, fundingSectors, type FundingFields, type InvestorObjectEvidence } from "./fields.ts";
-import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, doneIn, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
+import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, doneIn, fundingHeadline, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
 
 export interface FundingReport {
   article_id: string;
@@ -331,7 +331,6 @@ function titleClauses(title: string) {
   return title.split(/[，,；;。!！|｜]|\s[-—–]\s/).map((clause) => clause.trim()).filter(Boolean);
 }
 
-const FINANCE_COLUMN = /^(?:融资|投融资|融资(?:快讯|动态|速递|观察|消息)|投融资(?:快讯|动态|观察))\s*[|｜丨]\s*/;
 const FUNDING_COUNT_LEAD = /^(?:近|过去)?\s*[0-9一二两三四五六七八九十]+\s*(?:年|个月|月|周)(?:内|间)?\s*(?:连|已|完成|拿下|融|获)/;
 const ANONYMOUS_DESCRIPTION = /(?:一家|的)([\p{Script=Han}]{2,12}?)(?:公司|企业|初创)/u;
 
@@ -460,19 +459,23 @@ function stripCurrentDateline(title: string, day?: string) {
 
 /** Select the transaction clause before reading the company, stage and amount. */
 function selectDeal(title: string, summary = "", day?: string): DealSelection {
-  const text = nfkc(stripCurrentDateline(title, day)).replace(FINANCE_COLUMN, "");
+  const text = fundingHeadline(nfkc(stripCurrentDateline(title, day)));
   const clauses = titleClauses(text);
   // A valuation-only clause is a deal clause only when no clause names a deal.
-  const index = clauses.findIndex((clause) => DEAL_WORD.test(clause) || negativeProgress(clause));
+  let index = clauses.findIndex((clause) => DEAL_WORD.test(clause) || negativeProgress(clause));
   if (index < 0) return { text: clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "" };
+  if (/(?:领投|跟投|参投)$/.test(clauses[index]!) && !doneIn(clauses[index]!)) {
+    const disclosed = clauses.findIndex((clause, at) => at > index && !!independentFinancing(clause, summary, day));
+    if (disclosed > index) index = disclosed;
+  }
   const first = clauses[index]!;
   if (doneIn(first) && !negativeProgress(first) && clauses.length > index + 1) {
     const joint = jointConfirmedFinancing(clauses.slice(index), summary, day);
     if (joint) return joint;
   }
   const previous = clauses[index - 1];
-  if (previous && /(?:结束|走出)隐身状态$/.test(previous) && doneIn(first)?.index === 0) {
-    return singleDeal(previous.replace(/\s*(?:结束|走出)隐身状态$/, "") + " " + first, summary, day);
+  if (previous && /(?:(?:结束|走出)隐身状态|首次亮相)$/.test(previous) && doneIn(first)?.index === 0) {
+    return singleDeal(previous.replace(/\s*(?:(?:结束|走出)隐身状态|首次亮相)$/, "") + " " + first, summary, day);
   }
   if (previous && /[,，]$/.test(text.slice(0, text.indexOf(first)).trimEnd())
       && (doneIn(first)?.index === 0 || /^公布/.test(first))
@@ -697,7 +700,7 @@ function headlineSkipReason(title: string, body: string, attributed: boolean, ev
 }
 
 const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新|突发|今日|刚刚)[|｜:：丨\s]*/;
-const TIME_LIKE_PREFIX = /^(?:今日|刚刚|最新|突发)(?=[^|｜:：丨\s])/;
+const TIME_LIKE_PREFIX = /^(?:今日|刚刚|最新|突发|首发|独家|重磅|快讯|首家)(?=[^|｜:：丨\s])/;
 
 function hasExplicitIssuerAlias(summary: string, whole: string, shorter: string) {
   const quoted = (name: string) => String.raw`["“「]?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["”」]?`;
@@ -721,6 +724,11 @@ function hasExplicitIssuerAlias(summary: string, whole: string, shorter: string)
 
 function trimHeadlinePrefix(text: string, summary: string, title: string) {
   const stripped = text.replace(LEADING_NOISE, "");
+  const customer = /^(?:热烈庆祝|祝贺|恭喜)[^，,。；;|｜]{1,24}?客户\s*/.exec(stripped);
+  if (customer) {
+    const whole = readCompany(stripped, dealEvidence(stripped, summary, title)).name;
+    if (whole && !titleLegalName(whole)) return stripped.slice(customer[0].length);
+  }
   if (!TIME_LIKE_PREFIX.test(text) || stripped === text) return stripped;
 
   const whole = readCompany(text, dealEvidence(text, summary, title)).name;
@@ -1105,7 +1113,7 @@ function readCompany(text: string, evidence: DealEvidence): { name: string | nul
 }
 
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
-const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
+const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[一二两三四五六七八九十百千数]{0,8}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
 // A leading investor modifier describes the object of the same completion.
 const INVESTOR_OBJECT_MODIFIER = /^\s*(?:了\s*)?由\s*(?<investor>[^，,。；;！？!?|]{2,70}?)(?:(?:联合|共同|独家)\s*)?(?:领投|跟投|参投|投资|出资)\s*的\s*/;
 const INVESTOR_STAGE_DESCRIPTION = new RegExp("^.{2,30}?" + ONE_LABEL + "\\s*轮(?:的)?(?:投资方|投资人|出资方)\\s*", "i");

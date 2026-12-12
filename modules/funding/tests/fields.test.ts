@@ -2131,3 +2131,34 @@ test("execution vehicles and continued lists require affirmative investment role
     return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [{ summary, expected, actual }];
   }), []);
 });
+
+test("investor role descriptors, composite participation predicates and complete enumeration tails share name boundaries", async () => {
+  const at = "2026-12-07T02:00:00Z";
+  const cases: [string, string[]][] = [
+    ["由战略投资方雾岚投资（Cedar Capital）领投。", ["雾岚投资（Cedar Capital）"]],
+    ["由战略投资方 雾岚投资（Cedar Capital）领投。", ["雾岚投资（Cedar Capital）"]],
+    ["由产业投资方「云杉资本」领投。", ["云杉资本"]],
+    ["由「战略投资方舟资本」领投。", ["战略投资方舟资本"]],
+    ["由战略投资方山林资本有限公司领投。", ["战略投资方山林资本有限公司"]],
+    ["本轮由战略投资方青溪资本参与联合领投。", ["青溪资本"]],
+    ["青溪资本参与联合领投。", ["青溪资本"]],
+    ["青溪资本未参与联合领投，雾岚基金跟投。", ["雾岚基金"]],
+    ["由青溪资本、白湾基金等十余家机构共同投资。", ["青溪资本", "白湾基金"]],
+    ["由青溪资本、白湾基金等二十余家知名投资机构参与联合领投。", ["青溪资本", "白湾基金"]],
+    ["由青溪资本、恒等资本领投。", ["青溪资本", "恒等资本"]],
+    ["由十余家机构领投，雾岚基金跟投。", ["雾岚基金"]],
+    ["由「十余资本」领投。", ["十余资本"]],
+    ["由青溪资本领投，白湾基金等十余家意向机构参与。", ["青溪资本"]],
+    ["由战略投资方雾岚投资拟参与联合领投。", []],
+    ["国开招商、天堂硅谷和长江产投等著名投资机构共同参与投资。", ["国开招商", "天堂硅谷", "长江产投"]],
+    ["由青溪资本、HHF雾岚投资/晨华医疗产业基金领投。", ["青溪资本"]],
+    ["由Willow（Maple资本）领投。", ["Willow（Maple资本）"]],
+  ];
+  const ids = await Promise.all(cases.map(([summary], i) => publish({ at, title: `杉岭角色词法${i}完成A轮融资`, summary })));
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map(row => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.investors;
+    return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [{ summary, expected, actual }];
+  }), []);
+});
