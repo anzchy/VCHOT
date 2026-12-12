@@ -15,7 +15,7 @@
 - 读者是做项目线索的投资人。站点“抓到的都展示，不做价值判断”（[ADR-0002](../docs/adr/0002-show-everything-no-value-judgement.md)）：模型只标注，不决定条目收不收；`ITEM_COPY.showScore=false`（`site/site.ts`），读者看不到分数；日报、周报、月报暂停（`REPORTS.enabled=false`）；首页 `/` 一律重定向到 `/all`（#34）。
 - 信息流按时间排列，一条一个卡片，整张可点，指向条目详情，详情里有原文链接。
 - **非目标（新页面不要加）：** 精选或评分的徽章与文案、“AI 导读”之类强调模型判断的标签、营销首屏、装饰渐变、自家字体文件、给每个控件另起一套样式。
-- 融资轮次表目前在管理员灰度地址 `/preview/daily`。桌面保留全宽版式 A，用语义表头列出项目、业务简述、轮次、赛道、日期、金额、投资方和来源，金额争议与报道来源可展开。手机用项目名、金额、轮次、日期和赛道组成紧凑卡片，点开底部抽屉查看详细字段、来源及金额分歧。轮次与赛道可多选，已应用的筛选保存在地址中，日期导航和窗口总数保持原口径。
+- 融资轮次表正式路由候选位于 `/daily`、`/weekly`、`/monthly`（生产放行另验）。桌面保留全宽版式 A，用语义表头列出项目、业务简述、轮次、赛道、日期、金额、投资方和来源，金额争议与报道来源可展开。手机用项目名、金额、轮次、日期和赛道组成紧凑卡片，点开底部抽屉查看详细字段、来源及金额分歧。轮次与赛道可多选，已应用的筛选保存在地址中，日期导航和窗口总数保持原口径。
 
 ## 3. 布局
 
@@ -188,7 +188,7 @@ Tailwind 4，配置全在 `app.css` 的 `@theme`，无 `tailwind.config.*`。语
 **视觉与实现不一致：**
 
 - 品牌图形分裂（见第 8 节）。
-- token 之外的硬编码颜色：`components/BrandMark.tsx`（`bg-[#111]`）、`ui/Sheet.tsx`（遮罩和阴影的 rgba）、`ui/Lightbox.tsx`、`app.css:595,600`（页面转场阴影）、`lib/canvas.ts`（画布色回退值复制了 token）、`features/report/Halftone.tsx`、`local-state.ts` 的 `THEME_COLOR`。改主题色时这些地方要同步。
+- token 之外的硬编码颜色：`components/BrandMark.tsx`（`bg-[#111]`）、`ui/Sheet.tsx`（遮罩和阴影的 rgba）、`ui/Lightbox.tsx`、`app.css:595,600`（页面转场阴影）、`lib/canvas.ts`（画布色回退值复制了 token）、`local-state.ts` 的 `THEME_COLOR`。改主题色时这些地方要同步。
 - 同类搜索框桌面高度不同：`SearchField` 42px，`FilterSearch` 32px；桌面按钮 `lg:h-8` 与 `lg:h-9` 混用；`ThemeSwitch` 常规 34px，紧凑 28px。
 - z-index 没有 token。
 - 内部标识仍是 `aihot`：包名 `@aihot/*`、存储键 `aihot-*`、`<meta name="aihot-release">`、`@keyframes aihot-*`。其中 `<meta name="aihot-release">` 出现在页面源码里。

@@ -79,8 +79,8 @@
 | READ-12 | 事件页：同一件事多篇报道的时间线 | Partial | 线上 | `apps/web/app/routes/story.tsx` | 用 `/hot` 或 `/api/v1/hot-topics` 里的事件 id 请求 `/story/<id>`，返回 200；不存在的 id 返回 404。限制：单一来源事件页 noindex、已合并事件的 308 跳转没有验。 |
 | READ-13 | 主题目录：39 个主题 | Partial | 线上 | `apps/web/app/routes/topics.tsx`、`industry/topics.json` | 打开 `/topics`，返回 200，列出 39 个主题链接。限制：每个主题的“近 30 天”计数读的是精选集合，恒为 0。 |
 | READ-14 | 主题页：主题简介、“共收录 N 条”、文章列表 | Stub | 线上 | `apps/web/app/routes/topic.tsx`、`packages/backend/src/publication/topics.ts` | 打开 `/topics/big-fund`，显示“这个主题暂时还没有精选内容”，文章列表为空，“共收录”有数。原因：列表读精选集合，本站没有精选（#34 第二步处理）。同一事实的几篇精选报道只列一次、计一次，由读取时选出的代表出面。 |
-| READ-15 | 日报、周报、月报最新一期 | Stub | 线上 | `apps/web/app/routes/report-latest.tsx` | 打开 `/daily`、`/weekly`，返回 200 并显示“还没有发布”。`REPORTS.enabled=false`，没有开关能隐藏这些入口。 |
-| READ-16 | 某一期与日报合订本 | Stub | 线上 | `apps/web/app/routes/report-detail.tsx`、`apps/web/app/routes/daily-archive.tsx` | `/daily/2026-10-01` 返回 404，`/daily/archive` 返回 200 且为空。 |
+| READ-15 | 融资日报、周报、月报 | Partial | 代码 | `modules/funding/web/daily.tsx` | `/daily`、`/weekly`、`/monthly` 统一为融资表；匿名可读。限制：#28 候选未部署，生产切换门槛未验。 |
+| READ-16 | 融资窗口键与旧存档别名 | Partial | 代码 | `modules/funding/web/daily.tsx` | 带键地址读对应融资窗口；`/daily/archive` 301 到 `/daily`；旧成刊通过历史 JSON／Markdown 兼容。限制：候选未部署。 |
 | READ-17 | 关于页：站点介绍、信源河动画、实时统计 | Partial | 线上 | `apps/web/app/routes/about.tsx` | 打开 `/about`，返回 200。限制：页面仍有“精选”步骤和“精选条数、日报期数”两个恒为 0 的统计，与 ADR-0002 矛盾；动画和统计的显示未验。 |
 | READ-18 | 更新日志，带未读红点 | Partial | 线上 | `apps/web/app/routes/changelog.tsx`、`site/changelog.json` | 打开 `/changelog`，有“网站上线”。限制：只有一条 2026-10-01 的公告，正文还写“精选”“每天出一份日报”。 |
 | READ-19 | 反馈表单：内容、邮箱、截图 | Partial | 线上 | `apps/web/app/routes/feedback.tsx`、`apps/api/src/routes/feedback.ts` | 打开 `/feedback`，返回 200；空提交 `POST /api/site/feedback` 返回 400。限制：成功提交会写库，未在线上提交过；`SITE.contactEmail` 为空，没有别的联系方式。 |
@@ -92,7 +92,7 @@
 | READ-25 | 分享卡片图（OG）：站点、页面、条目 | Shipped | 线上 | `apps/api/src/routes/og.ts`、`packages/backend/src/media/og.ts` | `/og/site.png` 返回 200 且为 `image/png`；`/og/pages/all.png`、`/og/items/<id>.png` 返回 200。 |
 | READ-26 | 手机搜索浮层：近期搜索、主题快捷、当前热点 | Partial | 线上 | `apps/web/app/features/search/SearchOverlay.tsx` | `/api/site/search/suggestions` 返回 200。限制：浮层的显示和近期搜索的本地存储需在手机宽度下验证。 |
 | READ-27 | 英文版 `/en/*` | Absent | 线上 | `site/site.ts` | `/en/all` 返回 404；`ENGLISH = null`，界面中的英文参数不会渲染。 |
-| READ-28 | 融资日、周、月窗口 | Stub | 代码 | `modules/funding/`、`apps/web/tests/funding-windows.test.ts` | 预览用户从 `/preview/daily`、`/preview/weekly`、`/preview/monthly` 查看按北京时间分组的融资轮次。默认显示最近有数据的一天或其周期，可按有数据的窗口翻页、日期框列出所选窗口前后最多各 15 个有数据的窗口，选好后确认。空周、月切到“日”时打开最近有披露日，如没有则打开无键日报。区间内的空窗口仍能打开，区间外 404。整表为空时仅当前日、周、月有效。匿名页面 404、数据接口 401。预览存档及尾斜杠别名在鉴权后 301。每轮一行，显示公司、轮次（如 A+/A++轮）、各轮的北京首次披露日期或时间、主报道和去重后的发布者。仅公司名链接到最早确认报道，标题在下方单独显示。汇总稿与失败的融资不建确认行，标题另有具名且明确完成的融资时可按该笔确认。末轮未标注时单独注明模型标签。轮次及赛道多选以逗号分隔写入地址，同组任一匹配且两组同时满足。非法选择在 API 返回 400，网页忽略。窗口总数和前后翻页以全窗口为准，筛选结果单独报数。筛选页不索引，规范地址不带筛选。桌面保留语义表头和金额、来源展开，手机卡片打开底部抽屉，支持 Escape 与焦点返回。导航文案来自 site 配置。页面保留“解析可能有误”。融资相关的发布、撤回和改动触发异步重建，北京时间凌晨补跑一次。版本失效的行在下一次请求隐藏。首次入队和手工重建见 `docs/deploy.md`。传闻按自己的北京披露日留在表下折叠区，同一传闻的报道按发布者去重。仅有传闻的窗口会明确标示，也纳入翻页和最新日期，笔数仍只数确认轮次。无键日报回退到较早日期时会明确提示日期。确认注记和传闻本身分别随各自成员守卫即时更新。筛选只限制确认行，传闻及确认链接仍由原守卫决定。 |
+| READ-28 | 融资日、周、月窗口 | Partial | 代码 | `modules/funding/`、`apps/web/tests/funding-windows.test.ts` | 匿名读者从 `/daily`、`/weekly`、`/monthly` 查看按北京时间分组的融资轮次。默认显示最近有数据的一天或其周期，可按有数据的窗口翻页、日期框列出所选窗口前后最多各 15 个有数据的窗口，选好后确认。空周、月切到“日”时打开最近有披露日，如没有则打开无键日报。区间内的空窗口仍能打开，区间外 404。整表为空时仅当前日、周、月有效。匿名页面 404、数据接口 401。预览存档及尾斜杠别名在鉴权后 301。每轮一行，显示公司、轮次（如 A+/A++轮）、各轮的北京首次披露日期或时间、主报道和去重后的发布者。仅公司名链接到最早确认报道，标题在下方单独显示。汇总稿与失败的融资不建确认行，标题另有具名且明确完成的融资时可按该笔确认。末轮未标注时单独注明模型标签。轮次及赛道多选以逗号分隔写入地址，同组任一匹配且两组同时满足。非法选择在 API 返回 400，网页忽略。窗口总数和前后翻页以全窗口为准，筛选结果单独报数。筛选页不索引，规范地址不带筛选。桌面保留语义表头和金额、来源展开，手机卡片打开底部抽屉，支持 Escape 与焦点返回。导航文案来自 site 配置。页面保留“解析可能有误”。融资相关的发布、撤回和改动触发异步重建，北京时间凌晨补跑一次。版本失效的行在下一次请求隐藏。首次入队和手工重建见 `docs/deploy.md`。传闻按自己的北京披露日留在表下折叠区，同一传闻的报道按发布者去重。仅有传闻的窗口会明确标示，也纳入翻页和最新日期，笔数仍只数确认轮次。无键日报回退到较早日期时会明确提示日期。确认注记和传闻本身分别随各自成员守卫即时更新。筛选只限制确认行，传闻及确认链接仍由原守卫决定。 |
 
 **READ-28 补充披露（#22）。** 表格逐轮显示赛道、完整披露的单点金额和具名投资方。区间、上下限、多轮合计及首期到款留空，投资方须有明确角色并保留名称中的原文括注。各家金额口径不一时可展开核对报道。后续报道提升金额档位、补齐金额或新增投资方，且晚于首次披露的北京日期，才显示“补充于”。同一轮在每个确认报道覆盖的赛道各占一笔。桌面表格占满内容区，手机以卡片和底部抽屉展示字段。
 
@@ -102,8 +102,8 @@
 
 | ID | 能力 | 状态 | 验证 | 在哪 | 怎么确认 |
 |---|---|---|---|---|---|
-| NAV-01 | 桌面侧栏（≥941px）：精选、全部动态、热点榜、日报、主题、收藏，另有 Agent 接入、关于、更新日志、反馈 | Partial | 代码 | `apps/web/app/components/shell/nav.ts`、`apps/web/app/components/shell/Sidebar.tsx` | 桌面宽度打开任一页看侧栏。限制：“精选”指向 `/`，而 `/` 又跳到 `/all`，与“全部动态”是同一页；“日报”指向空页；`NAV.hidden` 不支持隐藏这两项。 |
-| NAV-02 | 手机底栏：精选、热点、日报、我的 | Partial | 代码 | `apps/web/app/components/shell/TabBar.tsx` | 手机宽度打开 `/all` 看底栏。限制：同 NAV-01，“精选”与“日报”是死入口。 |
+| NAV-01 | 桌面侧栏（≥941px）：精选、全部动态、热点榜、融资日报、主题、收藏，另有 Agent 接入、关于、更新日志、反馈 | Partial | 代码 | `apps/web/app/components/shell/nav.ts`、`apps/web/app/components/shell/Sidebar.tsx` | 桌面宽度打开任一页看侧栏。限制：“精选”指向 `/`，而 `/` 又跳到 `/all`，与“全部动态”是同一页；融资日报指向 `/daily`（候选未部署）；`NAV.hidden` 不支持隐藏这两项。 |
+| NAV-02 | 手机底栏：精选、热点、融资日报、我的 | Partial | 代码 | `apps/web/app/components/shell/TabBar.tsx` | 手机宽度打开 `/all` 看底栏。限制：同 NAV-01，“精选”重复入口仍待处理，融资日报候选未部署。 |
 | NAV-03 | 窄桌面（700–940px）左侧 64px 竖条 | Partial | 代码 | `apps/web/app/components/shell/Sidebar.tsx` | 浏览器宽 700–940px 打开任一页。限制：同 NAV-01。 |
 | NAV-04 | 手机顶部“精选 \| 全部”切换条 | Partial | 代码 | `apps/web/app/features/feed/Filters.tsx` | 手机宽度打开 `/all`，点“精选”。限制：两项分别指向 `/` 和 `/all`，而 `/` 又跳到 `/all`，切换没有效果。 |
 | NAV-05 | “更多”浮层（桌面）：外观、字体 | Partial | 代码 | `apps/web/app/components/shell/MoreMenu.tsx` | 桌面侧栏底部点“更多”。限制：浏览器操作未验；语言项因无英文版不显示。 |
@@ -214,7 +214,7 @@
 站点定位是“抓到的都展示，不做价值判断”（[ADR-0002](adr/0002-show-everything-no-value-judgement.md)）。下面这些出口或文案仍按“精选”设计：
 
 1. ~~**订阅出口为空（影响最大）。**~~ #34 已改：RSS、`/api/v1/items`、Agent 和 MCP 默认读全部动态，`/api/v1/selected/*` 删除；本地浏览器验收通过，线上未验。（FEED-01、FEED-04、FEED-06、API-02、API-07）
-2. **导航有死入口。** “精选”与“全部动态”是同一页，“日报”是空页，手机“精选 | 全部”切换条无效。（NAV-01 到 NAV-04、READ-15）
+2. **导航有死入口。** “精选”与“全部动态”是同一页；融资日报候选已替换空页，尚未部署，手机“精选 | 全部”切换条无效。（NAV-01 到 NAV-04、READ-15）
 3. **主题页没有文章。** 列表读精选集合，恒为空。（READ-13、READ-14）
 4. **站点地图和 `llms.txt` 仍在宣传已暂停的功能；条目页不在站点地图里。**（SITE-01、SITE-03）
 5. **文案残留。** 关于页和更新日志仍提到“精选”“日报”“AI 评分”（`llms.txt`、OpenAPI、MCP 工具说明和 Agent 接入页已在 #34 改为全部动态；导航文案归 #35）；公开 API 的条目里，链接键名还是 `links.aihot`（上游遗留，属于公开约定）。（READ-17、READ-18、API-10、MCP-03）
@@ -229,3 +229,12 @@ REST 搜索和 Agent、MCP 搜索原先不一致（`/api/v1/items?q=…` 默认�
 | READ、NAV、LOCAL | 2026-12-06 | Claude（读代码加公网实测） | `278d913` |
 | API、FEED、SITE、MCP | 2026-12-06 | Claude（读代码加公网实测） | `278d913` |
 | ADMIN、JOB | 2026-12-06 | Claude（读代码；后台页面在服务器本机登录后请求） | `278d913` |
+
+## #28 正式融资窗口候选（未部署）
+
+| 能力 | 状态 | 验证 | 代码与确认方式 |
+|---|---|---|---|
+| 日／周／月融资表 | Partial | 代码 | `modules/funding`；匿名访问 `/daily`、`/weekly`、`/monthly` 及带键地址。限制：正式切换候选未部署，仍须核对 #27 的冻结、生产已应用代和灰度证据。 |
+| 融资回源与索引 | Partial | 代码 | HTML、`.data` 与 API 每次回源，ETag 随守卫后的内容变化；sitemap 仅列有数据窗口、不写 lastmod。限制：生产缓存清理未执行。 |
+
+旧文章式报告前端已由候选删除；旧 JSON、RSS、MCP、Markdown 仅保留历史兼容，成刊任务继续关闭。文章的历史收录链接落到历史 JSON，和融资披露窗口分开。

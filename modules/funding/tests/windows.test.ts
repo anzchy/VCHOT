@@ -10,6 +10,7 @@ import { setVisibility } from "@aihot/backend/admin/content";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { stopBoss } from "@aihot/backend/jobs/queue";
 import { defineServerModule, installModules } from "@aihot/backend/modules";
+import { loadDiscoveryEntries } from "@aihot/backend/publication/sitemap";
 import { publishArticle } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import funding from "../server.ts";
@@ -33,7 +34,7 @@ function get(path: string, headers: Record<string, string> = { cookie: PREVIEWER
 
 test("a keyed funding API checks preview access before validating a calendar key", async () => {
   for (const path of ["daily?key=2025-02-29", "weekly?key=2025-W53", "monthly?key=2024-13", "daily?key="]) {
-    assert.equal((await get(path, {})).statusCode, 401, path);
+    assert.equal((await get(path, {})).statusCode, 404, path);
     const response = await get(path);
     assert.equal(response.statusCode, 404, path);
     assert.match(String(response.headers["cache-control"]), /no-store/);
@@ -106,7 +107,7 @@ test("funding filters match any selected value within each group and keep the fu
     assert.equal(filteredCount, 2);
   }
   for (const query of ["round=bogus", "sector=bogus", "round=A%E8%BD%AE,bogus", "sector=A%E8%BD%AE", "round=%00"]) {
-    assert.equal((await get(`daily?${query}`, {})).statusCode, 401, query);
+    assert.equal((await get(`daily?${query}`, {})).statusCode, 400, query);
     assert.equal((await get(`daily?${query}`)).statusCode, 400, query);
   }
 });
@@ -161,7 +162,7 @@ test("windows, navigation and their ETag follow the guarded disclosure days", as
 
   const first = await get("weekly?key=2025-W01");
   const conditional = { cookie: PREVIEWER, "if-none-match": String(first.headers.etag) };
-  assert.equal(first.headers["cache-control"], "private, no-cache");
+  assert.equal(first.headers["cache-control"], "public, no-cache");
   assert.equal((await get("weekly?key=2025-W01", conditional)).statusCode, 304);
   await setVisibility(newYear, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
   const changed = await get("weekly?key=2025-W01", conditional);
@@ -297,7 +298,7 @@ test("a recovered listing more than 48h late updates the original day, cross-yea
     await rebuildFundingRounds();
     await rebuildFundingRounds();
     for (const path of ['daily?key=2025-12-31','weekly?key=2026-W01','monthly?key=2025-12']) {
-      const result=await get(path);
+      const result=await get(path, {});
       assert.equal(result.statusCode,200,result.body);
       assert.deepEqual(result.json().rows.map((r:{id:string})=>r.id),[article!.id],path);
     }
@@ -307,7 +308,7 @@ test("a recovered listing more than 48h late updates the original day, cross-yea
     await collectSource(source);
     await rebuildFundingRounds();
     for (const path of ['daily?key=2025-12-31','weekly?key=2026-W01','monthly?key=2025-12']) {
-      const result=await get(path);
+      const result=await get(path, {});
       assert.ok(result.statusCode===404 || !result.json().rows.some((r:{id:string})=>r.id===article!.id),path);
     }
     assert.equal((await sql`SELECT visibility FROM publications WHERE article_id=${article!.id}`)[0]!.visibility,'withdrawn');
@@ -316,4 +317,30 @@ test("a recovered listing more than 48h late updates the original day, cross-yea
     await sql`UPDATE sources SET participation_mode='isolated' WHERE id=${source}`;
     server.closeAllConnections(); await new Promise<void>(resolve=>server.close(()=>resolve()));
   }
+});
+
+ test("formal funding discovery hashes only guarded content and never invents lastmod", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-05-06T08:00:00Z") });
+  const article = await fundingArticles(t);
+  const first = await article("潮湾装备", "2027-05-05T01:00:00Z", "潮湾装备完成A轮融资");
+  const second = await article("湖岭装备", "2027-05-05T02:00:00Z", "湖岭装备完成B轮融资");
+  await rebuildFundingRounds();
+  const keys = ["/daily/2027-05-05", "/weekly/2027-W18", "/monthly/2027-05"];
+  const read = async () => (await loadDiscoveryEntries()).filter((entry) => keys.includes(entry.loc));
+  const before = await read();
+  assert.equal(before.length, 3);
+  for (const entry of before) { assert.match(entry.revision!, /^[a-f0-9]{64}$/); assert.equal(entry.lastmod, undefined); }
+  await rebuildFundingRounds();
+  assert.deepEqual(await read(), before, "derived IDs do not change public identities");
+  const cached = await get("daily?key=2027-05-05", {});
+  assert.equal(cached.statusCode, 200);
+  assert.equal(cached.headers["cache-control"], "public, no-cache");
+  await setVisibility(second, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  const changed = await get("daily?key=2027-05-05", { "if-none-match": String(cached.headers.etag) });
+  assert.equal(changed.statusCode, 200);
+  assert.deepEqual(changed.json().rows.map((row: { id: string }) => row.id), [first]);
+  const after = await read();
+  for (const entry of after) assert.notEqual(entry.revision, before.find((old) => old.loc === entry.loc)!.revision);
+  assert.equal((await loadDiscoveryEntries()).some((entry) => entry.loc === "/daily/archive"), false);
+
 });

@@ -23,7 +23,7 @@ import { quotedTweetIdSql, xArticleBody } from "../content/posts.ts";
 import { PUBLIC_ITEM_COLUMNS, publicCategoryCondition, exportTranslation, xView, type ItemRow } from "./items.ts";
 import { publicSourceName } from "./rules.ts";
 import { browsedCondition } from "./scope.ts";
-import { siteUrl } from "./links.ts";
+import { dailyUrl, periodUrl, siteUrl } from "./links.ts";
 
 /** A feed's language: Chinese at /feed…, English at /en/feed… (on a site with an English edition). */
 export type FeedLanguage = Locale;
@@ -50,7 +50,7 @@ const FEEDS = {
     ),
   },
   "daily": {
-    path: "/feed/daily.xml", homePath: "/daily", pollHintMinutes: 30,
+    path: "/feed/daily.xml", homePath: "/api/v1/dailies", pollHintMinutes: 30,
     title: L(`${SITE.name} ${REPORT_NAMES.daily}`, `${SITE.name} ${REPORT_NAMES_EN.daily}`),
     description: L(
       `${SITE.name} ${EDITION_WHEN.daily}（北京时间）发布的精编日报，保留最近 ${ISSUES_KEPT.daily} 期。`,
@@ -58,7 +58,7 @@ const FEEDS = {
     ),
   },
   "weekly": {
-    path: "/feed/weekly.xml", homePath: "/weekly", pollHintMinutes: 180,
+    path: "/feed/weekly.xml", homePath: "/api/v1/weeklies", pollHintMinutes: 180,
     title: L(`${SITE.name} ${REPORT_NAMES.weekly}`, `${SITE.name} ${REPORT_NAMES_EN.weekly}`),
     description: L(
       `${SITE.name} ${EDITION_WHEN.weekly}（北京时间）发布的周报：整理自上周日报的${REPORTS.entry.noun}，按栏目归类并附总述，保留最近 ${ISSUES_KEPT.weekly} 期。`,
@@ -66,7 +66,7 @@ const FEEDS = {
     ),
   },
   "monthly": {
-    path: "/feed/monthly.xml", homePath: "/monthly", pollHintMinutes: 360,
+    path: "/feed/monthly.xml", homePath: "/api/v1/monthlies", pollHintMinutes: 360,
     title: L(`${SITE.name} ${REPORT_NAMES.monthly}`, `${SITE.name} ${REPORT_NAMES_EN.monthly}`),
     description: L(
       `${SITE.name} ${EDITION_WHEN.monthly}（北京时间）发布的月报：整理自上月日报的${REPORTS.entry.noun}，按栏目归类并附总述，保留最近 ${ISSUES_KEPT.monthly} 期。`,
@@ -79,7 +79,7 @@ const FEEDS = {
 export function feedMeta(id: ItemFeedKind | ReportKind, lang: FeedLanguage = "zh") {
   const meta = FEEDS[id];
   return {
-    path: inLanguage(meta.path, lang), homePath: inLanguage(meta.homePath, lang),
+    path: inLanguage(meta.path, lang), homePath: meta.homePath.startsWith("/api/") ? meta.homePath + (lang === "en" ? "?lang=en" : "") : inLanguage(meta.homePath, lang),
     title: meta.title[lang], description: meta.description[lang],
     pollHintMinutes: meta.pollHintMinutes,
   };
@@ -242,7 +242,7 @@ export async function itemFeed(kind: ItemFeedKind, category: PublicApiCategoryKe
 
 /** One issue: its headline, its lead (a weekly's or monthly's overview) and its contents, each entry linking to its page. */
 function issueXml(kind: ReportKind, r: FeedIssue, lang: FeedLanguage): string {
-  const url = siteUrl(inLanguage(`/${kind}/${r.key}`, lang));
+  const url = kind === "daily" ? dailyUrl(r.key, lang) : periodUrl(kind, r.key, lang);
   const name = `${SITE.name} ${lang === "en" ? REPORT_NAMES_EN[kind] : REPORT_NAMES[kind]}`;
   const title = r.headline ? `${name} · ${r.key} — ${r.headline}` : `${name} · ${r.key}`;
   const link = (id: string) => siteUrl(inLanguage(`/items/${id}`, lang));

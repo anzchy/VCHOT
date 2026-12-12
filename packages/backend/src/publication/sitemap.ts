@@ -11,7 +11,7 @@ import { REPORT_NAMES, reportDateLabel, type ReportKind } from "@aihot/contracts
 import { ENGLISH, needsEnglish } from "@aihot/contracts/english";
 import { hasEnglish } from "@aihot/contracts/reader-pages";
 import { inLanguage, localeOf, pagePath } from "@aihot/contracts/i18n";
-import { ABOUT, ACCESS, AGENT, POLICY, SITE, withSubject } from "@aihot/site";
+import { ABOUT, ACCESS, AGENT, POLICY, REPORTS, SITE, withSubject } from "@aihot/site";
 import { config, REPO_ROOT } from "../config.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { loadChangelog } from "../site/meta.ts";
@@ -88,7 +88,7 @@ export async function loadDiscoveryEntries(at = new Date(), limits?: { urls: num
     SELECT md5(string_agg(p.article_id || ':' || p.revision::text, ',' ORDER BY p.timeline_at DESC, p.article_id)
              FILTER (WHERE ${listedCondition(at)})) AS listed
     FROM publications p WHERE ${listedCondition(at)}`;
-  const reports = await sql<{ kind: ReportKind; key: string; t: Date | null; changed: Date; revision?: string }[]>`
+  const reports = !REPORTS.enabled ? [] : await sql<{ kind: ReportKind; key: string; t: Date | null; changed: Date; revision?: string }[]>`
     SELECT r.kind, r.key,
       CASE WHEN citations.revision IS NULL THEN greatest(r.updated_at, r.generated_at) END AS t,
       greatest(r.updated_at, r.generated_at) AS changed
@@ -100,17 +100,12 @@ export async function loadDiscoveryEntries(at = new Date(), limits?: { urls: num
         SELECT value #>> '{}' FROM jsonb_path_query(r.content, '$.**.itemId') AS cited(value))
       ${limits ? sql`LIMIT 1` : sql``}
     ) citations ON true ORDER BY r.kind, r.key DESC`;
-  const reportRevision = (kind: string) => limits ? undefined : sha256(stableJson(reports.filter((r) => r.kind === kind)));
   const topics = await topicPageCounts(at, !limits);
   // The terms and the privacy notice are in Chinese only.
   entries.push(
     // The front page only redirects here (#34).
     { loc: "/all", revision: activity?.listed ?? "", changefreq: "hourly", priority: 1 },
-    { loc: "/daily", revision: reportRevision("daily"), changefreq: "daily", priority: 0.9 },
     { loc: "/hot", revision: limits ? undefined : sha256(stableJson((await latestHotRanking())?.entries ?? [])), changefreq: "hourly", priority: 0.9 },
-    { loc: "/daily/archive", revision: reportRevision("daily"), changefreq: "daily", priority: 0.7 },
-    { loc: "/weekly", revision: reportRevision("weekly"), changefreq: "weekly", priority: 0.7 },
-    { loc: "/monthly", revision: reportRevision("monthly"), changefreq: "monthly", priority: 0.6 },
     { loc: "/topics", revision: limits ? undefined : sha256(stableJson(topics)), changefreq: "daily", priority: 0.7 },
     { loc: "/agent", revision: limits ? undefined : sha256(stableJson([SITE, ACCESS, AGENT])), changefreq: "weekly", priority: 0.7 },
     { loc: "/about", revision: limits ? undefined : sha256(stableJson(ABOUT)), changefreq: "monthly", priority: 0.5 },

@@ -9,7 +9,7 @@ import { publishArticle } from '@aihot/backend/publication/publish';
 import { searchV1Ids, setFullXorMaxPubsForTest } from '@aihot/backend/publication/search-index';
 import { v1Items } from '@aihot/backend/publication/v1';
 import { itemFeed } from '@aihot/backend/publication/feeds';
-import { listReports } from '@aihot/backend/publication/reports';
+import { loadReportNavigation, loadReportMonth, listReports } from '@aihot/backend/publication/reports';
 import { buildApp } from '../apps/api/src/app.ts';
 
 const T = `readperf${tag()}`;
@@ -121,11 +121,11 @@ test('report directories skip a withdrawn lead for the next citation, including 
     VALUES ('daily', ${key}, ${now}, ${now}, ${sql.json(content)}, ${now})`;
   const entry = (await listReports('daily')).find((r) => r.key === key)!;
   assert.deepEqual([entry.title, entry.count], ['Historical fallback', 3]);
-  const full = (await app.inject({ method: 'GET', url: '/api/site/reports/daily' })).json().items;
-  const navigation = (await app.inject({ method: 'GET', url: `/api/site/reports/daily/navigation/${key}` })).json().items;
+  const full = await listReports('daily');
+  const navigation = await loadReportNavigation('daily', key);
   assert.deepEqual(navigation.map((e: { key: string }) => e.key), full.map((e: { key: string }) => e.key), 'all keys preserve issue numbers and calendar marks');
-  const month = (await app.inject({ method: 'GET', url: `/api/site/reports/daily/months/${key.slice(0, 7)}` })).json().items;
-  assert.equal(month.find((e: { key: string }) => e.key === key).title, 'Historical fallback');
+  const month = await loadReportMonth('daily', key.slice(0, 7));
+  assert.equal(month.find((e: { key: string }) => e.key === key)!.title, 'Historical fallback');
 });
 
 test('an unchanged pool revalidates with 304 while a content change returns a new body', async () => {

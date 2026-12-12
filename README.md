@@ -1,3 +1,5 @@
+> 本站 #28 候选：`/daily`、`/weekly`、`/monthly` 已统一为融资轮次窗口；旧文章式报告仅保留历史后端兼容，成刊任务关闭。候选尚未部署；正式放行和回滚见 [融资上线手册](docs/funding-rollout.md)。下文框架说明中的成刊能力仍为上游通用介绍。
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.png">

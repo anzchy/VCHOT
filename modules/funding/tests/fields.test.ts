@@ -251,7 +251,7 @@ test("the preview HTML shows guarded amounts, investors, sectors and their confi
     await web.listen();
     const origin = new URL(web.resolvedUrls!.local[0]!).origin;
     const page = async () => {
-      const response = await fetch(`${origin}/preview/daily`, { headers: { cookie: COOKIE } });
+      const response = await fetch(`${origin}/daily`, { headers: { cookie: COOKIE } });
       assert.equal(response.status, 200);
       return load(await response.text());
     };

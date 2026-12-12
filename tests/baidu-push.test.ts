@@ -195,8 +195,8 @@ test('the report goes first, then pages that answer lasting searches, then stori
   await submitBaiduPush(DAY1_LATER);
   const sent = requests.flat().map(url => new URL(url).pathname);
   const at = (path: string) => sent.indexOf(path);
-  assert.equal(sent[0], '/daily/2026-10-09', 'the one URL that learns the quota is the most valuable one');
-  assert.ok(at('/leaderboard/prices') > 0 && at('/leaderboard/prices') < at('/topics/baidu-topic'));
+  assert.ok(!sent.includes('/daily/2026-10-09'), 'disabled historical report pages are not pushed');
+  assert.ok(at('/leaderboard/prices') >= 0 && at('/leaderboard/prices') < at('/topics/baidu-topic'));
   assert.ok(at('/topics/baidu-topic') < at(`/story/${publicId}`), 'pages for lasting searches before the day\'s news');
   assert.ok(at(`/story/${publicId}`) > 0);
   assert.ok(at(`/story/${publicId}`) < at(`/story/${olderStory}`), 'the newer story first');

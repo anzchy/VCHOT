@@ -20,7 +20,7 @@ import { upsertMaterial } from "@aihot/backend/content/materials";
 import { translateEnglish } from "@aihot/backend/editorial/english";
 import { stopBoss } from "@aihot/backend/jobs/queue";
 import { autoReleaseUnknownReceipts } from "@aihot/backend/operations/recover";
-import { copyKey, englishOf, report as englishReport, wantedIn } from "@aihot/backend/publication/english";
+import { copyKey, englishOf, inEnglish, report as englishReport, wantedIn } from "@aihot/backend/publication/english";
 import { cardText } from "@aihot/backend/media/og";
 import { posterText } from "@aihot/backend/media/poster";
 import { loadItemOgCard, loadItemPoster } from "@aihot/backend/publication/og";
@@ -210,10 +210,6 @@ const englishAnswers = () => [
   `/api/site/en/stories/${site.story}`, `/api/site/en/stories/${site.single}`, `/api/site/en/stories/${site.story}/followups`,
   `/api/site/en/groups/${site.fact}/reports`, "/api/site/en/stats",
   "/api/site/en/hot", "/api/site/en/topics", "/api/site/en/topics/model-releases", "/api/site/en/search/suggestions",
-  "/api/site/en/reports/daily", "/api/site/en/reports/daily/latest-page", "/api/site/en/reports/daily/2099-01-02",
-  "/api/site/en/reports/daily/navigation/2099-01-02", "/api/site/en/reports/daily/months/2099-01",
-  "/api/site/en/reports/weekly/latest-page", "/api/site/en/reports/weekly/2099-W01",
-  "/api/site/en/reports/monthly", "/api/site/en/reports/monthly/latest-page", "/api/site/en/reports/monthly/2099-01",
 ];
 
 test("without an English edition there are no English answers and nothing to translate", { skip: ENGLISH !== null }, async () => {
@@ -224,7 +220,7 @@ test("without an English edition there are no English answers and nothing to tra
 
 test("once the worker has run, English answers carry no Chinese the site wrote, and Chinese answers are unchanged", { skip: ENGLISH === null }, async () => {
   const chineseBefore = await get("/api/site/pool");
-  const reportBefore = await get("/api/site/reports/weekly/2099-W01");
+  const reportBefore = (await loadReport("weekly", "2099-W01"))!;
   const totals = await translateEnglish(RUN);
   assert.ok(totals.stored > 0 && totals.failed === 0, JSON.stringify(totals));
   for (const url of englishAnswers()) assert.deepEqual(chinese(await get(url)), [], url);
@@ -241,15 +237,15 @@ test("once the worker has run, English answers carry no Chinese the site wrote, 
   assert.ok((await get(`/api/site/items/${site.zhBody}`)).body?.zh, "the Chinese page reads it");
   const single = await get(`/api/site/en/stories/${site.single}`);
   assert.equal(single.digest, english(site.digest), "an event without a search page of its own reads in English too");
-  const weekly = await get("/api/site/en/reports/weekly/2099-W01");
+  const weekly = await inEnglish((await loadReport("weekly", "2099-W01"))!, englishReport);
   const named = (zh: string) => `${english(zh)} (named after the original)`;
   assert.equal(weekly.overview, `This week: 2 top stories. The most watched: ${named(`甲公司发布新模型${T}`)}; ${named(`丁公司发布智能体${T}`)}.`, "the composed overview is said in English");
-  assert.equal(weekly.lead.leadParagraph, weekly.overview);
-  assert.equal(weekly.title, `${(await get("/api/site/reports/weekly/2099-W01")).title.split(" ")[0]} Weekly · 2099-W01`);
-  const daily = await get("/api/site/en/reports/daily/2099-01-02");
+  assert.equal(weekly.lead!.leadParagraph, weekly.overview);
+  assert.equal(weekly.title, `${((await loadReport("weekly", "2099-W01"))!).title.split(" ")[0]} Weekly · 2099-W01`);
+  const daily = await inEnglish((await loadReport("daily", "2099-01-02"))!, englishReport);
   assert.equal(daily.sections[0].items[1].title, english("编辑前的旧标题"), "an issue's own frozen words are translated as they stand");
   assert.deepEqual(await get("/api/site/pool"), chineseBefore, "Chinese answers never read the English");
-  assert.deepEqual(await get("/api/site/reports/weekly/2099-W01"), reportBefore);
+  assert.deepEqual((await loadReport("weekly", "2099-W01"))!, reportBefore);
 
   const releases = (await get("/api/site/changelog")).releases;
   const translated = (await get("/api/site/en/changelog")).releases;
@@ -300,7 +296,7 @@ test("English named after an original title is not shown once that article is wi
   await translateEnglish(RUN);
   const [redone] = await sql<{ original_of: string | null; en: string }[]>`SELECT original_of, en FROM english_copy WHERE zh = ${title}`;
   assert.deepEqual([redone?.original_of, redone?.en], [null, english(title)], "translated again without the original");
-  const weekly = await get("/api/site/en/reports/weekly/2099-W01");
+  const weekly = await inEnglish((await loadReport("weekly", "2099-W01"))!, englishReport);
   assert.ok(weekly.sections[0].items.some((i: any) => i.title === english(title)));
 });
 
