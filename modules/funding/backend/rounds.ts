@@ -111,7 +111,7 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
 }
 
 // Both member tables stand in for m here. Missing publications fail the same guard.
-function memberIsCurrent(now: Date) {
+export function memberIsCurrent(now: Date) {
   return sql`EXISTS (
     SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id JOIN articles a ON a.id = p.article_id
     WHERE p.article_id = m.article_id AND p.revision = m.revision

@@ -449,3 +449,5 @@ export interface AdminSelectBenchCases {
   rows: Array<{ case_id: string; title: string; stratum: string | null; gold: "select" | "reject" | "either"; by_model: Record<string, AdminSelectBenchDecision> }>;
   strata: Array<{ stratum: string | null; n: number }>;
 }
+
+export type { CollectionOutcomes, CollectionFunding, CollectionFundingArticle, CollectionCost } from './collection-outcomes.ts';
