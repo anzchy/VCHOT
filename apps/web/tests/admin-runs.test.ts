@@ -2,8 +2,18 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import { chromium, expect } from "@playwright/test";
+import type {
+  CollectionCoverage,
+  CollectionCoverageRow,
+  CollectionObligation,
+} from "@aihot/contracts/collection-coverage";
 import { load } from "cheerio";
-import { fakeApi, startWebServer, type WebServer, visit } from "./web-server.ts";
+import {
+  fakeApi,
+  startWebServer,
+  type WebServer,
+  visit,
+} from "./web-server.ts";
 
 const successAt = "2025-03-07T01:00:00.000Z";
 const waitingAt = "2025-03-07T02:10:00.000Z";
@@ -27,7 +37,8 @@ function outcomes(day: string) {
       id: `outcome-${i}`,
       revision: 2,
       title: `原始标题 ${i}`,
-      url: i === 2 ? "javascript:alert(1)" : `https://example.org/original/${i}`,
+      url:
+        i === 2 ? "javascript:alert(1)" : `https://example.org/original/${i}`,
       publisherId: "publisher-id",
       discoveries: [{ sourceId: "source-a", at: waitingAt }],
       processingState: i === 1 ? "failed" : "analyzed",
@@ -41,7 +52,9 @@ function outcomes(day: string) {
     })),
     funding: {
       articles: {},
-      rounds: [{ id: 1, disclosedOn: day, articleIds: ["outcome-0", "outcome-1"] }],
+      rounds: [
+        { id: 1, disclosedOn: day, articleIds: ["outcome-0", "outcome-1"] },
+      ],
       sources: [{ sourceId: "source-a", rounds: 1, uniqueRounds: 1 }],
       publishers: [{ publisher: "测试发布者", rounds: 1, uniqueRounds: 1 }],
     },
@@ -120,8 +133,187 @@ function outcomes(day: string) {
           amount: null,
         },
       ],
-      budget: { currency: "CNY", amount: 100, scope: "model-only", month: day.slice(0, 7) },
+      budget: {
+        currency: "CNY",
+        amount: 100,
+        scope: "model-only",
+        month: day.slice(0, 7),
+      },
     },
+  };
+}
+const coverageCalls: string[] = [];
+function coverage(day: string): CollectionCoverage {
+  const task: CollectionObligation = {
+    taskId: 71,
+    dueAt: `${day}T05:00:00+08:00`,
+    dueKnown: true,
+    evidence: "task",
+    cancelledAt: null,
+    completedAt: null,
+    completedBy08: false,
+    dueBy08: true,
+    detailGap: true,
+    emptySuccess: false,
+    attempts: [
+      {
+        id: 201,
+        status: "failed",
+        startedAt: `${day}T05:00:00+08:00`,
+        finishedAt: `${day}T05:01:00+08:00`,
+        elapsedMs: 60_000,
+        foundCount: 4,
+        newCount: 1,
+        detailPending: 2,
+        detailFailures: 1,
+        failureCategory: "detail_failed",
+      },
+    ],
+  };
+  const row: CollectionCoverageRow = {
+    sourceId: "source-a",
+    name: "信源甲",
+    configured: true,
+    live: true,
+    knowledge: "known",
+    firstObservedAt: "2025-02-01T00:00:00+08:00",
+    state: "detail_failed",
+    dueCount: 1,
+    cancelledCount: 0,
+    completedCount: 0,
+    completedBy08: 0,
+    finalCompletedAt: null,
+    obligations: [task],
+    outstandingPrior: [
+      { ...task, taskId: 70, dueAt: "2025-02-28T05:00:00+08:00" },
+    ],
+    drift: {
+      enabled: false,
+      kind: false,
+      tier: false,
+      participation: false,
+      interval: true,
+      timezone: true,
+      selectors: true,
+      config: true,
+    },
+  };
+  const rows: CollectionCoverageRow[] = [
+    row,
+    ...Array.from({ length: 16 }, (_, index) => ({
+      ...row,
+      sourceId: `page-${index + 1}`,
+      name: `分页 ${index + 1}`,
+      knowledge: "known" as const,
+      state: "empty_success" as const,
+      dueCount: 1,
+      completedCount: 1,
+      completedBy08: 1,
+      finalCompletedAt: `${day}T06:00:00+08:00`,
+      obligations: [
+        {
+          ...task,
+          taskId: 80 + index,
+          completedAt: `${day}T06:00:00+08:00`,
+          completedBy08: true,
+          detailGap: false,
+          emptySuccess: true,
+          attempts: [],
+        },
+      ],
+      outstandingPrior: [],
+      drift: null,
+    })),
+  ];
+  rows[1] = {
+    ...rows[1]!,
+    knowledge: "unknown",
+    state: "unknown",
+    dueCount: null,
+    completedCount: 0,
+    completedBy08: 0,
+    obligations: [],
+    live: false,
+    finalCompletedAt: null,
+  };
+  rows[2] = {
+    ...rows[2]!,
+    state: "paused",
+    dueCount: 0,
+    completedCount: 0,
+    completedBy08: 0,
+    cancelledCount: 1,
+    obligations: [
+      { ...task, taskId: 72, cancelledAt: `${day}T04:00:00+08:00` },
+    ],
+    finalCompletedAt: null,
+  };
+  if (day === "2025-03-06")
+    rows[16] = {
+      ...rows[16]!,
+      name: "失败第 6 页",
+      state: "failed",
+      completedCount: 0,
+      completedBy08: 0,
+      finalCompletedAt: null,
+      obligations: rows[16]!.obligations.map((task) => ({
+        ...task,
+        completedAt: null,
+        completedBy08: false,
+        emptySuccess: false,
+      })),
+    };
+  if (day === "2025-03-04")
+    rows[3] = {
+      ...rows[3]!,
+      obligations: rows[3]!.obligations.map((task) => ({
+        ...task,
+        dueBy08: false,
+      })),
+    };
+  return {
+    day,
+    timezone: "Asia/Shanghai",
+    checkedAt: `${day}T09:00:00+08:00`,
+    cutoffAt: `${day}T08:00:00+08:00`,
+    cutoffReached: day !== "2025-03-05",
+    rows:
+      day === "2025-03-01"
+        ? []
+        : day === "2025-03-03"
+          ? rows.map((row) => ({
+              ...row,
+              knowledge: "unknown",
+              state: "unknown",
+              dueCount: null,
+              completedCount: 0,
+              completedBy08: 0,
+              finalCompletedAt: null,
+              obligations: [],
+              outstandingPrior: [],
+            }))
+          : rows,
+    switches: {
+      apiConfig: {
+        collectionEnabled: true,
+        modelCallsEnabled: false,
+        publishAllEnabled: true,
+        fixedSourceIntervals: true,
+      },
+      worker: null,
+      workerStatus: "stale",
+      workerAt: `${day}T07:00:00+08:00`,
+      workerRelease: "fixture-release",
+    },
+    queuesKnown: true,
+    queues: [
+      {
+        name: "sources.fetch",
+        state: "retry",
+        count: 2,
+        oldestAt: `${day}T06:00:00+08:00`,
+      },
+    ],
   };
 }
 const api = fakeApi((url, res, req) => {
@@ -131,15 +323,30 @@ const api = fakeApi((url, res, req) => {
     res.statusCode = 401;
     return { code: "unauthorized" };
   }
-  if (url.pathname === "/api/admin/me") return { name: "虚构维护者", csrf: "fixture", dev: false };
+  if (url.pathname === "/api/admin/me")
+    return { name: "虚构维护者", csrf: "fixture", dev: false };
   if (url.pathname === "/api/admin/nav-counts") return {};
+  if (url.pathname === "/api/admin/runs/collection") {
+    const day = url.searchParams.get("day")!;
+    coverageCalls.push(day);
+    return {
+      ...coverage(day),
+      error: "DO_NOT_DISPLAY_RAW_ERROR",
+      config: { token: "DO_NOT_DISPLAY_SECRET" },
+    };
+  }
   if (url.pathname === "/api/admin/runs/outcomes") {
     const day = url.searchParams.get("day")!;
     outcomeCalls.push(day);
     const result = outcomes(day);
     if (day === "2025-03-01") {
       result.articles = [];
-      result.funding = { articles: {}, rounds: [], sources: [], publishers: [] };
+      result.funding = {
+        articles: {},
+        rounds: [],
+        sources: [],
+        publishers: [],
+      };
       result.costs.day = [];
       result.costs.month = [];
     }
@@ -232,7 +439,9 @@ test("38-F3 historical selected delivery can be resolved but cannot offer resend
   const browser = await chromium.launch({ headless: true });
   try {
     const context = await browser.newContext();
-    await context.addCookies([{ name: "aihot_admin", value: "filled", url: web.origin }]);
+    await context.addCookies([
+      { name: "aihot_admin", value: "filled", url: web.origin },
+    ]);
     const page = await context.newPage();
     await visit(page, `${web.origin}/admin/runs`);
     const rows = page.getByRole("row");
@@ -241,7 +450,10 @@ test("38-F3 historical selected delivery can be resolved but cannot offer resend
       .getByRole("button", { name: "处理", exact: true })
       .click();
     await page.getByRole("dialog").getByRole("combobox").selectOption("resend");
-    await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "取消", exact: true })
+      .click();
     await rows
       .filter({ hasText: "fixture-selected" })
       .getByRole("button", { name: "处理", exact: true })
@@ -257,19 +469,27 @@ test("38-F3 historical selected delivery can be resolved but cannot offer resend
 });
 
 test("collection results stay private, distinguish discovery/disclosure and retain currency and unpriced warnings", async () => {
-  const denied = await fetch(`${web.origin}/admin/runs/collection?day=2025-03-07`, {
-    redirect: "manual",
-  });
+  const denied = await fetch(
+    `${web.origin}/admin/runs/collection?day=2025-03-07`,
+    {
+      redirect: "manual",
+    },
+  );
   assert.equal(denied.status, 302);
-  const res = await fetch(`${web.origin}/admin/runs/collection?day=2025-03-07`, {
-    headers: { cookie: "aihot_admin=filled" },
-  });
+  const res = await fetch(
+    `${web.origin}/admin/runs/collection?day=2025-03-07`,
+    {
+      headers: { cookie: "aihot_admin=filled" },
+    },
+  );
   assert.equal(res.status, 200);
   assert.match(res.headers.get("cache-control") ?? "", /no-store/);
-  const $ = load(await res.text());
+  const html = await res.text();
+  assert.doesNotMatch(html, /DO_NOT_DISPLAY_RAW_ERROR|DO_NOT_DISPLAY_SECRET/);
+  const $ = load(html);
   assert.match($("main").text(), /发现日文章/);
   assert.match($("main").text(), /披露日确认轮次/);
-  assert.match($("main").text(), /覆盖待核对/);
+  assert.match($("main").text(), /采集覆盖/);
   assert.match($("main").text(), /不能据此判断零融资/);
   assert.match($("main").text(), /CNY.*1.25/);
   assert.match($("main").text(), /USD.*0.5/);
@@ -291,19 +511,35 @@ test("collection date navigation and source drill-down work at desktop and phone
   const browser = await chromium.launch({ headless: true });
   try {
     for (const width of [1280, 320]) {
-      const context = await browser.newContext({ viewport: { width, height: 900 } });
-      await context.addCookies([{ name: "aihot_admin", value: "filled", url: web.origin }]);
+      const context = await browser.newContext({
+        viewport: { width, height: 900 },
+      });
+      await context.addCookies([
+        { name: "aihot_admin", value: "filled", url: web.origin },
+      ]);
       const page = await context.newPage();
       await visit(page, `${web.origin}/admin/runs/collection?day=2025-03-07`);
       await expect(page.getByLabel("北京日期")).toHaveValue("2025-03-07");
-      await page.getByText("source-a", { exact: true }).first().click();
-      await expect(page.getByRole("link", { name: "原始标题 0", exact: true })).toBeVisible();
-      await expect(page.getByText("融资结果：疑似漏分", { exact: true }).first()).toBeVisible();
+      await page
+        .locator("summary")
+        .filter({ hasText: "source-a" })
+        .last()
+        .click();
+      await expect(
+        page.getByRole("link", { name: "原始标题 0", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("融资结果：疑似漏分", { exact: true }).first(),
+      ).toBeVisible();
       assert.ok(
-        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
         `${width}px no horizontal page overflow`,
       );
-      await expect(page.getByText("关联轮次：#1", { exact: true })).toHaveCount(2);
+      await expect(page.getByText("关联轮次：#1", { exact: true })).toHaveCount(
+        2,
+      );
       await page.getByLabel("北京日期").fill("2025-03-05");
       await page.getByRole("button", { name: "查看日期", exact: true }).click();
       await expect(page).toHaveURL(/day=2025-03-05/);
@@ -314,7 +550,9 @@ test("collection date navigation and source drill-down work at desktop and phone
       await page.goBack();
       await expect(page.getByLabel("北京日期")).toHaveValue("2025-03-05");
       await page.getByRole("link", { name: "返回运行页", exact: true }).click();
-      await page.getByRole("link", { name: "逐源结果对账", exact: true }).click();
+      await page
+        .getByRole("link", { name: "逐源结果对账", exact: true })
+        .click();
       await expect(page).toHaveURL(/collection\?day=2025-03-05/);
       await context.close();
     }
@@ -325,12 +563,19 @@ test("collection date navigation and source drill-down work at desktop and phone
 
 test("collection missing date redirects to yesterday in Beijing on document and data requests", async () => {
   for (const suffix of ["", ".data"]) {
-    const response = await fetch(`${web.origin}/admin/runs/collection${suffix}`, {
-      redirect: "manual",
-      headers: { cookie: "aihot_admin=filled" },
-    });
+    const response = await fetch(
+      `${web.origin}/admin/runs/collection${suffix}`,
+      {
+        redirect: "manual",
+        headers: { cookie: "aihot_admin=filled" },
+      },
+    );
     const expected = `/admin/runs/collection?day=${addDays(beijingDate(new Date()), -1)}`;
-    if (suffix) assert.match(await response.text(), new RegExp(expected.replace("?", "\\?")));
+    if (suffix)
+      assert.match(
+        await response.text(),
+        new RegExp(expected.replace("?", "\\?")),
+      );
     else {
       assert.equal(response.status, 302);
       assert.equal(response.headers.get("location"), expected);
@@ -339,14 +584,167 @@ test("collection missing date redirects to yesterday in Beijing on document and 
 });
 
 test("empty outcomes retain pending coverage and avoid claiming zero funding or zero cost", async () => {
-  const response = await fetch(`${web.origin}/admin/runs/collection?day=2025-03-01`, {
-    headers: { cookie: "aihot_admin=filled" },
-  });
+  const response = await fetch(
+    `${web.origin}/admin/runs/collection?day=2025-03-01`,
+    {
+      headers: { cookie: "aihot_admin=filled" },
+    },
+  );
   assert.equal(response.status, 200);
   const $ = load(await response.text());
-  assert.match($("main").text(), /覆盖待核对/);
+  assert.match($("main").text(), /采集覆盖/);
   assert.match($("main").text(), /暂无发现记录/);
   assert.match($("main").text(), /暂无可见确认轮次/);
   assert.match($("main").text(), /不能据此确认没有费用/);
   assert.doesNotMatch($("main").text(), /0 笔|费用 0/);
+});
+
+test("coverage totals keep unknown denominators separate and expand task debt, drift, switches and source result links", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [1280, 320]) {
+      const context = await browser.newContext({
+        viewport: { width, height: 900 },
+      });
+      await context.addCookies([
+        { name: "aihot_admin", value: "filled", url: web.origin },
+      ]);
+      const page = await context.newPage();
+      await visit(page, `${web.origin}/admin/runs/collection?day=2025-03-07`);
+      await expect(
+        page.getByRole("heading", { name: "采集覆盖", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("已知应采任务", { exact: true }),
+      ).toBeVisible();
+      await expect(page.getByText("覆盖未收齐", { exact: true })).toBeVisible();
+      await expect(
+        page.getByText("15 项（已知部分）", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("14 / 15 项", { exact: true }).first(),
+      ).toBeVisible();
+      await expect(
+        page.getByText("1 个来源历史未知或不完整", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("历史未知", { exact: true }).first(),
+      ).toBeVisible();
+      await expect(
+        page.getByText("worker 心跳已过期", { exact: true }),
+      ).toBeVisible();
+      assert.ok(
+        !(await page
+          .getByText("任务 #71", { exact: true })
+          .first()
+          .isVisible()),
+      );
+      await page.locator("summary").filter({ hasText: "信源甲" }).click();
+      await expect(
+        page.getByText("任务 #71", { exact: true }).first(),
+      ).toBeVisible();
+      await expect(
+        page.getByText("详情失败", { exact: true }).first(),
+      ).toBeVisible();
+      await expect(
+        page.getByText("前日未清任务", { exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("间隔、时区、选择器、完整配置", { exact: true }),
+      ).toBeVisible();
+      await page
+        .getByRole("link", { name: "查看 source-a 文章结果", exact: true })
+        .click();
+      await expect(
+        page.getByRole("link", { name: "原始标题 0", exact: true }),
+      ).toBeVisible();
+      const text = await page.locator("main").innerText();
+      assert.doesNotMatch(
+        text,
+        /DO_NOT_DISPLAY_RAW_ERROR|DO_NOT_DISPLAY_SECRET|0 笔融资|全部收齐/,
+      );
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      );
+      await page.getByLabel("北京日期").fill("2025-03-05");
+      await page.getByRole("button", { name: "查看日期", exact: true }).click();
+      await expect(
+        page.getByText("08:00 截止尚未到达", { exact: true }),
+      ).toBeVisible();
+      assert.ok(
+        coverageCalls.includes("2025-03-05") &&
+          outcomeCalls.includes("2025-03-05"),
+      );
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("entirely unknown source history never becomes a zero-over-zero completion ratio", async () => {
+  const response = await fetch(
+    `${web.origin}/admin/runs/collection?day=2025-03-03`,
+    { headers: { cookie: "aihot_admin=filled" } },
+  );
+  assert.equal(response.status, 200);
+  const $ = load(await response.text());
+  assert.match($("main").text(), /17 个来源历史未知或不完整/);
+  assert.doesNotMatch($("main").text(), /0 \/ 0 项|任务无已知缺口/);
+});
+
+test("the 08:00 numerator contains only tasks in its due-by-cutoff denominator", async () => {
+  const response = await fetch(
+    `${web.origin}/admin/runs/collection?day=2025-03-04`,
+    { headers: { cookie: "aihot_admin=filled" } },
+  );
+  assert.equal(response.status, 200);
+  const $ = load(await response.text());
+  assert.match($("main").text(), /13 \/ 14 项/);
+});
+
+test("date links stay paired and attention sources precede healthy sources on phone and desktop", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [320, 1280]) {
+      const context = await browser.newContext({
+        viewport: { width, height: 900 },
+      });
+      await context.addCookies([
+        { name: "aihot_admin", value: "filled", url: web.origin },
+      ]);
+      const page = await context.newPage();
+      await visit(page, `${web.origin}/admin/runs/collection?day=2025-03-06`);
+      const previous = await page
+        .getByRole("link", { name: "前一天", exact: true })
+        .boundingBox();
+      const next = await page
+        .getByRole("link", { name: "后一天", exact: true })
+        .boundingBox();
+      assert.ok(
+        previous && next && previous.y === next.y,
+        "previous and next day links share one line",
+      );
+      const summaries = await page
+        .getByRole("heading", { name: "逐源采集任务", exact: true })
+        .locator("xpath=ancestor::section")
+        .locator("summary")
+        .allTextContents();
+      assert.match(summaries[0]!, /信源甲/);
+      assert.match(summaries[1]!, /分页 1/);
+      assert.match(summaries[2]!, /失败第 6 页/);
+      assert.match(summaries[3]!, /分页 2/);
+      assert.match(summaries[4]!, /分页 3/);
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+  }
 });
