@@ -1,12 +1,13 @@
 // Collection run for one source: fetch listing → filter → store material → enqueue processing.
 // A failed fetch never advances the success cursor; the source's health reflects consecutive failures.
 import { sql, type Db } from "../db.ts";
+import { observeCollectionPlan, observeCollectionPlans, replanCollectionTask, collectionTask, finishCollectionTask } from "./ledger.ts";
 import { fillScheduledPublications, FUTURE_TOLERANCE_MS, resolveMaterialIdentity, reuseExternalMaterialIdentities, STALE_ON_DISCOVERY_MS, upsertMaterial } from "../content/materials.ts";
 import { PresentationMismatch } from "../content/presentation.ts";
 import { HttpStatusError } from "../lib/http-fetch.ts";
 import { identityKeyForUrl } from "../lib/url.ts";
 import { sha256 } from "../lib/ids.ts";
-import { enqueue, QUEUES } from "../jobs/queue.ts";
+import { enqueue, ensureQueue, QUEUES } from "../jobs/queue.ts";
 import { shutdownSignal } from "../lib/shutdown.ts";
 import { runOwner } from "../jobs/runs.ts";
 import { queueProcessing } from "../jobs/content.ts";
@@ -324,8 +325,12 @@ async function recordFetch(db: Db, sourceId: string, runId: number, run: { found
     await db`
       UPDATE sources SET last_fetch_at = now(), last_ok_at = now(), fail_count = 0, last_error = NULL,
         health = CASE WHEN enabled THEN 'ok' ELSE 'paused' END, cursor = ${db.json(run.cursor as never)}, updated_at = now(),
-        next_fetch_at = now() + make_interval(mins => interval_minutes)
+        next_fetch_at = CASE WHEN EXISTS (
+          SELECT 1 FROM fetch_runs WHERE id=${runId} AND origin='manual') THEN next_fetch_at
+          ELSE now() + make_interval(mins => interval_minutes) END
       WHERE id = ${sourceId}`;
+    await finishCollectionTask(db, runId);
+    await observeCollectionPlan(db, sourceId, "success");
     return;
   }
   const changed = await db`UPDATE fetch_runs SET status = 'failed', finished_at = now(), found_count = ${run.found}, new_count = ${run.created},
@@ -337,23 +342,47 @@ async function recordFetch(db: Db, sourceId: string, runId: number, run: { found
       fail_count = CASE WHEN ${budget} THEN fail_count ELSE fail_count + 1 END,
       last_error = ${run.error},
       health = CASE WHEN NOT enabled THEN 'paused' WHEN ${budget} THEN health WHEN fail_count + 1 >= 5 THEN 'failing' ELSE 'degraded' END,
-      next_fetch_at = now() + make_interval(mins => CASE WHEN ${budget} THEN 15 WHEN ${run.cause === "provider"} THEN interval_minutes
-        ELSE LEAST(interval_minutes * (fail_count + 2), 360) END),
+      next_fetch_at = CASE WHEN EXISTS (
+        SELECT 1 FROM fetch_runs WHERE id=${runId} AND origin='manual') THEN next_fetch_at
+        ELSE now() + make_interval(mins => CASE WHEN ${budget} THEN 15 WHEN ${run.cause === "provider"} THEN interval_minutes
+        ELSE LEAST(interval_minutes * (fail_count + 2), 360) END) END,
       updated_at = now()
     WHERE id = ${sourceId}`;
+  await observeCollectionPlan(db, sourceId, "failed");
 }
 
 /** `xSince` reads an X account again from that post, without moving its watermark back. */
-export async function collectSource(sourceId: string, opts: { force?: boolean; xSince?: string } = {}): Promise<CollectResult> {
+export async function collectSource(sourceId: string, opts: { force?: boolean; xSince?: string; collectionTaskId?: number; origin?: "manual" | "unknown" } = {}): Promise<CollectResult> {
   const source = await loadSource(sourceId);
   if (!source) return { sourceId, status: "skipped", found: 0, created: 0, revised: 0, error: "missing" };
-  if (!source.enabled && !opts.force) return { sourceId, status: "skipped", found: 0, created: 0, revised: 0, error: "paused" };
-  if (source.kind === "mp_account" || source.kind === "external") {
+  if (!source.enabled && !opts.force && !opts.collectionTaskId) return { sourceId, status: "skipped", found: 0, created: 0, revised: 0, error: "paused" };
+  if ((source.kind === "mp_account" || source.kind === "external") && opts.collectionTaskId === undefined) {
     // WeChat accounts are reconciled by the mp job; external sources only receive reports.
     return { sourceId, status: "skipped", found: 0, created: 0, revised: 0 };
   }
 
-  const [run] = await sql<{ id: number }[]>`INSERT INTO fetch_runs (source_id, detail) VALUES (${sourceId}, ${sql.json({ owner: await runOwner() })}) RETURNING id`;
+  const owner = await runOwner();
+  const run = await sql.begin(async tx => {
+    // Row lock serializes duplicate deliveries of an obligation. Interrupted attempts are closed
+    // by jobs/runs before the next retry, preserving their evidence.
+    if (opts.collectionTaskId !== undefined) {
+      const [task] = await tx`SELECT * FROM collection_tasks WHERE id=${opts.collectionTaskId} AND source_id=${sourceId} FOR UPDATE`;
+      if (!task || task.completed_at || task.cancelled_at) return null;
+      const [current] = await tx`SELECT scheduled_collection_task_id FROM sources WHERE id=${sourceId}`;
+      if (current?.scheduled_collection_task_id !== task.id) return null;
+      if ((await tx`SELECT 1 FROM fetch_runs WHERE collection_task_id=${task.id} AND status='running'`).length) return null;
+    }
+    const [created] = await tx<{id:number}[]>`INSERT INTO fetch_runs(source_id,detail,origin,collection_task_id)
+      VALUES (${sourceId},${tx.json({owner})},${opts.collectionTaskId === undefined ? opts.origin ?? 'manual' : 'scheduled'},${opts.collectionTaskId ?? null}) RETURNING id`;
+    return created!;
+  });
+  if (!run) return { sourceId, status: "skipped", found: 0, created: 0, revised: 0, error: "duplicate or invalid obligation" };
+  const skipReason = !source.enabled && !opts.force ? "paused"
+    : source.kind === "mp_account" || source.kind === "external" ? "source kind changed" : null;
+  if (skipReason) {
+    await sql`UPDATE fetch_runs SET status='skipped',finished_at=now(),error=${skipReason} WHERE id=${run.id}`;
+    return { sourceId, status: "skipped", found: 0, created: 0, revised: 0, error: skipReason };
+  }
   const firstImport = !source.cursor?.initializedAt;
   let created = 0;
   let revised = 0;
@@ -588,15 +617,27 @@ async function scheduleXShards(): Promise<number> {
 
 /** Every minute: enqueue due sources (enabled, not WeChat/external), oldest due first; X accounts by shard. */
 export async function scheduleDueSources(): Promise<{ enqueued: number; shards: number }> {
-  const rows = await sql<{ id: string }[]>`
-    SELECT id FROM sources
-    WHERE enabled AND kind IN ('rss', 'web_list', 'json_list', 'x_search') AND (next_fetch_at IS NULL OR next_fetch_at <= now()) AND NOT (${sharded()})
-    ORDER BY next_fetch_at NULLS FIRST LIMIT 80`;
-  let enqueued = 0;
-  for (const r of rows) {
-    if (await enqueue(QUEUES.fetchSource, { sourceId: r.id }, { singletonKey: r.id })) enqueued += 1;
-    await sql`UPDATE sources SET next_fetch_at = now() + interval '10 minutes' WHERE id = ${r.id}`;
-  }
+  await ensureQueue(QUEUES.fetchSource);
+  const enqueued = await sql.begin(async tx => {
+    // Only one scheduler sweep observes plans at a time; source locks still arbitrate admin edits.
+    await tx`SELECT pg_advisory_xact_lock(58410155)`;
+    await observeCollectionPlans(tx);
+    const rows = await tx<{id:string}[]>`SELECT id FROM sources
+      WHERE enabled AND kind IN ('rss','web_list','json_list','x_search')
+        AND (next_fetch_at IS NULL OR next_fetch_at<=now()) AND NOT (${sharded()})
+      ORDER BY next_fetch_at NULLS FIRST,id LIMIT 80 FOR UPDATE SKIP LOCKED`;
+    let count=0;
+    for (const s of rows) {
+      const taskId=await collectionTask(tx,s.id);
+      const job=await enqueue(QUEUES.fetchSource,{sourceId:s.id,collectionTaskId:taskId},{singletonKey:s.id},tx);
+      if (job) {
+        await tx`UPDATE sources SET next_fetch_at=now()+interval '10 minutes' WHERE id=${s.id}`;
+        await observeCollectionPlan(tx,s.id,"reservation");
+        count++;
+      }
+    }
+    return count;
+  });
   return { enqueued, shards: await scheduleXShards() };
 }
 
@@ -632,8 +673,13 @@ export async function adaptIntervals(): Promise<{ updated: number }> {
     const own = shardHandle(r) ? shardMinutes(r.participation_mode, r.uses) : perDay <= 0.15 ? max : Math.round(Math.min(max, Math.max(min, (24 * 60) / (perDay * 3))));
     // Another use may want the source sooner, never later, and a paid listing still waits its hour.
     const target = Math.max(r.paid_listing ? PAID_LISTING_FLOOR : 1, Math.min(own, usePace(r.uses)));
-    const res = await sql`UPDATE sources SET interval_minutes = ${target} WHERE id = ${r.id} AND interval_minutes <> ${target}`;
-    updated += res.count;
+    updated += await sql.begin(async tx => {
+      await tx`SELECT id FROM sources WHERE id=${r.id} FOR UPDATE`;
+      await observeCollectionPlan(tx,r.id);
+      const res=await tx`UPDATE sources SET interval_minutes=${target} WHERE id=${r.id} AND interval_minutes<>${target}`;
+      if (res.count) await observeCollectionPlan(tx,r.id,"interval");
+      return res.count;
+    });
   }
   return { updated };
 }
@@ -649,6 +695,11 @@ export async function applyUsePace(id: string): Promise<void> {
   if (!s) return;
   const capped = Math.min(s.interval_minutes, usePace(s.uses));
   const target = s.paid_listing ? Math.max(PAID_LISTING_FLOOR, capped) : capped;
-  await sql`UPDATE sources SET interval_minutes = ${target}, next_fetch_at = LEAST(coalesce(next_fetch_at, now()), now() + make_interval(mins => ${target}))
-    WHERE id = ${id}`;
+  await sql.begin(async tx => {
+    await tx`SELECT id FROM sources WHERE id=${id} FOR UPDATE`;
+    await observeCollectionPlan(tx,id);
+    await tx`UPDATE sources SET interval_minutes=${target},next_fetch_at=LEAST(coalesce(next_fetch_at,now()),now()+make_interval(mins=>${target})) WHERE id=${id}`;
+    await replanCollectionTask(tx,id);
+    await observeCollectionPlan(tx,id,"use-pace");
+  });
 }

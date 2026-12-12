@@ -1,3 +1,4 @@
+import { pruneCollectionLedger } from "../sources/ledger.ts";
 // Daily housekeeping: old run history, events the hub took, feedback screenshots left behind,
 // derived caches, aged-out recall vectors, and raw provider payloads on settled receipts past their review
 // window (keeping every receipt row, logical key, request summary, usage and attempt ledger intact), plus the
@@ -68,6 +69,7 @@ export async function dailyRetention(now = new Date()) {
   });
   return {
     ...modules,
+    collectionLedger: await pruneCollectionLedger(new Date(now.getTime() - 400 * DAY_MS)),
     expiredFeedbackBans,
     expiredFeedbackState,
     deletedJobRuns: runs.count,

@@ -20,7 +20,7 @@ export interface JobData {
   "events.group": { articleId: string; signalOnly?: boolean; regroup?: boolean };
   "events.group-signal": { articleId: string; signalOnly?: boolean; regroup?: boolean };
   "events.digest": { storyId: number };
-  "sources.fetch": { sourceId: string; force?: boolean };
+  "sources.fetch": { sourceId: string; force?: boolean; collectionTaskId?: number };
   "sources.fetch-x": { key: string; sourceIds: string[] };
   "sources.mp": { sourceId: string; reason?: "schedule" | "manual" };
   "publication.republish-source": { sourceId: string };
