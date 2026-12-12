@@ -716,8 +716,12 @@ function trimHeadlinePrefix(text: string, summary: string, title: string) {
 
   const whole = readCompany(text, dealEvidence(text, summary, title)).name;
   const shorter = readCompany(stripped, dealEvidence(stripped, summary, title)).name;
-  // Event agreement does not identify which legal name a title uses.
-  return whole && shorter && hasExplicitIssuerAlias(summary, whole, shorter) ? stripped : text;
+  if (!whole || !shorter) return text;
+  const wholeLegal = titleLegalName(whole);
+  const shorterLegal = titleLegalName(shorter);
+  // Keep distinct legal anchors before testing a free-text name declaration.
+  if (wholeLegal && shorterLegal && nameKey(wholeLegal) !== nameKey(shorterLegal)) return text;
+  return hasExplicitIssuerAlias(summary, whole, shorter) ? stripped : text;
 }
 
 const DESCRIPTOR = /^.*(?:旗下|子公司|孙公司|控股的|分拆的|孵化的|(?<=[一-鿿A-Za-z])(?:企业|品牌|公司|供应商|厂商|开发商|独角兽|服务商|平台|初创|新锐|明星))(?=[一-鿿A-Za-z「“"])/;
