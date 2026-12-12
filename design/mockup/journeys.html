@@ -187,13 +187,13 @@
 </li></ol>
   <div class="note">收藏只存在本浏览器里，最多 500 条，不会同步到别的设备。页面可打开已在线上验证，点击与存储未验证。</div>
 </section><section class="journey" id="R5">
-  <header><h3><span class="jid">R5</span>想看日报或精选（现状：走不通）</h3><p>读者点侧栏或底栏里的“日报”和“精选”。</p></header>
-  <ol class="flow" tabindex="0" aria-label="想看日报或精选（现状：走不通）：步骤，可左右滚动"><li class="step st-paused">
+  <header><h3><span class="jid">R5</span>打开融资日报或精选</h3><p>读者点侧栏或底栏里的“融资日报”和“精选”。</p></header>
+  <ol class="flow" tabindex="0" aria-label="打开融资日报或精选：步骤，可左右滚动"><li class="step st-paused">
   <div class="n">1</div>
-  <h4>点“日报”</h4>
+  <h4>点“融资日报”</h4>
   <div class="route">/daily</div>
-  <div class="thumb"><iframe src="daily-paused.html" title="单页稿 daily-paused" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="daily-paused.html" target="_blank" rel="noopener" aria-label="在新标签页打开单页稿 daily-paused"></a></div>
-  <p>显示“还没有发布 创投线索日报”。日报、周报、月报已暂停，入口仍在，没有开关能隐藏。</p>
+  <div class="thumb"><iframe src="funding-daily-preview.html" title="融资日报候选" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="funding-daily-preview.html" target="_blank" rel="noopener" aria-label="在新标签页打开融资日报候选"></a></div>
+  <p>融资日报显示最近有确认轮次或传闻的一天；切到周、月查看同一张表。候选未部署，切换仍须 #27 证据。</p>
   <div class="meta"><span class="tag paused">已暂停</span><code>READ-15</code> <code>NAV-01</code></div>
   
 </li><li class="step st-dead">
@@ -205,7 +205,7 @@
   <div class="meta"><span class="tag dead">断路</span><code>NAV-01</code> <code>NAV-04</code></div>
   
 </li></ol>
-  <div class="outcome">结果：读者点了两个入口，都没有得到想要的东西。</div><div class="note">待处理：融资事件表（issue #13）出来之前，建议去掉这两个入口。</div>
+  <div class="outcome">融资入口提供按披露日的窗口；精选重复入口仍待处理。</div><div class="note">正式切换前核对生产已应用代和缓存清理。</div>
 </section><section class="journey" id="R6">
   <header><h3><span class="jid">R6</span>在手机上改外观、提反馈</h3><p>读者在手机上调整显示，或告诉站长一个问题。</p></header>
   <ol class="flow" tabindex="0" aria-label="在手机上改外观、提反馈：步骤，可左右滚动"><li class="step st-unv">
@@ -433,24 +433,24 @@
 </li></ol>
   <div class="note">页面都已验证可打开（HTTP 200），操作点击没有逐个验证。</div>
 </section><section class="journey" id="A5">
-  <header><h3><span class="jid">A5</span>按时间查看融资（灰度预览）</h3><p>已获预览权限的用户直接打开预览地址。</p></header>
+  <header><h3><span class="jid">A5</span>按时间查看融资（正式路由候选）</h3><p>匿名读者通过导航打开正式窗口；生产发布另验。</p></header>
   <ol class="flow" tabindex="0" aria-label="融资预览步骤"><li class="step st-unv">
   <div class="n">1</div>
-  <h4>打开融资日报预览</h4>
-  <div class="route">/preview/daily</div>
-  <div class="thumb"><iframe src="funding-daily-preview.html" title="融资日报预览示意稿" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="funding-daily-preview.html" target="_blank" rel="noopener" aria-label="在新标签页打开融资日报预览示意稿"></a></div>
+  <h4>打开融资日报候选</h4>
+  <div class="route">/daily</div>
+  <div class="thumb"><iframe src="funding-daily-preview.html" title="融资日报候选示意稿" loading="lazy" tabindex="-1" aria-hidden="true"></iframe><a class="over" href="funding-daily-preview.html" target="_blank" rel="noopener" aria-label="在新标签页打开融资日报候选示意稿"></a></div>
   <p>默认看最近一个有确认轮次或传闻的北京日期。回退到较早日期时会提示正在查看的日期。桌面点公司名称打开主报道，展开报道家数和金额分歧可核对来源。手机点公司名称打开底部抽屉，按 Escape 或点关闭可返回原控件。更晚披露补全字段时显示“补充于”，模型推断的轮次档位会注明来源。表下的“传闻”按自己的披露日展示，有效的确认日期链接可打开确认报道。</p>
   <div class="meta"><span class="tag unv">交互未验</span><code>READ-28</code></div>
 </li><li class="step st-unv">
   <div class="n">2</div>
   <h4>切换日、周、月或翻页</h4>
-  <div class="route">/preview/weekly/2025-W01</div>
+  <div class="route">/weekly/2025-W01</div>
   <p>切到当前日期所在周期。各行显示这一轮自己的北京披露日期或时间。翻页与选择框仅列有确认轮次或传闻的窗口。只有传闻时，页面会明确提示。选好日期后点“前往”，也可回到最新。空周、月切到“日”时打开最近已有披露的一天。</p>
   <div class="meta"><span class="tag unv">交互未验</span><code>READ-28</code></div>
 </li><li class="step st-unv">
   <div class="n">3</div>
   <h4>按轮次和赛道缩小范围</h4>
-  <div class="route">/preview/weekly/2025-W01?round=…&amp;sector=…</div>
+  <div class="route">/weekly/2025-W01?round=…&amp;sector=…</div>
   <p>展开筛选，多选轮次和赛道，再点应用。已应用的筛选保存在地址里，翻页和切换日周月时保留。页面同时显示窗口总笔数和筛选后的笔数。</p>
   <div class="meta"><span class="tag unv">交互未验</span><code>READ-28</code></div>
 </li></ol>

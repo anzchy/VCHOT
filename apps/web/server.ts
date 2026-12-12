@@ -133,7 +133,10 @@ function pageResponse(req: import("node:http").IncomingMessage, res: import("nod
       res.setHeader("Cache-Control", seconds > 0
         ? `public, max-age=${Math.min(seconds, BROWSER_MAX_SECONDS)}, s-maxage=${seconds}, must-revalidate`
         : "no-cache");
-      if (seconds > 0 && req.method === "GET") return holdForValidation(req, res, status, writeHead);
+      // Explicit public no-cache pages opt into content validation without a shared-cache lifetime.
+      // Other no-cache streams retain their existing streaming behavior.
+      const validate = /(?:^|,)\s*public(?:,|$)/i.test(cc) && /(?:^|,)\s*no-cache(?:,|$)/i.test(cc);
+      if ((seconds > 0 || validate) && req.method === "GET") return holdForValidation(req, res, status, writeHead);
     }
     return typeof messageOrHeaders === "string" ? writeHead(status, messageOrHeaders) : writeHead(status);
   }) as typeof res.writeHead;

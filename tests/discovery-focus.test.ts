@@ -14,7 +14,7 @@ import { after, before, test } from "node:test";
 import { sql, closeDb } from "@aihot/backend/db";
 import { loadDiscoveryEntries } from "@aihot/backend/publication/sitemap";
 import { ENGLISH } from "@aihot/contracts/english";
-import { SITE } from "@aihot/site";
+import { REPORTS, SITE } from "@aihot/site";
 import { buildApp } from "../apps/api/src/app.ts";
 
 const app = await buildApp();
@@ -193,7 +193,7 @@ test("the news section lists the last 48 hours of events, selections and reports
   assert.match(xml, /xmlns:news="http:\/\/www\.google\.com\/schemas\/sitemap-news\/0\.9"/);
   const news = urls(xml);
   const newsBlock = (path: string) => new RegExp(`<url>\\n<loc>[^<]*${path}</loc>([\\s\\S]*?)</url>`).exec(xml)?.[1] ?? "";
-  for (const path of [`/items/${ids.long}`, `/story/${stories.fresh}`, "/daily/2099-01-02", "/weekly/2099-W01"]) {
+  for (const path of [`/items/${ids.long}`, `/story/${stories.fresh}`, ...(REPORTS.enabled ? ["/daily/2099-01-02", "/weekly/2099-W01"] : [])]) {
     assert.ok(news.includes(path), path);
     assert.ok(lastmod(xml, path), `${path} carries its date`);
     const block = newsBlock(path);
@@ -203,7 +203,7 @@ test("the news section lists the last 48 hours of events, selections and reports
     assert.match(block, /<news:title>[^<]+<\/news:title>/, `${path} carries a non-empty news title`);
   }
   assert.ok(!newsBlock("/daily/2099-01-02").includes("已撤下的头条不应泄露"), "a withdrawn daily lead never leaks into news.xml");
-  assert.ok(newsBlock("/daily/2099-01-02").includes("公开报道"), "daily news title advances to the next live citation");
+  if (REPORTS.enabled) assert.ok(newsBlock("/daily/2099-01-02").includes("公开报道"), "daily news title advances to the next live citation");
   assert.equal(lastmod(xml, `/items/${ids.long}`), ago(1).toISOString(), "a selection is dated by its release");
   assert.equal(lastmod(index, "/sitemaps/news.xml"), lastmod(xml, `/items/${ids.long}`), "sitemap index carries the shard's latest lastmod");
   assert.ok(lastmod(index, "/sitemaps/stories.xml"), "dated shards carry lastmod in the sitemap index");
@@ -219,8 +219,9 @@ test("the news section's dates stay out of the notification inventory", async ()
   const inventory = await loadDiscoveryEntries(new Date());
   assert.equal(inventory.find((e) => e.loc === `/items/${ids.long}`)?.lastmod, undefined, "an article has no modification clock of its own");
   assert.equal(inventory.find((e) => e.loc === "/daily/2099-01-02")?.lastmod ?? null, null, "a report that cites articles stays undated");
-  assert.ok(urls(await file("reports")).includes("/daily/2099-01-02"));
-  assert.equal(lastmod(await file("reports"), "/daily/2099-01-02"), undefined, "nor does the reports section borrow the news date");
+  if (REPORTS.enabled) assert.ok(urls(await file("reports")).includes("/daily/2099-01-02"));
+  else assert.equal(inventory.some((entry) => entry.loc.startsWith("/daily")), false, "disabled report pages are absent");
+  if (REPORTS.enabled) assert.equal(lastmod(await file("reports"), "/daily/2099-01-02"), undefined, "nor does the reports section borrow the news date");
 });
 
 test("the news section is served even when nothing is new", async (t) => {

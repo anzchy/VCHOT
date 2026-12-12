@@ -1,9 +1,6 @@
-// The gray funding windows' data, for previewers only while the page is gray (ModulePage.gray): anyone else
-// gets 401. Every request is checked at the origin (no shared cache, ETag of the guarded answer), so a
-// withdrawal shows on the next request.
+// Public site funding API: every answer revalidates guarded content at the origin.
 import type { FastifyInstance } from "fastify";
 import { looseQuery, QueryError, sendJsonWithEtag, sendProblem } from "@aihot/api/http/respond";
-import { previewHandler } from "@aihot/api/routes/admin-auth";
 import { loadFundingWindow } from "../backend/rounds.ts";
 import { FUNDING_WINDOWS } from "../windows.ts";
 import { readFundingFilters } from "../filters.ts";
@@ -11,7 +8,7 @@ import type { FilteredFundingWindow } from "../contract.ts";
 
 export function registerFundingApi(app: FastifyInstance) {
   for (const kind of FUNDING_WINDOWS) {
-    app.get(`/api/funding/${kind}`, previewHandler(async (req, reply) => {
+    app.get(`/api/funding/${kind}`, async (req, reply) => {
       let query: Record<string, string>;
       try {
         query = looseQuery(req);
@@ -33,7 +30,7 @@ export function registerFundingApi(app: FastifyInstance) {
       const rows = answer.rows.filter((row) =>
         (!round.length || round.includes(row.filterBucket)) && (!sectors.size || row.sectors.some((tag) => sectors.has(tag))));
       const filtered: FilteredFundingWindow = { ...answer, rows, filteredCount: rows.length };
-      return sendJsonWithEtag(req, reply, filtered, { etagPrefix: `funding-${kind}`, cacheControl: "private, no-cache" });
-    }));
+      return sendJsonWithEtag(req, reply, filtered, { etagPrefix: `funding-${kind}`, cacheControl: "public, no-cache" });
+    });
   }
 }

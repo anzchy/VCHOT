@@ -79,7 +79,7 @@ test("an article a daily carries links to that issue, in the rail and first amon
   const daily = withSubject("日报");
   for (const [id, name] of [["links-lead", `11月7日 ${daily} · 头条`], ["links-entry", `11月7日 ${daily}`]] as const) {
     const $ = await page(`/items/${id}`);
-    const links = $("a[href='/daily/2026-11-07']");
+    const links = $("a[href='/api/v1/dailies/2026-11-07']");
     // On phones it heads the row of topic and tag chips at the end of the text; wide screens have it in the rail.
     assert.deepEqual(links.toArray().map((el) => $(el).text()), [`收录于 ${name}`, name], id);
     const chip = links.eq(0);
@@ -89,7 +89,7 @@ test("an article a daily carries links to that issue, in the rail and first amon
   // Between the reason and the topics.
   assert.deepEqual(railOf(await page("/items/links-lead"), "收录于"), [ITEM_COPY.reasonLabel, "收录于", "主题"]);
   const $ = await page("/items/links-none");
-  assert.equal($("a[href^='/daily/2']").length, 0);
+  assert.equal($("a[href^='/api/v1/dailies/2']").length, 0);
   assert.equal($("h2").filter((_, el) => $(el).text() === "收录于").length, 0);
 });
 

@@ -1,4 +1,4 @@
-// The gray funding daily (/preview/daily, modules/funding) in front of a synthetic api: only previewers see
+// The gray funding daily (/daily, modules/funding) in front of a synthetic api: only previewers see
 // it, nothing keeps it, and every page or .data request reads the api again, so a row the api stops
 // answering (a withdrawal under the read guard) is gone from the next page and the next navigation data.
 import assert from "node:assert/strict";
@@ -20,10 +20,8 @@ const windowFields: Pick<FundingWindow, "previousDisclosureDay" | "requestedDay"
 };
 let answer: Pick<FundingWindow, "day" | "count" | "rows"> & Partial<Pick<FundingWindow, "rumours" | "requestedDay">> = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
 let reads = 0;
-const api = fakeApi((url, res, req) => {
-  const previewer = req.headers.cookie === PREVIEWER;
+const api = fakeApi((url) => {
   if (url.pathname === "/api/admin/preview" || url.pathname === "/api/funding/daily") {
-    if (!previewer) { res.statusCode = 401; return { code: "unauthorized" }; }
     if (url.pathname === "/api/admin/preview") return { name: "Previewer" };
     reads += 1;
     return { ...windowFields, ...answer, availableKeys: answer.day ? windowFields.availableKeys : [] };
@@ -36,37 +34,31 @@ after(() => web.stop());
 
 const get = (path: string, cookie?: string) => fetch(`${web.origin}${path}`, { headers: cookie ? { cookie } : {} });
 
-test("anonymous visitors get the site's 404 for the preview page and its data, whose head does not name the preview", async () => {
-  for (const path of ["/preview/daily", "/preview/daily.data"]) {
-    const res = await get(path);
-    assert.equal(res.status, 404, `${path}: ${web.logs()}`);
-    const text = await res.text();
-    assert.ok(!text.includes("甲公司"));
-    if (path.endsWith(".data")) continue;
-    const head = cheerio.load(text)("head");
-    assert.equal(head.find("title").text(), titled("页面不存在"));
-    assert.match(head.find('meta[name="robots"]').attr("content") ?? "", /noindex/);
-    assert.ok(!head.html()!.includes("/preview/daily") && !head.html()!.includes("融资日报"), head.html()!);
-  }
+test("retired preview pages and data are absent", async () => {
+  for (const path of ["/preview/daily", "/preview/daily.data"]) assert.equal((await get(path)).status, 404);
 });
 
 test("a previewer sees each row with its source and a link to its article; a withdrawn row is gone from the next page and the next navigation data", async () => {
   answer = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
-  const page = await get("/preview/daily", PREVIEWER);
+  const page = await get("/daily", PREVIEWER);
   assert.equal(page.status, 200, web.logs());
-  assert.equal(page.headers.get("cache-control"), "private, no-store");
-  assert.match(page.headers.get("x-robots-tag") ?? "", /noindex/);
+  assert.equal(page.headers.get("cache-control"), "no-cache");
+  const tag = page.headers.get("etag");
+  assert.ok(tag);
   const html = await page.text();
   for (const text of ["甲公司完成A轮融资", "乙公司完成5亿元C轮融资", "融资测试源", 'href="/items/kept-1"', "解析可能有误"]) assert.ok(html.includes(text), text);
-  const data = await get("/preview/daily.data", PREVIEWER);
+  const data = await get("/daily.data", PREVIEWER);
   assert.equal(data.status, 200);
-  assert.equal(data.headers.get("cache-control"), "private, no-store");
+  assert.equal(data.headers.get("cache-control"), "no-cache");
   assert.ok((await data.text()).includes("5亿元"));
 
   answer = { day: "2025-03-02", count: 1, rows: [row("kept-1", "甲公司完成A轮融资")] };
   const before = reads;
-  const again = await (await get("/preview/daily", PREVIEWER)).text();
-  const dataAgain = await (await get("/preview/daily.data", PREVIEWER)).text();
+  const revalidated = await fetch(`${web.origin}/daily`, { headers: { "if-none-match": tag! } });
+  assert.equal(revalidated.status, 200);
+  assert.notEqual(revalidated.headers.get("etag"), tag);
+  const again = await revalidated.text();
+  const dataAgain = await (await get("/daily.data", PREVIEWER)).text();
   assert.equal(reads, before + 2, "each request reads the api again");
   for (const text of [again, dataAgain]) {
     assert.ok(text.includes("甲公司完成A轮融资"));
@@ -76,11 +68,11 @@ test("a previewer sees each row with its source and a link to its article; a wit
 
 test("before the first rebuild the page says there is no row yet", async () => {
   answer = { day: null, count: 0, rows: [] };
-  const res = await get("/preview/daily", PREVIEWER);
+  const res = await get("/daily", PREVIEWER);
   assert.equal(res.status, 200, web.logs());
   const $ = cheerio.load(await res.text());
   assert.ok($("main").text().includes("还没有融资轮次"));
-  assert.equal($("title").text(), titled("融资日报（预览）"), "an empty preview keeps its own title");
+  assert.equal($("title").text(), titled("融资日报"), "an empty preview keeps its own title");
 });
 
 test("the preview names the round, opens its primary report and lists its unique publishers", async () => {
@@ -88,7 +80,7 @@ test("the preview names the round, opens its primary report and lists its unique
     company: "云湾科技", roundLabel: "新一轮", roundKey: "未标注", filterBucket: "A轮", dateOnly: true,
     publishers: ["融资测试源", "虚构商业报"],
   })] };
-  const res = await get("/preview/daily", PREVIEWER);
+  const res = await get("/daily", PREVIEWER);
   assert.equal(res.status, 200, web.logs());
   const $ = cheerio.load(await res.text());
   assert.match($("main").text(), /1 笔融资/);
@@ -107,7 +99,7 @@ test("joint reports with an unknown last round show an unspecified round and a s
     row("joint-first", "第一篇联合披露", { roundKey: "未标注", roundLabel: "天使轮", filterBucket: "A轮" }),
     row("joint-second", "第二篇联合披露", { roundKey: "未标注", roundLabel: "多轮", filterBucket: "未标注" }),
   ] };
-  const res = await get("/preview/daily", PREVIEWER);
+  const res = await get("/daily", PREVIEWER);
   assert.equal(res.status, 200, web.logs());
   const $ = cheerio.load(await res.text());
   const first = $('a[href="/items/joint-first"]').closest("tr");
@@ -130,7 +122,7 @@ test("a rumour-only preview renders closed details and only the supplied confirm
       publishers: ["虚构创投报"], confirmation: null,
     },
   ] };
-  const res = await get("/preview/daily", PREVIEWER);
+  const res = await get("/daily", PREVIEWER);
   assert.equal(res.status, 200, web.logs());
   const $ = cheerio.load(await res.text());
   const block = $("main details").filter((_, el) => $(el).children("summary").text().includes("传闻"));

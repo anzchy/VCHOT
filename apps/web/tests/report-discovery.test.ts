@@ -20,6 +20,7 @@ for (const [tab, names] of [
     assert.equal(response.status, 200, web.logs());
     const panel = cheerio.load(await response.text())('#agent-panel').text();
     for (const name of names) assert.ok(panel.includes(name), `${tab} panel omits ${name}`);
+    assert.match(panel, /历史/, "retained report endpoints are identified as historical");
   });
 }
 

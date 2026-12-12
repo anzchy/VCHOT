@@ -3,8 +3,7 @@
 //; its address from SITE_URL.
 import type { MetaDescriptor } from "react-router";
 import { STORY_INDEX_MIN_SOURCES, type StoryDetail, type TimelineFilters } from "@aihot/contracts/site";
-import { REPORT_NAMES, REPORT_NAMES_EN, reportDateLabel, reportDateLabelEn, type ReportDetail } from "@aihot/contracts/reports";
-import { isCategoryKey, isChannelKey, sectionLabelIn, topicName } from "@aihot/contracts/taxonomy";
+import { isCategoryKey, isChannelKey, topicName } from "@aihot/contracts/taxonomy";
 import { SITE, subjectAfter, withSubject } from "@aihot/site";
 import { ENGLISH, WAITING_ENGLISH_SECONDS, needsEnglish } from "@aihot/contracts/english";
 import { feedPath, hasEnglish, localizePath, ogPath, translator, type Locale, type Text } from "./i18n.ts";
@@ -261,8 +260,8 @@ export function siteLd(locale: Locale) {
       "@id": `${address("/", locale)}#dataset`,
       name: t(`${SITE.name} — ${withSubject("行业动态数据集")}`, `${SITE.name} — ${SITE.subject} news dataset`),
       description: t(
-        `${subjectAfter("持续更新的中文", "行业动态")}：收录的都公开，每条附中文摘要与原文出处，另有${withSubject("日报")}，可通过 RSS 与公开 API 获取。`,
-        `${SITE.subject} news, updated around the clock: everything collected is public, each item with a summary and a link to the original, plus the ${SITE.subject} Daily, all available via RSS and a public API.`,
+        `${subjectAfter("持续更新的中文", "行业动态")}：收录的都公开，每条附中文摘要与原文出处，可通过 RSS 与公开 API 获取，融资轮次在日、周、月窗口查看。`,
+        `${SITE.subject} news, updated around the clock: everything collected is public, each item with a summary and a link to the original, available via RSS and a public API; funding rounds have daily, weekly and monthly web views.`,
       ),
       url: home,
       inLanguage: inLanguage(locale),
@@ -273,9 +272,6 @@ export function siteLd(locale: Locale) {
       publisher: orgRef(),
       distribution: [
         { "@type": "DataDownload", name: t("全部动态 RSS", `All ${SITE.subject} News RSS`), encodingFormat: "application/rss+xml", contentUrl: `${base}${feedPath("/feed.xml", locale)}` },
-        { "@type": "DataDownload", name: t(`${withSubject("日报")} RSS`, `${SITE.subject} Daily RSS`), encodingFormat: "application/rss+xml", contentUrl: `${base}${feedPath("/feed/daily.xml", locale)}` },
-        { "@type": "DataDownload", name: t(`${withSubject("周报")} RSS`, `${SITE.subject} Weekly RSS`), encodingFormat: "application/rss+xml", contentUrl: `${base}${feedPath("/feed/weekly.xml", locale)}` },
-        { "@type": "DataDownload", name: t(`${withSubject("月报")} RSS`, `${SITE.subject} Monthly RSS`), encodingFormat: "application/rss+xml", contentUrl: `${base}${feedPath("/feed/monthly.xml", locale)}` },
         { "@type": "DataDownload", name: t("公开 API v1", "Public API v1"), encodingFormat: "application/json", contentUrl: `${base}/api/v1/items` },
         { "@type": "DataDownload", name: "OpenAPI", encodingFormat: "application/json", contentUrl: `${base}/openapi-v1.json` },
       ],
@@ -336,64 +332,6 @@ export function archiveLd(path: string, name: string, entries: Array<{ path: str
     itemListOrder: "https://schema.org/ItemListOrderDescending",
     itemListElement: entries.map((e, i) => ({ "@type": "ListItem", position: i + 1, name: e.name, url: address(e.path, locale) })),
   };
-}
-
-/** An issue's date and actual editorial lead, falling back only to a still-public visible highlight. */
-export function reportTitle(report: ReportDetail, locale: Locale): string {
-  // Without a lead, the first highlight the issue carries as an entry heads it; the reports a thin daily's
-  // highlights were filled with are not its news.
-  let lead = report.lead?.title.trim();
-  if (!lead) {
-    const entries = new Set(report.sections.flatMap((s) => s.items.map((i) => i.itemId)));
-    lead = report.highlights.find((item) => item.available && entries.has(item.itemId))?.title.trim();
-  }
-  const t = translator(locale);
-  const name = t(
-    `${withSubject(REPORT_NAMES[report.kind])}｜${reportDateLabel(report.kind, report.key)}`,
-    `${SITE.subject} ${REPORT_NAMES_EN[report.kind]} | ${reportDateLabelEn(report.kind, report.key)}`,
-  );
-  return lead ? t(`${name}：${lead}`, `${name}: ${lead}`) : name;
-}
-
-/**
- * What an issue says, for search results. A daily by its own headlines: its lead's paragraph is that article's
- * own description, and two pages that read alike compete for one result. A weekly or monthly by its lead or
- * overview. Null when the issue has neither.
- */
-export function reportDescription(r: ReportDetail, locale: Locale): string | null {
-  const t = translator(locale);
-  const date = t(reportDateLabel(r.kind, r.key), reportDateLabelEn(r.kind, r.key));
-  if (r.kind === "daily") {
-    const titles = [...new Set([r.lead?.title, ...r.highlights.filter((h) => h.available).map((h) => h.title)]
-      .map((title) => title?.trim()).filter((title): title is string => !!title))];
-    if (titles.length) {
-      // As many as a result shows in full (about 150 characters; English words take more of them).
-      let text = titles[0]!;
-      for (const title of titles.slice(1)) {
-        if (text.length + title.length > t(120, 140)) break;
-        text += t(`；${title}`, `; ${title}`);
-      }
-      return t(
-        `${date} ${withSubject("新闻")}：${text}${/[。！？!?]$/.test(text) ? "" : "。"}`,
-        `${SITE.subject} news, ${date}: ${text}${/[.!?]$/.test(text) ? "" : "."}`,
-      );
-    }
-  }
-  const lead = r.lead?.leadParagraph ?? r.overview?.slice(0, t(150, 220));
-  return lead ? t(`${date} ${withSubject("资讯")}：${lead}`, `${SITE.subject} news, ${date}: ${lead}`) : null;
-}
-
-/** One report issue: an editorial round-up by the site (no personal byline), sections as its sections. */
-export function reportLd(r: ReportDetail, path: string, description: string, locale: Locale) {
-  return articleLd({
-    locale,
-    path,
-    headline: reportTitle(r, locale),
-    description,
-    publishedAt: r.generatedAt,
-    image: `/og/reports/${r.kind}/${r.key}.png`,
-    section: [...new Set(r.sections.map((s) => sectionLabelIn(s.label, locale, s.key)))],
-  });
 }
 
 /** The event page collects public reports; their publication times do not date the page itself. */

@@ -5,9 +5,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { readingApi, READER_LANGUAGES } from "@aihot/contracts/english";
 import type { Locale } from "@aihot/contracts/i18n";
 import { ARTICLE_ID_PATTERN, isCategoryKey, isChannelKey, type CategoryKey } from "@aihot/contracts/taxonomy";
-import { isReportKey, isReportKind, type ReportIndexResponse, type ReportLatestPage, type ReportNavigationResponse } from "@aihot/contracts/reports";
 import type { SearchSuggestions, SiteContact, TimelineFilters } from "@aihot/contracts/site";
-import { monthRange } from "@aihot/contracts/time";
 import { InvalidCursorError } from "@aihot/backend/lib/cursor";
 import { exportMarkdown, loadItemDetail } from "@aihot/backend/publication/detail";
 import { itemUrl } from "@aihot/backend/publication/links";
@@ -23,7 +21,6 @@ import { listTopicSummaries, loadTopicPage, topicBrowseLinks } from "@aihot/back
 import * as english from "@aihot/backend/publication/english";
 import { registerFeedback } from "./feedback.ts";
 import { loadHot, loadStoryDetail, resolveStory } from "@aihot/backend/publication/stories";
-import { listReports, loadReport, reportNavigation, loadReportNavigation, loadReportMonth } from "@aihot/backend/publication/reports";
 import { clampedInt, looseQuery, QueryError, sendJsonWithEtag, sendProblem } from "../http/respond.ts";
 
 type Handler = (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
@@ -184,44 +181,4 @@ function registerReading(app: FastifyInstance, lang: Locale, base: string) {
     return send(req, reply, data, english.story, { etagPrefix: "story", cacheControl: "public, max-age=60, s-maxage=60" });
   }));
 
-  app.get(`${base}/reports/:kind`, siteHandler(async (req, reply) => {
-    const kind = (req.params as { kind: string }).kind;
-    if (!isReportKind(kind)) return sendProblem(req, reply, { status: 404, code: "not_found", detail: "unknown report kind" });
-    const body: ReportIndexResponse = { kind, items: await listReports(kind) };
-    return send(req, reply, body, english.reportIndex, { etagPrefix: "reports", cacheControl: "public, max-age=60, s-maxage=60" });
-  }));
-
-  // The latest report page needs its archive selector and the report in one HTTP request.
-  app.get(`${base}/reports/:kind/latest-page`, siteHandler(async (req, reply) => {
-    const kind = (req.params as { kind: string }).kind;
-    if (!isReportKind(kind)) return sendProblem(req, reply, { status: 404, code: "not_found", detail: "unknown report kind" });
-    const index = await listReports(kind);
-    const report = index[0] ? await loadReport(kind, index[0].key) : null;
-    const body: ReportLatestPage = { index: reportNavigation(kind, index, report?.key ?? ""), report };
-    return send(req, reply, body, english.reportLatest, { etagPrefix: "report-latest", cacheControl: "public, max-age=60, s-maxage=60" });
-  }));
-
-  app.get(`${base}/reports/:kind/navigation/:key`, siteHandler(async (req, reply) => {
-    const { kind, key } = req.params as { kind: string; key: string };
-    if (!isReportKind(kind) || !isReportKey(kind, key)) return sendProblem(req, reply, { status: 404, code: "not_found", detail: "report not found" });
-    const body: ReportNavigationResponse = { items: await loadReportNavigation(kind, key) };
-    return send(req, reply, body, english.reportNavigation, { etagPrefix: "report-navigation", cacheControl: "public, max-age=60, s-maxage=60" });
-  }));
-
-  app.get(`${base}/reports/daily/months/:month`, siteHandler(async (req, reply) => {
-    const { month } = req.params as { month: string };
-    if (!monthRange(month)) return sendProblem(req, reply, { status: 404, code: "not_found", detail: "month not found" });
-    const body: ReportNavigationResponse = { items: await loadReportMonth("daily", month) };
-    return send(req, reply, body, english.reportNavigation, { etagPrefix: "report-month", cacheControl: "public, max-age=60, s-maxage=60" });
-  }));
-
-  app.get(`${base}/reports/:kind/:key`, siteHandler(async (req, reply) => {
-    const { kind, key } = req.params as { kind: string; key: string };
-    if (!isReportKind(kind) || !isReportKey(kind, key)) {
-      return sendProblem(req, reply, { status: 404, code: "not_found", detail: "report not found" });
-    }
-    const data = await loadReport(kind, key);
-    if (!data) return sendProblem(req, reply, { status: 404, code: "not_found", detail: "report not found", cacheControl: "public, max-age=60" });
-    return send(req, reply, data, english.report, { etagPrefix: "report", cacheControl: "public, max-age=120, s-maxage=120" });
-  }));
 }

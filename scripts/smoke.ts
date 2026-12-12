@@ -6,7 +6,7 @@ import { SITE } from "@aihot/site";
 const at = process.argv.indexOf("--base");
 const base = (at > 0 ? process.argv[at + 1] : process.env.SITE_URL) ?? "http://localhost:3000";
 
-const PAGES = ["/", "/all", "/hot", "/daily", "/daily/archive", "/topics", "/starred", "/agent", "/about", "/changelog", "/feedback", "/terms", "/privacy", "/more", "/admin/login"];
+const PAGES = ["/", "/all", "/hot", "/daily", "/weekly", "/monthly", "/topics", "/starred", "/agent", "/about", "/changelog", "/feedback", "/terms", "/privacy", "/more", "/admin/login"];
 const MACHINE: Array<[path: string, type: RegExp]> = [
   ["/api/health", /json/],
   ["/api/v1/items", /json/],
@@ -30,7 +30,8 @@ async function check(path: string, expect: (res: Response, body: string) => stri
     const body = res.headers.get("content-type")?.startsWith("image/") ? "" : await res.text();
     // The front page sends readers to the whole feed, 全部动态 (#34).
     const toFeed = path === "/" && res.status === 302 && (res.headers.get("location") ?? "").startsWith("/all");
-    const problem = toFeed ? null : res.status !== 200 ? `HTTP ${res.status}` : expect(res, body);
+    const toFunding = path === "/daily/archive" && res.status === 301 && res.headers.get("location") === "/daily";
+    const problem = toFeed || toFunding ? null : res.status !== 200 ? `HTTP ${res.status}` : expect(res, body);
     console.log(`${problem ? "✗" : "✓"} ${path}${problem ? `  ${problem}` : ""}`);
     if (problem) failed += 1;
   } catch (error) {
@@ -41,7 +42,14 @@ async function check(path: string, expect: (res: Response, body: string) => stri
 
 // Pages write the name as HTML text: a name such as "MyF&B" appears as "MyF&amp;B".
 const htmlName = SITE.name.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
-for (const path of PAGES) await check(path, (_res, body) => (body.includes(SITE.name) || body.includes(htmlName) ? null : `the page does not name ${SITE.name}`));
+for (const path of PAGES) await check(path, (res, body) => {
+  if (["/daily", "/weekly", "/monthly"].includes(path)) {
+    if (!/no-cache/.test(res.headers.get("cache-control") ?? "") || /s-maxage/.test(res.headers.get("cache-control") ?? "")) return "funding page must revalidate at origin";
+    if (!body.includes("解析可能有误")) return "funding parsing warning missing";
+  }
+  return body.includes(SITE.name) || body.includes(htmlName) ? null : `the page does not name ${SITE.name}`;
+});
+await check("/daily/archive", (res) => res.status === 301 && res.headers.get("location") === "/daily" ? null : "expected archive redirect");
 for (const [path, type] of MACHINE) await check(path, (res) => (type.test(res.headers.get("content-type") ?? "") ? null : `content-type ${res.headers.get("content-type")}`));
 // MCP: the handshake answers with the site's server name.
 const mcp = await fetch(`${base}/api/mcp`, {
