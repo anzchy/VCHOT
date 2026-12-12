@@ -192,7 +192,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
               { key: "s", label: "状态", render: (d) => <Badge tone={d.status === "unknown" ? "bad" : "warn"}>{d.status}</Badge> },
               { key: "sub", label: "内容", render: (d) => `${d.subject_kind} ${d.subject_id}` },
               { key: "at", label: "时间", render: (d) => <Time at={d.updated_at} /> },
-              { key: "a", label: "", render: (d) => <Button size="sm" onClick={() => setDelivery(d)}>处理</Button> },
+              { key: "a", label: "", render: (d) => <Button size="sm" onClick={() => { setOutcome("sent"); setDelivery(d); }}>处理</Button> },
             ]}
           />
         </Card>
@@ -317,7 +317,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
       <ReasonDialog
         open={!!delivery}
         title="处理投递"
-        description="先到对应飞书群确认有没有收到。确认没收到再重发；开发环境不会真的发出。"
+        description={delivery?.subject_kind === "selected" ? "精选推送已停用，只能记录已送达或不再发送。" : "先到对应飞书群确认有没有收到。确认没收到再重发；开发环境不会真的发出。"}
         confirmLabel="确认"
         danger={outcome === "resend"}
         busy={pending === "delivery"}
@@ -328,7 +328,7 @@ export default function RunsAdmin({ loaderData }: Route.ComponentProps) {
           <Select value={outcome} onChange={(e) => setOutcome(e.target.value as typeof outcome)}>
             <option value="sent">群里已收到，标记为已送达</option>
             <option value="drop">不再发送</option>
-            <option value="resend">群里没有，重新发送</option>
+            {delivery?.subject_kind !== "selected" && <option value="resend">群里没有，重新发送</option>}
           </Select>
         </Field>
       </ReasonDialog>
