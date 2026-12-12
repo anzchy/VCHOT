@@ -1,13 +1,31 @@
+import { coverageForDisplay } from "../../features/admin/collection-coverage-view";
+import { useState } from "react";
 import { Form, redirect } from "react-router";
 import type { Route } from "./+types/collection";
-import type { CollectionCost, CollectionOutcomes } from "@aihot/contracts/admin";
+import type { CollectionCoverage } from "@aihot/contracts/collection-coverage";
+import {
+  Coverage,
+  sourceResultsId,
+} from "../../features/admin/collection-coverage";
+import type {
+  CollectionCost,
+  CollectionOutcomes,
+} from "@aihot/contracts/admin";
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import { CATEGORIES } from "@aihot/industry/taxonomy";
 import { SITE } from "@aihot/site";
 import { pagePathname } from "../../lib/api.server";
 import { adminGet } from "../../lib/admin.server";
 import { Link } from "../../lib/link";
-import { AdminPage, Badge, Button, Card, Empty, Input, Stat } from "../../features/admin/ui";
+import {
+  AdminPage,
+  Badge,
+  Button,
+  Card,
+  Empty,
+  Input,
+  Stat,
+} from "../../features/admin/ui";
 import { bj, num } from "../../features/admin/format";
 
 export async function loader({ request }: Route.LoaderArgs) {
@@ -17,14 +35,28 @@ export async function loader({ request }: Route.LoaderArgs) {
     url.searchParams.set("day", addDays(beijingDate(new Date()), -1));
     throw redirect(pagePathname(request) + url.search);
   }
-  const result = await adminGet<CollectionOutcomes>(
-    request,
-    `/api/admin/runs/outcomes?${url.searchParams}`,
-  );
-  return { result, today: beijingDate(new Date()) };
+  const [result, coverage] = await Promise.all([
+    adminGet<CollectionOutcomes>(
+      request,
+      `/api/admin/runs/outcomes?${url.searchParams}`,
+    ),
+    adminGet<CollectionCoverage>(
+      request,
+      `/api/admin/runs/collection?${url.searchParams}`,
+    ),
+  ]);
+  return {
+    result,
+    coverage: coverageForDisplay(coverage),
+    today: beijingDate(new Date()),
+  };
 }
-export const meta: Route.MetaFunction = () => [{ title: `逐源结果对账 · ${SITE.name} 后台` }];
-export const headers: Route.HeadersFunction = () => ({ "Cache-Control": "no-store" });
+export const meta: Route.MetaFunction = () => [
+  { title: `逐源结果对账 · ${SITE.name} 后台` },
+];
+export const headers: Route.HeadersFunction = () => ({
+  "Cache-Control": "no-store",
+});
 
 const LABELS: Record<string, string> = {
   analyzed: "已分析",
@@ -59,7 +91,9 @@ const label = (value: string) => LABELS[value] ?? value;
 function originalUrl(value: string) {
   try {
     const url = new URL(value);
-    return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password
+    return ["https:", "http:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password
       ? url.href
       : null;
   } catch {
@@ -67,7 +101,10 @@ function originalUrl(value: string) {
   }
 }
 function Costs({ title, rows }: { title: string; rows: CollectionCost[] }) {
-  const totals = new Map<string, { currency: string; basis: string; amount: number }>();
+  const totals = new Map<
+    string,
+    { currency: string; basis: string; amount: number }
+  >();
   let unpriced = 0;
   for (const row of rows) {
     if (row.amount === null || row.basis === "unpriced") {
@@ -91,18 +128,24 @@ function Costs({ title, rows }: { title: string; rows: CollectionCost[] }) {
       <div className="mb-4 flex flex-wrap gap-2">
         {[...totals].map(([key, total]) => (
           <Badge key={key}>
-            {total.currency} {total.basis === "actual" ? "实际合计" : "估算合计"}{" "}
+            {total.currency}{" "}
+            {total.basis === "actual" ? "实际合计" : "估算合计"}{" "}
             {num(total.amount, 6)}
           </Badge>
         ))}
-        <Badge tone={unpriced ? "warn" : "muted"}>未计价 {unpriced} 次尝试</Badge>
+        <Badge tone={unpriced ? "warn" : "muted"}>
+          未计价 {unpriced} 次尝试
+        </Badge>
       </div>
       {!rows.length ? (
         <Empty>没有已记录的模型尝试，不能据此确认没有费用。</Empty>
       ) : (
         <ul className="space-y-3">
           {rows.map((row, i) => (
-            <li key={i} className="break-words rounded-control bg-surface-2 p-3 text-ui-label">
+            <li
+              key={i}
+              className="break-words rounded-control bg-surface-2 p-3 text-ui-label"
+            >
               <div className="mb-1 flex flex-wrap items-center gap-2">
                 <Badge tone={row.basis === "unpriced" ? "warn" : "muted"}>
                   {row.basis === "actual"
@@ -126,7 +169,9 @@ function Costs({ title, rows }: { title: string; rows: CollectionCost[] }) {
               {row.tariff && (
                 <p className="mt-1 break-all text-ui-caption text-ink-3">
                   价格依据：
-                  {row.tariff === "recorded-attempt-estimate" ? "原尝试记录的估算金额" : row.tariff}
+                  {row.tariff === "recorded-attempt-estimate"
+                    ? "原尝试记录的估算金额"
+                    : row.tariff}
                 </p>
               )}
             </li>
@@ -137,7 +182,8 @@ function Costs({ title, rows }: { title: string; rows: CollectionCost[] }) {
   );
 }
 export default function CollectionAdmin({ loaderData }: Route.ComponentProps) {
-  const { result: r, today } = loaderData;
+  const { result: r, coverage, today } = loaderData;
+  const [openSource, setOpenSource] = useState<string | null>(null);
   const bySource = new Map<string, CollectionOutcomes["articles"]>();
   for (const article of r.articles)
     for (const discovery of article.discoveries) {
@@ -147,12 +193,16 @@ export default function CollectionAdmin({ loaderData }: Route.ComponentProps) {
     }
   for (const source of r.funding?.sources ?? [])
     if (!bySource.has(source.sourceId)) bySource.set(source.sourceId, []);
+  for (const source of coverage.rows)
+    if (!bySource.has(source.sourceId)) bySource.set(source.sourceId, []);
   const countReasons = (articles: CollectionOutcomes["articles"]) => {
     const counts = new Map<string, number>();
     for (const article of articles) {
       const reason =
         article.funding?.reason ??
-        (article.funding?.roundIds.length ? "确认轮次成员" : "融资分类结果不可用");
+        (article.funding?.roundIds.length
+          ? "确认轮次成员"
+          : "融资分类结果不可用");
       counts.set(reason, (counts.get(reason) ?? 0) + 1);
     }
     return counts;
@@ -168,34 +218,46 @@ export default function CollectionAdmin({ loaderData }: Route.ComponentProps) {
         </Link>
       }
     >
-      <Form method="get" key={r.day} className="mb-5 flex flex-wrap items-end gap-3">
-        <label className="min-w-0" htmlFor="collection-day">
-          <span className="mb-1 block text-ui-caption-lg">北京日期</span>
-          <Input
-            id="collection-day"
-            type="date"
-            name="day"
-            required
-            max={today}
-            defaultValue={r.day}
-          />
-        </label>
-        <Button type="submit">查看日期</Button>
-        <Link className="text-ui-label text-accent" to={`?day=${addDays(r.day, -1)}`}>
-          前一天
-        </Link>
-        {r.day < today && (
-          <Link className="text-ui-label text-accent" to={`?day=${addDays(r.day, 1)}`}>
-            后一天
+      <Form
+        method="get"
+        key={r.day}
+        className="mb-5 flex flex-wrap items-end gap-3"
+      >
+        <div className="flex min-w-0 items-end gap-3">
+          <label className="min-w-0" htmlFor="collection-day">
+            <span className="mb-1 block text-ui-caption-lg">北京日期</span>
+            <Input
+              id="collection-day"
+              type="date"
+              name="day"
+              required
+              max={today}
+              defaultValue={r.day}
+            />
+          </label>
+          <Button type="submit">查看日期</Button>
+        </div>
+        <nav
+          aria-label="日期翻页"
+          className="flex h-9 items-center gap-3 whitespace-nowrap"
+        >
+          <Link
+            className="text-ui-label text-accent"
+            to={`?day=${addDays(r.day, -1)}`}
+          >
+            前一天
           </Link>
-        )}
+          {r.day < today && (
+            <Link
+              className="text-ui-label text-accent"
+              to={`?day=${addDays(r.day, 1)}`}
+            >
+              后一天
+            </Link>
+          )}
+        </nav>
       </Form>
-      {/* A5b can replace this card with the scheduler coverage component; results remain independent. */}
-      <Card title="覆盖待核对" className="mb-5">
-        <p className="text-ui-label text-ink-2">
-          当前页面尚未接入应采任务覆盖和截止完成情况，不能判断当天是否收齐。没有记录不等于处理完毕，不能据此判断零融资。
-        </p>
-      </Card>
+      <Coverage value={coverage} onShowResults={setOpenSource} />
       <div className="mb-5 grid gap-3 sm:grid-cols-2">
         <Stat
           label="发现日文章"
@@ -233,12 +295,17 @@ export default function CollectionAdmin({ loaderData }: Route.ComponentProps) {
             </li>
           ))}
         </ul>
-        {!r.funding?.rounds.length && <Empty>暂无通过当前守卫的披露日轮次成员。</Empty>}
+        {!r.funding?.rounds.length && (
+          <Empty>暂无通过当前守卫的披露日轮次成员。</Empty>
+        )}
       </Card>
       <Card title="发现文章的当前结果" className="mb-5">
         <div className="flex flex-wrap gap-2">
           {[...reasons].map(([reason, count]) => (
-            <Badge key={reason} tone={reason === "suspected-missed" ? "warn" : "muted"}>
+            <Badge
+              key={reason}
+              tone={reason === "suspected-missed" ? "warn" : "muted"}
+            >
               {label(reason)} {count} 篇
             </Badge>
           ))}
@@ -257,9 +324,15 @@ export default function CollectionAdmin({ loaderData }: Route.ComponentProps) {
           {[...bySource]
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([id, articles]) => {
-              const contribution = r.funding?.sources.find((source) => source.sourceId === id);
+              const contribution = r.funding?.sources.find(
+                (source) => source.sourceId === id,
+              );
               return (
-                <details key={id} className="min-w-0 rounded-control border border-line p-3">
+                <details
+                  key={id}
+                  open={openSource === id || undefined}
+                  className="min-w-0 rounded-control border border-line p-3"
+                >
                   <summary className="cursor-pointer break-all text-ui-label-lg font-medium">
                     <span>{id}</span>
                     <span className="ml-2 text-ui-caption text-ink-3">
@@ -269,7 +342,10 @@ export default function CollectionAdmin({ loaderData }: Route.ComponentProps) {
                         : "无已记录的披露日贡献"}
                     </span>
                   </summary>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div
+                    id={sourceResultsId(id)}
+                    className="mt-3 flex flex-wrap gap-2"
+                  >
                     {[...countReasons(articles)].map(([reason, count]) => (
                       <Badge key={reason}>
                         {label(reason)} {count} 篇
@@ -285,7 +361,10 @@ export default function CollectionAdmin({ loaderData }: Route.ComponentProps) {
                     {articles.map((article) => {
                       const url = originalUrl(article.url);
                       return (
-                        <li key={article.id} className="min-w-0 py-3 text-ui-label">
+                        <li
+                          key={article.id}
+                          className="min-w-0 py-3 text-ui-label"
+                        >
                           <div className="break-words font-medium">
                             {url ? (
                               <a
@@ -308,12 +387,17 @@ export default function CollectionAdmin({ loaderData }: Route.ComponentProps) {
                           </Link>
                           <p className="mt-2 break-all text-ink-3">
                             发布者来源：{article.publisherId} · 发现{" "}
-                            {bj(article.discoveries.find((d) => d.sourceId === id)?.at, true)}
+                            {bj(
+                              article.discoveries.find((d) => d.sourceId === id)
+                                ?.at,
+                              true,
+                            )}
                           </p>
                           <p className="mt-1">
                             {label(article.processingState)} · 分类{" "}
-                            {CATEGORIES.find((category) => category.key === article.category)
-                              ?.label ??
+                            {CATEGORIES.find(
+                              (category) => category.key === article.category,
+                            )?.label ??
                               article.category ??
                               "未分类"}{" "}
                             · {label(article.publication)}
@@ -336,7 +420,9 @@ export default function CollectionAdmin({ loaderData }: Route.ComponentProps) {
                           <p className="mt-1">
                             重试：{label(article.retryOutcome)} · 当前连续失败{" "}
                             {article.retryFailures} 次（恢复后重置）
-                            {article.retryAt ? ` · 下次 ${bj(article.retryAt, true)}` : ""}
+                            {article.retryAt
+                              ? ` · 下次 ${bj(article.retryAt, true)}`
+                              : ""}
                           </p>
                           {article.processingReason && (
                             <p className="mt-1 text-ink-3">
@@ -364,7 +450,9 @@ export default function CollectionAdmin({ loaderData }: Route.ComponentProps) {
             </li>
           ))}
         </ul>
-        {!r.funding?.publishers.length && <Empty>暂无已记录的发布者贡献。</Empty>}
+        {!r.funding?.publishers.length && (
+          <Empty>暂无已记录的发布者贡献。</Empty>
+        )}
       </Card>
       <Card title={`${r.costs.budget.month} 模型预算约束`} className="mb-5">
         <p className="text-ui-label">
