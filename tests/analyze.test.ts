@@ -603,6 +603,8 @@ test("a failed analysis commit rolls back its judgement and receipt completion; 
 test("EXCLUDE_MP-only collection recovers old blocked material and withholds model failures from /all until retry", async () => {
   // Last test: file-isolated database and no other tier can mask this acceptance case.
   await sql`TRUNCATE sources CASCADE`;
+  const previousPublishAll = process.env.PUBLISH_ALL;
+  const previousPrivateNetwork = config.allowPrivateNetworkFetch;
   process.env.PUBLISH_ALL = "true";
   const at = new Date(Date.now() - 60_000);
   const feed = http.createServer((_req, res) => {
@@ -636,7 +638,9 @@ test("EXCLUDE_MP-only collection recovers old blocked material and withholds mod
     assert.ok(!calls("OLD_EXCLUDE").includes("prefilter"));
     assert.ok(!calls("OLD_EXCLUDE").includes("score"));
   } finally {
-    delete process.env.PUBLISH_ALL;
+    if (previousPublishAll === undefined) delete process.env.PUBLISH_ALL;
+    else process.env.PUBLISH_ALL = previousPublishAll;
+    config.allowPrivateNetworkFetch = previousPrivateNetwork;
     await new Promise<void>(resolve => feed.close(() => resolve()));
   }
 });

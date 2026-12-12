@@ -121,6 +121,10 @@ docker compose run --rm setup && docker compose up -d
 - 升级完成后运行一次精选状态清理（在线迁移禁止 DML，所以单独执行有界维护命令）：
 
   ```bash
+  # Docker Compose（容器已注入 DATABASE_URL，不传 --env-file）
+  docker compose run --rm --no-deps setup node scripts/retire-selected-state.ts
+  docker compose run --rm --no-deps setup node scripts/retire-selected-state.ts --apply
+  # 非 Docker，仓库根目录
   node --env-file=.env scripts/retire-selected-state.ts          # 只读核对剩余数量
   node --env-file=.env scripts/retire-selected-state.ts --apply  # 每次最多 500 条覆盖
   ```
