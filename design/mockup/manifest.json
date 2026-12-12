@@ -87,17 +87,6 @@
       ]
     },
     {
-      "id": "daily-paused",
-      "file": "daily-paused.html",
-      "title": "日报（已暂停）",
-      "route": "/daily",
-      "role": "reader",
-      "status": "paused",
-      "ledger": [
-        "READ-15"
-      ]
-    },
-    {
       "id": "more-mobile",
       "file": "more-mobile.html",
       "title": "我的（手机）",
@@ -124,9 +113,9 @@
     {
       "id": "funding-daily-preview",
       "file": "funding-daily-preview.html",
-      "title": "融资日报（预览）",
-      "route": "/preview/daily",
-      "role": "admin",
+      "title": "融资日报候选",
+      "route": "/daily",
+      "role": "reader",
       "status": "preview",
       "ledger": [
         "READ-28"

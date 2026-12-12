@@ -77,7 +77,7 @@ test("a manual rebuild shows distinct funding rounds of the newest Beijing day t
   assert.equal(body!.rows[0]!.source.name, "融资测试源", "the public source name, without the editor's note");
   assert.ok(!body!.rows.some((r) => r.id === late));
 
-  for (const headers of [{}, { cookie: "funding-previewer=no" }] as Array<Record<string, string>>) assert.equal((await daily(headers)).status, 401);
+  for (const headers of [{}, { cookie: "funding-previewer=no" }] as Array<Record<string, string>>) assert.equal((await daily(headers)).status, 200);
 });
 
 test("a withdrawn, summary-only, recategorised or corrected article, or one whose source left the editorial pool, hides its whole row until the next rebuild", async () => {
@@ -89,7 +89,7 @@ test("a withdrawn, summary-only, recategorised or corrected article, or one whos
   await rebuildFundingRounds();
   const first = await daily();
   assert.equal(first.body!.count, 5);
-  assert.equal(first.cacheControl, "private, no-cache", "checked at the origin on every request, never kept by a shared cache");
+  assert.equal(first.cacheControl, "public, no-cache", "checked at the origin on every request, never kept by a shared cache");
   assert.equal((await daily({ cookie: PREVIEWER, "if-none-match": first.etag! })).status, 304, "an unchanged answer revalidates");
 
   // No rebuild runs between these changes and the reads below.

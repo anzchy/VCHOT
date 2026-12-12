@@ -1,9 +1,9 @@
-// Gray funding windows. Revalidate on every navigation so withdrawn rows disappear on the next request.
+// Public funding windows. Revalidate on every navigation so withdrawn rows disappear on the next request.
 import { data, redirect, useLoaderData } from "react-router";
 import { displayTagIn } from "@aihot/contracts/taxonomy";
 import { monthDay, monthDayEn } from "@aihot/contracts/time";
-import { pagePathname } from "@aihot/web/lib/api.server";
-import { grayGet, GRAY_HEADERS } from "@aihot/web/lib/admin.server";
+import { loadOr404, pagePathname } from "@aihot/web/lib/api.server";
+import { pagePath, inLanguage } from "@aihot/contracts/i18n";
 import { L, localeOf, translator, useLocale, useT } from "@aihot/web/lib/i18n";
 import { Link, useNavigate } from "@aihot/web/lib/link";
 import { listPath, pageMeta } from "@aihot/web/lib/seo";
@@ -28,18 +28,20 @@ const TABS = {
   weekly: L("周", "Week"),
   monthly: L("月", "Month"),
 } as const;
-const previewPath = (kind: FundingWindowKind, key?: string) => `/preview/${kind}${key ? `/${key}` : ""}`;
+const windowPath = (kind: FundingWindowKind, key?: string) => `/${kind}${key ? `/${key}` : ""}`;
 const filterQuery = ({ round, sector }: FundingFilters) => ({ round: round.join(","), sector: sector.join(",") });
 
 function kindOf(path: string) {
-  const name = path.split("/")[2]?.toLowerCase();
+  const name = pagePath(path).split("/")[1]?.toLowerCase();
   return FUNDING_WINDOWS.find((kind) => kind === name);
 }
 
-export const handle: Screen = { name: (path) => TITLES[kindOf(path) ?? "daily"] };
+export const handle: Screen = { tab: "daily", name: (path) => TITLES[kindOf(path) ?? "daily"] };
 
 export async function loader({ request, params }: { request: Request; params: { key?: string } }) {
-  const pathname = pagePathname(request);
+  const rawPath = pagePathname(request);
+  const locale = localeOf(rawPath);
+  const pathname = pagePath(rawPath);
   const kind = kindOf(pathname);
   if (!kind) throw data({ message: "not_found" }, { status: 404 });
 
@@ -47,25 +49,25 @@ export async function loader({ request, params }: { request: Request; params: { 
   const url = new URL(request.url);
   const { round, sector } = readFundingFilters({ round: url.searchParams.get("round"), sector: url.searchParams.get("sector") });
   const filters = { round, sector };
-  const answer = await grayGet<FilteredFundingWindow>(request, listPath(`/api/funding/${kind}`, { key, ...filterQuery(filters) }));
-  // Keep aliases behind preview access too, so an anonymous request never learns their destinations.
-  const path = previewPath(kind, key === undefined ? undefined : answer.window.key);
+  const answer = await loadOr404<FilteredFundingWindow>(listPath(`/api/funding/${kind}`, { key, ...filterQuery(filters) }), { signal: request.signal });
+  // Canonicalize aliases after validating the requested window.
+  const path = windowPath(kind, key === undefined ? undefined : answer.window.key);
   if (pathname !== path) {
-    return redirect(path + url.search, { status: 301, headers: headers() });
+    return redirect(inLanguage(path, locale) + url.search, { status: 301, headers: headers() });
   }
-  return data({ ...answer, explicit: key !== undefined, path, filters }, { headers: GRAY_HEADERS });
+  return data({ ...answer, explicit: key !== undefined, path, filters }, { headers: headers() });
 }
 
-export const headers = () => ({ ...GRAY_HEADERS, "X-Robots-Tag": "noindex, nofollow" });
+export const headers = () => ({ "Cache-Control": "public, no-cache", "X-Accel-Expires": "0" });
 
 export const shouldRevalidate = () => true;
 
-export function meta({ location, loaderData }: { location: { pathname: string }; loaderData?: FundingWindow & { path: string } }) {
+export function meta({ location, loaderData }: { location: { pathname: string }; loaderData?: FundingWindow & { path: string; filters: FundingFilters } }) {
   if (!loaderData) return [];
   const locale = localeOf(location.pathname);
   const t = translator(locale);
   const { zh, en } = TITLES[loaderData.window.kind];
-  return pageMeta({ locale, title: t(`${zh}（预览）`, `${en} (preview)`), path: loaderData.path, noindex: true, nofollow: true });
+  return pageMeta({ locale, title: t(zh, en), path: loaderData.path, image: `/og/pages/${loaderData.window.kind}.png`, noindex: loaderData.filters.round.length > 0 || loaderData.filters.sector.length > 0 });
 }
 
 function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boolean; filters: FundingFilters } }) {
@@ -78,7 +80,7 @@ function FundingNavigation({ answer }: { answer: FundingWindow & { explicit: boo
   const button = buttonClass("secondary", "sm");
   const available = availableKeys.includes(key);
   const toWindow = (candidate: FundingWindowKind, selected?: string) =>
-    listPath(previewPath(candidate, selected), filterQuery(filters));
+    listPath(windowPath(candidate, selected), filterQuery(filters));
 
   function tabPath(candidate: FundingWindowKind) {
     if (candidate === "daily" && kind !== "daily" && day === null) {
@@ -242,7 +244,7 @@ function FundingTable({ rows, requestedDay }: { rows: FundingWindowRow[]; reques
   );
 }
 
-export default function FundingWindowPreview() {
+export default function FundingWindowPage() {
   const answer = useLoaderData<typeof loader>();
   const { requestedDay, day, window, count, rows, rumours, explicit, filters, path } = answer;
   const active = filters.round.length > 0 || filters.sector.length > 0;
@@ -258,7 +260,7 @@ export default function FundingWindowPreview() {
       <PhoneBar title={t(zhTitle, en)} />
       <div className="mx-auto max-w-[var(--page-max-reading)] pb-14 pt-5 lg:pt-0">
         <header className="pb-5">
-          <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{t(`${zhTitle}（预览）`, `${en} (preview)`)}</h1>
+          <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{t(zhTitle, en)}</h1>
           <p className="mt-1.5 text-ui-label text-ink-3">
             {label} · {t(`${count} 笔融资`, `${count} funding ${count === 1 ? "round" : "rounds"}`)}
           </p>
@@ -270,8 +272,8 @@ export default function FundingWindowPreview() {
             </p>
           )}
           <p className="mt-2 text-ui-label text-ink-4">
-            {t("灰度预览。解析可能有误，请以原文为准。",
-              "Preview. Parsing may be wrong. Check the original report.")}
+            {t("解析可能有误，请以原文为准。",
+              "Parsing may be wrong. Check the original report.")}
           </p>
           <FundingNavigation answer={answer} />
           <FundingFilterForm key={view} path={path} filters={filters} />

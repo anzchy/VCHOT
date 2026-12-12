@@ -1,3 +1,4 @@
+import { REPORTS } from "@aihot/site";
 // Discovery failure modes, specified before the implementation:
 // - news activity invents lastmod dates for static pages, while corrections keep an old report date;
 // - existing stories, translations, report corrections, withdrawals and merges are never notified;
@@ -60,7 +61,7 @@ test('discovery dates follow page content and publication scope', async () => {
   for (const loc of ['/', '/all', '/hot', '/agent', '/changelog']) {
     assert.equal(entries.find(e => e.loc === loc)?.lastmod, undefined, `${loc} must not borrow the news clock`);
   }
-  assert.equal(entries.find(e => e.loc === '/daily/2026-10-01')?.lastmod?.toISOString(), '2026-10-04T00:00:00.000Z');
+  assert.equal(entries.find(e => e.loc === '/daily/2026-10-01')?.lastmod?.toISOString(), REPORTS.enabled ? '2026-10-04T00:00:00.000Z' : undefined);
   assert.ok(entries.some(e => e.loc === '/items/dates-visible'));
   assert.ok(!entries.some(e => e.loc === '/items/dates-future'));
   assert.ok(!entries.some(e => e.loc === '/items/dates-signal'));
@@ -118,7 +119,7 @@ test('dry runs leave changes pending, corrections and disappeared URLs are submi
   await submitIndexNow();
   assert.ok(batches[1]!.some(url => url.endsWith(`/story/${publicId}`)), 'an existing story is updated');
   assert.ok(batches[1]!.some(url => url.endsWith('/items/changed-story-item')), 'a translation changes the public article');
-  assert.ok(batches[1]!.some(url => url.endsWith('/daily/2026-10-01')), 'a corrected report is resubmitted');
+  assert.equal(batches[1]!.some(url => url.endsWith('/daily/2026-10-01')), REPORTS.enabled, 'disabled historical reports are not advertised');
   const [target] = await sql<{ id: number }[]>`INSERT INTO stories (public_id,title) VALUES (${randomUUID()},'存续事件') RETURNING id`;
   await sql`UPDATE stories SET merged_into=${target!.id},updated_at=now() WHERE id=${story!.id}`;
   await sql`UPDATE publications SET visibility='withdrawn',indexable=false,updated_at=now() WHERE article_id='changed-story-item'`;

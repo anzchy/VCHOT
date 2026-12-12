@@ -1545,7 +1545,7 @@ test("the server renders guarded rumours below confirmed rounds", {
   await app.ready();
   const web = await startWebServer(app.server);
   t.after(() => web.stop());
-  const render = async (path = `/preview/daily/${day}`) => {
+  const render = async (path = `/daily/${day}`) => {
     const res = await fetch(`${web.origin}${path}`, { headers: { cookie } });
     assert.equal(res.status, 200, web.logs());
     return load(await res.text());
@@ -1564,7 +1564,7 @@ test("the server renders guarded rumours below confirmed rounds", {
   assert.match(block.text(), /虚构创投报.*虚构商业报/s);
   assert.match(block.find(`a[href="/items/${target}"]`).text(), /已于.*确认/);
 
-  const confirmedPage = await render("/preview/daily/2025-08-03");
+  const confirmedPage = await render("/daily/2025-08-03");
   const confirmedRow = confirmedPage(`main table a[href="/items/${target}"]`).closest("tr");
   assert.match(confirmedRow.text(), /2亿元/);
   assert.match(confirmedRow.text(), /云杉资本/);
@@ -1572,7 +1572,7 @@ test("the server renders guarded rumours below confirmed rounds", {
   const weeklyKey = "2025-W31";
   const filter = new URLSearchParams({ round: "A轮", sector: "半导体" });
   const filteredApi = `weekly?key=${weeklyKey}&${filter}`;
-  const filteredPage = `/preview/weekly/${weeklyKey}?${filter}`;
+  const filteredPage = `/weekly/${weeklyKey}?${filter}`;
   const opened = await get(filteredApi);
   assert.equal(opened.statusCode, 200);
   const full = (await get(`weekly?key=${weeklyKey}`)).json<FilteredFundingWindow>();
@@ -1593,10 +1593,10 @@ test("the server renders guarded rumours below confirmed rounds", {
   }
   const etag = String(opened.headers.etag);
   assert.equal((await get(filteredApi, etag)).statusCode, 304);
-  assert.equal((await app.inject({ url: `/api/funding/${filteredApi}`, headers: { "if-none-match": etag } })).statusCode, 401);
-  assert.equal((await fetch(web.origin + filteredPage)).status, 404);
+  assert.equal((await app.inject({ url: `/api/funding/${filteredApi}`, headers: { "if-none-match": etag } })).statusCode, 304);
+  assert.equal((await fetch(web.origin + filteredPage)).status, 200);
 
-  const unmatched = await render(`/preview/weekly/${weeklyKey}?${new URLSearchParams({ round: "B轮" })}`);
+  const unmatched = await render(`/weekly/${weeklyKey}?${new URLSearchParams({ round: "B轮" })}`);
   assert.match(unmatched("main").text(), /没有符合筛选的融资轮次/);
   assert.doesNotMatch(unmatched("main").text(), /所选时段仅有传闻/);
   assert.match(unmatched(`main a[href="/items/${target}"]`).text(), /已于.*确认/);
@@ -1622,7 +1622,7 @@ test("the server renders guarded rumours below confirmed rounds", {
   assert.ok(after("main details").text().includes(title));
   assert.equal(after(`main a[href="/items/${target}"]`).length, 0);
 
-  const onlyRumours = await render("/preview/daily");
+  const onlyRumours = await render("/daily");
   assert.match(onlyRumours("main").text(), /所选时段仅有传闻/);
   assert.match(onlyRumours("main").text(), /显示的是 .*8月4日/);
   assert.doesNotMatch(onlyRumours("main").text(), /今天还没有新的融资轮次/);

@@ -31,10 +31,6 @@ async function insert(kind: ReportKind, keys: string[]) {
   })))}`;
 }
 
-async function get(path: string) {
-  const result = await app.inject({ method: "GET", url: path });
-  return { status: result.statusCode, body: result.json() };
-}
 
 before(async () => {
   const rows = await sql<{ kind: ReportKind; n: number; max_year: number }[]>`
@@ -70,20 +66,16 @@ test("issue numbers count the whole series across the navigation's 400-issue lim
   await t.test("the index, detail, navigation, latest page and month answers give the same number", async () => {
     const key = daily[404]!;
     const expected = baseline.daily + 405;
-    const index = await get("/api/site/reports/daily");
-    const detail = await get(`/api/site/reports/daily/${key}`);
-    const navigation = await get(`/api/site/reports/daily/navigation/${key}`);
-    const latest = await get("/api/site/reports/daily/latest-page");
-    const month = await get(`/api/site/reports/daily/months/${key.slice(0, 7)}`);
-    for (const result of [index, detail, navigation, latest, month]) assert.equal(result.status, 200);
-    for (const entry of [index.body.items[0], detail.body, navigation.body.items[0], latest.body.report, latest.body.index[0], month.body.items[0]]) {
-      assert.equal(entry.key, key);
-      assert.equal(entry.issueNumber, expected);
+    const index = await listReports("daily");
+    const detail = await loadReport("daily", key);
+    const navigation = await loadReportNavigation("daily", key);
+    const month = await loadReportMonth("daily", key.slice(0, 7));
+    for (const entry of [index[0], detail, navigation[0], month[0]]) {
+      assert.equal(entry!.key, key);
+      assert.equal(entry!.issueNumber, expected);
     }
-    assert.equal(navigation.body.items.length, 400);
-    assert.ok(navigation.body.items.some((entry: { title?: string }) => entry.title === undefined), "closed months still leave out their titles");
-    assert.equal((await loadReportNavigation("daily", key))[0]!.issueNumber, expected);
-    assert.equal((await loadReportMonth("daily", key.slice(0, 7)))[0]!.issueNumber, expected);
+    assert.equal(navigation.length, 400);
+    assert.ok(navigation.some((entry) => entry.title === undefined), "closed months still leave out their titles");
     assert.ok(!("issueNumber" in (await v1Daily(key))!.report), "the v1 daily keeps its fields");
   });
 

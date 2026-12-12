@@ -325,17 +325,11 @@ test("a web server assigned port zero serves its own canonical address", async (
 
 test("public routes turn upstream 503 into 503 instead of 500", async () => {
   const routeApi = fakeApi((url, res) => {
-    if (url.pathname === "/api/site/reports/daily/2026-10-15") {
-      return {
-        kind: "daily", key: "2026-10-15", title: "日报", generatedAt: new Date().toISOString(),
-        lead: null, leadItemId: null, overview: null, sections: [], flashes: [], metrics: {},
-      };
-    }
     if ([
       "/api/site/changelog",
-      "/api/site/reports/daily",
+      "/api/funding/daily",
       "/api/site/topics",
-      "/api/site/reports/daily/navigation/2026-10-15",
+
     ].includes(url.pathname)) {
       res.statusCode = 503;
       return { code: "unavailable" };

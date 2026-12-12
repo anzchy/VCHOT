@@ -353,3 +353,25 @@ test('publicSourceNameSql and quotedTweetIdSql match JS, report routes validate 
   appendLink(fakeReply, '<https://example.com/b>; rel="alternate"');
   assert.equal(headers.get('Link'), '<https://example.com/a>; rel="canonical", <https://example.com/b>; rel="alternate"');
 });
+
+test('historical report links resolve to their own JSON rather than a funding window', async () => {
+  const entry = await citation('Historical report compatibility');
+  for (const [kind, key, collection] of [
+    ['daily', '2098-05-06', 'dailies'], ['weekly', '2098-W19', 'weeklies'], ['monthly', '2098-05', 'monthlies'],
+  ] as const) {
+    await issue(kind, key, kind === 'daily' ? { sections: [{ label: 'News', items: [entry] }] } : { themes: [{ heading: 'News', storyRefs: [entry] }] });
+    const response = await app.inject(`/api/v1/${collection}/${key}`);
+    assert.equal(response.statusCode, 200);
+    const json = response.json();
+    const report = json.report;
+    const destination = new URL(report.links.aihot);
+    assert.equal(destination.pathname, `/api/v1/${collection}/${key}`);
+    assert.equal((await app.inject(destination.pathname)).statusCode, 200);
+    const markdown = await app.inject(`/api/v1/agent/${kind}/${key}`);
+    assert.ok(markdown.body.includes(`/api/v1/${collection}/${key}`));
+    const feed = await app.inject(`/feed/${kind}.xml`);
+    assert.match(feed.body, new RegExp(`<link>[^<]*/api/v1/${collection}</link>`));
+    assert.ok(feed.body.includes(`/api/v1/${collection}/${key}</link>`));
+    assert.ok(feed.body.includes(`<guid isPermaLink="false">${kind}-${key}</guid>`));
+  }
+});
