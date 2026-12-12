@@ -1845,3 +1845,24 @@ test("cancelled placements remain negative when another clause describes future 
   assert.deepEqual(new Set(answer.rows.map(({ id }) => id)), new Set([confirmed, laterConfirmed]));
   assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set([pending, plannedPlacement]));
 });
+
+test("a terminated fundraising plan remains negative across intervening issuer description", async () => {
+  const day = "2026-02-05";
+  const negative = [
+    "3.5亿元定增突踩刹车 “工业互联”概念股星岬材料终止“补血”计划",
+    "3亿元定增方案调整 星岬材料取消补血计划",
+    "青峡科技融资进展受关注 公司终止「补血」计划",
+  ];
+  const before = (await rebuildFundingRounds()).skipped["负面进展"] ?? 0;
+  for (const title of negative) await publish(title, day + "T01:00:00Z");
+  const factory = await publish("星浦科技拟完成B轮融资，终止旧生产线计划", day + "T02:00:00Z");
+  const brake = await publish("星浦科技生产线踩刹车，拟完成B轮融资", day + "T03:00:00Z");
+  const distinct = await publish("松峡科技完成A轮融资，终止下一轮B轮补血计划", day + "T04:00:00Z");
+  const future = await publish("松峡科技终止补血计划，竹岬科技拟完成B轮融资", day + "T05:00:00Z");
+  const unrelated = await publish("叶峡科技3亿元定增支持生产改造 终止旧生产线计划，拟完成B轮融资", day + "T06:00:00Z");
+  const { skipped } = await rebuildFundingRounds();
+  assert.equal(skipped["负面进展"], before + negative.length);
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(answer.rows.map(({ id }) => id), [distinct]);
+  assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set([factory, brake, future, unrelated]));
+});

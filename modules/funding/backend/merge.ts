@@ -309,9 +309,15 @@ const FAILED_COMPLETION = /未能\s*(?:正式|成功|顺利)?(?:完成|交割|�
 const FINANCING_STATUS = /^(?:(?:本|该)(?:轮|次))?(?:融资|募资|增资|交易)(?:谈判|洽谈|磋商|工作|手续)?/;
 const ONGOING_DEAL = /(?:仍在|继续|正在|仍然在)\s*(?:洽谈|谈判|磋商|商谈)/;
 const UNNAMED_SUBJECT = /^(?:(?:后来|随后|目前|近日|此前|其后|之后)\s*)*(?:$|(?:其|他|她|它|公司|该公司|本公司|项目|本轮|该轮)(?:$|[再又也就])|(?:[0-9.一二两三四五六七八九十百千万亿]+)(?:年|月|家|笔|轮|元|融资|$))/;
+const CANCELLED_CAPITAL_PLAN = /(?:终止|取消|撤销|撤回|叫停)\s*(?:“补血”|「补血」|"补血"|补血)\s*计划/;
 
 function negativeProgress(text: string) {
-  return NEGATIVE.test(text) || (INCOMPLETE_DEAL.test(text) && !ONGOING_DEAL.test(text));
+  const plan = CANCELLED_CAPITAL_PLAN.exec(text);
+  const topic = plan && text.slice(0, plan.index);
+  // A capital-replenishment plan can refer back across an issuer description.
+  // Neither a production brake nor a separately completed round supplies it.
+  const capitalPlan = topic && /定增|融资|募资|发行(?:股票|可转债|可转换公司债券)/.test(topic) && !doneIn(topic);
+  return NEGATIVE.test(text) || !!capitalPlan || (INCOMPLETE_DEAL.test(text) && !ONGOING_DEAL.test(text));
 }
 const ROUNDUP = /(?:一周|本周|上周|每周|周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|周刊)[^，,]{0,6}(?:融资|投融|获投|被投)|(?:融资|投融|获投|被投)[^，,]{0,4}(?:周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|榜单)|\d+\s*家(?:公司|企业|机构|初创)?[^，,]{0,6}(?:获投|融资|获得投资)|\d+\s*起(?:投融资|融资)|(?:这些|哪些)(?:企业|公司)|附(?:融资)?名单|战报/;
 /** 「有望超40亿元」「估值预计…」: these hedges then modify the amount or valuation, not the deal. 洽谈、拟、将完成 before an amount stay hedges on the deal. */
