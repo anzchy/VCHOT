@@ -8,6 +8,7 @@ import { stopBoss } from "@aihot/backend/jobs/queue";
 import { defineServerModule, installModules } from "@aihot/backend/modules";
 import { publishArticle } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
+import { mergeFundingReports, type FundingReport } from "../backend/merge.ts";
 import { rebuildFundingRounds } from "../backend/rounds.ts";
 import type { FundingWindow } from "../contract.ts";
 import funding from "../server.ts";
@@ -1081,7 +1082,7 @@ test("attribution and singular transaction references do not establish an issuer
   }])), expected);
 });
 
-test("only issuer naming or a delimited dateline resolves an attached time-like prefix", async () => {
+test("delimited datelines and exact names preserve identity across time-like prefixes", async () => {
   const day = "2026-01-10";
   const cases = [
     { lead: "披露本轮融资，据企业公告，融资金额为4亿元。", amount: "4亿元" },
@@ -1093,10 +1094,10 @@ test("only issuer naming or a delimited dateline resolves an attached time-like 
     { lead: "披露本轮融资。", prefix: "今日：", merge: true },
     { lead: "披露本轮融资。", prefix: "1月10日：", merge: true },
     { lead: "披露本轮融资。", prefix: "相同全名", merge: true },
-    { lead: "完成3亿元B轮融资。", naming: (whole: string, short: string) => whole + "（简称“" + short + "”）。", merge: true },
-    { lead: "披露本轮融资。", naming: (whole: string, short: string) => short + "的工商全称为「" + whole + "」。", merge: true },
+    { lead: "完成3亿元B轮融资。", naming: (whole: string, short: string) => whole + "（简称“" + short + "”）。" },
+    { lead: "披露本轮融资。", naming: (whole: string, short: string) => short + "的工商全称为「" + whole + "」。" },
     { lead: "完成3亿元B轮融资。", naming: (whole: string, short: string) =>
-      whole + "（以下简称“" + short + "”）宣布完成3亿元B轮融资。", merge: true },
+      whole + "（以下简称“" + short + "”）宣布完成3亿元B轮融资。" },
     { lead: "披露本轮融资。", naming: (whole: string, short: string) =>
       whole + "（简称“" + short + "”）。" + short + "和" + whole + "分头完成融资。" },
     { lead: "披露本轮融资。", naming: (whole: string, short: string) => "另一家公司的全称为「" + whole + "」。" + short + "专注研发。" },
@@ -1125,4 +1126,83 @@ test("only issuer naming or a delimited dateline resolves an attached time-like 
     company, amount, investors, publishers: publishers.length,
     members: members.filter((row) => row.primary === id).map((row) => row.article).sort(),
   }])), expected);
+});
+
+test("a naming claim cannot replace an attached full legal issuer with another", async () => {
+  const day = "2026-01-11";
+  const at = (hour: string) => day + "T" + hour + ":00:00Z";
+  const expected = new Map();
+  const splits = [
+    ["沄松", "（简称“", "”）。交易所随后澄清，两家公司并非同一主体。"],
+    ["沄槐", "（简称“", "”）。这两笔B轮融资由不同公司完成。"],
+    ["沄柳", "（以下简称“", "”），但公告明确两家公司是不同的法人主体。"],
+    ["沄杉", "（简称“", "”）。这笔B轮融资由两家机构联合完成。"],
+  ] as const;
+  for (const [stem, declaration, tail] of splits) {
+    const short = stem + "（苏州）控股有限公司";
+    const full = "今日" + short;
+    const first = await publish({ at: at("01"), title: short + "完成3亿元B轮融资", source: 2,
+      summary: "本轮由青帆创投领投。" });
+    const second = await publish({ at: at("02"), title: full + "宣布：完成3亿元B轮融资",
+      summary: full + declaration + short + tail });
+    expected.set(first, { company: short.normalize("NFKC"), amount: "3亿元", investors: ["青帆创投"],
+      publishers: ["虚构商业报"], members: [first] });
+    expected.set(second, { company: full.normalize("NFKC"), amount: "3亿元", investors: [],
+      publishers: ["虚构创投报"], members: [second] });
+  }
+
+  for (const [name, other, summary] of [
+    ["今日沄樟(苏州)控股有限公司", "今日沄樟(苏州)控股有限公司", "本轮由青帆创投领投。"],
+    ["沄桦(苏州)控股有限公司", "1月11日：沄桦(苏州)控股有限公司", "本轮由青帆创投领投。"],
+    ["今日涟桥控股有限公司", "涟桥控股", "涟桥控股工商全称为今日涟桥控股有限公司。本轮由青帆创投领投。"],
+  ]) {
+    const first = await publish({ at: at("01"), title: name + "完成3亿元B轮融资" });
+    const second = await publish({ at: at("02"), title: other + "完成3亿元B轮融资", source: 2, summary });
+    expected.set(first, { company: name, amount: "3亿元", investors: ["青帆创投"],
+      publishers: ["虚构商业报", "虚构创投报"].sort(), members: [first, second].sort() });
+  }
+
+  await rebuildFundingRounds();
+  const stored = await sql<{ primary: string; company_key: string; article: string }[]>`
+    SELECT r.primary_article_id AS primary, r.company_key, m.article_id AS article FROM funding_rounds r
+    JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${[...expected.keys()]})`;
+  assert.deepEqual(new Map((await daily(day)).rows.map(({ id, company, roundKey, amount, investors, publishers }) => {
+    assert.equal(roundKey, "B");
+    return [id, { company, amount, investors, publishers: [...publishers].sort(),
+      members: stored.filter((row) => row.primary === id).map((row) => row.article).sort() }];
+  })), expected);
+  assert.equal(new Set(stored.map((row) => row.company_key)).size, expected.size);
+});
+
+test("legal issuer boundaries preserve independent fields with reversed input and insertion order", async () => {
+  for (const [index, reverse] of [false, true].entries()) {
+    const day = `2026-01-${12 + index}`;
+    const stem = reverse ? "岚榆" : "岚槐";
+    const short = stem + "（苏州）控股有限公司";
+    const full = "今日" + short;
+    const genuineFull = "今日" + stem + "智造有限公司";
+    const genuineShort = stem + "智造";
+    const reports: Fixture[] = [
+      { at: day + "T01:00:00Z", title: short + "完成3亿元B轮融资", source: 2, summary: "本轮由青帆创投领投。" },
+      { at: day + "T02:00:00Z", title: full + "宣布：完成5亿元B轮融资", summary: full + "（简称“" + short + "”）。本轮由紫岚资本领投。" },
+      { at: day + "T03:00:00Z", title: genuineFull + "完成2亿元A轮融资", summary: "本轮由青帆创投领投。" },
+      { at: day + "T04:00:00Z", title: genuineShort + "完成2亿元A轮融资", source: 2, summary: genuineShort + "工商全称为" + genuineFull + "。本轮由青帆创投领投。" },
+    ];
+    const ids: string[] = [];
+    for (const i of reverse ? [3, 2, 1, 0] : [0, 1, 2, 3]) ids[i] = await publish(reports[i]!);
+    const input: FundingReport[] = reports.map((r,i)=>({article_id:ids[i]!,revision:1,title:r.title,summary:r.summary??null,published_at:new Date(r.at),discovered_at:new Date(r.at),date_only:false,tags:[],composite:false}));
+    assert.deepEqual(mergeFundingReports(input),mergeFundingReports([...input].reverse()));
+    await rebuildFundingRounds();
+    const members = await sql<{ primary: string; article: string; company_key: string }[]>`
+      SELECT r.primary_article_id AS primary, m.article_id AS article, r.company_key FROM funding_rounds r
+      JOIN funding_round_articles m ON m.round_id=r.id WHERE r.primary_article_id=ANY(${ids})`;
+    const rows = (await daily(day)).rows;
+    assert.deepEqual(new Map(rows.map(r => [r.id, { company:r.company, amount:r.amount, investors:r.investors,
+      members:members.filter(m=>m.primary===r.id).map(m=>m.article).sort() }])), new Map([
+        [ids[0], { company:short.normalize("NFKC"), amount:"3亿元", investors:["青帆创投"], members:[ids[0]] }],
+        [ids[1], { company:full.normalize("NFKC"), amount:"5亿元", investors:["紫岚资本"], members:[ids[1]] }],
+        [ids[2], { company:genuineFull, amount:"2亿元", investors:["青帆创投"], members:[ids[2],ids[3]].sort() }],
+      ]));
+    assert.equal(new Set(members.map(m=>m.company_key)).size,3);
+  }
 });
