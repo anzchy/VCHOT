@@ -1,3 +1,4 @@
+import { recoveryGraceMs } from "@aihot/backend/operations/collection";
 import { sql, type Tx } from "@aihot/backend/db";
 import { enqueueOn, recordRun } from "@aihot/backend/jobs/queue";
 import type { Finding } from "@aihot/backend/lib/alerts";
@@ -81,7 +82,7 @@ export async function fundingRebuildAlerts(now: number): Promise<Finding[]> {
     WHERE job = ${ENQUEUE} AND status = 'failed' AND finished_at <= ${cutoff}
       AND (detail->>'generation')::bigint > coalesce((SELECT applied FROM funding_rebuild_state), 0)
     GROUP BY job`;
-  return rows.map(({ job, finished_at }) => ({
+  const findings: Finding[] = rows.map(({ job, finished_at }) => ({
     key: job,
     level: "today",
     title: job === ENQUEUE ? "融资更新未能排队" : "融资表重建失败",
@@ -90,4 +91,31 @@ export async function fundingRebuildAlerts(now: number): Promise<Finding[]> {
     action: "查看后台运行记录，确认融资表恢复更新",
     since: finished_at,
   }));
+  const [pending] = await sql<{ requested:number; applied:number; oldest:Date|null; observed_ms:number }[]>`
+    SELECT coalesce(state.requested,0) AS requested,coalesce(state.applied,0) AS applied,
+      least((SELECT min(changed_at) FROM funding_pending_changes WHERE generation>coalesce(state.applied,0)),
+        (SELECT min(changed_at) FROM funding_pending_source_changes)) AS oldest,
+      coalesce((SELECT max(extract(epoch FROM (finished_at-started_at))*1000)::double precision FROM (
+        SELECT started_at,finished_at FROM job_runs WHERE job=${REBUILD} AND status='ok'
+          AND finished_at<=${cutoff} AND finished_at>=started_at ORDER BY finished_at DESC,id DESC LIMIT 20) recent),0) AS observed_ms
+    FROM (VALUES (true)) singleton(id) LEFT JOIN funding_rebuild_state state USING(id)`;
+  let oldest=pending?.oldest ?? null;
+  if (pending && pending.requested>pending.applied && !oldest) {
+    const [queue]=await sql`SELECT to_regclass('pgboss.job') IS NOT NULL AS present`;
+    if (queue!.present) {
+      const [job]=await sql`SELECT min(created_on) AS at FROM pgboss.job WHERE name=${REBUILD}
+        AND state IN ('created','retry','active') AND created_on<=${cutoff}`;
+      oldest=job?.at ?? null;
+    }
+  }
+  if (pending && (pending.requested>pending.applied || pending.oldest) &&
+      (!oldest || now-oldest.getTime()>recoveryGraceMs(Number(pending.observed_ms)))) findings.push({
+    key: "funding.rebuild.pending", level: "today", title: "融资更新仍有未应用变化",
+    impact: "融资表可能缺少已发现或已更正的文章，不能把当前表当作收齐",
+    heals: "来源投影和融资重建追平后恢复；仅重建成功一条日志不代表追平",
+    action: "检查 worker 心跳、来源投影队列与重建代次，按恢复手册核对原日及周月窗口",
+    since: oldest ?? undefined,
+    detail: `requested=${pending.requested} applied=${pending.applied} gap=${Math.max(0,pending.requested-pending.applied)} oldest=${oldest?.toISOString() ?? "unknown-no-pending-job"} graceMs=${recoveryGraceMs(Number(pending.observed_ms))}`,
+  });
+  return findings;
 }

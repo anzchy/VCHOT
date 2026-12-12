@@ -1,5 +1,8 @@
 import { tag } from "../../../tests/setup.ts";
 import assert from "node:assert/strict";
+import http from "node:http";
+import { config } from "@aihot/backend/config";
+import { collectSource } from "@aihot/backend/sources/collect";
 import { after, test, type TestContext } from "node:test";
 import { addDays } from "@aihot/contracts/time";
 import { closeDb, sql } from "@aihot/backend/db";
@@ -264,5 +267,53 @@ test("two key parameters are rejected even if one or both name the current windo
     assert.equal((await get(path)).statusCode, 200, path);
     assert.equal((await get(`${path}&key=${key}`)).statusCode, 404, path);
     assert.equal((await get(`${path}&key=bad`)).statusCode, 404, path);
+  }
+});
+
+
+test("a recovered listing more than 48h late updates the original day, cross-year week and month idempotently without reviving withdrawals", async (t) => {
+  t.mock.timers.enable({apis:["Date"],now:new Date("2026-01-05T01:00:00Z")});
+  const server=http.createServer((req,res)=>{
+    if (req.url==='/story') { res.writeHead(200,{'content-type':'text/html'}); res.end('<html><body><h1>Local fixture</h1></body></html>'); return; }
+    res.writeHead(200,{'content-type':'application/rss+xml'});
+    res.end(`<rss version="2.0"><channel><title>Recovery fixture</title><item><title>澄湾科技完成A轮融资</title><link>http://127.0.0.1:${(server.address() as {port:number}).port}/story</link><pubDate>Wed, 31 Dec 2025 01:00:00 GMT</pubDate><description>本轮用于研发。</description></item></channel></rss>`);
+  });
+  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const previous=config.allowPrivateNetworkFetch;
+  config.allowPrivateNetworkFetch=true;
+  const source=`late-recovery-${tag()}`;
+  try {
+    await sql`INSERT INTO sources(id,name,kind,config,cursor,site_fulltext,next_fetch_at)
+      VALUES (${source},'Local late recovery','rss',${sql.json({feedUrl:`http://127.0.0.1:${(server.address() as {port:number}).port}/feed`})},
+        ${sql.json({initializedAt:'2025-12-01T00:00:00Z'})},false,'2025-12-31T00:00:00Z')`;
+    assert.equal((await collectSource(source)).created,1);
+    const [article]=await sql`SELECT id,revision,published_at,discovered_at,backfill FROM articles WHERE source_id=${source}`;
+    assert.ok(article!.discovered_at.getTime()-article!.published_at.getTime()>48*3600_000);
+    assert.equal(article!.published_at.toISOString(),'2025-12-31T01:00:00.000Z');
+    await sql`INSERT INTO analyses(article_id,input_revision,origin,relevance,category,title_zh,summary_zh,score,selected)
+      VALUES (${article!.id},${article!.revision},'rule','pass','funding','澄湾科技完成A轮融资','固定本地样例',60,false)`;
+    await publishArticle(article!.id);
+    assert.equal((await collectSource(source)).created,0);
+    await rebuildFundingRounds();
+    await rebuildFundingRounds();
+    for (const path of ['daily?key=2025-12-31','weekly?key=2026-W01','monthly?key=2025-12']) {
+      const result=await get(path);
+      assert.equal(result.statusCode,200,result.body);
+      assert.deepEqual(result.json().rows.map((r:{id:string})=>r.id),[article!.id],path);
+    }
+    assert.equal((await sql`SELECT count(*)::int AS n FROM funding_round_articles WHERE article_id=${article!.id}`)[0]!.n,1);
+    await setVisibility(article!.id,{visibility:'withdrawn',reason:'recovery fixture withdrawal',version:0},'test');
+    await rebuildFundingRounds();
+    await collectSource(source);
+    await rebuildFundingRounds();
+    for (const path of ['daily?key=2025-12-31','weekly?key=2026-W01','monthly?key=2025-12']) {
+      const result=await get(path);
+      assert.ok(result.statusCode===404 || !result.json().rows.some((r:{id:string})=>r.id===article!.id),path);
+    }
+    assert.equal((await sql`SELECT visibility FROM publications WHERE article_id=${article!.id}`)[0]!.visibility,'withdrawn');
+  } finally {
+    config.allowPrivateNetworkFetch=previous;
+    await sql`UPDATE sources SET participation_mode='isolated' WHERE id=${source}`;
+    server.closeAllConnections(); await new Promise<void>(resolve=>server.close(()=>resolve()));
   }
 });

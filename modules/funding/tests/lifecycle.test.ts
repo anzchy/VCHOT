@@ -849,3 +849,30 @@ test("a rolled-back source edit leaves no health change and a later queued edit 
   await rebuildFundingRounds();
   assert.equal((await readFundingHealth()).oldestPendingChangeAt, null);
 });
+
+test("old pending generations and unprojected source changes alert even without a failed rebuild run", async () => {
+  await rebuildFundingRounds();
+  const { articleId } = await fixture("backlog-clock", "2025-12-31");
+  const [pending] = await sql`SELECT requested,applied FROM funding_rebuild_state`;
+  assert.ok(pending!.requested > pending!.applied);
+  await sql`UPDATE funding_pending_changes SET changed_at=now()-interval '2 hours' WHERE generation>${pending!.applied}`;
+  let findings = await collectFindings();
+  const alert = findings.find((f) => f.key === "funding.rebuild.pending");
+  assert.ok(alert, "a worker which never runs must not need a failed job to expose its backlog");
+  assert.match(alert!.detail!, /requested=\d+ applied=\d+ gap=\d+/);
+  await rebuildFundingRounds();
+  findings = await collectFindings();
+  assert.ok(!findings.some((f) => f.key === "funding.rebuild.pending"));
+  const sourceId = (await sql`SELECT source_id FROM articles WHERE id=${articleId}`)[0]!.source_id;
+  await sql`INSERT INTO funding_pending_source_changes(source_id,republish_generation,changed_at) VALUES (${sourceId},999,now()-interval '2 hours')`;
+  try {
+    assert.ok((await collectFindings()).some((f) => f.key === "funding.rebuild.pending"), "source projection debt is independent of requested=applied");
+  } finally { await sql`DELETE FROM funding_pending_source_changes WHERE source_id=${sourceId} AND republish_generation=999`; }
+  await funding.schedules!.find((schedule)=>schedule.name==='funding.rebuild-daily')!.run();
+  assert.ok(!(await collectFindings()).some((f)=>f.key==='funding.rebuild.pending'), 'a just-enqueued normal rebuild has time to run');
+  await sql`UPDATE pgboss.job SET created_on=now()-interval '2 hours' WHERE name='funding.rebuild' AND state IN ('created','retry','active')`;
+  assert.ok((await collectFindings()).some((f)=>f.key==='funding.rebuild.pending'), 'a stale requested/applied gap is visible even without an input-change clock');
+  await sql`DELETE FROM pgboss.job WHERE name='funding.rebuild' AND state IN ('created','retry','active')`;
+  assert.match((await collectFindings()).find((f)=>f.key==='funding.rebuild.pending')!.detail!, /oldest=unknown-no-pending-job/);
+  await rebuildFundingRounds();
+});
