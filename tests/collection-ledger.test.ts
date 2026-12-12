@@ -1,6 +1,8 @@
 import { tag } from './setup.ts';
 import { beijingDate, beijingAt, addDays } from '@aihot/contracts/time';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import http from 'node:http';
 import { after, test } from 'node:test';
 import { config } from '@aihot/backend/config';
@@ -171,4 +173,55 @@ test('NULL original due captures one precise database instant and remains explic
     assert.equal(task!.day,beijingDate(clock!.instant));
     assert.equal(task!.due_known,false);
   });
+});
+
+test('targeted scheduled-task recovery queues once, preserves due/backoff, audits and rejects unsafe targets',async()=>{
+  const { recoverCollectionTask } = await import('@aihot/backend/operations/collection-recovery');
+  const sourceId=`${id}-targeted-recovery`;
+  await sql`INSERT INTO sources(id,name,kind,config,next_fetch_at) VALUES (${sourceId},'Recovery fixture','rss',${sql.json({feedUrl:`http://127.0.0.1:${(server.address() as {port:number}).port}`})},now()-interval '3 days')`;
+  const taskId=await sql.begin(async tx=>{
+    await tx`SELECT id FROM sources WHERE id=${sourceId} FOR UPDATE`;
+    return collectionTask(tx,sourceId);
+  });
+  await sql`UPDATE sources SET next_fetch_at=now()+interval '6 hours' WHERE id=${sourceId}`;
+  const [schedule]=await sql`SELECT next_fetch_at FROM sources WHERE id=${sourceId}`;
+  const inspected=JSON.parse(execFileSync(process.execPath,[fileURLToPath(new URL('../scripts/recover-collection.ts',import.meta.url)),'--task',String(taskId)],{encoding:'utf8'}));
+  assert.equal(inspected.apply,false);
+  assert.equal(inspected.taskId,taskId);
+  assert.equal((await sql`SELECT count(*)::int AS n FROM pgboss.job WHERE data->>'sourceId'=${sourceId}`)[0]!.n,0,'CLI is read-only without --apply');
+  await assert.rejects(recoverCollectionTask(taskId,{reason:''},'test'),/reason/);
+  const recovered=await recoverCollectionTask(taskId,{reason:'fixed local fixture'},'test');
+  assert.equal(recovered?.queued,true);
+  assert.equal((await recoverCollectionTask(taskId,{reason:'repeat'},'test'))?.queued,false);
+  assert.equal((await sql`SELECT next_fetch_at FROM sources WHERE id=${sourceId}`)[0]!.next_fetch_at.getTime(),schedule!.next_fetch_at.getTime());
+  const [job]=await sql`SELECT data FROM pgboss.job WHERE name='sources.fetch' AND data->>'sourceId'=${sourceId}`;
+  assert.equal(job!.data.collectionTaskId,taskId);
+  assert.equal(job!.data.force,undefined);
+  assert.equal((await sql`SELECT count(*)::int AS n FROM audit_log WHERE action='collection.recover' AND subject=${`collection-task:${taskId}`}`)[0]!.n,1);
+  broken=false;
+  assert.equal((await collectSource(sourceId,{collectionTaskId:taskId})).status,'ok');
+  assert.equal((await recoverCollectionTask(taskId,{reason:'already done'},'test'))?.queued,false);
+  const [next]=await sql`SELECT scheduled_collection_task_id FROM sources WHERE id=${sourceId}`;
+  await assert.rejects(recoverCollectionTask(next!.scheduled_collection_task_id,{reason:'not due'},'test'),/not due/);
+  await sql`UPDATE sources SET enabled=false WHERE id=${sourceId}`;
+  await assert.rejects(recoverCollectionTask(next!.scheduled_collection_task_id,{reason:'paused'},'test'),/paused/);
+});
+
+
+test('a recovery audit failure rolls back its job and disabling collection prevents an enqueue',async()=>{
+  const {recoverCollectionTask}=await import('@aihot/backend/operations/collection-recovery');
+  const sourceId=`${id}-recovery-atomic`;
+  await sql`INSERT INTO sources(id,name,kind,next_fetch_at) VALUES (${sourceId},'Atomic recovery','rss',now()-interval '1 hour')`;
+  const taskId=await sql.begin(async tx=>{ await tx`SELECT id FROM sources WHERE id=${sourceId} FOR UPDATE`; return collectionTask(tx,sourceId); });
+  await sql.unsafe(`CREATE FUNCTION reject_collection_recovery_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN IF NEW.action='collection.recover' THEN RAISE EXCEPTION 'fixture recovery audit failed'; END IF; RETURN NEW; END $$`);
+  await sql`CREATE TRIGGER reject_collection_recovery_audit BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION reject_collection_recovery_audit()`;
+  try {
+    await assert.rejects(recoverCollectionTask(taskId,{reason:'atomic fixture'},'test'),/fixture recovery audit failed/);
+    assert.equal((await sql`SELECT count(*)::int AS n FROM pgboss.job WHERE data->>'sourceId'=${sourceId}`)[0]!.n,0);
+  } finally { await sql`DROP TRIGGER reject_collection_recovery_audit ON audit_log`; await sql`DROP FUNCTION reject_collection_recovery_audit()`; }
+  const previous=process.env.COLLECT_ENABLED;
+  process.env.COLLECT_ENABLED='false';
+  try { await assert.rejects(recoverCollectionTask(taskId,{reason:'disabled fixture'},'test'),/disabled/); }
+  finally { if(previous===undefined) delete process.env.COLLECT_ENABLED; else process.env.COLLECT_ENABLED=previous; }
 });

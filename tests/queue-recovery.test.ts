@@ -1,7 +1,8 @@
 import { pollFor } from "./poll.ts";
 import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 import http from "node:http";
 import { after, test } from "node:test";
@@ -9,6 +10,7 @@ import { config } from "@aihot/backend/config";
 import { getBoss, enqueue, QUEUES, recordRun, stopBoss } from "@aihot/backend/jobs/queue";
 
 import { closeDb, sql } from "@aihot/backend/db";
+import { collectionTask } from "@aihot/backend/sources/ledger";
 import { closeInterruptedRuns, runOwner } from "@aihot/backend/jobs/runs";
 import { BudgetExceededError } from "@aihot/backend/providers/receipts";
 
@@ -45,6 +47,10 @@ test("recovery closes a killed process's runs, preserves live and foreign owners
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const port = (server.address() as { port: number }).port;
   await sql`INSERT INTO sources(id,name,kind,config) VALUES(${id},${id},'rss',${sql.json({ feedUrl: `http://127.0.0.1:${port}/feed` })})`;
+  const taskId=await sql.begin(async tx=>{
+    await tx`SELECT id FROM sources WHERE id=${id} FOR UPDATE`;
+    return collectionTask(tx,id);
+  });
   const script = `
     import { config } from '@aihot/backend/config';
     import { sql } from '@aihot/backend/db';
@@ -52,14 +58,14 @@ test("recovery closes a killed process's runs, preserves live and foreign owners
     import { collectSource } from '@aihot/backend/sources/collect';
     config.allowPrivateNetworkFetch = true;
     const id = process.argv[1];
-    const pending = recordRun(id, () => collectSource(id));
+    const pending = recordRun(id, () => collectSource(id,{collectionTaskId:Number(process.argv[2])}));
     const check = setInterval(async () => {
       const rows = await sql\`SELECT id FROM fetch_runs WHERE source_id = \${id}\`;
       if (rows.length) { clearInterval(check); process.send('started'); }
     }, 10);
     await pending;
   `;
-  const child = spawn(process.execPath, ["--input-type=module", "-e", script, id], { env: { ...process.env, TZ: "UTC" }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+  const child = spawn(process.execPath, ["--input-type=module", "-e", script, id, String(taskId)], { env: { ...process.env, TZ: "UTC" }, stdio: ["ignore", "pipe", "pipe", "ipc"] });
   let stderr = "";
   child.stderr!.on("data", data => { stderr += data; });
   try {
@@ -92,6 +98,13 @@ test("recovery closes a killed process's runs, preserves live and foreign owners
     const unchanged = await sql`SELECT id,status FROM job_runs WHERE id IN ${sql([foreign!.id,unknown!.id,reused!.id,finished!.id])} ORDER BY id`;
     assert.deepEqual(unchanged.map(row => row.status), ["running", "running", "skipped", "ok"]);
     assert.deepEqual(await closeInterruptedRuns(), { jobs: 0, fetches: 0 });
+    assert.equal((await sql`SELECT collection_task_id FROM fetch_runs WHERE source_id=${id}`)[0]!.collection_task_id,taskId);
+    assert.equal((await sql`SELECT completed_at FROM collection_tasks WHERE id=${taskId}`)[0]!.completed_at,null);
+    const recover=()=>JSON.parse(execFileSync(process.execPath,[fileURLToPath(new URL('../scripts/recover-collection.ts',import.meta.url)),
+      '--task',String(taskId),'--apply','--reason','killed local process recovered'],{encoding:'utf8'}).trim().split('\n')[0]!);
+    assert.equal(recover().queued,true);
+    assert.equal(recover().queued,false);
+    assert.equal((await sql`SELECT data FROM pgboss.job WHERE name=${QUEUES.fetchSource} AND data->>'sourceId'=${id}`)[0]!.data.collectionTaskId,taskId);
   } finally {
     if (child.exitCode === null && child.signalCode === null) { const exit = once(child,"exit"); child.kill("SIGKILL"); await exit; }
     server.closeAllConnections();

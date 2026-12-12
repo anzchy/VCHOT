@@ -596,3 +596,50 @@ test("a refusal first seen after switching models survives the first-hour window
     await sql`DELETE FROM receipts WHERE id=${r!.id}`;
   }
 });
+
+test("scheduled pages alert individually after their deadline and measured grace, never merely for a 24h interval", async () => {
+  const now = Date.now() + 3 * 86400_000;
+  const ids = ["daily", "missed", "failed", "slow"].map((name) => `${SOURCE}-scheduled-${name}`);
+  const previous = process.env.COLLECT_ENABLED;
+  process.env.COLLECT_ENABLED = "true";
+  const enabled = await sql<{id:string}[]>`SELECT id FROM sources WHERE enabled`;
+  await sql`UPDATE sources SET enabled=false`;
+  try {
+    for (const id of ids) await sql`INSERT INTO sources(id,name,kind,interval_minutes,next_fetch_at)
+      VALUES (${id},${id},'rss',1440,${new Date(now + 4 * 3600_000)})`;
+    await sql`INSERT INTO fetch_runs(source_id,status,started_at,finished_at) VALUES
+      (${ids[0]!},'ok',${new Date(now - 20 * 3600_000)},${new Date(now - 20 * 3600_000 + 1000)}),
+      (${ids[3]!},'ok',${new Date(now - 2 * 3600_000)},${new Date(now - 2 * 3600_000 + 12 * 60_000)})`;
+    let findings = await collectFindings(now);
+    assert.ok(!findings.some((f) => f.key === "content.collect"), "a quiet daily source is not stalled before its next deadline");
+    assert.ok(!findings.some((f) => f.key.startsWith("collection.source.")));
+    for (const [index, minutes] of [[1, 11], [2, 1], [3, 15]]) {
+      const [task] = await sql`INSERT INTO collection_tasks(source_id,source_snapshot,due_at,due_known,beijing_day)
+        VALUES (${ids[index!]!},'{}',${new Date(now - minutes! * 60_000)},true,'2026-01-01') RETURNING id`;
+      if (index === 2) await sql`INSERT INTO fetch_runs(source_id,collection_task_id,origin,status,started_at,finished_at,error)
+        VALUES (${ids[2]!},${task!.id},'scheduled','failed',${new Date(now - 60_000)},${new Date(now - 30_000)},'ETIMEDOUT secret-token')`;
+    }
+    await sql`INSERT INTO fetch_runs(source_id,status,started_at,finished_at) VALUES (${ids[0]!},'ok',${new Date(now-1000)},${new Date(now)})`;
+    await sql`INSERT INTO settings(key,value,updated_at) VALUES ('heartbeat.worker','{}',${new Date(now)}) ON CONFLICT(key) DO UPDATE SET updated_at=excluded.updated_at`;
+    findings = await collectFindings(now);
+    const own = findings.filter((f) => f.key.startsWith("collection.source."));
+    assert.deepEqual(own.map((f) => f.key).sort(), ids.slice(1, 3).map((id) => `collection.source.${id}`).sort());
+    assert.doesNotMatch(JSON.stringify(own), /secret-token|ETIMEDOUT/);
+    const failedKey=`collection.source.${ids[2]}`;
+    await sql`UPDATE sources SET enabled=false WHERE id=${ids[2]!}`;
+    const paused=await collectFindings(now,{[failedKey]:{title:'page failure',since:new Date(now-60_000).toISOString()}});
+    assert.ok(paused.some((f)=>f.key===failedKey),'pausing does not heal an already announced obligation');
+    await sql`UPDATE sources SET enabled=true WHERE id=${ids[2]!}`;
+    assert.match(own.find((f) => f.key.endsWith(ids[1]!))!.detail!, /task=\d+.*attempt=none/);
+    findings = await collectFindings(now + 22 * 60_000);
+    assert.ok(findings.some((f) => f.key === `collection.source.${ids[3]}`), "12 minute observed work gets 36 minutes of grace, not a whole extra 24h");
+    await sql`UPDATE collection_tasks SET completed_at=${new Date(now)} WHERE source_id IN ${sql(ids)}`;
+    findings = await collectFindings(now + 22 * 60_000);
+    assert.ok(!findings.some((f) => f.key.startsWith("collection.source.")), "completion resolves each page's incident independently");
+  } finally {
+    await sql`DELETE FROM collection_tasks WHERE source_id IN ${sql(ids)}`;
+    await sql`DELETE FROM sources WHERE id IN ${sql(ids)}`;
+    if (enabled.length) await sql`UPDATE sources SET enabled=true WHERE id IN ${sql(enabled.map((s) => s.id))}`;
+    if (previous === undefined) delete process.env.COLLECT_ENABLED; else process.env.COLLECT_ENABLED = previous;
+  }
+});

@@ -30,6 +30,7 @@ import { GROUPING_WARN_AFTER_MS, waitingSelectedNews } from "./grouping.ts";
 import { upstreamFindings } from "../media/upstream.ts";
 import { serverModules } from "../modules.ts";
 import { awaitingRelease, providerAccessRefused } from "../providers/receipts.ts";
+import { collectionDeadlineFindings } from "./collection.ts";
 import { SOURCE_PROBLEMS, sourceHealth } from "../sources/health.ts";
 
 const REPEAT_MS: Record<Exclude<Level, "later">, number> = { now: 3600_000, today: 24 * 3600_000 };
@@ -63,6 +64,7 @@ type Check = (now: number, open: AlertState) => Promise<FindingWithCoverage[]>;
 const INCIDENT_CHECKS: Check[] = [
   // Readers affected now
   contentCollection,
+  collectionDeadlines,
   sourcesFailing,
   selectedGrouping,
   contentProcessing,
@@ -103,10 +105,22 @@ function withoutCoveredFindings(findings: FindingWithCoverage[]): Finding[] {
   return findings.filter(finding => !covered.has(finding.key));
 }
 
+async function collectionDeadlines(now: number, open: AlertState): Promise<Finding[]> {
+  const announced=Object.keys(open).filter((key)=>key.startsWith("collection.source."));
+  if (!collectionEnabled() && !announced.length) return [];
+  const findings=await collectionDeadlineFindings(now,announced.map((key)=>key.slice("collection.source.".length)));
+  return collectionEnabled() ? findings : findings.filter((finding)=>!!open[finding.key]);
+}
+
 // Content flow, judged by outcome: whatever broke (worker, egress proxy, models, queues), readers see
 // a site that stops changing. Its persisted backlog survives worker restarts and paused valves.
 async function contentCollection(now: number, open: AlertState): Promise<Finding[]> {
   if (!collectionEnabled() && !open["content.collect"]) return [];
+  // Quiet time is not a deadline for daily/slower schedules. Their durable due tasks are checked
+  // individually above; the legacy flow alarm remains for sources expected inside its quiet window.
+  const [expected] = await sql`SELECT 1 FROM sources WHERE enabled AND participation_mode='editorial'
+    AND interval_minutes < ${QUIET_MINUTES} LIMIT 1`;
+  if (!expected) return [];
   const [last] = await sql<{ at: Date | null }[]>`SELECT max(a.discovered_at) AS at FROM articles a
     JOIN sources s ON s.id = a.source_id WHERE s.participation_mode = 'editorial' AND a.discovered_at > now() - interval '1 day'`;
   const quietFor = last?.at ? now - last.at.getTime() : Infinity;
