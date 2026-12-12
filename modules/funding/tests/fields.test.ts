@@ -2112,3 +2112,22 @@ test("a continued name list does not affirm tentative, denied or different-round
     return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [{ summary, expected, actual }];
   }), []);
 });
+
+test("execution vehicles and continued lists require affirmative investment roles", async () => {
+  const at = "2026-12-06T02:00:00Z";
+  const cases: [string, string[]][] = [];
+  for (const claim of ["未出资", "未投资", "未跟投", "拟参与", "没有参与", "不参与", "不再跟投", "未能完成出资"]) {
+    cases.push([`由星岚资本${claim}，柳岸基金跟投。`, ["柳岸基金"]]);
+    cases.push([`由星岚资本（通过母公司Elm${claim}）、柳岸基金跟投。`, ["柳岸基金"]]);
+    cases.push([`本轮投资方包括天星资本，以及${claim}的云谷基金。`, ["天星资本"]]);
+  }
+  cases.push(["由星岚资本（通过母公司Elm参与投资）、柳岸基金跟投。", ["星岚资本", "柳岸基金"]]);
+  cases.push(["投资方包括天星资本，以及云谷基金参与投资。", ["天星资本", "云谷基金"]]);
+  const ids = await Promise.all(cases.map(([summary], i) => publish({ at, title: `云榆角色边界${i}完成A轮融资`, summary })));
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map(row => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.investors;
+    return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [{ summary, expected, actual }];
+  }), []);
+});

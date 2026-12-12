@@ -565,10 +565,12 @@ const INTRODUCED_ROLE = new RegExp(String.raw`^引入(?:(?:产业|战略)(?:投�
 const ROLE_MODIFIERS = "独家|战略|联合|共同|完成|领衔|联手|持续|继续|超额|再度|再次|连续|同步|积极|均有|全额";
 const ROLE_VERBS = "参与认购|参与投资|领投|跟投|参投|追投|继投|入股|注资|认购|出资|参与|追加投资|继续追加|加注|牵头(?:投资)?|跟进|加码|入局|加持|投资";
 const ROLE_END = new RegExp(`(?:(?:${ROLE_MODIFIERS}))?(?:${ROLE_VERBS})$`);
-const NONAFFIRMATIVE_ROLE = /(?:(?:并|暂)?未(?:再)?|没有|将(?:于[^，,。；;]*|继续)?)\s*$/;
+const NONAFFIRMATIVE_ROLE_WORD = "(?:(?:并|尚|暂)?未(?:能|曾|再)?|没有|不(?:再|曾)?|并不|拟|计划|预计|考虑|有望|将(?:于[^，,。；;]*|继续)?)";
+const NONAFFIRMATIVE_ROLE = new RegExp(NONAFFIRMATIVE_ROLE_WORD + "\\s*$");
+const NONAFFIRMATIVE_INVESTMENT = new RegExp(NONAFFIRMATIVE_ROLE_WORD + `\\s*(?:(?:${ROLE_MODIFIERS})\\s*)?(?:${ROLE_VERBS})`);
 // A comma continuation can extend names, not introduce a proposed/denied
 // participation or switch the transaction being described.
-const CONTINUATION_CONTEXT = /(?:拟|计划|预计|考虑|有望|将|未(?:能|曾|再)?|没有|不再)\s*(?:参与|投资|出资|认购|跟投|领投)|(?:上|下|前|后|另)(?:一)?轮|第[一二三四五六七八九十0-9]+轮|投资方|投资人|投资者/;
+const CONTINUATION_CONTEXT = /(?:上|下|前|后|另)(?:一)?轮|第[一二三四五六七八九十0-9]+轮|投资方|投资人|投资者/;
 const ORGANIZATION_KIND = "资本|基金|国投|产投|创投|投资|集团|股份|公司|中心|研究院|实验室|机器人|证券|银行|金融|金控|合伙|控股|产权交易所";
 const BARE_ORGANIZATION_KIND = new RegExp(`^(?:${ORGANIZATION_KIND})$`);
 const SHORT_ORGANIZATIONS = new Set<string>(ENTITY_TAGS);
@@ -647,8 +649,8 @@ function investorName(raw: string, grammar = INVESTOR_NAME): string | null {
   if (raw.length > 96 || UNKNOWN_INVESTOR.test(raw)) return null;
   // A disclosed execution vehicle is not part of the investor's name. Pending
   // notes stay intact so their tentative action cannot become an affirmation.
-  const vehicle = /[（(]通过(?:其)?母公司[^()（）]{1,40}(?:参与(?:投资)?|出资)[）)]$/.exec(raw);
-  if (vehicle && /拟|计划|预计|将|有望|尚未|未(?:能)?参与|没有参与|不参与/.test(vehicle[0])) return null;
+  const vehicle = new RegExp(`[（(]通过(?:其)?母公司[^()（）]{1,40}(?:${ROLE_VERBS})[）)]$`).exec(raw);
+  if (vehicle && NONAFFIRMATIVE_INVESTMENT.test(vehicle[0])) return null;
   raw = (vehicle ? raw.slice(0, vehicle.index) : raw)
     .replace(/^(?:深耕|专注|聚焦)(?:于)?[^，,。；;]{2,24}的\s*/, "");
   for (const amount of raw.matchAll(CANDIDATE)) {
@@ -825,7 +827,7 @@ function* readInvestors(summary: string, company: string, roundKey: string, mult
       const continuation = continuingList && /^(?:以及|和|及)\s*/.exec(clause);
       if (continuation) {
         const names = clause.slice(continuation[0].length);
-        if (CONTINUATION_CONTEXT.test(names) || NAMED_STAGE.test(names)) continuingList = false;
+        if (CONTINUATION_CONTEXT.test(names) || NAMED_STAGE.test(names) || NONAFFIRMATIVE_INVESTMENT.test(names)) continuingList = false;
         else yield* investorList(withoutListPredicate(names));
         continue;
       }
