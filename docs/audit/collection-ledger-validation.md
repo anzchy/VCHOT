@@ -1,6 +1,6 @@
 # Collection ledger validation — first P0 A slice
 
-Refs #55. Base `ac3f77f`, branch `feat/55-collection-ledger`. Node 24.22.1 and PostgreSQL 17 on isolated port 56284; only `*_test` databases and runner-generated copies. Fake HTTP fixtures only. No live source or external provider requests; smoke used disabled collection/model valves.
+Refs #55. Base `ac3f77f`, branch `feat/55-collection-ledger`. Node 24.23.0 and PostgreSQL 17.12 on isolated port 56284; only `*_test` databases and runner-generated copies. Fake HTTP fixtures only. No live source or external provider requests; smoke used disabled collection/model valves.
 
 ## Red → green
 
