@@ -130,7 +130,7 @@ test('hover downloads nothing, a press fetches article data once for its click, 
   }finally{failing='';await context.close();}
 });
 
-test('SSR all-pages and report kinds return offline with their own content',async()=>{
+test('SSR all-pages return offline with their own content',async()=>{
   const context=await chrome.newContext();const page=await context.newPage();
   try{
     await visit(page,origin+'/all');
@@ -138,30 +138,6 @@ test('SSR all-pages and report kinds return offline with their own content',asyn
     await expect(page.getByRole('link',{name:'全部第 2 页',exact:true})).toBeVisible();
     await context.setOffline(true);await page.goBack();
     await expect(page.getByRole('link',{name:'性能检查文章',exact:true})).toBeVisible({timeout:1500});
-    await context.setOffline(false);await visit(page,origin+'/daily');
-    await page.getByRole('link',{name:'周报',exact:true}).click();
-    await expect(page.locator('#report-start')).toContainText('周报');
-    await context.setOffline(true);await page.getByRole('link',{name:'日报',exact:true}).click();
-    await expect(page.locator('#report-start')).toContainText('日报',{timeout:1500});
-  }finally{await context.close();}
-});
-
-// The titles an opened past month fetched stayed in a section the next kind reused (both archives group by
-// YYYY-MM), so the weekly archive drew a daily date and the page became the error boundary. The sidebar
-// exists only from side (1176px), and the switch must come after the titles are on screen: an earlier one
-// aborts the fetch and writes nothing.
-test('a past month opened on the daily archive does not travel to the weekly page',async()=>{
-  const context=await chrome.newContext({viewport:{width:1280,height:800}});const page=await context.newPage();
-  try{
-    await visit(page,origin+'/daily');
-    await page.locator('summary').filter({hasText:'2026 年 9 月'}).click();
-    await expect(page.getByText('九月三十日的标题',{exact:true})).toBeVisible();
-    await page.getByRole('link',{name:'周报',exact:true}).click();
-    // Before the fix this is the error boundary: "暂时无法加载" over a 500, with no masthead left at all.
-    await expect(page.locator('#report-start')).toContainText('周报');
-    // A fallback that simply stopped drawing a week's mark would pass the line above and still link a day;
-    // the archive column must list the week itself.
-    await expect(page.getByRole('navigation',{name:'周报历史'}).locator('a[href="/weekly/2026-W40"]')).toBeVisible();
   }finally{await context.close();}
 });
 

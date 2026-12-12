@@ -22,12 +22,11 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 import * as cheerio from "cheerio";
-import { reportDateLabel, type ReportCitation, type ReportDetail, type ReportKind } from "@aihot/contracts/reports";
+import { type ReportCitation, type ReportDetail, type ReportKind } from "@aihot/contracts/reports";
 import type { FeedItemSummary, SiteItemDetail, StoryDetail, TopicPage } from "@aihot/contracts/site";
 import { ENGLISH } from "@aihot/contracts/english";
-import { SEO_TITLES, SITE, withSubject } from "@aihot/site";
-import { articleLd, readFilters, reportLd } from "../apps/web/app/lib/seo.ts";
-import { dateLine } from "../apps/web/app/features/report/format.ts";
+import { SEO_TITLES, SITE } from "@aihot/site";
+import { articleLd, readFilters } from "../apps/web/app/lib/seo.ts";
 import { startWebServer, type WebServer } from "../apps/web/tests/web-server.ts";
 
 const at = "2026-10-04T08:00:00.000Z";
@@ -83,6 +82,11 @@ const api = createServer((req, res) => {
   if (path === `/api/site/stories/${story.publicId}`) return send(story);
   if (path === `/api/site/stories/${sameSourceStory.publicId}`) return send(sameSourceStory);
   if (path === `/api/site/stories/${severalReports.publicId}`) return send(severalReports);
+  if (path.startsWith("/api/funding/")) {
+    const kind = path.split("/").at(-1)!;
+    const key = url.searchParams.get("key") ?? report(kind as ReportKind).key;
+    return send({ requestedDay: "2026-10-04", day: "2026-10-04", previousDisclosureDay: null, count: 0, filteredCount: 0, rows: [], rumours: [], availableKeys: [], window: { kind, key, start: "2026-10-04", end: "2026-10-04" } });
+  }
   const match = /^\/api\/site\/reports\/(daily|weekly|monthly)\/(.+)$/.exec(path);
   if (match) {
     const r = report(match[1] as ReportKind);
@@ -174,58 +178,16 @@ test("an event page stands in search once covered by at least two distinct sourc
   assert.equal(several("meta[name=googlebot]").length, 0);
 });
 
-// Chinese readers search issues by the date as they write it ("10月4日 AI 新闻"), not by the key.
-for (const [kind, label, date] of [["daily", "日报", "10月4日"], ["weekly", "周报", "9月28日—10月4日"], ["monthly", "月报", "2026年10月"]] as const) {
-  test(`${kind} issue metadata describes its visible lead and the permanent entry names the latest issue's date`, async () => {
-    const r = report(kind);
-    const $ = await page(`/${kind}/${r.key}`);
-    const title = `${withSubject(label)}｜${date}：${r.lead!.title}`;
-    // A daily is described by its own headlines; its lead's paragraph is that article's own description.
-    const description = kind === "daily" ? `${date} ${withSubject("新闻")}：${r.lead!.title}；${item.title}。` : `${date} ${withSubject("资讯")}：${r.lead!.leadParagraph}`;
-    assert.equal($("meta[name=description]").attr("content"), description);
-    assert.equal($("title").text(), `${title} · ${SITE.name}`);
-    assert.equal($("meta[property='og:title']").attr("content"), title);
-    assert.ok($("main").text().includes(r.lead!.title));
-    const article = structured($).find((entry) => entry["@type"] === "NewsArticle")!;
-    assert.equal(article.headline, title);
-    assert.equal(article.image, `${web.origin}/og/reports/${kind}/${r.key}.png`);
-    assert.equal("dateModified" in article, false);
-    const latest = await page(`/${kind}`);
-    assert.equal(latest("title").text(), `${SEO_TITLES.latestReport(kind, date)} · ${SITE.name}`);
-    assert.ok(latest("title").text().includes(date));
-    assert.equal(latest("meta[name=description]").attr("content"), description);
-    // The heading says what the page is searched by, as its title does, with the issue's full date.
-    assert.equal(latest("h1#report-start .sr-only").text(), SEO_TITLES.latestReport(kind, dateLine(kind, r.key)));
+for (const [kind, label, key] of [["daily", "融资日报", "2026-10-04"], ["weekly", "融资周报", "2026-W40"], ["monthly", "融资月报", "2026-10"]]) {
+  test(`${kind} funding metadata uses a static image and omits retired RSS discovery`, async () => {
+    const $ = await page(`/${kind}/${key}`);
+    assert.equal($("title").text(), `${label} · ${SITE.name}`);
+    assert.equal($("meta[property='og:image']").attr("content"), `${web.origin}/og/pages/${kind}.png`);
+    assert.equal($('link[rel="alternate"][type="application/rss+xml"]').filter((_, n) => /feed\/(daily|weekly|monthly)/.test($(n).attr("href") ?? "")).length, 0);
+    assert.equal($('link[rel="alternate"][type="application/rss+xml"][href="/feed.xml"]').length, 1);
+    assert.equal(structured($).find((entry) => entry["@type"] === "NewsArticle"), undefined);
   });
 }
-
-test("a daily without a lead is not headed by a report its highlights were only filled with", async () => {
-  const $ = await page(`/daily/${leadless().key}`);
-  const title = `${withSubject("日报")}｜10月5日`;
-  assert.equal($("title").text(), `${title} · ${SITE.name}`);
-  assert.equal(structured($).find((entry) => entry["@type"] === "NewsArticle")!.headline, title);
-});
-
-test("the latest issue is one page however its address is written", async () => {
-  for (const path of ["/daily/", "/weekly/"]) {
-    const $ = await page(path);
-    assert.equal($("link[rel=canonical]").attr("href"), `${web.origin}${path.slice(0, -1)}`, path);
-  }
-});
-
-test("an issue's date reads as Chinese readers write it, across months and years", () => {
-  assert.equal(reportDateLabel("daily", "2026-10-17"), "10月17日");
-  assert.equal(reportDateLabel("weekly", "2026-W42"), "10月12日—18日");
-  assert.equal(reportDateLabel("weekly", "2026-W53"), "12月28日—1月3日");
-  assert.equal(reportDateLabel("monthly", "2026-01"), "2026年1月");
-});
-
-test("a report without an edited lead uses only a still-public visible highlight", () => {
-  // An issue's highlights are among its entries; the ones a thin daily is filled with never head it (above).
-  const r = { ...report("weekly"), lead: null, highlights: [citation(false), citation(true)], sections: [{ label: "模型", summary: null, items: [citation(false), citation(true)] }] };
-  assert.match(reportLd(r, "/weekly/2026-W40", "导读", "zh").headline, new RegExp(item.title));
-  assert.doesNotMatch(reportLd(r, "/weekly/2026-W40", "导读", "zh").headline, /已撤下/);
-});
 
 test("the front page, 全部动态, describes the site and ties the founder to every public profile the site lists", async () => {
   const founder = SITE.organization.founder;
@@ -286,7 +248,6 @@ test("HTML and navigation keep a temporary English-title noindex for at most a m
     [`/en/items/${item.id}/original`, true, true],
     [`/en/story/${severalReports.publicId}`, true, true],
     ...(["daily", "weekly", "monthly"] as const).map((kind) => [`/en/${kind}/${report(kind).key}`, true, true] as const),
-    [`/en/daily/${leadless().key}`, false, false], // The issue date stands on its own.
     [`/en/story/${sameSourceStory.publicId}`, false, true],
     ["/en/items/metadata-hidden", false, true],
     ["/en/items/metadata-english", false, false],

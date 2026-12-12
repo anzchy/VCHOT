@@ -32,14 +32,11 @@ const funding: FilteredFundingWindow = {
   }],
 };
 
-const api = fakeApi((url, res, req) => {
+const api = fakeApi((url) => {
   const path = url.pathname;
-  if (path === "/api/admin/preview" || path === "/api/funding/daily") {
-    if (req.headers.cookie !== "funding-width=yes") {
-      res.statusCode = 401;
-      return { code: "unauthorized" };
-    }
-    return path === "/api/admin/preview" ? { name: "Previewer" } : funding;
+  if (path === "/api/admin/preview" || path.startsWith("/api/funding/")) {
+    const kind = path.split("/").at(-1) as "daily" | "weekly" | "monthly";
+    return { ...funding, window: { ...funding.window, kind, key: keys[kind] } };
   }
   if (path === "/api/site/items/fit") return article;
   if (path === "/api/site/topics") return { groups: [], topics: [] };
@@ -78,8 +75,7 @@ const PAGES: Array<{ path: string; preview?: boolean; ready: (page: Page, width:
   ...["daily", "weekly", "monthly"].map((kind) => ({
     path: `/${kind}`,
     ready: async (page: Page) => {
-      await expect(page.getByRole("heading", { name: "今日头条", exact: true })).toBeVisible();
-      await expect(page.getByRole("link", { name: "周报", exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /融资(日|周|月)报/ })).toBeVisible();
     },
   })),
   {
@@ -104,10 +100,10 @@ const PAGES: Array<{ path: string; preview?: boolean; ready: (page: Page, width:
     },
   },
   {
-    path: "/preview/daily",
+    path: "/daily",
     preview: true,
     ready: async (page, width) => {
-      await expect(page.getByRole("heading", { name: "融资日报（预览）" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "融资日报" })).toBeVisible();
       if (width >= 700) {
         await expect(page.getByRole("columnheader", { name: "来源" })).toBeVisible();
       } else {
@@ -148,7 +144,7 @@ for (const engine of ["Chromium", "WebKit"] as const) test(`${engine}: pages sta
         await visit(page, web.origin + path);
         if (path === "/daily" && (width === 320 || width === 711)) {
           const nav = page.getByRole("navigation", { name: width === 320 ? "底部导航" : "主导航", exact: true }).filter({ visible: true });
-          const label = nav.getByRole("link", { name: "日报", exact: true }).getByText("日报", { exact: true });
+          const label = nav.getByRole("link", { name: "融资日报", exact: true }).getByText("融资日报", { exact: true });
           assert.ok(await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `daily tab label at ${width}px`);
         }
         await ready(page, width);

@@ -364,10 +364,10 @@ export function agentGuide(lang: Locale = "zh"): string {
     t(`# ${SITE.name} 使用说明（给 Agent）`, `# ${SITE.name} guide for agents`),
     "",
     t(
-      `${SITE.name}（${siteUrl("")}）是${subjectAfter("中文", "资讯站")}：全部公开动态、热点事件、日报、周报、月报`
+      `${SITE.name}（${siteUrl("")}）是${subjectAfter("中文", "资讯站")}：全部公开动态、热点事件；旧日报、周报、月报仅作历史兼容，融资轮次表在 /daily、/weekly、/monthly 网页查看`
       + (abilities.length ? `，以及 ${abilities.map((a) => a.title).join("、")}` : "")
       + `。下面的地址都是匿名只读的 GET，不需要 API Key；返回整理好的中文 Markdown，末尾的「回答提示」说明怎么讲给用户。这份说明由 ${SITE.name} 维护，新能力会先加在这里，以它为准。`,
-      `${SITE.name} (${siteUrl("/en")}) is a ${SITE.subject} news site: all public news, trending stories and the Daily, Weekly and Monthly.`
+      `${SITE.name} (${siteUrl("/en")}) is a ${SITE.subject} news site: all public news and trending stories. Old Daily, Weekly and Monthly outputs are historical compatibility endpoints; funding rounds are web views at /daily, /weekly and /monthly.`
       + ` Every address below is an anonymous, read-only GET with no API key, answering in Markdown; the “How to answer” section at its end says how to present it.`
       + ` With lang=en, titles, summaries and digests come in English once translated (the few not yet translated stay in Chinese), links open the English pages, and every address an answer offers asks in English too.`
       + ` ${SITE.name} maintains this guide and adds new abilities here first.`,
@@ -384,8 +384,8 @@ export function agentGuide(lang: Locale = "zh"): string {
     row(t("某家公司、产品、模型、人物或话题", "A company, product, model, person or topic"), t(`${search}（最近 7 天；只看今天加 window=24h）`, `${search} (the last 7 days; window=24h for today only; English titles and summaries are searchable when available)`)),
     row(t("现在最热、大家在讨论什么", "What's hot, what people are discussing"), u("/hot")),
     row(t("某个热点的来龙去脉、后续进展", "A trending story's background and developments"), t("热点结果里每个事件的「来龙去脉」地址", "the “Full story” address of each story in the trending results")),
-    row(t(`${SITE.name} ${REPORT_NAMES.daily}`, `The ${SITE.name} ${REPORT_NAMES_EN.daily}`), t(`${daily}（最新一期）；指定日期：${datedDaily}`, `${daily} (latest issue); a given date: ${datedDaily}`)),
-    row(t("这一周、这个月的重点（周报、月报）", `This week's or month's top stories (${REPORT_NAMES_EN.weekly}, ${REPORT_NAMES_EN.monthly})`), t(`${periods}（最新一期）；指定一期：${datedPeriods}`, `${periods} (latest issue); a given issue: ${datedPeriods}`)),
+    row(t(`${SITE.name} 历史${REPORT_NAMES.daily}`, `Historical ${SITE.name} ${REPORT_NAMES_EN.daily}`), t(`${daily}（最后一期历史刊物）；指定日期：${datedDaily}`, `${daily} (last historical issue); a given date: ${datedDaily}`)),
+    row(t("历史周报、月报", `Historical reports (${REPORT_NAMES_EN.weekly}, ${REPORT_NAMES_EN.monthly})`), t(`${periods}（最后一期历史刊物）；指定一期：${datedPeriods}`, `${periods} (last historical issue); a given issue: ${datedPeriods}`)),
     ...(en ? [] : abilities).map((a) => `| ${a.ask} | ${u(a.path)} |`),
     ...(en ? [] : pages).map((p) => `| ${p.ask} | ${p.where} |`),
     ...(!en && ENGLISH ? [`| 用英文回答（英文标题、摘要和英文页链接） | 上面的地址加 lang=en${abilities.length ? `（${abilities.map((a) => a.title).join("、")}只有中文）` : ""}，例如 ${u("/latest?lang=en")}；英文版说明：${u("?lang=en")} |`] : []),

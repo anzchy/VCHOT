@@ -248,7 +248,7 @@ function ItemView({ item, followups, arrived = false }: Loaded & { arrived?: boo
 
   const related = item.relatedStories.filter((s) => s.publicId !== item.story?.publicId);
   const [summaryRuns] = useMemo(() => linkMentions([item.summary], item.mentions), [item.summary, item.mentions]);
-  const daily = item.daily && { to: `/daily/${item.daily.key}`, name: dailyName(item.daily, locale) };
+  const daily = item.daily && { to: `/api/v1/dailies/${item.daily.key}${locale === "en" ? "?lang=en" : ""}`, name: dailyName(item.daily, locale) };
   const tags = tagChips(item, locale);
   const tagLinks = tags.slice(0, 8).map(({ tag, label, to }) => (
     <Link key={tag} to={to} rel={to.startsWith("/all?") ? "nofollow" : undefined} className="chip">

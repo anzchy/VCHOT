@@ -6,7 +6,7 @@ import { useHeightTween, useSwapped } from "../../lib/motion";
 import { PUBLIC_INTERFACE_VERSION } from "@aihot/contracts/http-policy";
 import { MCP_TOOL_NAMES as T, MCP_TOOLS } from "@aihot/contracts/mcp";
 import { feedCategoryLabel, feedCategoryLabelIn, PUBLIC_API_CATEGORY_KEYS } from "@aihot/contracts/taxonomy";
-import { ACCESS, AGENT, EDITION_TIMES, EDITION_WHEN, POLICY, REPORTS, SITE, subjectAfter, withSubject } from "@aihot/site";
+import { ACCESS, AGENT, POLICY, REPORTS, SITE, subjectAfter, withSubject } from "@aihot/site";
 import { ENGLISH } from "@aihot/contracts/english";
 import { CodeBlock, CopyButton } from "./CodeBlock";
 import { PillTabs } from "../../components/ui/Tabs";
@@ -22,8 +22,7 @@ const V = PUBLIC_INTERFACE_VERSION;
 export const mcpToolCount = () => MCP_TOOLS.length + AGENT_PARTS.reduce((n, a) => n + (a.tools?.length ?? 0), 0);
 const link = "text-accent hover:underline";
 
-/** When each report comes out, in English: "daily at 08:00 (GMT+8)". */
-const WHEN_EN = ENGLISH?.editionWhen ?? EDITION_WHEN;
+
 
 /** An address on this site as the copy buttons copy it, with the tag. */
 function addressOf({ base, tag }: AgentPanelProps, path: string): string {
@@ -84,9 +83,9 @@ export function McpPanel(props: AgentPanelProps) {
             [<Mono>{T.search}</Mono>, t(AGENT.search.scope, ENGLISH?.agent.search.scope ?? AGENT.search.scope), t(AGENT.search.ask, ENGLISH?.agent.search.ask ?? AGENT.search.ask)],
             [<Mono>{T.hot}</Mono>, t("当前热点榜 Top 10", "The top 10 trending stories right now"), t("现在最热的是什么？", "What's trending right now?")],
             [<Mono>{T.story}</Mono>, t("一个热点事件的时间线和持续更新的综述", "A trending story's timeline and continuously updated AI summary"), t("这件事的来龙去脉？", "How did this story unfold?")],
-            [<Mono>{T.daily}</Mono>, t(subjectAfter("最新或指定日期的", "日报"), `The latest ${SITE.subject} Daily, or the one for a given date`), t("给我今天的日报。", `Give me today's ${SITE.subject} Daily.`)],
-            [<Mono>{T.weekly}</Mono>, t(subjectAfter("最新或指定一周的", "周报"), `The latest ${SITE.subject} Weekly, or the one for a given week`), t(`${subjectAfter("这周", "圈")}有哪些大事？`, `What were the big ${SITE.subject} stories this week?`)],
-            [<Mono>{T.monthly}</Mono>, t(subjectAfter("最新或指定月份的", "月报"), `The latest ${SITE.subject} Monthly, or the one for a given month`), t(`${subjectAfter("上个月", "圈")}发生了什么？`, `What happened in ${SITE.subject} last month?`)],
+            [<Mono>{T.daily}</Mono>, t("历史日报：最后一期或指定日期", "Historical Daily: last issue or given date"), t("给我今天的日报。", `Give me today's ${SITE.subject} Daily.`)],
+            [<Mono>{T.weekly}</Mono>, t("历史周报：最后一期或指定周", "Historical Weekly: last issue or given week"), t(`${subjectAfter("这周", "圈")}有哪些大事？`, `What were the big ${SITE.subject} stories this week?`)],
+            [<Mono>{T.monthly}</Mono>, t("历史月报：最后一期或指定月份", "Historical Monthly: last issue or given month"), t(`${subjectAfter("上个月", "圈")}发生了什么？`, `What happened in ${SITE.subject} last month?`)],
             ...tools.map((x) => [<Mono>{x.name}</Mono>, t(x.does), t(x.ask)]),
           ]}
         />
@@ -128,9 +127,9 @@ const ENTRIES_EN = ENGLISH?.reports.entry.many ?? REPORTS.entry.noun;
 const FEEDS = [
   { name: L("全部动态", `All ${SITE.subject} News`), badge: L("推荐", "Recommended"), path: "/feed.xml", desc: L("最近 7 天的公开动态（最多 50 条），按原文发布时间倒序，带标题、摘要、站内阅读和原文链接。", "Everything public from the last 7 days (up to 50), newest first by original publish time, each with its headline, summary, and links to the reading page and the original, once it is in English.") },
   { name: L("全部动态全文", `All ${SITE.subject} News · Full Text`), path: "/feed/full.xml", desc: L("同样的条目；允许转载的来源直接附全文，其余仍是摘要。", "The same items, with the original full text where the source allows republishing (not for sources written in Chinese) and the summary otherwise.") },
-  { name: L(withSubject("日报"), `${SITE.subject} Daily`), path: "/feed/daily.xml", desc: L(`${EDITION_WHEN.daily}（北京时间）一期：头条导语加整期目录，保留最近 30 期。`, `New issue ${WHEN_EN.daily}: the lead story's intro plus the full table of contents. Keeps the last 30 issues.`) },
-  { name: L(withSubject("周报"), `${SITE.subject} Weekly`), path: "/feed/weekly.xml", desc: L(`${EDITION_WHEN.weekly}（北京时间）一期：总述加按栏目分好的${REPORTS.entry.noun}，保留最近 12 期。`, `New issue ${WHEN_EN.weekly}: an overview plus the ${ENTRIES_EN} grouped by section. Keeps the last 12 issues.`) },
-  { name: L(withSubject("月报"), `${SITE.subject} Monthly`), path: "/feed/monthly.xml", desc: L(`${EDITION_WHEN.monthly}（北京时间）一期：总述加按栏目分好的${REPORTS.entry.noun}，保留最近 12 期。`, `New issue ${WHEN_EN.monthly}: an overview plus the ${ENTRIES_EN} grouped by section. Keeps the last 12 issues.`) },
+  { name: L(withSubject("日报"), `${SITE.subject} Daily`), path: "/feed/daily.xml", desc: L(`历史兼容订阅：头条导语加整期目录，保留最近 30 期。`, `Historical compatibility feed: the lead story's intro plus the full table of contents. Keeps the last 30 issues.`) },
+  { name: L(withSubject("周报"), `${SITE.subject} Weekly`), path: "/feed/weekly.xml", desc: L(`历史兼容订阅：总述加按栏目分好的${REPORTS.entry.noun}，保留最近 12 期。`, `Historical compatibility feed: an overview plus the ${ENTRIES_EN} grouped by section. Keeps the last 12 issues.`) },
+  { name: L(withSubject("月报"), `${SITE.subject} Monthly`), path: "/feed/monthly.xml", desc: L(`历史兼容订阅：总述加按栏目分好的${REPORTS.entry.noun}，保留最近 12 期。`, `Historical compatibility feed: an overview plus the ${ENTRIES_EN} grouped by section. Keeps the last 12 issues.`) },
 ];
 
 /** The category feeds, under the names the feeds themselves use. */
@@ -194,7 +193,7 @@ export function ApiPanel(props: AgentPanelProps) {
   const { base, tag } = props;
   const userAgent = [ACCESS.userAgent, TAG && tag ? TAG.userAgent(tag) : null].filter(Boolean).join(" ");
   const curl = `curl --compressed${userAgent ? ` -A '${userAgent}'` : ""}`;
-  let pace = t(`内容多久变一次：新资讯全天陆续进来，日报${EDITION_WHEN.daily}、周报${EDITION_WHEN.weekly}、月报${EDITION_WHEN.monthly}（北京时间）各一期。`, `How often things change: new stories come in all day, and the Daily comes out ${WHEN_EN.daily}, the Weekly ${WHEN_EN.weekly} and the Monthly ${WHEN_EN.monthly}.`);
+  let pace = t(`新资讯全天陆续进来；旧刊出口只提供历史兼容，不再生成新刊。融资轮次按首次披露日查看。`, `New stories arrive all day; old reports are historical compatibility outputs. Funding rounds are viewed by first disclosure.`);
   if (ACCESS.ratePerMinute) pace += t(`同一个 IP 每分钟超过约 ${ACCESS.ratePerMinute} 次会收到 429，请按 Retry-After 等待，不要并发重试。`, ` More than about ${ACCESS.ratePerMinute} requests a minute from one IP get a 429: wait as Retry-After says, and don't retry in parallel.`);
   pace += t(" 新闻从第一页检查更新，列表游标只用来向后翻页。同一份结果按响应缓存时间复用。用 MCP 连续查多条时，只在建立连接时初始化一次。", " For news, check the first page for updates and use the list cursor only to page back. Reuse responses for their cache lifetime. Initialize MCP once per connection when making multiple queries.");
   const [recipe, setRecipe] = useState<string>("latest");
@@ -221,7 +220,7 @@ export function ApiPanel(props: AgentPanelProps) {
           items={[
             { title: t("开压缩", "Turn on compression"), text: t(<>curl 加 <Mono>--compressed</Mono>，其他客户端打开 gzip 或 br。JSON 压缩后只有原来的 1/4 到 1/8。</>, <>Add <Mono>--compressed</Mono> to curl, or turn on gzip or br in other clients. Compressed JSON is 1/4 to 1/8 of its original size.</>) },
             { title: t("带上 ETag", "Send the ETag"), text: t(<>保存响应里的 ETag，下次带 <Mono>If-None-Match</Mono>；内容没变时返回 304，不传正文。</>, <>Save the ETag from the response and send it back as <Mono>If-None-Match</Mono>; if nothing has changed, you get a 304 with no body.</>) },
-            { title: t("按节奏取", "Fetch at the right pace"), text: t(`资讯和热点最快一分钟一次；日报${EDITION_WHEN.daily} 后取一次，周报、月报出刊后取一次；往回翻页翻到已有的那条就停。`, `News and trending at most once a minute; the Daily once a day after ${EDITION_TIMES.daily} (GMT+8), the Weekly and Monthly once after each new issue; when paging back, stop at the first item you already have.`) },
+            { title: t("按节奏取", "Fetch at the right pace"), text: t(`资讯和热点最快一分钟一次；历史报告按需取；往回翻页翻到已有的那条就停。`, `News and trending at most once a minute; historical reports on demand; when paging back, stop at the first item you already have.`) },
           ]}
         />
         <p className="mt-3 text-ui-label leading-[1.75] text-ink-3">{pace}</p>
@@ -238,14 +237,14 @@ export function ApiPanel(props: AgentPanelProps) {
             [<Mono>/api/v1/hot-topics</Mono>, t("当前热点榜 Top 10", "The top 10 trending stories right now"), t("最快 1 分钟一次", "At most once a minute")],
             [<Mono>{"/api/v1/stories/{publicId}"}</Mono>, t("一个事件的报道时间线、AI 综述和相关事件", "A story's coverage timeline, AI summary and related stories"), t("需要时", "When needed")],
             { group: t("日报", "Daily") },
-            [<Mono>/api/v1/dailies/latest</Mono>, t("最新一期日报", "The latest Daily"), t(`${EDITION_WHEN.daily} 后一次`, `Once a day, after ${EDITION_TIMES.daily} (GMT+8)`)],
+            [<Mono>/api/v1/dailies/latest</Mono>, t("历史日报（最后一期）", "Historical Daily (last issue)"), t("历史兼容，按需读取", "Historical compatibility; on demand")],
             [<Mono>{"/api/v1/dailies/{date}"}</Mono>, t("指定日期日报；撤稿会移除引用", "The Daily for a given date; retracted stories are removed from it"), t("缓存过期后须带 ETag 验证更新", "Once the cache expires, check for updates with the ETag")],
             [<Mono>/api/v1/dailies</Mono>, t("日报日期索引", "Index of Daily dates"), t("每天一次", "Once a day")],
             { group: t("周报与月报", "Weekly and Monthly") },
-            [<Mono>/api/v1/weeklies/latest</Mono>, t("最新一期周报：头条、总述和一周重点，按栏目分好", "The latest Weekly: the lead story, an overview and the week's key stories, grouped by section"), t(`${EDITION_WHEN.weekly} 后一次`, `Once a week, after ${EDITION_TIMES.weekly} on Mondays (GMT+8)`)],
+            [<Mono>/api/v1/weeklies/latest</Mono>, t("历史周报（最后一期）：头条、总述和一周重点，按栏目分好", "Historical Weekly (last issue): the lead story, an overview and the week's key stories, grouped by section"), t("历史兼容，按需读取", "Historical compatibility; on demand")],
             [<Mono>{"/api/v1/weeklies/{week}"}</Mono>, t("指定一周，ISO 周如 2026-W39；撤稿会移除引用", "A given week, as an ISO week like 2026-W39; retracted stories are removed from it"), t("缓存过期后须带 ETag 验证更新", "Once the cache expires, check for updates with the ETag")],
             [<Mono>/api/v1/weeklies</Mono>, t("周报索引", "Index of Weekly issues"), t("每周一次", "Once a week")],
-            [<Mono>/api/v1/monthlies/latest</Mono>, t("最新一期月报", "The latest Monthly"), t(`${EDITION_WHEN.monthly} 后一次`, `Once a month, after ${EDITION_TIMES.monthly} on the 1st (GMT+8)`)],
+            [<Mono>/api/v1/monthlies/latest</Mono>, t("历史月报（最后一期）", "Historical Monthly (last issue)"), t("历史兼容，按需读取", "Historical compatibility; on demand")],
             [<Mono>{"/api/v1/monthlies/{month}"}</Mono>, t("指定月份，如 2026-09", "A given month, like 2026-09"), t("缓存过期后须带 ETag 验证更新", "Once the cache expires, check for updates with the ETag")],
             [<Mono>/api/v1/monthlies</Mono>, t("月报索引", "Index of Monthly issues"), t("每月一次", "Once a month")],
             ...shownIn(locale, AGENT_PARTS.flatMap((a) => (a.api ? [a.api] : [])), (api) => api.group)

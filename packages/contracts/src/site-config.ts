@@ -55,7 +55,6 @@ export interface EnglishEdition {
     all: string;
     agent: string;
     about: string;
-    latestReport: (kind: "daily" | "weekly" | "monthly", date: string) => string;
     topic: (name: string, group: "company" | "field" | "genre", updated: string | null) => string;
   };
   /** Links to the terms and the privacy notice, which have no English edition. */

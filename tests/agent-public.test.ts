@@ -15,6 +15,9 @@ after(async () => { await app.close(); await closeDb(); });
 test('Agent discovery uses the configured identity, address and categories', async () => {
   const guide = agentGuide();
   assert.ok(guide.includes(SITE.name));
+  assert.match(guide, /历史兼容/);
+  assert.match(guide, /融资轮次表在 \/daily、\/weekly、\/monthly/);
+  assert.doesNotMatch(guide, /（最新一期）/);
   assert.ok(guide.includes(`${config.siteUrl}/api/v1/agent/latest`), 'links use the configured address');
   for (const key of PUBLIC_API_CATEGORY_KEYS) assert.ok(guide.includes(key));
   const r = await app.inject('/api/v1/agent');
