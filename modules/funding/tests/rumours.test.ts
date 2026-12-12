@@ -1806,3 +1806,42 @@ test("a completed disclosure reference retains a full legal issuer and its state
   assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey, amount, investors }) => [id,
     { company, roundKey, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article) }])), expected);
 });
+
+test("planning words inside an evidenced quoted issuer do not hedge its completed financing", async () => {
+  const day = "2026-02-01";
+  const plain = await publish("创业公司“千帆计划”完成2亿元A轮融资", day + "T01:00:00Z");
+  const corner = await publish("「远景准备」完成3亿元B轮融资", day + "T02:00:00Z");
+  const ascii = await publish('"星桥计划"完成4亿元C轮融资', day + "T03:00:00Z");
+  const pending = await publish("创业公司“千帆计划”拟完成2亿元A轮融资", day + "T04:00:00Z");
+  const description = await publish("“中国版星舰”星帆航天计划完成B轮融资", day + "T05:00:00Z");
+  const investment = await publish("“拟引入国资”宣布完成A轮融资", day + "T06:00:00Z");
+  await rebuildFundingRounds();
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Map(answer.rows.map(({ id, company, roundKey }) => [id, [company, roundKey]])), new Map([
+    [plain, ["千帆计划", "A"]], [corner, ["远景准备", "B"]], [ascii, ["星桥计划", "C"]],
+  ]));
+  assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set([pending, description, investment]));
+});
+
+test("cancelled placements remain negative when another clause describes future operations", async () => {
+  const day = "2026-02-02";
+  const cancelled = [
+    "海岑股份终止2026年度定增，拟建设研发基地",
+    "云榭材料：拟终止向特定对象发行A股股票并撤回申请文件",
+    "松渡环保撤回筹备近两年的3亿元定增申请",
+    "竹洲科技终止定增事项 拟1亿元投建生产基地",
+    "砚岭科技关于终止公司2026年度向不特定对象发行可转换公司债券的公告",
+    "岚滩汽车30亿元融资暂遭搁置",
+  ];
+  const before = (await rebuildFundingRounds()).skipped["负面进展"] ?? 0;
+  for (const title of cancelled) await publish(title, day + "T01:00:00Z");
+  const confirmed = await publish("叶岬科技完成A轮融资，取消旧生产线建设计划", day + "T02:00:00Z");
+  const laterConfirmed = await publish("鹿湾科技终止定增，鹿湾科技完成2亿元B轮融资", day + "T03:00:00Z");
+  const pending = await publish("砾湖科技拟完成A轮融资，终止旧产品研发", day + "T04:00:00Z");
+  const plannedPlacement = await publish("雪屿股份拟发行可转债融资", day + "T05:00:00Z");
+  const { skipped } = await rebuildFundingRounds();
+  assert.equal(skipped["负面进展"], before + cancelled.length);
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Set(answer.rows.map(({ id }) => id)), new Set([confirmed, laterConfirmed]));
+  assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set([pending, plannedPlacement]));
+});

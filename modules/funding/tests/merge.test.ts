@@ -1206,3 +1206,39 @@ test("legal issuer boundaries preserve independent fields with reversed input an
     assert.equal(new Set(members.map(m=>m.company_key)).size,3);
   }
 });
+
+test("two independently confirmed issuers make a digest without relying on a publication heading", async () => {
+  const day = "2026-02-03";
+  for (const title of [
+    "湾区周讯｜深圳「芦港生物」完成3亿元B轮融资，深圳「柳岬新材」完成亿元A轮融资",
+    "芦港生物完成3亿元B轮融资；柳岬新材完成亿元A轮融资",
+    "芦港生物获得由青溪资本领投的B轮融资，柳岬新材完成A轮融资",
+  ]) await publish({ at: day + "T01:00:00Z", title });
+  const same = await publish({ at: day + "T02:00:00Z", title: "叶礁生物完成A轮融资，叶礁生物完成2亿元B轮融资" });
+  const pending = await publish({ at: day + "T03:00:00Z", title: "枫垣科技完成A轮融资，竹洲科技拟完成B轮融资" });
+  const past = await publish({ at: day + "T04:00:00Z", title: "杉桥科技完成A轮融资，此前竹洲科技完成B轮融资" });
+  const investor = await publish({ at: day + "T05:00:00Z", title: "栎湖科技完成A轮融资，青溪资本领投" });
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily(day)).rows.map(({ id, company, roundKey }) => [id, [company, roundKey]])), new Map([
+    [same, ["叶礁生物", "B"]], [pending, ["枫垣科技", "A"]], [past, ["杉桥科技", "A"]], [investor, ["栎湖科技", "A"]],
+  ]));
+});
+
+test("publication separators and visibility announcements do not become part of an issuer name", async () => {
+  const day = "2026-02-04";
+  const cases = [
+    ["产业动态｜雾柳科技・完成2亿元A轮融资", "雾柳科技"],
+    ["雾・柳科技完成2亿元A轮融资", "雾・柳科技"],
+    ["Dawn AI 亮相并完成2000万美元A轮融资", "Dawn AI"],
+    ["Aspen Photonics 结束隐身状态，获2000万美元A轮融资", "Aspen Photonics"],
+    ["“星舰挑战者”太空雾柳完成2亿元A轮融资", "太空雾柳"],
+  ];
+  const expected = new Map();
+  for (const [title, company] of cases) {
+    const id = await publish({ at: day + "T01:00:00Z", title: title! });
+    expected.set(id, company);
+  }
+  await publish({ at: day + "T02:00:00Z", title: "获 2000 万美元A轮融资" });
+  await rebuildFundingRounds();
+  assert.deepEqual(new Map((await daily(day)).rows.map(({ id, company }) => [id, company])), expected);
+});

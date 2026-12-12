@@ -2021,3 +2021,94 @@ test("a dated settlement switches investors only for the round actually closed",
   const rows = (await daily(day)).rows;
   assert.deepEqual(new Map(rows.map(({ id, roundKey, investors }) => [id, { round: roundKey, investors }])), expected);
 });
+
+test("regional fund conjunctions bind a shared organization head but separate named institutions", async () => {
+  const at = "2026-12-01T02:00:00Z";
+  const cases: [string, string[]][] = [
+    ["由北京市绿色能源和低碳产业基金领投。", ["北京市绿色能源和低碳产业基金"]],
+    ["由上海市数字经济与先进制造产业基金领投。", ["上海市数字经济与先进制造产业基金"]],
+    ["由北京市绿色能源基金和低碳产业基金共同领投。", ["北京市绿色能源基金", "低碳产业基金"]],
+    ["由青岚资本和白湾基金领投。", ["青岚资本", "白湾基金"]],
+    ["由小米和华为联合领投。", ["小米", "华为"]],
+    ["由和玉资本领投，元禾原点和国元创新跟投。", ["和玉资本", "元禾原点", "国元创新"]],
+  ];
+  const ids = await Promise.all(cases.map(([summary], i) => publish({ at, title: `枫屿基金边界${i}完成A轮融资`, summary })));
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map(row => [row.id, row]));
+  for (const [i, [summary, expected]] of cases.entries()) assert.deepEqual(rows.get(ids[i]!)?.investors, expected, summary);
+});
+
+test("investor lists retain named participants across role tails without inventing unnamed actors", async () => {
+  const at = "2026-12-02T02:00:00Z";
+  const cases: [string, string[]][] = [
+    ["投资方包括枫岭资本、Juniper Bio（通过母公司Cedar参与投资）、远溪制药，以及柳杉资本、白湾基金等中国机构，既有投资人也持续跟投。", ["枫岭资本", "Juniper Bio", "远溪制药", "柳杉资本", "白湾基金"]],
+    ["由两家人民币基金领投，青溪资本跟投。", ["青溪资本"]],
+    ["由岚川创投领投、柳岸基金及老股东参与投资。", ["岚川创投", "柳岸基金"]],
+    ["本轮投资方为青溪资本、柳岸基金等参与投资。", ["青溪资本", "柳岸基金"]],
+    ["本轮由专注硬科技早期投资的青溪资本领投，同时获得风险投资、产业资本与政府资金等多方参与。", ["青溪资本"]],
+    ["由岚川资本（拟参与投资）、柳岸基金跟投。", ["柳岸基金"]],
+    ["由韩国远溪制药等全球多地投资者共同投资。", ["韩国远溪制药"]],
+    ["由青溪资本、豪景投资等国内知名基金跟投。", ["青溪资本", "豪景投资"]],
+    ["获青溪产业资本数千万投资。", ["青溪产业资本"]],
+    ["由专注资本领投。", ["专注资本"]],
+    ["投资方包括恒等资本、柳岸基金。", ["恒等资本", "柳岸基金"]],
+    ["投资方包括海汇投资、上海联合投资。", ["海汇投资", "上海联合投资"]],
+    ["投资方包括柳岸基金、恒等资本投资。", ["柳岸基金", "恒等资本投资"]],
+    ["由青溪资本（通过母公司Cedar拟参与投资）、柳岸基金跟投。", ["柳岸基金"]],
+    ["由青溪资本（通过母公司Cedar未参与投资）、柳岸基金跟投。", ["柳岸基金"]],
+  ];
+  const ids = await Promise.all(cases.map(([summary], i) => publish({ at, title: `星汀名单边界${i}完成A轮融资`, summary })));
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map(row => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.investors;
+    return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [{ summary, expected, actual }];
+  }), []);
+});
+
+test("a level marker before an explicit currency remains a fuzzy amount, not a bound or valuation", async () => {
+  const at = "2026-12-03T02:00:00Z";
+  const cases: [string, string | null][] = [
+    ["芦汀科技完成千万级美元A轮融资", "千万级美元"],
+    ["柳岸科技完成千万美元级A轮融资", "千万美元级"],
+    ["竹湖科技完成千万级美元级A轮融资", null],
+    ["星屿科技完成不少于千万级美元A轮融资", null],
+    ["雪杉科技完成A轮融资，估值达千万级美元", null],
+  ];
+  const ids = await Promise.all(cases.map(([title]) => publish({ at, title })));
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map(row => [row.id, row]));
+  for (const [i, [title, amount]] of cases.entries()) assert.deepEqual(
+    [rows.get(ids[i]!)?.amount, rows.get(ids[i]!)?.amountTier], [amount, amount ? "fuzzy" : null], title);
+});
+
+test("a continued investor list inherits the same explicit final-round ownership", async () => {
+  const at = "2026-12-04T02:00:00Z";
+  const unspecified = await publish({ at, title: "杉岸科技连续完成A轮和B轮融资",
+    summary: "杉岸科技连续完成A轮和B轮融资。投资方包括青溪资本，以及柳岸基金。" });
+  const latest = await publish({ at, title: "竹星科技连续完成A轮和B轮融资",
+    summary: "竹星科技连续完成A轮和B轮融资。最新一轮B轮投资方包括青溪资本，以及柳岸基金。" });
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map(row => [row.id, row]));
+  assert.deepEqual(rows.get(unspecified)?.investors, []);
+  assert.deepEqual(rows.get(latest)?.investors, ["青溪资本", "柳岸基金"]);
+});
+
+test("a continued name list does not affirm tentative, denied or different-round participants", async () => {
+  const at = "2026-12-05T02:00:00Z";
+  const cases: [string, string[]][] = [
+    ["本轮投资方包括天星资本，以及拟参与的另山资本。", ["天星资本"]],
+    ["本轮投资方包括天星资本，以及未参与的云谷基金。", ["天星资本"]],
+    ["本轮投资方包括天星资本，以及下一轮投资方山林资本。", ["天星资本"]],
+    ["本轮投资方包括天星资本，以及B轮投资方山林资本。", ["天星资本"]],
+    ["本轮投资方包括天星资本，以及远峰资本、明海基金。", ["天星资本", "远峰资本", "明海基金"]],
+    ["本轮投资方包括天星资本，以及远峰资本、明海基金参与投资。", ["天星资本", "远峰资本", "明海基金"]],
+  ];
+  const ids = await Promise.all(cases.map(([summary], i) => publish({ at, title: `晨海边界${i}完成五千万元A轮融资`, summary })));
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map(row => [row.id, row]));
+  assert.deepEqual(cases.flatMap(([summary, expected], i) => {
+    const actual = rows.get(ids[i]!)?.investors;
+    return JSON.stringify(actual) === JSON.stringify(expected) ? [] : [{ summary, expected, actual }];
+  }), []);
+});
