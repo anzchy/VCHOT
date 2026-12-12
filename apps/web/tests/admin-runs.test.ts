@@ -42,7 +42,9 @@ function outcomes(day: string) {
       publisherId: "publisher-id",
       discoveries: [{ sourceId: "source-a", at: waitingAt }],
       processingState: i === 1 ? "failed" : "analyzed",
-      processingReason: i === 1 ? "processing-failed" : null,
+      processingReason: day === "2025-03-02" && i < 4
+        ? ["extract-timeout", "provider-refused", "budget-wait", "receipt-unknown"][i]
+        : i === 1 ? "processing-failed" : null,
       retryOutcome: i === 1 ? "scheduled" : "recovered",
       retryFailures: i === 1 ? 3 : 1,
       retryAt: i === 1 ? waitingAt : null,
@@ -263,6 +265,19 @@ function coverage(day: string): CollectionCoverage {
         emptySuccess: false,
       })),
     };
+  if (day === "2025-03-02") {
+    for (const [index, name, state, category] of [
+      [14, "应采逾期来源", "overdue", null],
+      [15, "普通失败来源", "failed", "collection_failed"],
+      [16, "请求超时来源", "timeout", "request_timeout"],
+    ] as const) rows[index] = {
+      ...rows[index]!, name, state, completedCount: 0, completedBy08: 0, finalCompletedAt: null,
+      obligations: [{ ...task, taskId: 300 + index, detailGap: false, completedAt: null,
+        attempts: category ? [Object.assign({ ...task.attempts[0]!, detailPending: 0, detailFailures: 0, failureCategory: category },
+          { error: "DO_NOT_DISPLAY_DIAGNOSTIC_ERROR", config: { token: "DO_NOT_DISPLAY_DIAGNOSTIC_SECRET" } })] : [],
+      }],
+    };
+  }
   if (day === "2025-03-04")
     rows[3] = {
       ...rows[3]!,
@@ -747,4 +762,40 @@ test("date links stay paired and attention sources precede healthy sources on ph
   } finally {
     await browser.close();
   }
+});
+
+
+test("request timeout diagnostics remain distinct from ordinary failure and overdue on desktop and phone", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [1280, 320]) {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      await context.addCookies([{ name: "aihot_admin", value: "filled", url: web.origin }]);
+      const page = await context.newPage();
+      await visit(page, `${web.origin}/admin/runs/collection?day=2025-03-02`);
+      const section = page.getByRole("heading", { name: "逐源采集任务", exact: true }).locator("xpath=ancestor::section");
+      const summaries = await section.locator("summary").allTextContents();
+      const timeoutIndex = summaries.findIndex((text) => text.includes("请求超时来源"));
+      const healthyIndex = summaries.findIndex((text) => text.includes("分页 3"));
+      assert.ok(timeoutIndex >= 0 && timeoutIndex < healthyIndex, "timeout sources retain attention priority");
+      for (const [name, state] of [["请求超时来源", "请求超时"], ["普通失败来源", "采集失败"], ["应采逾期来源", "应采已逾期"]]) {
+        const source = section.locator("details").filter({ has: page.locator("summary").filter({ hasText: name }) });
+        await expect(source.locator("summary").getByText(state!, { exact: true })).toBeVisible();
+        await source.locator("summary").click();
+        if (name === "请求超时来源") await expect(source.getByText("原因类别：请求超时", { exact: true })).toBeVisible();
+        if (name === "普通失败来源") await expect(source.getByText("原因类别：采集失败", { exact: true })).toBeVisible();
+        if (name === "应采逾期来源") await expect(source.getByText("没有已记录的采集尝试；不能推断已执行。", { exact: true })).toBeVisible();
+      }
+      await expect(page.getByText("15 项（已知部分）", { exact: true })).toBeVisible();
+      await expect(page.getByText("11 / 15 项", { exact: true }).first()).toBeVisible();
+      await section.locator("summary").filter({ hasText: "信源甲" }).click();
+      await page.getByRole("link", { name: "查看 source-a 文章结果", exact: true }).click();
+      for (const reason of ["正文提取请求超时", "服务明确拒绝请求", "预算窗口等待", "请求回执结果未知"]) {
+        await expect(page.getByText(`原因：${reason}`, { exact: true })).toBeVisible();
+      }
+      assert.doesNotMatch(await page.content(), /DO_NOT_DISPLAY_DIAGNOSTIC_ERROR|DO_NOT_DISPLAY_DIAGNOSTIC_SECRET/);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await context.close();
+    }
+  } finally { await browser.close(); }
 });

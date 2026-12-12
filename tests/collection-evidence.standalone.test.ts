@@ -303,3 +303,22 @@ test("detail failures agree with null API final completion; a claimed final comp
     ),
   );
 });
+
+test("timeout coverage remains a gap when the attempt status is no longer the generic failed keyword", () => {
+  const snapshots = Array.from({ length: 7 }, (_, i) =>
+    make(`2025-01-0${i + 1}`, `2025-01-0${i + 1}T16:05:00Z`),
+  );
+  const row = snapshots[0]!.sources[0]!;
+  row.state = "timeout";
+  row.failedAttempts = 1;
+  row.obligations[0]!.attempts.push({
+    ...row.obligations[0]!.attempts[0]!,
+    id: 2,
+    status: "timeout",
+    failureCategory: "request_timeout",
+  });
+  const result = verifyEvidence(snapshots, "2025-01-01");
+  assert.equal(result.observations.status, "complete");
+  assert.equal(result.days[0]!.health, "gaps");
+  assert.ok(result.days[0]!.reasons.some((reason) => reason.endsWith(":recorded-gap")));
+});

@@ -8,6 +8,7 @@ import type {
   CollectionOutcomes,
 } from "@aihot/contracts/admin";
 import { sql } from "../db.ts";
+import { processingFailureReason } from "./failure-category.ts";
 import { serverModules } from "../modules.ts";
 import { listedCondition } from "../publication/scope.ts";
 import {
@@ -46,7 +47,7 @@ export async function readCollectionOutcomes(
       discoveries: Array<{ sourceId: string; at: string }>;
       processing_state: string;
       retry_recovered: boolean;
-      extract_failed: boolean;
+      processing_error: string | null;
       processing_attempts: number;
       processing_retry_at: Date | null;
       category: string | null;
@@ -61,7 +62,7 @@ export async function readCollectionOutcomes(
       WHERE failed.subject='article:' || a.id || '@' || a.revision::text
         AND fa.origin='live' AND sa.origin='live' AND fa.status='failed' AND sa.status='received'
         AND (sa.started_at,sa.id)>(fa.started_at,fa.id)
-    ) AS retry_recovered,coalesce(a.processing_error LIKE 'extract:%',false) AS extract_failed,a.processing_attempts,a.processing_retry_at,
+    ) AS retry_recovered,a.processing_error,a.processing_attempts,a.processing_retry_at,
     coalesce(p.category,(SELECT an.category FROM analyses an WHERE an.article_id=a.id AND an.input_revision=a.revision ORDER BY an.id DESC LIMIT 1)) AS category,
     CASE WHEN p.article_id IS NULL THEN 'unpublished' WHEN ${listedCondition(now)} THEN 'listed' ELSE p.visibility END AS publication
     FROM (SELECT article_id,source_id,min(discovered_at) AS at FROM article_discoveries WHERE discovered_at>=${start} AND discovered_at<${end} GROUP BY article_id,source_id) d
@@ -172,9 +173,8 @@ export async function readCollectionOutcomes(
       publisherId: r.publisher_id,
       discoveries: r.discoveries,
       processingState: r.processing_state,
-      processingReason: r.extract_failed
-        ? "extract-failed"
-        : r.processing_state === "failed"
+      processingReason: processingFailureReason(r.processing_error, r.processing_state === "failed", r.processing_state === "new" && !!r.processing_retry_at) ??
+        (r.processing_state === "failed"
           ? "processing-failed"
           : r.processing_state === "blocked"
             ? "processing-blocked"
@@ -182,7 +182,7 @@ export async function readCollectionOutcomes(
               ? "processing-skipped"
               : r.processing_retry_at
                 ? "retry-scheduled"
-                : null,
+                : null),
       retryOutcome: r.processing_retry_at
         ? "scheduled"
         : r.processing_state === "failed"

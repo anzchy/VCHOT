@@ -56,3 +56,13 @@ Expand a source for the original deadline, first attempt and retries, elapsed ti
 Worker freshness and release, its four observed switches, API-only switches, queue counts and oldest queue times are available in a separate collapsed section. Stale/missing/old worker evidence is unknown even when API configuration is present. These are current observations, not a reconstruction of the selected historical day's switches or queues.
 
 Local synthetic browser tests cover desktop and 320px phone layouts, source drilldowns, task gaps, unknown denominators, date history, safe original links and absence of unexpected error/config data. This view does not establish production readiness, live selector validity, budget acceptance, recovery drills or seven consecutive archived Beijing days.
+
+## Request timeout diagnostics (#55 P0 A)
+
+A failed scheduled attempt now has `failureCategory=request_timeout` only when its saved error explicitly identifies `ETIMEDOUT`, `TimeoutError`, `timed out`, `timeout` or Chinese `超时`. URLs are excluded before matching; explicit HTTP responses, negated timeout statements and timeout-setting/configuration errors remain generic `collection_failed`. Missing/ambiguous errors and an abort without timeout evidence are also generic. Elapsed duration alone never proves a timeout. Status `ok`/`skipped` is not reclassified by an old error string.
+
+An unresolved latest timed-out attempt produces row `state=timeout` (visible “请求超时”), distinct from ordinary `failed` (“采集失败”) and `overdue` (“应采已逾期”, an unmet planned deadline). Detail gaps retain their existing priority. A later successful retry can clear the row's failure state while the earlier attempt keeps its specific category. Timeout rows stay in the existing attention group; completed/cancelled denominators and cutoff totals are unchanged. Classification is read-only: it does not reschedule work, infer a new deadline, alter budgets or write a new fetch status.
+
+Only reason codes are returned; raw error text, URLs embedded in errors, provider payloads and config are not exposed in API output, page HTML or hydration data. Historical errors which lack an explicit marker cannot be reliably split and remain generic failures.
+
+The collection-evidence verifier also treats archived `state=timeout` as a recorded gap, independently of whether a generic `failed` attempt/status keyword is present. Existing archive schema/status strings and old generic failure categories remain readable; no previous evidence files are rewritten.

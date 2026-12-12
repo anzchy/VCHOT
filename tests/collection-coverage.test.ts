@@ -54,6 +54,7 @@ test("failed scheduled attempt then empty success after midnight retains origina
     ('coverage-retry',${t!.id},'scheduled','failed','2026-10-10T05:00:00+08:00','2026-10-10T05:01:00+08:00','{}'),
     ('coverage-retry',NULL,'manual','ok','2026-10-10T06:00:00+08:00','2026-10-10T06:01:00+08:00','{}'),
     ('coverage-retry',${t!.id},'scheduled','ok','2026-10-11T00:59:00+08:00','2026-10-11T01:00:00+08:00','{}')`;
+  await sql`UPDATE fetch_runs SET error='ETIMEDOUT private-token' WHERE source_id='coverage-retry' AND status='failed'`;
   const row = (await collectionCoverage(day, now)).rows.find(
     (r) => r.sourceId === "coverage-retry",
   )!;
@@ -62,6 +63,7 @@ test("failed scheduled attempt then empty success after midnight retains origina
   assert.equal(row.completedCount, 1);
   assert.equal(row.state, "late");
   assert.equal(row.obligations[0]!.attempts.length, 2);
+  assert.equal(row.obligations[0]!.attempts[0]!.failureCategory, "request_timeout");
   assert.equal(row.obligations[0]!.emptySuccess, true);
 });
 test("detail debt cannot be discharged by unrelated success; cutoff boundary inclusive and today provisional", async () => {
@@ -240,4 +242,43 @@ test("the worker heartbeat emits the four opt-in flags and other process roles d
     clearInterval(workerTimer);
     clearInterval(apiTimer);
   }
+});
+
+test("explicit request timeouts are distinct from ordinary failures and overdue schedules without leaking errors", async () => {
+  const cases = [
+    { suffix: "code", error: "connect ETIMEDOUT private-token", category: "request_timeout" },
+    { suffix: "name", error: "TimeoutError: request aborted private-token", category: "request_timeout" },
+    { suffix: "timed", error: "request timed out private-token", category: "request_timeout" },
+    { suffix: "timeout", error: "request timeout private-token", category: "request_timeout" },
+    { suffix: "chinese", error: "请求超时 private-token", category: "request_timeout" },
+    { suffix: "generic", error: "fetch failed private-token", category: "collection_failed" },
+    { suffix: "abort", error: "operation aborted private-token", category: "collection_failed" },
+    { suffix: "url", error: "HTTP 503 at https://timeout.example/private-token", category: "collection_failed" },
+    { suffix: "negative", error: "no timeout; response parsing failed private-token", category: "collection_failed" },
+    { suffix: "setting", error: "invalid timeout setting private-token", category: "collection_failed" },
+    { suffix: "response", error: 'fixture HTTP 503: {"message":"timeout private-token"}', category: "collection_failed" },
+    { suffix: "unknown", error: null, category: "collection_failed" },
+    { suffix: "long-generic", error: "fetch failed private-token", category: "collection_failed", finished: "2026-10-10T07:00:00+08:00" },
+    { suffix: "successful", error: "TimeoutError: stale private-token", status: "ok", category: null, state: "overdue" },
+    { suffix: "skipped", error: "timeout stale private-token", status: "skipped", category: "skipped", state: "overdue" },
+  ];
+  for (const item of cases) {
+    const id = `coverage-diagnostic-${item.suffix}`;
+    await source(id);
+    const [task] = await sql`INSERT INTO collection_tasks(source_id,source_snapshot,due_at,due_known,beijing_day,observed_at)
+      VALUES (${id},'{}','2026-10-10T05:00:00+08:00',true,${day},'2026-10-09T00:00:00+08:00') RETURNING id`;
+    await sql`INSERT INTO fetch_runs(source_id,collection_task_id,origin,status,started_at,finished_at,error)
+      VALUES (${id},${task!.id},'scheduled',${item.status ?? 'failed'},'2026-10-10T05:00:00+08:00',${item.finished ?? '2026-10-10T05:00:01+08:00'},${item.error})`;
+  }
+  const coverage = await collectionCoverage(day, now);
+  for (const item of cases) {
+    const row = coverage.rows.find((r) => r.sourceId === `coverage-diagnostic-${item.suffix}`)!;
+    assert.equal(row.obligations[0]!.attempts[0]!.failureCategory, item.category, item.suffix);
+    assert.equal(row.state, item.state ?? (item.category === "request_timeout" ? "timeout" : "failed"), item.suffix);
+    assert.equal(row.completedCount, 0);
+  }
+  const overdue = coverage.rows.find((r) => r.sourceId === "coverage-outage")!;
+  assert.equal(overdue.state, "overdue");
+  assert.equal(overdue.obligations[0]!.attempts.length, 0);
+  assert.doesNotMatch(JSON.stringify(coverage), /private-token|timeout\.example|processing_error/);
 });
