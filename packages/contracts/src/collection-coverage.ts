@@ -5,7 +5,7 @@ export type CollectionAttempt = {
   startedAt: string;
   finishedAt: string | null;
   elapsedMs: number | null;
-  failureCategory: "collection_failed" | "detail_failed" | "skipped" | null;
+  failureCategory: "request_timeout" | "collection_failed" | "detail_failed" | "skipped" | null;
   foundCount: number;
   newCount: number;
   detailPending: number;
@@ -31,6 +31,7 @@ export type CollectionState =
   | "scheduled"
   | "overdue"
   | "failed"
+  | "timeout"
   | "detail_pending"
   | "detail_failed"
   | "late"

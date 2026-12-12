@@ -185,3 +185,30 @@ test("current projection revision guard hides the whole round and repeats do not
     0,
   );
 });
+
+test("processing failure diagnostics expose only allowlisted reasons and preserve ambiguous fallbacks", async () => {
+  const cases = [
+    { key: "extract-timeout", error: "extract: request timed out private-token", state: "failed", reason: "extract-timeout" },
+    { key: "extract-failed", error: "extract: fetch failed https://timeout.example/private-token", state: "failed", reason: "extract-failed" },
+    { key: "receipt", error: "receipt 123 outcome unknown", state: "failed", reason: "receipt-unknown" },
+    { key: "receipt-ambiguous", error: "unknown receipt private-token", state: "failed", reason: "processing-failed" },
+    { key: "budget", error: "Budget for fixture exhausted (day)", state: "new", retry: true, reason: "budget-wait" },
+    { key: "refused", error: 'fixture HTTP 403: {"message":"private-token"}', state: "failed", reason: "provider-refused" },
+    { key: "filter", error: "fixture finish_reason=content_filter: content_filter", state: "failed", reason: "provider-refused" },
+    { key: "unavailable", error: "fixture HTTP 503: private-token", state: "failed", reason: "processing-failed" },
+    { key: "generic", error: "provider refused something private-token", state: "failed", reason: "processing-failed" },
+    { key: "stale", error: "extract: request timeout private-token", state: "analyzed", reason: null },
+  ];
+  const ids = new Map<string, string>();
+  for (const item of cases) {
+    const { articleId } = await upsertMaterial({
+      sourceId: "account-a", url: `https://example.org/diagnostic-${item.key}`, title: "Diagnostic fixture",
+      bodyText: "Fixture body", bodyStatus: "ok", via: "fetch", discoveredAt: new Date("2025-06-02T10:00:00Z"),
+    });
+    ids.set(item.key, articleId);
+    await sql`UPDATE articles SET processing_state=${item.state},processing_error=${item.error},processing_retry_at=${item.retry ? new Date("2025-06-03T00:00:00Z") : null} WHERE id=${articleId}`;
+  }
+  const result = await readCollectionOutcomes("2025-06-02");
+  for (const item of cases) assert.equal(result.articles.find((a) => a.id === ids.get(item.key))!.processingReason, item.reason, item.key);
+  assert.doesNotMatch(JSON.stringify(result), /private-token|timeout\.example|processing_error/);
+});

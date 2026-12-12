@@ -16,6 +16,7 @@ import {
   BEIJING_TIMEZONE,
 } from "@aihot/contracts/time";
 import { sql } from "../db.ts";
+import { isRequestTimeout } from "./failure-category.ts";
 import {
   collectionEnabled,
   modelCallsEnabled,
@@ -141,13 +142,14 @@ export async function collectionCoverage(
         id: number;
         collection_task_id: number;
         status: string;
+        error: string | null;
         started_at: Date;
         finished_at: Date | null;
         found_count: number;
         new_count: number;
         detail: Record<string, unknown> | null;
       }[]
-    >`SELECT f.id,f.collection_task_id,f.status,f.started_at,f.finished_at,f.found_count,f.new_count,f.detail FROM fetch_runs f JOIN collection_tasks t ON t.id=f.collection_task_id WHERE (t.beijing_day=${day}::date OR (t.due_at<${start} AND t.completed_at IS NULL AND t.cancelled_at IS NULL)) AND f.origin='scheduled' AND f.started_at<=${now} ORDER BY f.started_at,f.id`,
+    >`SELECT f.id,f.collection_task_id,f.status,f.error,f.started_at,f.finished_at,f.found_count,f.new_count,f.detail FROM fetch_runs f JOIN collection_tasks t ON t.id=f.collection_task_id WHERE (t.beijing_day=${day}::date OR (t.due_at<${start} AND t.completed_at IS NULL AND t.cancelled_at IS NULL)) AND f.origin='scheduled' AND f.started_at<=${now} ORDER BY f.started_at,f.id`,
     queueIndicators(),
     readHeartbeat("worker"),
   ]);
@@ -191,7 +193,9 @@ export async function collectionCoverage(
             detailFailures: Number(r.detail?.detailFailures ?? 0),
             failureCategory:
               r.status === "failed"
-                ? "collection_failed"
+                ? isRequestTimeout(r.error)
+                  ? "request_timeout"
+                  : "collection_failed"
                 : r.status === "skipped"
                   ? "skipped"
                   : Number(r.detail?.detailFailures ?? 0) > 0
@@ -287,6 +291,8 @@ export async function collectionCoverage(
     if (detailGap) state = "detail_failed";
     else if (unresolved.some((o) => o.attempts.at(-1)?.detailPending))
       state = "detail_pending";
+    else if (unresolved.some((o) => o.attempts.at(-1)?.failureCategory === "request_timeout"))
+      state = "timeout";
     else if (unresolved.some((o) => o.attempts.at(-1)?.status === "failed"))
       state = "failed";
     else if (unresolved.some((o) => new Date(o.dueAt) < horizon))

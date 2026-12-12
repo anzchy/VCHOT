@@ -36,6 +36,10 @@ export interface CollectionOutcomes {
     discoveries: Array<{ sourceId: string; at: string }>;
     processingState: string;
     processingReason:
+      | "extract-timeout"
+      | "provider-refused"
+      | "budget-wait"
+      | "receipt-unknown"
       | "extract-failed"
       | "processing-failed"
       | "processing-blocked"

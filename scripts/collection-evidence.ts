@@ -333,6 +333,7 @@ export function verifyEvidence(snapshots: Evidence[], start: string) {
         r.outstandingPrior.length ||
         [
           "failed",
+          "timeout",
           "detail_pending",
           "detail_failed",
           "overdue",

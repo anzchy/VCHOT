@@ -13,7 +13,8 @@ const STATES: Record<CollectionState, string> = {
   paused: "已暂停",
   not_due: "当日未到期",
   scheduled: "已计划",
-  overdue: "已逾期",
+  overdue: "应采已逾期",
+  timeout: "请求超时",
   failed: "采集失败",
   detail_pending: "详情积压",
   detail_failed: "详情失败",
@@ -51,6 +52,7 @@ const ATTEMPTS: Record<string, string> = {
   skipped: "跳过",
 };
 const FAILURES = {
+  request_timeout: "请求超时",
   collection_failed: "采集失败",
   detail_failed: "详情失败",
   skipped: "已跳过",
@@ -79,6 +81,7 @@ function needsAttention(row: CollectionCoverageRow): boolean {
     !!row.outstandingPrior.length ||
     [
       "failed",
+      "timeout",
       "detail_pending",
       "detail_failed",
       "overdue",
