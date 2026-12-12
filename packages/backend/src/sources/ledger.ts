@@ -1,5 +1,6 @@
 // A scheduler reservation must never replace the original due time in audit evidence.
 import { sql, type Db } from '../db.ts';
+import { beijingDate } from '@aihot/contracts/time';
 
 /** Call under the source lock, including before/after admin plan edits. No historical backfill. */
 export async function observeCollectionPlan(db: Db, sourceId: string, reason = 'observed'): Promise<void> {
@@ -26,11 +27,16 @@ export async function observeCollectionPlans(db: Db): Promise<void> {
 
 /** The source pointer outlives the ten-minute reservation and failed attempts. */
 export async function collectionTask(db: Db, sourceId: string, retryRootId: number | null = null): Promise<number> {
-  const [source] = await db`SELECT scheduled_collection_task_id FROM sources WHERE id=${sourceId}`;
+  const [source] = await db`SELECT scheduled_collection_task_id,coalesce(next_fetch_at,now()) AS due_at,
+      coalesce(next_fetch_at,now())::text AS due_at_sql,next_fetch_at IS NOT NULL AS due_known
+    FROM sources WHERE id=${sourceId}`;
   if (source?.scheduled_collection_task_id) return source.scheduled_collection_task_id;
+  // Date is used only for the calendar helper. The SQL timestamp text keeps PostgreSQL's
+  // microseconds, including when an unset due time is captured once from database now().
+  const day=beijingDate(source!.due_at);
   const [task] = await db`INSERT INTO collection_tasks(source_id,source_snapshot,due_at,due_known,beijing_day,retry_root_id)
     SELECT id,jsonb_build_object('name',name,'kind',kind,'participationMode',participation_mode,'intervalMinutes',interval_minutes),
-      coalesce(next_fetch_at,now()),next_fetch_at IS NOT NULL,(coalesce(next_fetch_at,now()) AT TIME ZONE 'Asia/Shanghai')::date,${retryRootId}
+      ${source!.due_at_sql}::timestamptz,${source!.due_known},${day}::date,${retryRootId}
     FROM sources WHERE id=${sourceId}
     ON CONFLICT(source_id,due_at) WHERE cancelled_at IS NULL DO UPDATE SET source_id=EXCLUDED.source_id RETURNING id`;
   await db`UPDATE sources SET scheduled_collection_task_id=${task!.id} WHERE id=${sourceId}`;

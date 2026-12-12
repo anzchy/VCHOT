@@ -7,7 +7,7 @@ import { config } from '@aihot/backend/config';
 import { sql, closeDb } from '@aihot/backend/db';
 import { stopBoss } from '@aihot/backend/jobs/queue';
 import { updateSource } from '@aihot/backend/admin/sources';
-import { pruneCollectionLedger } from '@aihot/backend/sources/ledger';
+import { collectionTask, pruneCollectionLedger } from '@aihot/backend/sources/ledger';
 import { collectSource, scheduleDueSources } from '@aihot/backend/sources/collect';
 const id = `ledger-${tag()}`;
 const originalDay=addDays(beijingDate(new Date()),-2);
@@ -136,4 +136,39 @@ test('pause during an in-flight scheduled fetch does not create a new occurrence
   assert.equal((await running).status,'ok');
   assert.equal((await sql`SELECT count(*)::int AS n FROM collection_tasks WHERE source_id=${sourceId}`)[0]!.n,1);
   assert.equal((await sql`SELECT scheduled_collection_task_id FROM sources WHERE id=${sourceId}`)[0]!.scheduled_collection_task_id,null);
+});
+
+
+test('shared Beijing calendar conversion preserves exact PostgreSQL due microseconds across midnight',async()=>{
+  const cases=[
+    {suffix:'before-midnight',due:`${originalDay}T23:59:59.999999+08:00`,day:originalDay},
+    {suffix:'after-midnight',due:`${addDays(originalDay,1)}T00:00:00.000001+08:00`,day:addDays(originalDay,1)},
+  ];
+  for (const sample of cases) {
+    const sourceId=`${id}-${sample.suffix}`;
+    await sql`INSERT INTO sources(id,name,kind,next_fetch_at) VALUES (${sourceId},'Exact due','rss',${sample.due}::timestamptz)`;
+    await sql.begin(async tx=>{
+      await tx`SET LOCAL TIME ZONE 'America/Los_Angeles'`;
+      await tx`SELECT id FROM sources WHERE id=${sourceId} FOR UPDATE`;
+      const taskId=await collectionTask(tx,sourceId);
+      const [task]=await tx`SELECT due_at=${sample.due}::timestamptz AS exact,beijing_day::text AS day,due_known FROM collection_tasks WHERE id=${taskId}`;
+      assert.equal(task!.exact,true,'JavaScript millisecond timestamps must not replace the original microseconds');
+      assert.equal(task!.day,sample.day);
+      assert.equal(task!.due_known,true);
+    });
+  }
+});
+
+test('NULL original due captures one precise database instant and remains explicitly unknown',async()=>{
+  const sourceId=`${id}-unknown-due`;
+  await sql`INSERT INTO sources(id,name,kind,next_fetch_at) VALUES (${sourceId},'Unknown due','rss',NULL)`;
+  await sql.begin(async tx=>{
+    await tx`SELECT id FROM sources WHERE id=${sourceId} FOR UPDATE`;
+    const [clock]=await tx`SELECT now() AS instant,now()::text AS exact`;
+    const taskId=await collectionTask(tx,sourceId);
+    const [task]=await tx`SELECT due_at=${clock!.exact}::timestamptz AS exact,beijing_day::text AS day,due_known FROM collection_tasks WHERE id=${taskId}`;
+    assert.equal(task!.exact,true);
+    assert.equal(task!.day,beijingDate(clock!.instant));
+    assert.equal(task!.due_known,false);
+  });
 });

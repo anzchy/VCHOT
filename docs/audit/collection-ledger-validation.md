@@ -25,3 +25,13 @@ Earlier full runs exposed environment problems (missing `pg_dump` PATH, then a h
 ## Unexecuted acceptance
 
 Production source inventory/selectors, live flags/queues/budgets, per-page fan-out, seven Beijing days, per-article publication/funding attribution and disappeared-URL recovery remain unverified. See [the data contract](../collection-ledger.md). No admin read layer/UI, production deploy, merge or external collection. Existing skipped tests remain skipped. Local smoke servers were stopped.
+
+## Tracked-source architecture follow-up
+
+The independent clean-checkout run at `ce2166b` exposed a real architecture failure: `ledger.ts` performed SQL Beijing-time conversion outside `contracts/time.ts`. The earlier full-suite count above was recorded while this new source file was untracked, so its architecture source scan had not covered that file; it was not sufficient evidence for the new file's architecture compliance.
+
+The fix imports `beijingDate` from `@aihot/contracts/time` and captures the database due instant once. Only calendar derivation uses the Date value; insertion uses PostgreSQL's original timestamp text, preserving microseconds instead of round-tripping through JavaScript milliseconds. NULL original due times remain explicitly unknown and reuse the same captured instant.
+
+Before editing, the tracked architecture case reproduced red (`/tmp/ledger-architecture-red.log`). All changed production/test/contract-doc files were staged before architecture verification; no architecture test or allowlist was weakened. Green: the full architecture + eight ledger regressions passed **45/45**, including `.999999` immediately before Beijing midnight, `.000001` immediately after it, and NULL-due capture under a non-Beijing database timezone (`/tmp/ledger-architecture-ledger.log`). Typecheck passed (`/tmp/ledger-fix-typecheck.log`).
+
+Final full suite with ledger files staged on the rebased branch: **1,497 tests, 1,471 passed, 26 skipped, 0 failed** (`/tmp/ledger-staged-full.log`, `DATABASE_URL=postgres://jackcheng@127.0.0.1:56284/ledger_fix_test`). The increased count includes the rebased main changes and two precision/NULL-due regressions. Cached diff whitespace validation also passed. This supersedes the earlier architecture coverage claim.
