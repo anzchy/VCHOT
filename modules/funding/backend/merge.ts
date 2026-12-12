@@ -301,8 +301,9 @@ const PENDING = /(?:正在|正|或(?=拟))?(?:洽谈|商谈|谈判|接洽|接触
 /** A source word opening the deal clause. A bare 传 only before a latin name within a few characters (传OpenAI, 传国防科技新贵Anduril; 传音 stays a name). */
 const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透露)?|据报道|报道称|据传|传闻|传(?=[^，,\s完获融轮]{0,8}[A-Za-z]{2}))[，,：:\s]*/;
 const FINANCING_SUBJECT = "(?:融资|投资|交易|增资|募资|上市|IPO|定增|可转债|可转换公司债券|向(?:不)?特定对象发行(?:A股)?股票)";
-const NEGATIVE = new RegExp(FINANCING_SUBJECT + "[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|搁置|告吹|泡汤|撤销|取消|终止|叫停|破裂|生变|失败|流产|暂停|拦路虎|难以到位|砍掉|暴雷)"
-  + "|(?:遇阻|受阻|搁浅|搁置|告吹|叫停|破裂|生变|推迟|终止|取消|撤销|撤回)(?:(?!完成|获得|获|并|但|而)[^，,。；;]){0,40}" + FINANCING_SUBJECT
+const END_FINANCING = "(?:终止|取消|撤销|撤回|叫停)(?!\\s*(?:旧|原有|现有)?(?:生产线|产线|工厂)(?:建设|扩产|改造)?(?:计划|项目)(?!融资|募资))";
+const NEGATIVE = new RegExp(FINANCING_SUBJECT + "[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|搁置|告吹|泡汤|" + END_FINANCING + "|破裂|生变|失败|流产|暂停|拦路虎|难以到位|砍掉|暴雷)"
+  + "|(?:遇阻|受阻|搁浅|搁置|告吹|破裂|生变|推迟|" + END_FINANCING + ")(?:(?!完成|获得|获|并|但|而)[^，,。；;]){0,40}" + FINANCING_SUBJECT
   + "|下调[^，,。；;]{0,6}融资(?:目标|规模|额)");
 const INCOMPLETE_DEAL = /(?:融资|募资|增资|交易)\s*(?:手续|工作|事宜)?\s*(?:尚未|未能|未|没有)\s*(?:正式|成功|顺利)?(?:完成|交割|落地)/;
 const FAILED_COMPLETION = /未能\s*(?:正式|成功|顺利)?(?:完成|交割|获得?)/;

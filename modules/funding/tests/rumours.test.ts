@@ -1852,6 +1852,7 @@ test("a terminated fundraising plan remains negative across intervening issuer d
     "3.5亿元定增突踩刹车 “工业互联”概念股星岬材料终止“补血”计划",
     "3亿元定增方案调整 星岬材料取消补血计划",
     "青峡科技融资进展受关注 公司终止「补血」计划",
+    "星岬材料终止旧生产线项目融资，拟建设新工厂",
   ];
   const before = (await rebuildFundingRounds()).skipped["负面进展"] ?? 0;
   for (const title of negative) await publish(title, day + "T01:00:00Z");
@@ -1864,5 +1865,6 @@ test("a terminated fundraising plan remains negative across intervening issuer d
   assert.equal(skipped["负面进展"], before + negative.length);
   const answer = await window(`daily?key=${day}`);
   assert.deepEqual(answer.rows.map(({ id }) => id), [distinct]);
+  assert.equal(answer.rows[0]?.roundKey, "A");
   assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set([factory, brake, future, unrelated]));
 });
