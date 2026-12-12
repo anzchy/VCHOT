@@ -1,3 +1,4 @@
+import { observeCollectionPlan, replanCollectionTask } from "../sources/ledger.ts";
 // Source administration: list, detail, preview (fetch without storing), edit, create with
 // duplicate checks, pause/resume and manual collection. Every change is audited.
 import { z } from "zod";
@@ -196,11 +197,14 @@ async function saveSource(id: string, patch: z.infer<typeof EDITABLE>, input: { 
     // A module that collects this kind hears of the resume first, in the same transaction, so the row
     // returned below has what it stamps.
     if (patch.enabled === true && !before.enabled) for (const h of kindHooks(String(before.kind))) await h.resumed?.(id, tx);
+    await observeCollectionPlan(tx, id);
     const [after] = await tx`UPDATE sources SET ${tx(values as never, ...(keys as string[]))}, updated_at = now(),
       cursor = CASE WHEN ${kindChanged} THEN ${cursor ? tx.json(cursor as never) : null}::jsonb ELSE cursor END,
       health = CASE WHEN ${patch.enabled ?? null}::boolean IS FALSE THEN 'paused' WHEN ${kindChanged} AND enabled OR ${patch.enabled ?? null}::boolean IS TRUE AND health = 'paused' THEN 'unknown' ELSE health END,
       next_fetch_at = CASE WHEN ${patch.enabled ?? null}::boolean IS TRUE OR ${kindChanged} AND enabled THEN now() ELSE next_fetch_at END
       WHERE id = ${id} RETURNING *`;
+    await replanCollectionTask(tx, id);
+    await observeCollectionPlan(tx, id, "admin");
     if (before.participation_mode !== "editorial" && patch.participation_mode === "editorial") {
       // A heat-only decision cannot admit the first editorial judgement to selection. Previously
       // judged revisions remain reusable; this mode edit still does not buy analysis for old material.

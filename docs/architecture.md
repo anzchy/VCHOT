@@ -108,3 +108,5 @@ npm run build -w @aihot/web && npm run test:web
 ```
 
 `DATABASE_URL` 指向的库名必须以 `_test` 或 `_ci` 结尾；没有会自动创建并迁移。每个测试文件在它的一份副本上并行运行，所以数据库账号要有建库权限（`CREATEDB`）。测试不访问任何外部服务：模型和付费接口都由本地假服务回答。
+
+逐源应采计划与运行证据的数据契约见 [采集台账](collection-ledger.md)。
