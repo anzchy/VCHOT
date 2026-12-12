@@ -193,3 +193,21 @@ test("the retired push silencing is no longer a correction (#34)", async () => {
   await assert.rejects(overrideFields(id, { fields: { silent: true }, version: 0, reason: "精选推送已停用" }, "test"), /silent|Unrecognized/);
   assert.equal((await sql`SELECT 1 FROM editorial_overrides WHERE article_id = ${id}`).length, 0);
 });
+
+
+test("38-F2 bounded retirement removes only selected state and preserves valid overrides", async () => {
+  const { retireSelectedState } = await import("../scripts/retire-selected-state.ts");
+  const ids = [await article(), await article(), await article()];
+  await sql`INSERT INTO settings (key, value) VALUES ('selected_ledger_epoch', '"obsolete"'), ('retirement-valid', '{"enabled":true}')`;
+  for (const id of ids) await sql`INSERT INTO editorial_overrides (article_id, fields, visibility, reason, version, updated_by)
+    VALUES (${id}, ${sql.json({ silent: true, titleZh: "保留标题", selected: false })}, 'summary-only', '保留原因', 7, 'human')`;
+  const before = await sql`SELECT * FROM editorial_overrides WHERE article_id IN ${sql(ids)} ORDER BY article_id`;
+  assert.deepEqual(await retireSelectedState(sql, false, 2), { epoch: 1, overrides: 3 });
+  assert.deepEqual(await sql`SELECT * FROM editorial_overrides WHERE article_id IN ${sql(ids)} ORDER BY article_id`, before);
+  assert.deepEqual(await retireSelectedState(sql, true, 2), { epoch: 1, overrides: 2 });
+  assert.deepEqual(await retireSelectedState(sql, true, 2), { epoch: 0, overrides: 1 });
+  assert.deepEqual(await retireSelectedState(sql, true, 2), { epoch: 0, overrides: 0 });
+  const after = await sql`SELECT * FROM editorial_overrides WHERE article_id IN ${sql(ids)} ORDER BY article_id`;
+  assert.deepEqual([...after], before.map(row => ({ ...row, fields: { titleZh: "保留标题", selected: false } })));
+  assert.equal((await sql`SELECT value FROM settings WHERE key = 'retirement-valid'`)[0]!.value.enabled, true);
+});

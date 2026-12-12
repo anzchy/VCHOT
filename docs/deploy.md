@@ -118,17 +118,19 @@ docker compose run --rm setup && docker compose up -d
 - `/api/v1/selected/snapshot` 和 `/api/v1/selected/changes` 删除，返回 404；靠它们同步的下游改用 `/api/v1/items`。
 - 首页 `/` 一律跳转到 `/all`，带着筛选和搜索；`HOME_IS_ALL` 不再读取，可以从 `.env` 删掉（`docker-compose.yml` 已不再传它）。旧首页的精选时间线和它的接口 `/api/site/timeline`、热点条、“只看未读”开关一起删除。站点的结构化数据和站长平台验证标签（`SITE.siteVerification`）改放在 `/all` 不带筛选的第一页。
 - 新入选条目推送到内容群的功能删除，入选时预先准备文章图片也删除（读者打开时按需生成不变）。worker 启动时删掉旧队列 `notify.selected` 和其中还没发出的任务。`FEISHU_CONTENT_PUSH_ENABLED`、`DINGTALK_CONTENT_PUSH_ENABLED` 仍由模块的内容推送使用，保留。
-- 精选同步留在 `settings` 里的 `selected_ledger_epoch` 不再使用，迁移不动它；想清掉的话手动执行：
+- 升级完成后运行一次精选状态清理（在线迁移禁止 DML，所以单独执行有界维护命令）：
 
-  ```sql
-  DELETE FROM settings WHERE key = 'selected_ledger_epoch';
+  ```bash
+  # Docker Compose（容器已注入 DATABASE_URL，不传 --env-file）
+  docker compose run --rm --no-deps setup node scripts/retire-selected-state.ts
+  docker compose run --rm --no-deps setup node scripts/retire-selected-state.ts --apply
+  # 非 Docker，仓库根目录
+  node --env-file=.env scripts/retire-selected-state.ts          # 只读核对剩余数量
+  node --env-file=.env scripts/retire-selected-state.ts --apply  # 每次最多 500 条覆盖
   ```
 
-- 后台“人工修正”去掉了“推送：静默（入选也不推送）”一项，`silent` 不再是可保存的修正字段。以前存下的 `silent` 留在 `editorial_overrides.fields` 里不再有作用；想清掉的话手动执行：
+  重复 `--apply` 至返回 `{"epoch":0,"overrides":0}`，再跑只读命令确认。命令仅删除专用 `settings.selected_ledger_epoch` 和 `editorial_overrides.fields.silent`，保留其他设置、人工修正、版本和审计信息。每批事务锁等待上限 1 秒、执行上限 5 秒；失败整批回滚后可重跑。升级前备份这两类记录；需要恢复时从备份恢复，旧功能不会因此重新启用。不要跳过此升级步骤。本次实现只在隔离测试库演练，未操作生产。
 
-  ```sql
-  UPDATE editorial_overrides SET fields = fields - 'silent' WHERE fields ? 'silent';
-  ```
 - 精选推送留下的投递记录在后台不能再重发（返回“精选推送已停用”）。
 
 融资表的版本发布、首次回填验收、灰度抽查与正式路由切换清单见[融资轮次表上线手册](funding-rollout.md)。

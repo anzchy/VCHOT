@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { chromium, expect } from "@playwright/test";
 import { load } from "cheerio";
-import { fakeApi, startWebServer, type WebServer } from "./web-server.ts";
+import { fakeApi, startWebServer, type WebServer, visit } from "./web-server.ts";
 
 const successAt = "2025-03-07T01:00:00.000Z";
 const waitingAt = "2025-03-07T02:10:00.000Z";
@@ -15,7 +16,7 @@ const api = fakeApi((url, res, req) => {
     return {
       checkedAt: waitingAt, processes: [], jobs: [], queues: [], failedJobs: [], lagging: [],
       grouping: { waiting: 0, needsAttention: 0, items: [] },
-      receipts: { counts: {}, issues: [] }, deliveries: [], errors: [], retrying: { count: 0, next: null },
+      receipts: { counts: {}, issues: [] }, deliveries: ["selected", "edition"].map((kind, i) => ({ id: i + 1, target_key: `fixture-${kind}`, subject_kind: kind, subject_id: "history", status: "unknown", updated_at: waitingAt })), errors: [], retrying: { count: 0, next: null },
       timeline: [], ingest: [],
       fundingHealth: cookie.endsWith("disabled") ? null : cookie.endsWith("empty")
         ? { lastSuccess: null, oldestPendingChangeAt: null }
@@ -60,4 +61,25 @@ test("the runs page shows an empty snapshot or omits the card when the module is
   const disabled = await runs("disabled");
   assert.equal(disabled.status, 200, web.logs());
   assert.doesNotMatch(await disabled.text(), /融资解析健康/);
+});
+
+
+test("38-F3 historical selected delivery can be resolved but cannot offer resend", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const context = await browser.newContext();
+    await context.addCookies([{ name: "aihot_admin", value: "filled", url: web.origin }]);
+    const page = await context.newPage();
+    await visit(page, `${web.origin}/admin/runs`);
+    const rows = page.getByRole("row");
+    await rows.filter({ hasText: "fixture-edition" }).getByRole("button", { name: "处理", exact: true }).click();
+    await page.getByRole("dialog").getByRole("combobox").selectOption("resend");
+    await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
+    await rows.filter({ hasText: "fixture-selected" }).getByRole("button", { name: "处理", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("精选推送已停用");
+    await expect(dialog.locator('option[value="resend"]')).toHaveCount(0);
+    await expect(dialog.getByRole("combobox")).toHaveValue("sent");
+    await expect(dialog.locator("option")).toHaveCount(2);
+  } finally { await browser.close(); }
 });

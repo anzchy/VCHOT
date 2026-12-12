@@ -61,3 +61,16 @@ test("giving up a delivery closes it and removes it from the unresolved queue", 
   await assert.rejects(resendDelivery(row!.id),/不需要处理/);
   assert.equal(sent,0);
 });
+
+
+test("38-F3 retired selected resend refuses with 409 and no state or send changes", async () => {
+  const [row] = await sql`INSERT INTO deliveries (target_key, subject_kind, subject_id, dedupe_key, status)
+    VALUES (${TARGET}, 'selected', 'history', ${`${T}-selected`}, 'unknown') RETURNING id`;
+  const before = (await sql`SELECT * FROM deliveries WHERE id = ${row!.id}`)[0];
+  const response = await app.inject({ method: "POST", url: `/api/admin/deliveries/${row!.id}/resolve`, headers: { "x-csrf-token": "dev" }, payload: { outcome: "resend", note: "checked" } });
+  assert.equal(response.statusCode, 409);
+  assert.match(response.body, /精选推送已停用/);
+  assert.deepEqual((await sql`SELECT * FROM deliveries WHERE id = ${row!.id}`)[0], before);
+  assert.equal(sent, 0);
+  assert.equal((await sql`SELECT 1 FROM audit_log WHERE subject = ${`delivery:${row!.id}`}`).length, 0);
+});
