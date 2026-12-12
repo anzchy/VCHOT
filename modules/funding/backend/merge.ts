@@ -297,7 +297,7 @@ export function readLabel(title: string, summary: string, company?: string, rumo
   return { display: leadRuns[0]!.display, key, ...objectFields(key) };
 }
 
-const PENDING = /(?:正在|正|或(?=拟))?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟(?:议)?|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近|(?:尚未|未能|未|没有)(?=\s*(?:正式|宣布|成功|顺利)?(?:完成|获)))/;
+const PENDING = /正\s*(?:在\s*)?(?:进行\s*)?(?=(?:股权)?(?:融资|募资))|(?:融资|募资)\s*(?:正(?:在)?\s*)?进行中|(?:正在|正|或(?=拟))?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟(?:议)?|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近|(?:尚未|未能|未|没有)(?=\s*(?:正式|宣布|成功|顺利)?(?:完成|获)))/;
 /** A source word opening the deal clause. A bare 传 only before a latin name within a few characters (传OpenAI, 传国防科技新贵Anduril; 传音 stays a name). */
 const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透露)?|据报道|报道称|据传|传闻|传(?=[^，,\s完获融轮]{0,8}[A-Za-z]{2}))[，,：:\s]*/;
 const FINANCING_SUBJECT = "(?:融资|投资|交易|增资|募资|上市|IPO|定增|可转债|可转换公司债券|向(?:不)?特定对象发行(?:A股)?股票)";
@@ -565,8 +565,15 @@ function pendingMatches(text: string, done: RegExpExecArray | null, summary: str
   const quoted = done && companyQuotation(text, done.index);
   const quotedEnd = quoted ? quoted.index + quoted[0].length : -1;
   const named = namedCompletion(text, done);
-  return matches.filter((match) => !(quoted && match.index > quoted.index && match.index < quotedEnd)
-    && (!match[0].startsWith("拟") || !niIsNameOrDescriptor(text, match.index, named, summary)));
+  return matches.filter((match) => {
+    // In 「远正融资已完成」 the financing noun has its own completed
+    // predicate; 正 can belong to the issuer, not a progressive action.
+    const closedTopic = done && match[0].trim() === "正" && new RegExp(
+      `^(?:股权)?(?:融资|募资)\\s*(?:${AMOUNT.source})?\\s*(?:已(?:经)?\\s*)?(?:完成|交割|到账|落地)`, "i")
+      .test(text.slice(match.index + match[0].length));
+    return !closedTopic && !(quoted && match.index > quoted.index && match.index < quotedEnd)
+      && (!match[0].startsWith("拟") || !niIsNameOrDescriptor(text, match.index, named, summary));
+  });
 }
 
 const INLINE_ATTRIBUTION = /据悉(?=[^，,；;]*(?:融资|募资|增资|投资))/;
@@ -625,6 +632,9 @@ function isListingPlan(title: string, body: string): boolean {
 }
 
 const DIGEST_HEADING = /(?:周报|月报|周刊|投融资报告)(?=\s*(?:vol\.?\s*\d+|第\d+[周期]|[\]】〕〗|｜丨:：]|$))/i;
+// A venture-weekly masthead declares the genre, even if it spotlights one
+// financing. A suffix or an explicit quotation of a publication is not this heading.
+const VENTURE_WEEKLY_GENRE = new RegExp(`^(?:(?:${REGIONS})(?:省|市)?\\s*)?创投周报(?=\\s*(?:vol\\.?\\s*\\d+|第\\d+[周期]|[|｜丨:：]|$))`, "i");
 const MARKET_TOTAL = /(?:发生|共计|合计|统计|披露)\s*(?:股权)?(?:投?融资(?:事件)?\s*\d+\s*(?:起|笔|宗|件|个)|\d+\s*(?:起|笔|宗|件)\s*(?:股权)?(?:投?融资|交易))|(?:多|数|\d+)\s*(?:起|笔|宗)[^，,；;。|｜丨/]{0,18}(?:投?融资事件|交易)/;
 const MARKET_DIGEST_LEAD = /^(?:本周|上周|本月|上月|本季度|上季度)[，,\s]*(?:共|累计)?(?:披露|发生|统计)\s*(?:(?:股权)?投?融资(?:事件)?\s*(?:\d+|多|数)\s*(?:起|笔|宗|件|个)|(?:\d+|多|数)\s*(?:起|笔|宗|件)\s*(?:股权)?(?:投?融资|交易))/;
 const DIGEST_FINANCING_MENTION = /(?:完成|获得|获|拿下)[^，,；;。|｜丨/]{0,28}(?:融资|募资)/;
@@ -658,6 +668,7 @@ function financingSubjects(text: string, summary: string, day: string) {
 
 function isDigestReport(title: string, summary: string, composite: boolean, day: string) {
   const digestCount = () => distinctDigestEvents(summary, summary, day);
+  if (VENTURE_WEEKLY_GENRE.test(fundingHeadline(title))) return true;
   if (MARKET_TOTAL.test(title) || (MARKET_DIGEST_LEAD.test(summary) && digestCount() >= 2)) return true;
   const heading = DIGEST_HEADING.test(title);
   if (distinctDigestEvents(title, summary, day) >= 2) {

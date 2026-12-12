@@ -1287,3 +1287,20 @@ test("closed editorial wrappers and role prefaces select a deal without shorteni
   assert.ok(rows.find(row => row.id === ids[5])?.publishers.includes("虚构商业报"));
   assert.ok(!rows.some(row => row.id === repeat));
 });
+
+test("a leading venture-weekly genre remains a roundup even with only one spotlight financing", async () => {
+  const day = "2026-02-08";
+  const genre = [
+    "创投周报 vol.87｜叶河科技完成G2轮10亿美元融资，以及多个早期项目",
+    "创投周报 vol.78 | 「竹星科技」完成数亿元A轮融资，云岭推出工业软件",
+    "安徽创投周报 | 雾洲半导体完成新一轮融资",
+    "江西创投周报｜柳洲科技完成C轮，另有产业基金动态",
+  ];
+  for (const title of genre) await publish({ at: day + "T01:00:00Z", title });
+  const attributed = await publish({ at: day + "T02:00:00Z", title: "叶岬科技完成A轮融资｜安徽创投周报" });
+  const cited = await publish({ at: day + "T03:00:00Z", title: "据《安徽创投周报》报道，叶桥科技完成B轮融资" });
+  const publication = await publish({ at: day + "T04:00:00Z", title: "行业周报｜叶芦科技完成C轮融资，青溪资本领投" });
+  const name = await publish({ at: day + "T05:00:00Z", title: "创投周报科技有限公司完成A轮融资" });
+  await rebuildFundingRounds();
+  assert.deepEqual(new Set((await daily(day)).rows.map(({ id }) => id)), new Set([attributed, cited, publication, name]));
+});

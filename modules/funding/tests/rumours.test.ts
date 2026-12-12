@@ -1868,3 +1868,38 @@ test("a terminated fundraising plan remains negative across intervening issuer d
   assert.equal(answer.rows[0]?.roundKey, "A");
   assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set([factory, brake, future, unrelated]));
 });
+
+test("ongoing fundraising is not completion evidence and a company-ending 正 remains an issuer character", async () => {
+  const day = "2026-02-09";
+  const pendingTitles = [
+    "松港科技正融资20亿美元 计划年底前IPO",
+    "竹湖科技正在进行融资，资金规模约2亿元",
+    "柏河科技正进行融资",
+    "叶洲科技正在融资，计划用于研发",
+    "岚屿科技正募资2亿元",
+    "远正正融资2亿元",
+    "Cedar正融资20亿美元，松峦科技已完成A轮融资",
+    "柏洲科技正融资B轮，但此前已完成A轮融资",
+    "榆湖科技融资进行中",
+  ];
+  const pendingIds: string[] = [];
+  for (const title of pendingTitles) pendingIds.push(await publish(title, day + "T01:00:00Z"));
+  const completedTitles = [
+    "桦林科技已完成A轮融资，正推进产线扩建",
+    "枫洲科技完成B轮融资，正在进行研发投入",
+    "长正完成2亿元A轮融资",
+    "星岩科技完成A轮融资，竹川科技正融资B轮",
+    "远正融资已完成交割",
+    "榆正融资2亿元已完成交割",
+  ];
+  const completedIds: string[] = [];
+  for (const title of completedTitles) completedIds.push(await publish(title, day + "T02:00:00Z"));
+  await rebuildFundingRounds();
+  const answer = await window(`daily?key=${day}`);
+  assert.deepEqual(new Set(answer.rumours.map(({ id }) => id)), new Set(pendingIds));
+  assert.deepEqual(new Set(answer.rows.map(({ id }) => id)), new Set(completedIds));
+  const companies = new Map(answer.rows.map(({ id, company }) => [id, company]));
+  assert.equal(companies.get(completedIds[2]!), "长正");
+  assert.equal(companies.get(completedIds[4]!), "远正");
+  assert.equal(companies.get(completedIds[5]!), "榆正");
+});
