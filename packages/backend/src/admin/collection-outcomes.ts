@@ -45,6 +45,7 @@ export async function readCollectionOutcomes(
       publisher_id: string;
       discoveries: Array<{ sourceId: string; at: string }>;
       processing_state: string;
+      retry_recovered: boolean;
       extract_failed: boolean;
       processing_attempts: number;
       processing_retry_at: Date | null;
@@ -53,7 +54,14 @@ export async function readCollectionOutcomes(
     }[]
   >`SELECT a.id,a.revision,a.title,a.url,a.source_id AS publisher_id,
     jsonb_agg(jsonb_build_object('sourceId',d.source_id,'at',d.at) ORDER BY d.source_id) AS discoveries,
-    a.processing_state,coalesce(a.processing_error LIKE 'extract:%',false) AS extract_failed,a.processing_attempts,a.processing_retry_at,
+    a.processing_state,EXISTS (
+      SELECT 1 FROM receipts failed JOIN receipt_attempts fa ON fa.receipt_id=failed.id
+      JOIN receipts succeeded ON succeeded.subject=failed.subject AND succeeded.purpose=failed.purpose
+      JOIN receipt_attempts sa ON sa.receipt_id=succeeded.id
+      WHERE failed.subject='article:' || a.id || '@' || a.revision::text
+        AND fa.origin='live' AND sa.origin='live' AND fa.status='failed' AND sa.status='received'
+        AND (sa.started_at,sa.id)>(fa.started_at,fa.id)
+    ) AS retry_recovered,coalesce(a.processing_error LIKE 'extract:%',false) AS extract_failed,a.processing_attempts,a.processing_retry_at,
     coalesce(p.category,(SELECT an.category FROM analyses an WHERE an.article_id=a.id AND an.input_revision=a.revision ORDER BY an.id DESC LIMIT 1)) AS category,
     CASE WHEN p.article_id IS NULL THEN 'unpublished' WHEN ${listedCondition(now)} THEN 'listed' ELSE p.visibility END AS publication
     FROM (SELECT article_id,source_id,min(discovered_at) AS at FROM article_discoveries WHERE discovered_at>=${start} AND discovered_at<${end} GROUP BY article_id,source_id) d
@@ -179,7 +187,7 @@ export async function readCollectionOutcomes(
         ? "scheduled"
         : r.processing_state === "failed"
           ? "failed"
-          : r.processing_attempts > 0 && r.processing_state === "analyzed"
+          : r.retry_recovered && r.processing_state === "analyzed"
             ? "recovered"
             : "none",
       retryFailures: r.processing_attempts,

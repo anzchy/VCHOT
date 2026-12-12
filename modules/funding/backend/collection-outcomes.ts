@@ -27,7 +27,7 @@ export async function readFundingCollectionOutcomes(
     SELECT r.id, r.primary_article_id, r.disclosed_on::text AS day,
       array_agg(DISTINCT p.article_id) AS article_ids,
       ARRAY(SELECT DISTINCT d.source_id FROM article_discoveries d JOIN funding_round_articles fm ON fm.article_id=d.article_id WHERE fm.round_id=r.id) AS source_ids,
-      array_agg(DISTINCT s.name) AS publishers
+      ARRAY(SELECT DISTINCT ds.name FROM article_discoveries d JOIN funding_round_articles fm ON fm.article_id=d.article_id JOIN sources ds ON ds.id=d.source_id WHERE fm.round_id=r.id) AS publishers
     FROM funding_rounds r JOIN funding_round_articles main ON main.round_id=r.id AND main.article_id=r.primary_article_id
     JOIN funding_round_articles members ON members.round_id=r.id
     JOIN publications p ON p.article_id=members.article_id JOIN sources s ON s.id=p.source_id

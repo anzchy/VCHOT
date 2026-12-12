@@ -43,7 +43,8 @@ test("discovery day, disclosure day, guarded memberships and attempt spend stay 
       .uniqueRounds,
     0,
   );
-  assert.equal(disclosure.funding!.publishers[0]!.uniqueRounds, 1);
+  assert.equal(disclosure.funding!.publishers.length, 2);
+  assert.equal(disclosure.funding!.publishers[0]!.uniqueRounds, 0);
   await sql`UPDATE publications SET visibility='withdrawn' WHERE article_id=${articleId}`;
   read = await readCollectionOutcomes("2025-02-03");
   assert.equal(read.articles[0]!.funding!.reason, "withdrawn");
@@ -59,7 +60,9 @@ test("discovery day, disclosure day, guarded memberships and attempt spend stay 
     (${receipt!.id},1,'deepseek','account-model','failed','2025-02-02T16:01Z',1,'USD','actual',null),
     (${receipt!.id},2,'deepseek','account-model','received','2025-02-02T16:02Z',null,null,null,'{"prompt_tokens":1000000,"completion_tokens":0}'),
     (${receipt!.id},3,'deepseek','unpriced','unknown','2025-02-02T16:03Z',null,null,null,null)`;
+  await sql`UPDATE articles SET processing_state='analyzed',processing_attempts=0 WHERE id=${articleId}`;
   read = await readCollectionOutcomes("2025-02-03");
+  assert.equal(read.articles[0]!.retryOutcome, "recovered");
   assert.equal(read.costs.day.length, 3);
   assert.equal(
     read.costs.day.reduce((n, c) => n + c.attempts, 0),
