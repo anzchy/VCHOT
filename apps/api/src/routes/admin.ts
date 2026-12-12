@@ -1,5 +1,6 @@
 // /api/admin/*: queries are GET, creation POST, edits PATCH, business commands POST.
 // Every route goes through adminHandler (session + CSRF); manual changes are audited in the modules.
+import { registerCollectionOutcomes } from "../admin/collection-outcomes.ts";
 import { readFile } from "node:fs/promises";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { AdminMe, AdminSourceUpdate } from "@aihot/contracts/admin";
@@ -136,4 +137,5 @@ export function registerAdmin(app: FastifyInstance) {
   // Attention counts for the navigation, and the audit trail.
   app.get("/api/admin/nav-counts", adminHandler(async () => navCounts()));
   app.get("/api/admin/audit", adminHandler(async (req) => listAudit({ subject: q(req).subject, action: q(req).action, page: page(req) })));
+  registerCollectionOutcomes(app);
 }

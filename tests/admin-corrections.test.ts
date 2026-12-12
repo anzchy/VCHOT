@@ -211,3 +211,25 @@ test("38-F2 bounded retirement removes only selected state and preserves valid o
   assert.deepEqual([...after], before.map(row => ({ ...row, fields: { titleZh: "保留标题", selected: false } })));
   assert.equal((await sql`SELECT value FROM settings WHERE key = 'retirement-valid'`)[0]!.value.enabled, true);
 });
+
+
+test("collection outcomes API protects private data and strictly validates Beijing dates", async () => {
+  const saved = config.devAdmin;
+  try {
+    config.devAdmin = null;
+    const denied = await app.inject({ url: "/api/admin/runs/outcomes?day=2025-02-03" });
+    assert.equal(denied.statusCode, 401);
+    assert.equal(denied.headers["cache-control"], "no-store");
+    config.devAdmin = { displayName: "outcomes-test" };
+    for (const query of ["", "?day=", "?day=2025-02-30", "?day=2025-2-03", "?day=9999-01-01", "?day=2025-02-03&day=2025-02-03", "?day[]=2025-02-03"]) {
+      const invalid = await app.inject({ url: `/api/admin/runs/outcomes${query}` });
+      assert.equal(invalid.statusCode, 400, query);
+      assert.equal(invalid.headers["cache-control"], "no-store");
+    }
+    const valid = await app.inject({ url: "/api/admin/runs/outcomes?day=2024-02-29" });
+    assert.equal(valid.statusCode, 200);
+    assert.equal(valid.json().day, "2024-02-29");
+    assert.equal(valid.headers["cache-control"], "no-store");
+    assert.equal((await app.inject({ url: "/api/site/runs/outcomes?day=2024-02-29" })).statusCode, 404);
+  } finally { config.devAdmin = saved; }
+});
