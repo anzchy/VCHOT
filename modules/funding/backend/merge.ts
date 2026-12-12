@@ -3,7 +3,7 @@
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
 import { addFundingFields, fundingInvestorNames, fundingSectors, type FundingFields, type InvestorObjectEvidence } from "./fields.ts";
-import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, doneIn, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
+import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, doneIn, fundingHeadline, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
 
 export interface FundingReport {
   article_id: string;
@@ -297,18 +297,28 @@ export function readLabel(title: string, summary: string, company?: string, rumo
   return { display: leadRuns[0]!.display, key, ...objectFields(key) };
 }
 
-const PENDING = /(?:正在|正|或(?=拟))?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟(?:议)?|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近|(?:尚未|未能|未|没有)(?=\s*(?:正式|宣布|成功|顺利)?(?:完成|获)))/;
+const PENDING = /正\s*(?:在\s*)?(?:进行\s*)?(?=(?:股权)?(?:融资|募资))|(?:融资|募资)\s*(?:正(?:在)?\s*)?进行中|(?:正在|正|或(?=拟))?(?:洽谈|商谈|谈判|接洽|接触|寻求|筹划|筹备|酝酿|考虑|计划|拟(?:议)?|正在|正进行|即将|或将|有望|将完成|预计|准备|启动|开启|开始|传闻|据传|被曝|曝出|曝|传出|商讨|磋商|接近敲定|最快|逼近|(?:尚未|未能|未|没有)(?=\s*(?:正式|宣布|成功|顺利)?(?:完成|获)))/;
 /** A source word opening the deal clause. A bare 传 only before a latin name within a few characters (传OpenAI, 传国防科技新贵Anduril; 传音 stays a name). */
 const ATTRIBUTION = /^(?:据悉|消息称|消息人士称|知情人士(?:称|透露)?|据报道|报道称|据传|传闻|传(?=[^，,\s完获融轮]{0,8}[A-Za-z]{2}))[，,：:\s]*/;
-const NEGATIVE = /(?:融资|投资|交易|增资|募资|上市|IPO)[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|告吹|泡汤|撤销|取消|终止|叫停|破裂|生变|失败|流产|暂停|拦路虎|难以到位|砍掉|暴雷)|(?:遇阻|受阻|搁浅|告吹|叫停|破裂|生变|推迟)[^，,。；;]{0,4}(?:融资|投资|交易|增资|上市|IPO)|下调[^，,。；;]{0,6}融资(?:目标|规模|额)/;
+const FINANCING_SUBJECT = "(?:融资|投资|交易|增资|募资|上市|IPO|定增|可转债|可转换公司债券|向(?:不)?特定对象发行(?:A股)?股票)";
+const END_FINANCING = "(?:终止|取消|撤销|撤回|叫停)(?!\\s*(?:旧|原有|现有)?(?:生产线|产线|工厂)(?:建设|扩产|改造)?(?:计划|项目)(?!融资|募资))";
+const NEGATIVE = new RegExp(FINANCING_SUBJECT + "[^，,。；;]{0,8}(?:遇阻|受阻|搁浅|搁置|告吹|泡汤|" + END_FINANCING + "|破裂|生变|失败|流产|暂停|拦路虎|难以到位|砍掉|暴雷)"
+  + "|(?:遇阻|受阻|搁浅|搁置|告吹|破裂|生变|推迟|" + END_FINANCING + ")(?:(?!完成|获得|获|并|但|而)[^，,。；;]){0,40}" + FINANCING_SUBJECT
+  + "|下调[^，,。；;]{0,6}融资(?:目标|规模|额)");
 const INCOMPLETE_DEAL = /(?:融资|募资|增资|交易)\s*(?:手续|工作|事宜)?\s*(?:尚未|未能|未|没有)\s*(?:正式|成功|顺利)?(?:完成|交割|落地)/;
 const FAILED_COMPLETION = /未能\s*(?:正式|成功|顺利)?(?:完成|交割|获得?)/;
 const FINANCING_STATUS = /^(?:(?:本|该)(?:轮|次))?(?:融资|募资|增资|交易)(?:谈判|洽谈|磋商|工作|手续)?/;
 const ONGOING_DEAL = /(?:仍在|继续|正在|仍然在)\s*(?:洽谈|谈判|磋商|商谈)/;
 const UNNAMED_SUBJECT = /^(?:(?:后来|随后|目前|近日|此前|其后|之后)\s*)*(?:$|(?:其|他|她|它|公司|该公司|本公司|项目|本轮|该轮)(?:$|[再又也就])|(?:[0-9.一二两三四五六七八九十百千万亿]+)(?:年|月|家|笔|轮|元|融资|$))/;
+const CANCELLED_CAPITAL_PLAN = /(?:终止|取消|撤销|撤回|叫停)\s*(?:“补血”|「补血」|"补血"|补血)\s*计划/;
 
 function negativeProgress(text: string) {
-  return NEGATIVE.test(text) || (INCOMPLETE_DEAL.test(text) && !ONGOING_DEAL.test(text));
+  const plan = CANCELLED_CAPITAL_PLAN.exec(text);
+  const topic = plan && text.slice(0, plan.index);
+  // A capital-replenishment plan can refer back across an issuer description.
+  // Neither a production brake nor a separately completed round supplies it.
+  const capitalPlan = topic && /定增|融资|募资|发行(?:股票|可转债|可转换公司债券)/.test(topic) && !doneIn(topic);
+  return NEGATIVE.test(text) || !!capitalPlan || (INCOMPLETE_DEAL.test(text) && !ONGOING_DEAL.test(text));
 }
 const ROUNDUP = /(?:一周|本周|上周|每周|周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|周刊)[^，,]{0,6}(?:融资|投融|获投|被投)|(?:融资|投融|获投|被投)[^，,]{0,4}(?:周报|日报|早报|晚报|快报|速览|盘点|汇总|合集|一览|月报|榜单)|\d+\s*家(?:公司|企业|机构|初创)?[^，,]{0,6}(?:获投|融资|获得投资)|\d+\s*起(?:投融资|融资)|(?:这些|哪些)(?:企业|公司)|附(?:融资)?名单|战报/;
 /** 「有望超40亿元」「估值预计…」: these hedges then modify the amount or valuation, not the deal. 洽谈、拟、将完成 before an amount stay hedges on the deal. */
@@ -321,7 +331,6 @@ function titleClauses(title: string) {
   return title.split(/[，,；;。!！|｜]|\s[-—–]\s/).map((clause) => clause.trim()).filter(Boolean);
 }
 
-const FINANCE_COLUMN = /^(?:融资|投融资|融资(?:快讯|动态|速递|观察|消息)|投融资(?:快讯|动态|观察))\s*[|｜丨]\s*/;
 const FUNDING_COUNT_LEAD = /^(?:近|过去)?\s*[0-9一二两三四五六七八九十]+\s*(?:年|个月|月|周)(?:内|间)?\s*(?:连|已|完成|拿下|融|获)/;
 const ANONYMOUS_DESCRIPTION = /(?:一家|的)([\p{Script=Han}]{2,12}?)(?:公司|企业|初创)/u;
 
@@ -450,17 +459,24 @@ function stripCurrentDateline(title: string, day?: string) {
 
 /** Select the transaction clause before reading the company, stage and amount. */
 function selectDeal(title: string, summary = "", day?: string): DealSelection {
-  const text = nfkc(stripCurrentDateline(title, day)).replace(FINANCE_COLUMN, "");
+  const text = fundingHeadline(nfkc(stripCurrentDateline(title, day)));
   const clauses = titleClauses(text);
   // A valuation-only clause is a deal clause only when no clause names a deal.
-  const index = clauses.findIndex((clause) => DEAL_WORD.test(clause));
+  let index = clauses.findIndex((clause) => DEAL_WORD.test(clause) || negativeProgress(clause));
   if (index < 0) return { text: clauses.find((c) => /估值/.test(c)) ?? clauses[0] ?? "" };
+  if (/(?:领投|跟投|参投)$/.test(clauses[index]!) && !doneIn(clauses[index]!)) {
+    const disclosed = clauses.findIndex((clause, at) => at > index && !!independentFinancing(clause, summary, day));
+    if (disclosed > index) index = disclosed;
+  }
   const first = clauses[index]!;
   if (doneIn(first) && !negativeProgress(first) && clauses.length > index + 1) {
     const joint = jointConfirmedFinancing(clauses.slice(index), summary, day);
     if (joint) return joint;
   }
   const previous = clauses[index - 1];
+  if (previous && /(?:(?:结束|走出)隐身状态|首次亮相)$/.test(previous) && doneIn(first)?.index === 0) {
+    return singleDeal(previous.replace(/\s*(?:(?:结束|走出)隐身状态|首次亮相)$/, "") + " " + first, summary, day);
+  }
   if (previous && /[,，]$/.test(text.slice(0, text.indexOf(first)).trimEnd())
       && (doneIn(first)?.index === 0 || /^公布/.test(first))
       && !UNNAMED_SUBJECT.test(previous) && LEADING_NI_NAME_END.test(previous)) {
@@ -546,9 +562,18 @@ function niIsNameOrDescriptor(text: string, at: number, named: ReturnType<typeof
 
 function pendingMatches(text: string, done: RegExpExecArray | null, summary: string) {
   const matches = [...text.matchAll(new RegExp(PENDING.source, "g"))];
-  if (!matches.some((match) => match[0].startsWith("拟"))) return matches;
+  const quoted = done && companyQuotation(text, done.index);
+  const quotedEnd = quoted ? quoted.index + quoted[0].length : -1;
   const named = namedCompletion(text, done);
-  return matches.filter((match) => !match[0].startsWith("拟") || !niIsNameOrDescriptor(text, match.index, named, summary));
+  return matches.filter((match) => {
+    // In 「远正融资已完成」 the financing noun has its own completed
+    // predicate; 正 can belong to the issuer, not a progressive action.
+    const closedTopic = done && match[0].trim() === "正" && new RegExp(
+      `^(?:股权)?(?:融资|募资)\\s*(?:${AMOUNT.source})?\\s*(?:已(?:经)?\\s*)?(?:完成|交割|到账|落地)`, "i")
+      .test(text.slice(match.index + match[0].length));
+    return !closedTopic && !(quoted && match.index > quoted.index && match.index < quotedEnd)
+      && (!match[0].startsWith("拟") || !niIsNameOrDescriptor(text, match.index, named, summary));
+  });
 }
 
 const INLINE_ATTRIBUTION = /据悉(?=[^，,；;]*(?:融资|募资|增资|投资))/;
@@ -607,6 +632,9 @@ function isListingPlan(title: string, body: string): boolean {
 }
 
 const DIGEST_HEADING = /(?:周报|月报|周刊|投融资报告)(?=\s*(?:vol\.?\s*\d+|第\d+[周期]|[\]】〕〗|｜丨:：]|$))/i;
+// A venture-weekly masthead declares the genre, even if it spotlights one
+// financing. A suffix or an explicit quotation of a publication is not this heading.
+const VENTURE_WEEKLY_GENRE = new RegExp(`^(?:(?:${REGIONS})(?:省|市)?\\s*)?创投周报(?=\\s*(?:vol\\.?\\s*\\d+|第\\d+[周期]|[|｜丨:：]|$))`, "i");
 const MARKET_TOTAL = /(?:发生|共计|合计|统计|披露)\s*(?:股权)?(?:投?融资(?:事件)?\s*\d+\s*(?:起|笔|宗|件|个)|\d+\s*(?:起|笔|宗|件)\s*(?:股权)?(?:投?融资|交易))|(?:多|数|\d+)\s*(?:起|笔|宗)[^，,；;。|｜丨/]{0,18}(?:投?融资事件|交易)/;
 const MARKET_DIGEST_LEAD = /^(?:本周|上周|本月|上月|本季度|上季度)[，,\s]*(?:共|累计)?(?:披露|发生|统计)\s*(?:(?:股权)?投?融资(?:事件)?\s*(?:\d+|多|数)\s*(?:起|笔|宗|件|个)|(?:\d+|多|数)\s*(?:起|笔|宗|件)\s*(?:股权)?(?:投?融资|交易))/;
 const DIGEST_FINANCING_MENTION = /(?:完成|获得|获|拿下)[^，,；;。|｜丨/]{0,28}(?:融资|募资)/;
@@ -638,20 +666,15 @@ function financingSubjects(text: string, summary: string, day: string) {
     financing ? [nameKey(financing.subject)] : []));
 }
 
-const MULTIPLE_FINANCINGS = /(?:两|二|多|数|[2-9]\d*|\d{2,})\s*(?:笔|起|宗)\s*(?:股权)?(?:融资|交易)/;
-
 function isDigestReport(title: string, summary: string, composite: boolean, day: string) {
   const digestCount = () => distinctDigestEvents(summary, summary, day);
+  if (VENTURE_WEEKLY_GENRE.test(fundingHeadline(title))) return true;
   if (MARKET_TOTAL.test(title) || (MARKET_DIGEST_LEAD.test(summary) && digestCount() >= 2)) return true;
   const heading = DIGEST_HEADING.test(title);
   if (distinctDigestEvents(title, summary, day) >= 2) {
     if (heading || composite || title.includes("/")) return true;
     const subjects = financingSubjects(title, summary, day);
-    if (subjects.size >= 2) {
-      if (MULTIPLE_FINANCINGS.test(summary)) return true;
-      const corroborated = financingSubjects(summary, summary, day);
-      if ([...subjects].filter((subject) => corroborated.has(subject)).length >= 2) return true;
-    }
+    if (subjects.size >= 2) return true;
   }
   if (heading && !DIGEST_FINANCING_MENTION.test(title) && !OTHER_DIGEST_EVENT.test(title)) return true;
   return (composite || heading || DIGEST_HEADING.test(summary))
@@ -688,7 +711,7 @@ function headlineSkipReason(title: string, body: string, attributed: boolean, ev
 }
 
 const LEADING_NOISE = /^(?:独家|重磅|首发|快讯|36氪首发|首家|最新|突发|今日|刚刚)[|｜:：丨\s]*/;
-const TIME_LIKE_PREFIX = /^(?:今日|刚刚|最新|突发)(?=[^|｜:：丨\s])/;
+const TIME_LIKE_PREFIX = /^(?:今日|刚刚|最新|突发|首发|独家|重磅|快讯|首家)(?=[^|｜:：丨\s])/;
 
 function hasExplicitIssuerAlias(summary: string, whole: string, shorter: string) {
   const quoted = (name: string) => String.raw`["“「]?${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["”」]?`;
@@ -712,6 +735,11 @@ function hasExplicitIssuerAlias(summary: string, whole: string, shorter: string)
 
 function trimHeadlinePrefix(text: string, summary: string, title: string) {
   const stripped = text.replace(LEADING_NOISE, "");
+  const customer = /^(?:热烈庆祝|祝贺|恭喜)[^，,。；;|｜]{1,24}?客户\s*/.exec(stripped);
+  if (customer) {
+    const whole = readCompany(stripped, dealEvidence(stripped, summary, title)).name;
+    if (whole && !titleLegalName(whole)) return stripped.slice(customer[0].length);
+  }
   if (!TIME_LIKE_PREFIX.test(text) || stripped === text) return stripped;
 
   const whole = readCompany(text, dealEvidence(text, summary, title)).name;
@@ -732,7 +760,8 @@ function companyQuotation(text: string, cut: number) {
   if (!quote || quote.index >= cut) return null;
   if (quote[1]) return quote;
   // Ordinary quotation marks also introduce descriptions such as “中国版星舰”太空起源.
-  return quote.index === 0 && Number.isFinite(cut) && !text.slice(quote[0].length, cut).trim()
+  return (quote.index === 0 || /公司\s*$/.test(text.slice(0, quote.index)))
+    && Number.isFinite(cut) && !text.slice(quote.index + quote[0].length, cut).trim()
     && doneIn(text.slice(cut))?.index === 0 && !GENERIC_INVESTEE.test(quote[2]!)
     && !NI_NAME_ACTION.test(quote[2]!.replace("拟", "")) ? quote : null;
 }
@@ -1080,7 +1109,7 @@ function isPendingInvestor(rest: string) {
 // Consume the publication action and its separators before the company-suffix descriptor rule.
 function cleanCompanyName(candidate: string) {
   return candidate.replace(PUBLICATION_ACTION_TAIL, "").replace(DATE_AT_LEAD_END, "").replace(/^[“"]([^”"]{1,12})[”"]/, "")
-    .replace(DESCRIPTOR, "").replace(TRAILING_NOISE, "").trim().replace(/[·•‧]$/, "").trimEnd()
+    .replace(DESCRIPTOR, "").replace(TRAILING_NOISE, "").replace(/\s*(?:正式)?亮相并(?:且)?$/, "").trim().replace(/[·•‧・]$/, "").trimEnd()
     .replace(/^[“"「『]|[”"」』]$/g, "").trim();
 }
 
@@ -1090,12 +1119,12 @@ function readCompany(text: string, evidence: DealEvidence): { name: string | nul
   const name = cleanCompanyName(candidate);
   // Two organisations joined by 、和与 in the subject: a roundup or a co-subject, never guessed.
   if (/[、]|(?<=[一-鿿]{2})[和与及](?=[一-鿿]{2})/.test(name)) return { name: null, several: true };
-  if (name.length < 2 || name.length > 30 || UNNAMED_SUBJECT.test(name) || /^(?:完成|获得|公布|宣布|收获|拿下|交割|官宣)$/.test(name) || /融资|\d+亿|\d+万/.test(name)) return { name: null, unnamedInvestee: investee };
+  if (name.length < 2 || name.length > 30 || UNNAMED_SUBJECT.test(name) || /^(?:完成|获得|公布|宣布|收获|拿下|交割|官宣)$/.test(name) || /融资/.test(name) || hasAmount(name)) return { name: null, unnamedInvestee: investee };
   return { name, completedDirectedInvestment };
 }
 
 const CURRENCY = "美元|美金|欧元|港元|港币|英镑|日元|新加坡元|元";
-const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[数十百千]{0,3}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
+const AMOUNT = new RegExp(String.raw`(超过|将近|近|约|超|逾|过|上|达|突破)?\s*((?:\d+(?:\.\d+)?\s*)?[一二两三四五六七八九十百千数]{0,8}\s*(?:万|亿)(?:多|余)?(?:\s*级)?)\s*(${CURRENCY})?(\s*人民币)?(?:\s*级)?`, "g");
 // A leading investor modifier describes the object of the same completion.
 const INVESTOR_OBJECT_MODIFIER = /^\s*(?:了\s*)?由\s*(?<investor>[^，,。；;！？!?|]{2,70}?)(?:(?:联合|共同|独家)\s*)?(?:领投|跟投|参投|投资|出资)\s*的\s*/;
 const INVESTOR_STAGE_DESCRIPTION = new RegExp("^.{2,30}?" + ONE_LABEL + "\\s*轮(?:的)?(?:投资方|投资人|出资方)\\s*", "i");

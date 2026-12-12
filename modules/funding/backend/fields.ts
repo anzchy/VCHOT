@@ -1,7 +1,7 @@
 // Read only what the report attributes to the round (docs/funding-rules.md).
 import { ENTITY_TAGS, TOPIC_TAGS } from "@aihot/industry/taxonomy";
 import type { FundingWindowRow } from "../contract.ts";
-import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, REGION_NOTE, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
+import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, fundingHeadline, REGION_NOTE, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
 
 type Tier = NonNullable<FundingWindowRow["amountTier"]>;
 type Amount = { text: string; tier: Tier; currency: string; value: string | null };
@@ -31,7 +31,7 @@ const NUMERAL = `0-9.点零〇${DIGITS}十百千万亿数几半壹贰叁肆伍�
 const QUALIFIER = "接近|近乎|超过|将近|约为|约合|近|约|超|逾|过|上|达|突破";
 const AMOUNT_LEVEL = "级(?:别)?";
 const CANDIDATE = new RegExp(String.raw`(?:${QUALIFIER})?\s*[${NUMERAL}]+(?:\s+[\d.点零〇${DIGITS}十百千万亿数几半个多余]+)*\s*(?:${AMOUNT_LEVEL}\s*)?(?:(?:${CURRENCY})(?:\s*人民币)?\s*)?(?:${AMOUNT_LEVEL})?`, "g");
-const MONEY_PHRASE = new RegExp(`^(?<qualifier>${QUALIFIER})?(?<number>[${NUMERAL}]+?)(?<margin>余)?(?<currency>${CURRENCY})?(?<rmb>人民币)?(?<level>${AMOUNT_LEVEL})?$`);
+const MONEY_PHRASE = new RegExp(`^(?<qualifier>${QUALIFIER})?(?<number>[${NUMERAL}]+?)(?<margin>余)?(?<prelevel>${AMOUNT_LEVEL})?(?<currency>${CURRENCY})?(?<rmb>人民币)?(?<level>${AMOUNT_LEVEL})?$`);
 const CHINESE_INTEGER = new RegExp(`^(?!.*[千百][${DIGITS}]$)(?:([${DIGITS}])千)?(?:[零〇]?([${DIGITS}])百)?(?:[零〇]?([${DIGITS}]?十))?(?:[零〇]?([${DIGITS}]))?$`);
 const MULTIPLIER: Readonly<Record<string, bigint>> = { "": 1n, 十: 10n, 百: 100n, 千: 1000n };
 const HAN_DIGIT: Readonly<Record<string, number>> = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
@@ -141,13 +141,14 @@ function parseMoney(text: string): Omit<Amount, "text"> | null {
   if (/[\d零〇一二两三四五六七八九]\s+[\d零〇一二两三四五六七八九]/.test(text)) return null;
   const match = MONEY_PHRASE.exec(normalized(text));
   if (!match?.groups) return null;
-  const { qualifier, margin, number = "", currency, rmb, level } = match.groups;
+  const { qualifier, margin, number = "", currency, rmb, prelevel, level } = match.groups;
+  if (prelevel && level) return null;
   if (rmb && currency && currency !== "元") return null;
   const value = readValue(number, !!(currency || rmb));
   const fuzzy = /^数[十百千]?[万亿]$/.test(number);
   const bareUnit = /^(?:亿|[十百千]?万)$/.test(number);
-  if (value === null && !fuzzy && !(bareUnit && (qualifier || level || currency || rmb))) return null;
-  const tier = fuzzy || level ? "fuzzy" : qualifier || margin ? "approximate" : value === null ? "fuzzy" : "exact";
+  if (value === null && !fuzzy && !(bareUnit && (qualifier || prelevel || level || currency || rmb))) return null;
+  const tier = fuzzy || prelevel || level ? "fuzzy" : qualifier || margin ? "approximate" : value === null ? "fuzzy" : "exact";
   const money = currency ? (CURRENCY_ALIAS[currency] ?? currency) : "人民币";
   return { tier, currency: money, value };
 }
@@ -336,7 +337,7 @@ function roundObjectStatus(tail: string, amountRound: string | undefined, compan
 }
 
 function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, headlineAmountClause: string | undefined, investorObject: InvestorObjectEvidence | undefined, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
-  const headline = amountsIn(title);
+  const headline = amountsIn(fundingHeadline(title));
   const body = amountsIn(summary);
   const totals = body.amounts.filter((amount) => CUMULATIVE.test(body.text.slice(0, amount.index)) && hasAmountBoundary(body.text, amount));
   const namedRound = deal.match(NAMED_ROUND_CUE)?.[0];
@@ -562,9 +563,14 @@ const LIST_OPEN = new RegExp(`^(?:(?:新增|引入)?${INVESTOR_ROLE}|(?:新增|�
 const ADDED_INVESTORS = new RegExp(`^(?:新增|引入)(.+?)(?:作为|担任)${INVESTOR_ROLE}$`);
 const INTRODUCED_ROLE = new RegExp(String.raw`^引入(?:(?:产业|战略)(?:投资者|投资人|投资方)\s*|([^\s,、]*?)投资机构\s+(?=[A-Za-z]))`);
 const ROLE_MODIFIERS = "独家|战略|联合|共同|完成|领衔|联手|持续|继续|超额|再度|再次|连续|同步|积极|均有|全额";
-const ROLE_VERBS = "参与认购|领投|跟投|参投|追投|继投|入股|注资|认购|出资|参与|追加投资|继续追加|加注|牵头(?:投资)?|跟进|加码|入局|加持|投资";
+const ROLE_VERBS = "参与(?:联合|共同)?(?:领投|跟投|投资|出资)|参与认购|领投|跟投|参投|追投|继投|入股|注资|认购|出资|参与|追加投资|继续追加|加注|牵头(?:投资)?|跟进|加码|入局|加持|投资";
 const ROLE_END = new RegExp(`(?:(?:${ROLE_MODIFIERS}))?(?:${ROLE_VERBS})$`);
-const NONAFFIRMATIVE_ROLE = /(?:(?:并|暂)?未(?:再)?|没有|将(?:于[^，,。；;]*|继续)?)\s*$/;
+const NONAFFIRMATIVE_ROLE_WORD = "(?:(?:并|尚|暂)?未(?:能|曾|再)?|没有|不(?:再|曾)?|并不|拟|计划|预计|考虑|有望|将(?:于[^，,。；;]*|继续)?)";
+const NONAFFIRMATIVE_ROLE = new RegExp(NONAFFIRMATIVE_ROLE_WORD + "\\s*$");
+const NONAFFIRMATIVE_INVESTMENT = new RegExp(NONAFFIRMATIVE_ROLE_WORD + `\\s*(?:(?:${ROLE_MODIFIERS})\\s*)?(?:${ROLE_VERBS})`);
+// A comma continuation can extend names, not introduce a proposed/denied
+// participation or switch the transaction being described.
+const CONTINUATION_CONTEXT = /(?:上|下|前|后|另)(?:一)?轮|第[一二三四五六七八九十0-9]+轮|投资方|投资人|投资者/;
 const ORGANIZATION_KIND = "资本|基金|国投|产投|创投|投资|集团|股份|公司|中心|研究院|实验室|机器人|证券|银行|金融|金控|合伙|控股|产权交易所";
 const BARE_ORGANIZATION_KIND = new RegExp(`^(?:${ORGANIZATION_KIND})$`);
 const SHORT_ORGANIZATIONS = new Set<string>(ENTITY_TAGS);
@@ -573,7 +579,10 @@ const investorKey = (name: string) => normalized(name).toLowerCase().replace(/^[
 
 function genericInvestor(name: string): boolean {
   const bare = name.replace(GENERIC_PREFIX, "");
-  if (GENERIC_NAMES.has(name) || GENERIC_NAMES.has(bare) || ROLE_DESCRIPTION.test(name) || UNSPECIFIED_PARTY.test(name) || /^省市区(?:[一二三四五六七八九0-9]级)?基金$/.test(bare)) return true;
+  if (GENERIC_NAMES.has(name) || GENERIC_NAMES.has(bare) || ROLE_DESCRIPTION.test(name.replace(/(?:也|均|亦)$/, ""))
+    || /^(?:[一二两三四五六七八九十百千数多几]+|\d+)\s*[家名位]/.test(bare)
+    || /^(?:风险(?:投资)?|人民币|美元|政府资金)$/.test(bare)
+    || UNSPECIFIED_PARTY.test(name) || /^省市区(?:[一二三四五六七八九0-9]级)?基金$/.test(bare)) return true;
   const regionalGroup = /^(.+?)等(?:地|地方)?国(?:资|企)(?:平台|基金)?$/.exec(name);
   if (regionalGroup && REGION_NOTE.test(regionalGroup[1]!)) return true;
   if (REGION_NOTE.test(name) || REGION_NOTE.test(name.replace(REGIONAL_SUFFIX, ""))) return true;
@@ -594,7 +603,9 @@ const NAME_CHAR = String.raw`[\p{L}\p{N} .·&'-]`;
 const NAME_NOTE = String.raw`(?:（${NAME_CHAR}{1,32}）|\(${NAME_CHAR}{1,32}\))`;
 const NAME_TOKEN = String.raw`[\p{L}\p{N}](?:${NAME_CHAR}|${NAME_NOTE})*?`;
 // An enumerator is consumed only when its whole grammatical ending is known.
-const LIST_TAIL = String.raw`等(?:(?:(?:多|数|几|[0-9]{1,3}|[一二两三四五六七八九十])家)?(?:(?:知名|一线)?(?:机构|投资机构|投资人)|投资方|现有方|战略方|战略资本|产投方|产业方|产业资本|国资|多方|(?:新老|既有|现有|老|新|原)?股东))?`;
+const LIST_QUALIFIER = "(?:(?:国内|中国|境内|境外|海外|国际|全球|多地|知名|著名|一线)\\s*)";
+const LIST_COUNT = "(?:多|数|几|[0-9]{1,3}|[一二两三四五六七八九十百]{1,4})(?:余|多)?";
+const LIST_TAIL = String.raw`等(?:(?:${LIST_COUNT}家)?(?:${LIST_QUALIFIER}{0,3}(?:机构|投资机构|投资人|投资者)|${LIST_QUALIFIER}{1,3}基金|投资方|现有方|战略方|战略资本|产投方|产业方|产业资本|国资|多方|(?:新老|既有|现有|老|新|原)?股东))?`;
 const INVESTOR_NAME = new RegExp(String.raw`^(?:(?:${DESCRIPTORS.join("|")})\s*)?(?<quote>["“「]?)(?<name>${NAME_TOKEN})(?<close>["”」]?)\s*(?:${LIST_TAIL})?(?:${ATTRIBUTED_ROLE.source})?$`, "u");
 const QUOTE_END: Readonly<Record<string, string>> = { "": "", '"': '"', "“": "”", "「": "」" };
 const NARRATION = /融资|[ABCD]轮|\d+(?:万|亿)|估值|资金|用于|领投|跟投|参投|加注|出资|入股|注资|表示|称其|创办|成立|孵化|发起|完成|官宣|宣布|对外|专精特新|作为|担任|财务顾问|等(?:[0-9]+|[多几数一二两三四五六七八九十])家|管理[）)]|旗下|管理的|子公司|孙公司|将继续|拟|计划|有望|考虑|准备|预计|正在|将要|携手|牵头|未披露/;
@@ -637,13 +648,29 @@ function investorChunks(text: string, separator: RegExp) {
 
 function investorName(raw: string, grammar = INVESTOR_NAME): string | null {
   if (raw.length > 96 || UNKNOWN_INVESTOR.test(raw)) return null;
+  // A disclosed execution vehicle is not part of the investor's name. Pending
+  // notes stay intact so their tentative action cannot become an affirmation.
+  const vehicle = new RegExp(`[（(]通过(?:其)?母公司[^()（）]{1,40}(?:${ROLE_VERBS})[）)]$`).exec(raw);
+  if (vehicle && NONAFFIRMATIVE_INVESTMENT.test(vehicle[0])) return null;
+  raw = (vehicle ? raw.slice(0, vehicle.index) : raw)
+    .replace(/^(?:深耕|专注|聚焦)(?:于)?[^，,。；;]{2,24}的\s*/, "");
+  // A role before a name is outside that name. Quoted spellings and complete
+  // legal identities do not lose the same words when they are part of it.
+  if (!/^["“「]/.test(raw) && !/(?:股份有限公司|有限责任公司|有限公司)$/.test(raw)) {
+    raw = raw.replace(/^(?:战略|产业|财务)(?:投资方|投资者|投资机构)\s*/, "");
+  }
+  for (const amount of raw.matchAll(CANDIDATE)) {
+    if (amount.index + amount[0].length === raw.length && parseMoney(amount[0])
+      && ORGANIZATION_END.test(raw.slice(0, amount.index).trimEnd())) raw = raw.slice(0, amount.index).trimEnd();
+  }
   const parts = grammar.exec(raw.trim())?.groups;
   if (!parts || QUOTE_END[parts.quote!] !== parts.close) return null;
   const fullName = parts.name!;
   const person = FOUNDER_PERSON.exec(fullName)?.[1];
   const name = person && !ORGANIZATION_END.test(person) && !SHORT_ORGANIZATIONS.has(person) ? person : fullName;
   if (name.length < 2 || name.length > 64 || /\s$/.test(name) || /(?<!\p{L}):|:(?!\p{L})/u.test(name)) return null;
-  if (NARRATION.test(name) || INVALID_NAME_START.test(name) || INVALID_NAME_END.test(name) || genericInvestor(name)) return null;
+  if (NARRATION.test(name.replace(/资本$/, "")) || INVALID_NAME_START.test(name) || INVALID_NAME_END.test(name) || genericInvestor(name)) return null;
+  if (new RegExp(`^(?:${ROLE_VERBS})$`).test(name)) return null;
   return name;
 }
 
@@ -671,6 +698,10 @@ function internalNameJoin(left: string | null, join: string, right: string, gram
   const head = (right.split(/[和及]/, 1)[0] || right).replace(TRAILING_NAME_NOTE, "").trim();
   const stem = head.replace(ORGANIZATION_SUFFIXES, "");
   if (SHORT_ORGANIZATIONS.has(head) || (left && REGIONAL_VENTURE_SHORT_NAME.test(head))) return false;
+  // A regional fund can coordinate two policy areas under a single final
+  // organization head. A complete institution on the left still starts a list.
+  const regional = left && [...left].some((_, index) => REGION_NOTE.test(left.slice(0, index + 1)));
+  if (regional && !ORGANIZATION_END.test(left) && /(?:产业|投资|发展)基金$/.test(right)) return true;
   if (stem.length === 1) return true;
   if (!NAME_INTERNAL_JOINS.has(join + right[0])) return false;
   const separateNames = left && !BARE_ORGANIZATION_KIND.test(left) && investorName(head, grammar)
@@ -689,7 +720,7 @@ function* organizations(candidate: string, grammar = INVESTOR_NAME): Generator<s
     const weakJoin = join[0] === "和" || join[0] === "及";
     if (!left || !right || (!weakJoin && BARE_ORGANIZATION_KIND.test(right))) continue;
     const first = investorName(left, grammar);
-    if (weakJoin && internalNameJoin(first, join[0], right, grammar)) continue;
+    if ((weakJoin || join[0] === "与") && internalNameJoin(first, join[0], right, grammar)) continue;
     if (!(first ? weakJoin || strongName(first) : excludedParty(left))) continue;
     const rest = [...organizations(right, grammar)];
     if (!(rest.length ? weakJoin || rest.every(strongName) : excludedParty(right))) continue;
@@ -721,12 +752,22 @@ function* investorList(list: string, grammar = INVESTOR_NAME) {
   for (const token of investorChunks(list, /、/)) yield* organizations(token, grammar);
 }
 
+function withoutListPredicate(list: string) {
+  const role = ROLE_END.exec(list);
+  if (!role) return list;
+  const names = list.slice(0, role.index).trimEnd();
+  // 投资 is also an institutional suffix. Only the unambiguous participation
+  // predicate can remove that suffix after an explicit name-list opener.
+  return !role[0].endsWith("投资") || role[0] === "参与投资"
+    ? names : list;
+}
+
 function* clauseInvestors(text: string, company: string) {
   const clause = text.slice(INVESTOR_CONTEXT.exec(text)![0].length).trim();
   if (/^(?:拟|计划|预计|考虑|有望|将)/.test(clause)) return;
   const opener = LIST_OPEN.exec(clause);
   if (opener) {
-    yield* investorList(clause.slice(opener[0].length));
+    yield* investorList(withoutListPredicate(clause.slice(opener[0].length)));
     return;
   }
   const added = ADDED_INVESTORS.exec(clause);
@@ -742,7 +783,7 @@ function* clauseInvestors(text: string, company: string) {
   const companies = [company, "公司", "该公司"];
   const subject = companies.find((name) => clause.startsWith(name) && /^获(?:得)?/.test(clause.slice(name.length)));
   const body = subject ? clause.slice(subject.length) : clause;
-  const intro = /^(?:已\s*)?(?:由|获得|获)\s*/.exec(body);
+  const intro = /^(?:(?:同时|并且|并)\s*)?(?:已\s*)?(?:由|获得|获)\s*/.exec(body);
   const namesAndRoles = intro ? body.slice(intro[0].length) : body;
   const pending: string[] = [];
   const chunks = investorChunks(namesAndRoles, /、/);
@@ -783,11 +824,20 @@ function* readInvestors(summary: string, company: string, roundKey: string, mult
   let earlierRound = false;
   for (const sentence of investorChunks(summary, /[。；;]/).slice(0, 2)) {
     let lookingBack = false;
+    let continuingList = false;
     for (const raw of investorChunks(sentence, /[，,]/)) {
       const clause = raw.trim();
       if (/^(?:本轮|本次)/.test(clause)) lookingBack = false;
       if (/此前|上一轮|前一轮|曾获|曾参与|之前|上轮|前轮/.test(clause)) lookingBack = true;
-      if (lookingBack) continue;
+      if (lookingBack) { continuingList = false; continue; }
+      const continuation = continuingList && /^(?:以及|和|及)\s*/.exec(clause);
+      if (continuation) {
+        const names = clause.slice(continuation[0].length);
+        if (CONTINUATION_CONTEXT.test(names) || NAMED_STAGE.test(names) || NONAFFIRMATIVE_INVESTMENT.test(names)) continuingList = false;
+        else yield* investorList(withoutListPredicate(names));
+        continue;
+      }
+      continuingList = false;
       const { stage, latest } = roundDisclosure(clause);
       const namedStage = stage ?? (multi ? datedInvestorRound(clause) ?? fundingTopic(clause, company)?.stage : undefined);
       const prefixForRound = lastRoundPrefix(clause, roundKey);
@@ -797,7 +847,11 @@ function* readInvestors(summary: string, company: string, roundKey: string, mult
       const latestInvestor = !earlierRound
         ? /^(?:其中[：:]?)?最新(?=(?:产业)?投资方(?:为|包括)|由|获|引入)/.exec(clause)?.[0] : undefined;
       const prefix = multi || stage ? latestInvestor ?? prefixForRound : "";
-      if (prefix !== undefined) yield* clauseInvestors(clause.slice(prefix.length).trim().replace(/^[:：]\s*/, ""), company);
+      if (prefix !== undefined) {
+        const owned = clause.slice(prefix.length).trim().replace(/^[:：]\s*/, "");
+        continuingList = LIST_OPEN.test(owned.slice(INVESTOR_CONTEXT.exec(owned)![0].length));
+        yield* clauseInvestors(owned, company);
+      }
     }
   }
 }

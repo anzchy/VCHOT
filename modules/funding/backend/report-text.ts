@@ -25,3 +25,9 @@ const PUBLICATION_ACTION = /\s*:?\s*(?:(?:已(?:经)?|正式|近日)\s*)*(?:公�
 export const PUBLICATION_ACTION_TAIL = new RegExp(PUBLICATION_ACTION.source + "\\s*:?\\s*$");
 export const COMPLETED_ACTION_TAIL = new RegExp(PUBLICATION_ACTION.source
   + "\\s*:?\\s*(?:(?:其|该公司|该企业)\\s*(?:(?:已(?:经)?|正式|成功|顺利)\\s*)*)?\\s*$|\\s*:\\s*$");
+
+/** Parse a projection only; the publication headline and field spellings stay unchanged. */
+export function fundingHeadline(text: string) {
+  return text.replace(/^(?:\s*【(?:首发|独家|快讯|重磅|最新|突发)】\s*)+/, "")
+    .replace(/^(?:融资|投融资|创业融资|融资(?:快讯|动态|速递|观察|消息)|投融资(?:快讯|动态|观察))\s*[|｜丨]\s*/, "");
+}
