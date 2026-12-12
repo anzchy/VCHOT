@@ -1,3 +1,7 @@
+import http from "node:http";
+import { config } from "@aihot/backend/config";
+import { collectSource } from "@aihot/backend/sources/collect";
+import { loadPool } from "@aihot/backend/publication/pool";
 import { pollFor } from "./poll.ts";
 // The judging and writing steps (editorial/analyze.ts): the prefilter decides relevance, two scores
 // against the source's threshold (its tier's, raised by its class) decide 精选, selected and near-selected items are written by the content
@@ -27,7 +31,8 @@ const CLASSED_SOURCE = `test-analyze-classed-${T}`;
 
 interface Req { step: AnalysisStep; marker: string; user: string }
 const requests: Req[] = [];
-const MARKERS = ["CLEAR", "RESCUE", "LOW", "OFFTOPIC", "ALLIN", "BARE", "VAGUE", "THIN", "SENSITIVE", "推文", "WORDY", "REFUSAL", "RENUMBER", "UNMENDED", "ECOSYS", "BAD_STRUCT"];
+let excludeFailure = true;
+const MARKERS = ["OLD_EXCLUDE", "FAIL_EXCLUDE","CLEAR", "RESCUE", "LOW", "OFFTOPIC", "ALLIN", "BARE", "VAGUE", "THIN", "SENSITIVE", "推文", "WORDY", "REFUSAL", "RENUMBER", "UNMENDED", "ECOSYS", "BAD_STRUCT"];
 // The scores sit a few points around the pack's T1 threshold and understand floor, so each case means
 // the same after a site recalibrates them: selected when the two add up to 2 × T1, written like a
 // selected item when they add up to more than 2 × FLOOR, translated otherwise.
@@ -76,6 +81,7 @@ const provider = await stub(async (_hit, req) => {
     return answer({ itemType: "funding_round", authorRole: "principal", tags: ["融资", "大模型", "具身智能", "不存在的标签"], editorialJudgment: `理由 ${marker}`, titleZh: `理解标题 ${marker}`, summaryZh: `理解摘要 ${marker}。第二句补充一个关键数字。` });
   }
   if (step === "structure") {
+    if (marker === "FAIL_EXCLUDE" && excludeFailure) return new Reply(400, { error: { message: "fixture model refusal" } });
     if (marker === "BAD_STRUCT") return answer("invalid output");
     return answer({ category: "funding", tags: ["融资", "大模型"], subjects: ["anthropic", "unknown-co"], scope: "single", fact: { title: `事实 ${marker}`, subject: "某公司", action: "发布", object: "模型", occurredAt: null, evidence: "a lab released a model", conditions: [] } });
   }
@@ -591,4 +597,46 @@ test("a failed analysis commit rolls back its judgement and receipt completion; 
   assert.ok(completed.every(r => r.status === "completed"));
   assert.deepEqual({ ...(await sql`SELECT selected, selection_candidate FROM publications WHERE article_id=${articleId}`)[0] },
     { selected: false, selection_candidate: true }, "saved analysis nominates a candidate while news identity is pending");
+});
+
+
+test("EXCLUDE_MP-only collection recovers old blocked material and withholds model failures from /all until retry", async () => {
+  // Last test: file-isolated database and no other tier can mask this acceptance case.
+  await sql`TRUNCATE sources CASCADE`;
+  process.env.PUBLISH_ALL = "true";
+  const at = new Date(Date.now() - 60_000);
+  const feed = http.createServer((_req, res) => {
+    res.setHeader("content-type", "application/rss+xml");
+    res.end(`<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Isolated source</title>${["OLD_EXCLUDE", "FAIL_EXCLUDE"].map(marker => `<item><title>${marker} ${T}</title><link>https://example.com/${T}/${marker}</link><pubDate>${at.toUTCString()}</pubDate><content:encoded><![CDATA[<p>${marker} ${LONG}</p>]]></content:encoded></item>`).join("")}</channel></rss>`);
+  });
+  await new Promise<void>(resolve => feed.listen(0, "127.0.0.1", resolve));
+  config.allowPrivateNetworkFetch = true;
+  try {
+    const feedUrl = `http://127.0.0.1:${(feed.address() as { port: number }).port}/feed.xml`;
+    await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, config, cursor, next_fetch_at)
+      VALUES (${SOURCE}, 'Only excluded source', 'rss', 'EXCLUDE_MP', 'editorial', ${sql.json({ feedUrl })}, ${sql.json({ initializedAt: at.toISOString() })}, '2100-01-01')`;
+    assert.equal((await collectSource(SOURCE)).created, 2);
+    assert.deepEqual((await sql`SELECT DISTINCT tier FROM sources`).map(r => r.tier), ["EXCLUDE_MP"]);
+    const rows = await sql`SELECT id, title, url FROM articles ORDER BY title`;
+    const old = rows.find(r => r.title.includes("OLD_EXCLUDE"))!;
+    const failed = rows.find(r => r.title.includes("FAIL_EXCLUDE"))!;
+    await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, title_zh, summary_zh) VALUES (${old.id}, 0, 'rule', 'block', '', '')`;
+    await sql`UPDATE articles SET processing_state = 'blocked' WHERE id = ${old.id}`;
+    assert.equal((await processArticle(old.id)).state, "pass");
+    await processArticle(failed.id);
+    const pool = () => loadPool({ channel: "news", category: null, tag: null, q: "" });
+    assert.deepEqual((await pool()).items.map(i => i.id), [old.id]);
+    const [diagnostic] = await sql`SELECT title, url, processing_error FROM articles WHERE id = ${failed.id}`;
+    assert.equal(diagnostic!.title, failed.title);
+    assert.equal(diagnostic!.url, failed.url);
+    assert.match(diagnostic!.processing_error, /fixture model refusal/);
+    excludeFailure = false;
+    assert.equal((await processArticle(failed.id, { attemptTag: "exclude-recovery" })).state, "pass");
+    assert.deepEqual((await pool()).items.map(i => i.id).sort(), rows.map(r => r.id).sort());
+    assert.ok(!calls("OLD_EXCLUDE").includes("prefilter"));
+    assert.ok(!calls("OLD_EXCLUDE").includes("score"));
+  } finally {
+    delete process.env.PUBLISH_ALL;
+    await new Promise<void>(resolve => feed.close(() => resolve()));
+  }
 });
