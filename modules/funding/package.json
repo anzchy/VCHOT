@@ -9,7 +9,8 @@
   },
   "scripts": {
     "rebuild": "node --env-file-if-exists=../../.env scripts/rebuild.ts",
-    "date-review": "node --env-file-if-exists=../../.env scripts/date-review.ts"
+    "date-review": "node --env-file-if-exists=../../.env scripts/date-review.ts",
+    "identity-candidates": "node --env-file-if-exists=../../.env scripts/identity-candidates.ts"
   },
   "dependencies": {
     "@aihot/api": "*",

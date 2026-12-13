@@ -19,7 +19,8 @@ function confirmedAnchors(rounds: readonly ConfirmedRound[]) {
   const anchors = new Map<string, ReturnType<typeof companyAnchor>>();
   for (const round of rounds) {
     if (round.companyKey !== round.main.article_id) continue;
-    const candidate = companyAnchor(round.company, round.main.summary ?? "");
+    // Every name the round's members give its issuer (issue #70), not only the main report's.
+    const candidate = { names: new Set(round.identity.names), legal: round.identity.legal };
     // An ambiguous round also has its own key, but already matches existing anchors.
     if (matchingCompanyKeys(anchors, candidate).length === 0) anchors.set(round.companyKey, candidate);
   }

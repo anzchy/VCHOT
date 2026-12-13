@@ -96,8 +96,8 @@ const DEAL_DETAIL = /^\s*(?:(?:该|本|此|这)(?:轮|笔|次)|(?:所募|募集)
  * unreadable rather than coarser. `disclosed` dates an announcement (宣布, 官宣, 披露, 公布) and outranks
  * `completed`, which dates the deal and may well precede its first disclosure.
  */
-export function statedFinancingDate(title: string, summary: string, roundKey: string, company: string): Stated | null {
-  const names = companyAnchor(company, summary).names;
+export function statedFinancingDate(title: string, summary: string, roundKey: string, company: string, aliases: Iterable<string> = []): Stated | null {
+  const names = new Set([...companyAnchor(company, summary).names, ...aliases]);
   const keyOf = (text: string) => text.toLowerCase().replace(/\s+/g, "");
   const isCompany = (subject: string) => [...companyAnchor(subject, "").names].some((name) => names.has(name));
   const opensWithCompany = (clause: string) => [...names].some((name) => keyOf(clause).startsWith(name));
@@ -174,7 +174,7 @@ export function effectiveReport(report: ReviewedReport): FundingReport | null {
  * announcement in its own words (a completion date alone is not one), an operator's hold or earlier evidence, or a
  * verdict the report has since been revised away from.
  */
-export function reportConflicts(report: ReviewedReport, roundKey: string, company: string): FundingDateConflict[] {
+export function reportConflicts(report: ReviewedReport, roundKey: string, company: string, aliases: Iterable<string> = []): FundingDateConflict[] {
   const { review } = report;
   if (review && !review.stale && review.verdict !== "pending") return [];
   const sourceDay = beijingDate(report.published_at);
@@ -186,7 +186,7 @@ export function reportConflicts(report: ReviewedReport, roundKey: string, compan
       ? { reason: "evidence_earlier", articleId: report.article_id, on, precision: precisionOf(on), url: review.evidence_url }
       : { reason: "operator", articleId: report.article_id });
   }
-  const stated = statedFinancingDate(report.title, report.summary ?? "", roundKey, company);
+  const stated = statedFinancingDate(report.title, report.summary ?? "", roundKey, company, aliases);
   if (stated?.kind === "disclosed" && lastDay(stated.on) < addDays(sourceDay, -SAME_NEWS_DAYS)) {
     conflicts.push({ reason: "stated_earlier", articleId: report.article_id, on: stated.on, precision: stated.precision });
   }
@@ -196,6 +196,8 @@ export function reportConflicts(report: ReviewedReport, roundKey: string, compan
 interface DatedRound {
   companyKey: string;
   company: string;
+  /** Every name the members give the issuer (issue #70): a member's own date counts under any of them. */
+  identity: { names: readonly string[] };
   mergeKey: string;
   day: string;
   main: FundingReport;
@@ -209,7 +211,7 @@ interface DatedRound {
  */
 export function roundDates(round: DatedRound, rounds: readonly DatedRound[], reviewed: ReadonlyMap<string, ReviewedReport>): { status: "current" | "pending"; dates: FundingDates; evidence: FundingReport[] } {
   const source = reviewed.get(round.main.article_id)!;
-  const conflicts = round.members.flatMap((member) => reportConflicts(reviewed.get(member.article_id)!, round.mergeKey, round.company));
+  const conflicts = round.members.flatMap((member) => reportConflicts(reviewed.get(member.article_id)!, round.mergeKey, round.company, round.identity.names));
   const earlier = round.mergeKey === "未标注" ? undefined
     : rounds.find((other) => other !== round && other.companyKey === round.companyKey && other.mergeKey === round.mergeKey
       && lastDay(other.day) < addDays(round.day, -REPRINT_DAYS));
@@ -220,7 +222,7 @@ export function roundDates(round: DatedRound, rounds: readonly DatedRound[], rev
     evidence.push(earlier.main);
   }
   const stated = round.members
-    .map((member) => ({ member, date: statedFinancingDate(member.title, member.summary ?? "", round.mergeKey, round.company) }))
+    .map((member) => ({ member, date: statedFinancingDate(member.title, member.summary ?? "", round.mergeKey, round.company, round.identity.names) }))
     .filter(({ date }) => date)
     .sort((a, b) => (a.date!.on < b.date!.on ? -1 : a.date!.on > b.date!.on ? 1 : 0))[0];
   const corrected = mainReview === "corrected" && round.main.date_only && round.main.published_at.getTime() !== source.published_at.getTime();

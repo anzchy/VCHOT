@@ -28,6 +28,38 @@ interface Round {
   members: FundingReport[];
   fields: FundingFields;
   objectInvestorFallbacks: Set<string>;
+  identity: RoundIdentity;
+}
+
+/**
+ * Who a round's issuer is and why each member belongs to it (issue #70), all keyed by report ids rather than row ids.
+ * `names` are every compared name its members give the issuer; `legal` is the anchor's complete legal name, if any.
+ */
+export interface RoundIdentity {
+  names: string[];
+  legal: string | null;
+  aliases: Array<{ name: string; articleId: string; basis: "title" | "summary_declaration" | "summary_subject" }>;
+  /** `anchor`: the report that first named this company; `name`: joined because it shares `name` with the anchor. */
+  members: Array<{ articleId: string; company: string; basis: "anchor" | "name"; name: string | null }>;
+  /** Earlier rows of other issuers that may be this deal under another name: hints for review, never a merge or a deduction. */
+  candidates: SameDealCandidate[];
+}
+
+/**
+ * A possible same deal under two issuers (issue #70), with what it rests on. `name_overlap`: one compared name
+ * contains the other's (深圳某某 and 某某) without the report saying they are one issuer, which already questions the
+ * issuer. `same_amount`: only the round, a specific amount and the timing agree, which ordinary deals also share; an
+ * amount's precision is kept because 「超100亿美元」 is a floor, not a value two deals can be shown to share. The cited
+ * row is named by its primary report, so that a read can check both whole rows, members and cited evidence, and drop
+ * the hint once any of them changes or is withdrawn.
+ */
+export interface SameDealCandidate {
+  basis: "name_overlap" | "same_amount";
+  roundKey: string;
+  dayGap: number;
+  amount: { text: string; precision: string } | null;
+  /** The other row, by its primary report: its amount and publishers may come from any of its members. */
+  other: { articleId: string; company: string; on: string; amount: { text: string; precision: string } | null };
 }
 
 type HeadlineRoundClause = { text: string; key: string; investorObject?: InvestorObjectEvidence };
@@ -1113,10 +1145,15 @@ function cleanCompanyName(candidate: string) {
     .replace(/^[“"「『]|[”"」』]$/g, "").trim();
 }
 
+// 「X将A轮融资扩大至1.4亿欧元」: 将 marks the round as the object of the extension, it is not part of the name.
+const EXTENDED_ROUND = new RegExp(String.raw`^\s*(?:${ROUND_NOUN})?\s*(?:融资)?\s*(?:扩大|扩充|扩展|增加|增至|提高|提升|追加)`, "i");
+
 function readCompany(text: string, evidence: DealEvidence): { name: string | null; several?: boolean; unnamedInvestee?: boolean; tentativeInvestment?: boolean; completedDirectedInvestment?: boolean } {
   const { name: candidate, investee, tentativeInvestment, completedDirectedInvestment } = companyCandidate(text, evidence);
   if (!candidate) return { name: null, unnamedInvestee: investee, tentativeInvestment };
-  const name = cleanCompanyName(candidate);
+  const cleaned = cleanCompanyName(candidate);
+  const at = text.indexOf(cleaned);
+  const name = /[将把]$/.test(cleaned) && at >= 0 && EXTENDED_ROUND.test(text.slice(at + cleaned.length)) ? cleaned.slice(0, -1).trimEnd() : cleaned;
   // Two organisations joined by 、和与 in the subject: a roundup or a co-subject, never guessed.
   if (/[、]|(?<=[一-鿿]{2})[和与及](?=[一-鿿]{2})/.test(name)) return { name: null, several: true };
   if (name.length < 2 || name.length > 30 || UNNAMED_SUBJECT.test(name) || /^(?:完成|获得|公布|宣布|收获|拿下|交割|官宣)$/.test(name) || /融资/.test(name) || hasAmount(name)) return { name: null, unnamedInvestee: investee };
@@ -1202,6 +1239,82 @@ export function matchingCompanyKeys(anchors: ReadonlyMap<string, ReturnType<type
   }).map(([key]) => key);
 }
 
+const SUMMARY_LEAD = /[。；;！!？?\n]/;
+// Two companies, however their names nest: a parent and its subsidiary, related or independent entities, or simply
+// not the same one. It speaks to the alias only in a clause that names both, or speaks of both together.
+const TWO_COMPANIES = new RegExp(DISTINCT_RELATION + "|(?:并非|不是|非)同一|不同的?(?:公司|企业|主体|法人)|母子|母公司|子公司|孙公司|分公司|兄弟公司|关联|控股股东|参股|旗下|独立(?:运营|经营|法人|主体|公司)");
+const BOTH_PARTIES = /双方|二者|两者|两家|彼此/;
+// 「X是其控股子公司」: one name and a word standing for the other.
+const BACK_REFERENCE_TO_OTHER = /其|该公司|该集团|前者|后者/;
+// What the longer name may add to the shorter one: a place, an industry word, a translation. A descriptor, a
+// relative clause, a date or a reporting verb (「AI 公司 X」「专注于…的X」「X于2026-12-04」「X宣布」) means the parser kept
+// more than the name, and such a string is no evidence of a name.
+const NOT_A_NAME = /[的于\d]|宣布|旗下|子公司|孙公司|控股的|孵化|企业|品牌|公司|供应商|厂商|开发商|独角兽|服务商|平台|初创|新锐|明星/;
+const firstAmount = (text: string) => [...nfkc(text).matchAll(AMOUNT)].map(([whole]) => whole.replace(/\s+/g, "")).find(hasAmount) ?? null;
+
+/**
+ * The issuer a report's own summary names for the title's deal (issue #70): the subject of the summary's first sentence
+ * when that sentence reports the same labelled round, with the same amount when both give one, under a name that
+ * contains the title's or is contained in it (「澄音科技」 → 「深圳澄音科技（Lumi AI）」). It is the report's word, not a
+ * guess from the strings: two names with no such lead, two complete legal names, another round, another amount, a
+ * subject the parser left with a descriptor or a date, or a clause that calls the two a parent and subsidiary,
+ * related, independent or different companies link nothing.
+ */
+function summaryIssuer(report: FundingReport, company: string, day: string): string | null {
+  const summary = nfkc(report.summary ?? "");
+  const lead = summary.split(SUMMARY_LEAD, 1)[0]!.trim();
+  if (!lead) return null;
+  const { company: named, reason } = fundingReportSubject({ ...report, title: lead, summary: "" });
+  if (!named || reason) return null;
+  const own = nameKey(company.replace(/[（(][^）)]*[）)]/g, ""));
+  const theirs = nameKey(named.replace(/[（(][^）)]*[）)]/g, ""));
+  if (own === theirs || !(theirs.includes(own) || own.includes(theirs))) return null;
+  // 「双方系母子公司」「X为X控股旗下的关联公司」「X是其控股子公司」 relate these two; 「某基金旗下某基金领投宁波X」 names
+  // only one of them, and its relation is the investor's. The shorter name counts only where it stands outside the longer.
+  const [longer, shorter] = theirs.includes(own) ? [theirs, own] : [own, theirs];
+  const count = (text: string, name: string) => text.split(name).length - 1;
+  if (summary.split(/[，,。；;！!？?\n]/).some((clause) => {
+    const key = nameKey(clause);
+    return TWO_COMPANIES.test(clause) && (BOTH_PARTIES.test(clause) || (count(key, longer) > 0 && count(key, shorter) > count(key, longer))
+      || (BACK_REFERENCE_TO_OTHER.test(clause) && count(key, shorter) > 0));
+  })) return null;
+  if (NOT_A_NAME.test(theirs.includes(own) ? theirs.replace(own, "") : own.replace(theirs, ""))) return null;
+  if (titleLegalName(company) && titleLegalName(named)) return null;
+  const label = readLabel(report.title, "", company, false, day).key;
+  if (label === "未标注" || readLabel(lead, "", named, false, day).key !== label) return null;
+  const [titleAmount, leadAmount] = [firstAmount(report.title), firstAmount(lead)];
+  if (titleAmount && leadAmount && titleAmount !== leadAmount) return null;
+  return named;
+}
+
+/** Up to a day apart: the same news across time zones and overnight, as for a stated announcement (dates.ts). */
+const SAME_DEAL_DAYS = 1;
+const dayGap = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+const amountOf = (fields: FundingFields) => fields.amount && { text: fields.amount.text, precision: fields.amount.tier };
+
+/**
+ * Earlier rows of other issuers that may be the same deal: the same labelled round at most SAME_DEAL_DAYS earlier,
+ * and either overlapping names with no conflicting amounts, or the same specific (not 数千万) amount. Two complete
+ * legal names that differ are two issuers and give no hint.
+ */
+function sameDealCandidates(round: Round, earlier: readonly Round[]): SameDealCandidate[] {
+  if (round.mergeKey === "未标注") return [];
+  const mine = round.fields.amount;
+  return earlier.flatMap((other): SameDealCandidate[] => {
+    const theirs = other.fields.amount;
+    const gap = dayGap(other.day, round.day);
+    if (other.companyKey === round.companyKey || other.mergeKey !== round.mergeKey || gap > SAME_DEAL_DAYS) return [];
+    if (round.identity.legal && other.identity.legal && round.identity.legal !== other.identity.legal) return [];
+    const overlap = round.identity.names.some((a) => other.identity.names.some((b) => a !== b && (a.includes(b) || b.includes(a))));
+    const basis = overlap && !(mine && theirs && mine.text !== theirs.text) ? "name_overlap"
+      : mine && theirs && mine.tier !== "fuzzy" && theirs.tier !== "fuzzy" && mine.value !== null
+        && mine.currency === theirs.currency && mine.value === theirs.value ? "same_amount" : null;
+    if (!basis) return [];
+    return [{ basis, roundKey: round.mergeKey, dayGap: gap, amount: amountOf(round.fields), other: {
+      articleId: other.main.article_id, company: other.company, on: other.day, amount: amountOf(other.fields) } }];
+  });
+}
+
 export function mergeFundingReports(input: readonly FundingReport[]): { rounds: Round[]; skipped: Skipped } {
   const rounds: Round[] = [];
   const skipped: Skipped = {};
@@ -1211,10 +1324,21 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     if (reason) skipped[reason] = (skipped[reason] ?? 0) + 1;
     if (reason || !company) continue;
     const candidate = companyAnchor(company, report.summary ?? "");
+    const titled = new Set(namesOf(company, ""));
+    const aliases: RoundIdentity["aliases"] = [...candidate.names].map((name) =>
+      ({ name, articleId: report.article_id, basis: titled.has(name) ? "title" : "summary_declaration" }));
+    const issuer = summaryIssuer(report, company, day);
+    for (const name of issuer ? namesOf(issuer, "") : []) {
+      if (candidate.names.has(name)) continue;
+      candidate.names.add(name);
+      aliases.push({ name, articleId: report.article_id, basis: "summary_subject" });
+    }
     const matches = matchingCompanyKeys(anchors, candidate);
     // Only the first report's names can attract another report. An ambiguous report stands alone.
     const companyKey = matches.length === 1 ? matches[0]! : report.article_id;
     if (matches.length === 0) anchors.set(companyKey, candidate);
+    const shared = companyKey === report.article_id ? null : [...candidate.names].sort().find((name) => anchors.get(companyKey)!.names.has(name))!;
+    const member = { articleId: report.article_id, company, basis: shared === null ? "anchor" as const : "name" as const, name: shared };
     const roundEvidence = readLabel(report.title, report.summary ?? "", company, false, day);
     const { key: mergeKey, display: roundLabel } = roundEvidence;
     const round = rounds.find((r) => r.companyKey === companyKey && r.mergeKey === mergeKey && day <= addDays(r.day, MERGE_DAYS));
@@ -1224,12 +1348,18 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     const objectInvestorFallbacks = round?.objectInvestorFallbacks ?? new Set<string>();
     const { text, stageText = text } = selectDeal(report.title, report.summary ?? "", day);
     addFundingFields(fields, { ...report, title: stripCurrentDateline(report.title, day) }, stageText, company, roundEvidence, day, round?.day ?? day, hasStageList, objectInvestorFallbacks);
-    if (round) round.members.push(report);
-    else rounds.push({
+    if (round) {
+      round.members.push(report);
+      round.identity.members.push(member);
+      round.identity.aliases.push(...aliases);
+      round.identity.names = [...new Set([...round.identity.names, ...candidate.names])].sort();
+    } else rounds.push({
       companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),
       day, main: report, members: [report], fields, objectInvestorFallbacks,
+      identity: { names: [...candidate.names].sort(), legal: anchors.get(companyKey)?.legal ?? candidate.legal, aliases, members: [member], candidates: [] },
     });
   }
+  for (const [index, round] of rounds.entries()) round.identity.candidates = sameDealCandidates(round, rounds.slice(0, index));
   for (const round of rounds) {
     round.fields.sectors = fundingSectors(round.members, MODEL_BUCKETS);
     round.fields.investors = fundingInvestorNames(round.fields.investors, round.objectInvestorFallbacks);

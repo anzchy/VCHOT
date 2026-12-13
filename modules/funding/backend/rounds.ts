@@ -103,15 +103,15 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
     const counted: string[] = [];
     await tx`DELETE FROM funding_rounds`;
     for (const r of rounds) {
-      const { companyKey, company, mergeKey, roundLabel, filterBucket, day, main, members, fields } = r;
+      const { companyKey, company, mergeKey, roundLabel, filterBucket, day, main, members, fields, identity } = r;
       const { status, dates, evidence } = roundDates(r, rounds, reviewed);
       if (status === "current") counted.push(day);
       const [round] = await tx<{ id: number }[]>`
-        INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary, primary_article_id, company_name, company_key, round_key, round_label, filter_bucket, amount, amount_tier, amount_disclosures, investors, supplemented_on, sectors, date_status, dates)
+        INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary, primary_article_id, company_name, company_key, round_key, round_label, filter_bucket, amount, amount_tier, amount_disclosures, investors, supplemented_on, sectors, date_status, dates, identity)
         VALUES (${day}, ${main.published_at}, ${main.title}, ${main.summary}, ${main.article_id}, ${company}, ${companyKey},
           ${mergeKey}, ${roundLabel}, ${filterBucket}, ${fields.amount?.text ?? null}, ${fields.amount?.tier ?? null},
           ${tx.json(fields.amountConflict ? fields.amountReports : [])}, ${fields.investors}, ${fields.supplementedOn}, ${fields.sectors},
-          ${status}, ${tx.json(dates as never)}) RETURNING id`;
+          ${status}, ${tx.json(dates as never)}, ${tx.json(identity as never)}) RETURNING id`;
       for (const member of members) {
         // The guard compares the source's own precision, not a correction's.
         await tx`INSERT INTO funding_round_articles (round_id, article_id, revision, date_only, composite)
@@ -165,9 +165,9 @@ function windowAdjustments(before: ReadonlyArray<{ day: string; n: number }>, af
  * Round r shows only while every member and every report it cites as earlier evidence is as it was at the rebuild:
  * a withdrawn or revised one hides it until the next rebuild, so its id and date are never served stale.
  */
-export function roundIsCurrent(now: Date) {
-  return sql`NOT EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})
-    AND NOT EXISTS (SELECT 1 FROM funding_round_evidence m WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})`;
+export function roundIsCurrent(now: Date, round = sql`r`) {
+  return sql`NOT EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = ${round}.id AND NOT ${memberIsCurrent(now)})
+    AND NOT EXISTS (SELECT 1 FROM funding_round_evidence m WHERE m.round_id = ${round}.id AND NOT ${memberIsCurrent(now)})`;
 }
 
 // Both member tables and the evidence table stand in for m here. Missing publications fail the same guard.
