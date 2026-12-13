@@ -160,6 +160,11 @@ export function parseFundingAmount(text: string): Omit<Amount, "text"> | null {
 
 type LocatedAmount = Amount & { index: number; end: number };
 
+/** Every amount a text writes, whole (超10亿元, 10亿元人民币), at offsets of its NFKC form. */
+export function fundingAmountSpans(text: string): Array<{ index: number; end: number }> {
+  return amountsIn(text).amounts.map(({ index, end }) => ({ index, end }));
+}
+
 /** Match on NFKC text, keeping an original slice for display even when an unrelated character expands. */
 function amountsIn(raw: string): { text: string; amounts: LocatedAmount[] } {
   const text = raw.normalize("NFKC");
