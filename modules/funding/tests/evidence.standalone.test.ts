@@ -195,10 +195,13 @@ test("a reading must be a whole candidate of the report's own completed deal", (
     round: { text: "Pre-A轮", quote: "Pre-A轮", layer: "zh" } }), [["round", "read", null], ["amount", "read", null]]);
   assert.deepEqual(read("山云科技完成A+轮融资", "", { round: { text: "A轮", quote: "A", layer: "zh" } }), [["round", "insufficient", "值不在引文里"]]);
   assert.deepEqual(read("山云科技完成A+轮融资", "", { round: { text: "A+轮", quote: "A+轮", layer: "zh" } }), [["round", "read", null]]);
-  // A round that is only planned, and a completion the company denies, are not this round.
+  // A round that is only planned is not this round; a completion the company denies is no deal of the rules at all,
+  // and a denied one in a deal the rules do confirm is refused where it stands.
   assert.deepEqual(read("山云科技完成B轮融资，去年营收10亿元，拟启动A轮融资"),
     [["round", "insufficient", "交易是拟议、待定或被否认的"], ["amount", "insufficient", "引文说的是估值、收入、累计、此前或拟定金额"]]);
   assert.deepEqual(read("山云科技否认完成10亿元A轮融资"),
+    [["round", "insufficient", "规则没有确认本篇的交易"], ["amount", "insufficient", "规则没有确认本篇的交易"]]);
+  assert.deepEqual(read("山云科技完成B轮融资", "山云科技否认完成10亿元A轮融资。"),
     [["round", "insufficient", "交易是拟议、待定或被否认的"], ["amount", "insufficient", "交易是拟议、待定或被否认的"]]);
   // A figure the words after it call a valuation is not the amount raised.
   assert.deepEqual(read("山云科技完成B轮融资，10亿元为投后估值。", "", { amount: ten }), [["amount", "insufficient", "引文说的是估值、收入、累计、此前或拟定金额"]]);
