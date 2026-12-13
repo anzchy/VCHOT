@@ -6,6 +6,7 @@ import type { Screen } from "../components/shell/screens";
 import { titled } from "../lib/seo";
 import { Link } from "../lib/link";
 import { localeOf, pagePath, translator, useT } from "../lib/i18n";
+import { FEED, picksInNav } from "../components/shell/nav";
 
 export const handle: Screen = { tab: "featured" };
 
@@ -40,13 +41,13 @@ export default function SearchBusy() {
   }, [wait]);
   const kept = new URLSearchParams();
   for (const [k, v] of new URLSearchParams(search)) if (SEARCH_PARAMS.includes(k)) kept.append(k, v);
-  const base = pagePath(pathname).startsWith("/all") ? "/all" : "/";
+  const base = pagePath(pathname).startsWith("/all") ? "/all" : FEED.to;
   const retry = kept.toString() ? `${base}?${kept}` : base;
   const hasSearch = kept.has("q");
   const button = "press inline-flex h-11 items-center rounded-full px-4 text-ui-label-lg lg:h-9 touch:h-11";
   return (
     <>
-    <PhoneBar back={{ to: base, label: base === "/all" ? t("全部", "All") : t("精选", "Top Picks") }} />
+    <PhoneBar back={{ to: base, label: base === "/all" ? t("全部", "All") : t(FEED.back) }} />
     <div className="mx-auto max-w-sm py-24 text-center">
       {/* It turns while the wait runs and, once trying again is possible, finishes its turn and rests. */}
       <span ref={mark} className="block">
@@ -66,7 +67,7 @@ export default function SearchBusy() {
             <Link to={retry} className={`${button} anim-fade-in bg-accent font-medium text-accent-contrast hover:bg-accent-ink`}>{t("再搜一次", "Search again")}</Link>
           ))}
         <Link to="/all" className={`${button} ${hasSearch ? "border border-line-strong bg-surface text-ink-2 hover:border-ink-4" : "bg-accent font-medium text-accent-contrast hover:bg-accent-ink"}`}>{t("浏览全部动态", `Browse all news`)}</Link>
-        <Link to="/" className={`${button} border border-line-strong bg-surface text-ink-2 hover:border-ink-4`}>{t("回到精选", "Back to Top Picks")}</Link>
+        {picksInNav && <Link to="/" className={`${button} border border-line-strong bg-surface text-ink-2 hover:border-ink-4`}>{t("回到精选", "Back to Top Picks")}</Link>}
       </div>
     </div>
     </>

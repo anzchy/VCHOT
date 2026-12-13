@@ -81,7 +81,7 @@
 | READ-14 | 主题页：主题简介、“N 条动态 · 近 30 天 · 合并自 N 篇报道”、文章列表 | Partial | 代码 | `apps/web/app/routes/topic.tsx`、`packages/backend/src/publication/topics.ts` | 打开 `/topics/funding`，列表有文章链接，各页条目数之和等于“N 条动态”；页头有“融资轮次表 →”，链到 `/daily`。列表与全部动态同一范围（`browsedCondition`），同一事实的几篇报道只列一次、计一次，由读取时选出的代表出面，“合并自 N 篇报道”数合并前的报道；没有动态的主题显示“这个主题暂时还没有动态”，越界页 404。限制：线上未验；本地浏览器验收（#73，虚构数据）通过。 |
 | READ-15 | 融资日报、周报、月报 | Partial | 代码 | `modules/funding/web/daily.tsx` | `/daily`、`/weekly`、`/monthly` 统一为融资表；匿名可读。限制：#28 候选未部署，生产切换门槛未验。 |
 | READ-16 | 融资窗口键与旧存档别名 | Partial | 代码 | `modules/funding/web/daily.tsx` | 带键地址读对应融资窗口；`/daily/archive` 301 到 `/daily`；旧成刊通过历史 JSON／Markdown 兼容。限制：候选未部署。 |
-| READ-17 | 关于页：站点介绍、信源河动画、实时统计 | Partial | 线上 | `apps/web/app/routes/about.tsx` | 打开 `/about`，返回 200。限制：页面仍有“精选”步骤和“精选条数、日报期数”两个恒为 0 的统计，与 ADR-0002 矛盾；动画和统计的显示未验。 |
+| READ-17 | 关于页：站点介绍、信源河动画、实时统计 | Partial | 线上 | `apps/web/app/routes/about.tsx` | 打开 `/about`，返回 200。限制：#35 起本站（`NAV.hidden` 含 `"/"`、`REPORTS.enabled=false`）第 3、4 步改为“标注”“展示”，不再显示精选条数和日报期数，按钮改为“看全部动态”，信源河不再有拦下的束；本地浏览器验收（虚构数据）通过，线上未验。 |
 | READ-18 | 更新日志，带未读红点 | Partial | 线上 | `apps/web/app/routes/changelog.tsx`、`site/changelog.json` | 打开 `/changelog`，有“网站上线”。限制：只有一条 2026-10-01 的公告，正文还写“精选”“每天出一份日报”。 |
 | READ-19 | 反馈表单：内容、邮箱、截图 | Partial | 线上 | `apps/web/app/routes/feedback.tsx`、`apps/api/src/routes/feedback.ts` | 打开 `/feedback`，返回 200；空提交 `POST /api/site/feedback` 返回 400。限制：成功提交会写库，未在线上提交过；`SITE.contactEmail` 为空，没有别的联系方式。 |
 | READ-20 | Agent 接入页：MCP、RSS、API 三个页签，带地址和示例 | Partial | 代码 | `apps/web/app/routes/agent.tsx`、`apps/web/app/features/agent/panels.tsx` | 打开 `/agent` 和 `/agent?tab=rss`，返回 200；RSS 页签推荐的 `/feed.xml` 有条目，API 示例 `/api/v1/items?window=24h&limit=20` 有条目。限制：#34 之后线上未验。 |
@@ -102,10 +102,10 @@
 
 | ID | 能力 | 状态 | 验证 | 在哪 | 怎么确认 |
 |---|---|---|---|---|---|
-| NAV-01 | 桌面侧栏（≥941px）：精选、全部动态、热点榜、融资日报、主题、收藏，另有 Agent 接入、关于、更新日志、反馈 | Partial | 代码 | `apps/web/app/components/shell/nav.ts`、`apps/web/app/components/shell/Sidebar.tsx` | 桌面宽度打开任一页看侧栏。限制：“精选”指向 `/`，而 `/` 又跳到 `/all`，与“全部动态”是同一页；融资日报指向 `/daily`（候选未部署）；`NAV.hidden` 不支持隐藏这两项。 |
-| NAV-02 | 手机底栏：精选、热点、融资日报、我的 | Partial | 代码 | `apps/web/app/components/shell/TabBar.tsx` | 手机宽度打开 `/all` 看底栏。限制：同 NAV-01，“精选”重复入口仍待处理，融资日报候选未部署。 |
-| NAV-03 | 窄桌面（700–940px）左侧 64px 竖条 | Partial | 代码 | `apps/web/app/components/shell/Sidebar.tsx` | 浏览器宽 700–940px 打开任一页。限制：同 NAV-01。 |
-| NAV-04 | 手机顶部“精选 \| 全部”切换条 | Partial | 代码 | `apps/web/app/features/feed/Filters.tsx` | 手机宽度打开 `/all`，点“精选”。限制：两项分别指向 `/` 和 `/all`，而 `/` 又跳到 `/all`，切换没有效果。 |
+| NAV-01 | 桌面侧栏（≥941px）：全部动态、热点榜、融资日报、主题、收藏，另有 Agent 接入、关于、更新日志、反馈 | Partial | 代码 | `apps/web/app/components/shell/nav.ts`、`apps/web/app/components/shell/Sidebar.tsx`、`site/site.ts` | 桌面宽度打开任一页看侧栏，没有“精选”。`site/site.ts` 的 `NAV.hidden` 写了 `"/"`（#35），删掉它侧栏回到有“精选”的样子。限制：线上未验；本地浏览器验收（#35，虚构数据）通过。 |
+| NAV-02 | 手机底栏：全部、热点、融资日报、我的 | Partial | 代码 | `apps/web/app/components/shell/TabBar.tsx`、`apps/web/app/components/shell/nav.ts` | 手机宽度（含 320px）打开 `/all` 看底栏，第一格是“全部”（`/all`），没有“精选”；从文章页、找不到的页面返回都回到 `/all`。限制：线上未验；本地浏览器验收（#35，虚构数据）通过。 |
+| NAV-03 | 窄桌面（700–940px）左侧 64px 竖条 | Partial | 代码 | `apps/web/app/components/shell/Sidebar.tsx` | 浏览器宽 700–940px 打开任一页，竖条是全部、热点、融资日报、我的，没有“精选”，“全部”只出现一次。限制：线上未验；本地浏览器验收（#35，虚构数据）通过。 |
+| NAV-04 | 手机顶部“精选 \| 全部”切换条 | Absent | 代码 | `apps/web/app/features/feed/Filters.tsx` | 手机宽度打开 `/all`，顶栏只有站名、筛选和搜索，没有切换条（`NAV.hidden` 含 `"/"`，#35）。本地浏览器验收（虚构数据）通过。 |
 | NAV-05 | “更多”浮层（桌面）：外观、字体 | Partial | 代码 | `apps/web/app/components/shell/MoreMenu.tsx` | 桌面侧栏底部点“更多”。限制：浏览器操作未验；语言项因无英文版不显示。 |
 | LOCAL-01 | 深浅色与字体偏好，存在浏览器本地（键 `aihot-theme`、`aihot-font`） | Partial | 代码 | `apps/web/app/lib/local-state.ts` | 在“更多”里切换深色，刷新后保持。限制：浏览器操作未验。 |
 | LOCAL-02 | 已读记录，最多 5000 条（键 `aihot-read-items`） | Partial | 代码 | `apps/web/app/features/feed/DayList.tsx`、`apps/web/app/lib/local-state.ts` | 在 `/all` 点开一条再回到列表，标题变灰。限制：浏览器操作未验。“只看未读”开关只在旧首页时间线上，#34 随之删除；读者浏览器里可能还留着键 `aihot-unread-only`，不再读取。 |
@@ -214,10 +214,10 @@
 站点定位是“抓到的都展示，不做价值判断”（[ADR-0002](adr/0002-show-everything-no-value-judgement.md)）。下面这些出口或文案仍按“精选”设计：
 
 1. ~~**订阅出口为空（影响最大）。**~~ #34 已改：RSS、`/api/v1/items`、Agent 和 MCP 默认读全部动态，`/api/v1/selected/*` 删除；本地浏览器验收通过，线上未验。（FEED-01、FEED-04、FEED-06、API-02、API-07）
-2. **导航有死入口。** “精选”与“全部动态”是同一页；融资日报候选已替换空页，尚未部署，手机“精选 | 全部”切换条无效。（NAV-01 到 NAV-04、READ-15）
+2. ~~**导航有死入口。**~~ #35 已改：`NAV.hidden` 写 `"/"` 去掉精选入口和手机切换条，返回与兜底改到 `/all`；本地浏览器验收通过，线上未验。融资日报见 READ-15。（NAV-01 到 NAV-04）
 3. ~~**主题页没有文章。**~~ #73 已改：主题列表、计数和分页读全部动态的范围，同一事实合为一条；本地浏览器验收通过，线上未验。（READ-13、READ-14）
 4. **站点地图和 `llms.txt` 仍在宣传已暂停的功能；条目页不在站点地图里。**（SITE-01、SITE-03）
-5. **文案残留。** 关于页和更新日志仍提到“精选”“日报”“AI 评分”（`llms.txt`、OpenAPI、MCP 工具说明和 Agent 接入页已在 #34 改为全部动态；导航文案归 #35）；公开 API 的条目里，链接键名还是 `links.aihot`（上游遗留，属于公开约定）。（READ-17、READ-18、API-10、MCP-03）
+5. **文案残留。** 更新日志仍提到“精选”“日报”“AI 评分”（历史记录，不改；关于页 #35 已改）（`llms.txt`、OpenAPI、MCP 工具说明和 Agent 接入页已在 #34 改为全部动态；导航文案归 #35）；公开 API 的条目里，链接键名还是 `links.aihot`（上游遗留，属于公开约定）。（READ-17、READ-18、API-10、MCP-03）
 6. **待补内容。** 使用规则和隐私说明的四项仍是“请填写”；没有 `security.txt`；没有联系方式。（READ-21、SITE-05、READ-19）
 
 REST 搜索和 Agent、MCP 搜索原先不一致（`/api/v1/items?q=…` 默认读精选而空，Agent 和 MCP 搜索回退到全部）；#34 起三者都直接搜全部公开动态。

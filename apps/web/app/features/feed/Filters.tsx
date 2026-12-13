@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Form, useNavigation, useSearchParams } from "react-router";
 import { CATEGORY_KEYS, categoryLabel, channelLabel, displayTagIn, type CategoryKey, type ChannelKey } from "@aihot/contracts/taxonomy";
-import { SITE } from "@aihot/site";
+import { SITE, subjectAfter } from "@aihot/site";
 import { IconClose, IconFilter, IconSearch } from "../../components/icons";
 import { Presence } from "../../components/ui/Presence";
 import { PillTabs } from "../../components/ui/Tabs";
 import { ChoiceTick, Sheet, sheetChoice } from "../../components/ui/Sheet";
 import { Wordmark } from "@aihot/site/brand/Logo.tsx";
 import { BarButton, PhoneBar } from "../../components/shell/PhoneBar";
+import { picksInNav } from "../../components/shell/nav";
 import { openSearch } from "../search/SearchOverlay";
 import { feedListPath } from "../../lib/seo";
 import { Link, useNavigate } from "../../lib/link";
@@ -46,8 +47,8 @@ export function CategoryTabs({ base, category, channel = "all", layoutId, classN
 }
 
 /**
- * The phone bar of 精选 and 全部: the brand, the 精选 | 全部 switch (a filter in use carries over), and
- * buttons for the filter sheet and search.
+ * The phone bar of 精选 and 全部: the brand, the 精选 | 全部 switch (a filter in use carries over; a site that
+ * hides 精选 names the list instead), and buttons for the filter sheet and search.
  */
 export function FeedBar({ base, category, channel }: { base: "/" | "/all"; category: CategoryKey | null; channel: ChannelKey }) {
   const [params] = useSearchParams();
@@ -64,7 +65,8 @@ export function FeedBar({ base, category, channel }: { base: "/" | "/all"; categ
             <Wordmark size={17} />
           </Link>
         }
-        center={
+        title={picksInNav ? undefined : t(subjectAfter("全部", "动态"), `All ${SITE.subject} News`)}
+        center={picksInNav && (
           <PillTabs
             size="sm"
             layoutId="feed-scope"
@@ -75,7 +77,7 @@ export function FeedBar({ base, category, channel }: { base: "/" | "/all"; categ
               { key: "all", label: t("全部", "All"), ...scope("/all"), resetScroll: true, prefetchOnPress: true },
             ]}
           />
-        }
+        )}
         actions={
           <>
             <FilterButton base={base} category={category} channel={channel} />

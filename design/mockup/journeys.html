@@ -109,7 +109,7 @@
   <div class="meta"><span class="tag unv">交互未验</span><code>READ-07</code></div>
   
 </li></ol>
-  <div class="outcome">结果：读者在站外决定要不要跟进线索。</div><div class="note">手机版的信息流是单独的布局（步骤 2 的第二张缩略图）；底栏“精选”在 /all 上高亮，是 <code>/all</code> 页面自己把底栏高亮设在“精选”上（首页 <code>/</code> 一律跳到 <code>/all</code>）。</div>
+  <div class="outcome">结果：读者在站外决定要不要跟进线索。</div><div class="note">手机版的信息流是单独的布局（步骤 2 的第二张缩略图）；底栏第一格是“全部”（<code>/all</code>）；本站在 <code>NAV.hidden</code> 写了 <code>"/"</code>，导航里没有“精选”（#35）。</div>
 </section><section class="journey" id="R2">
   <header><h3><span class="jid">R2</span>找某家公司或某个赛道</h3><p>投资人想看某个公司或赛道最近有没有融资。</p></header>
   <ol class="flow" tabindex="0" aria-label="找某家公司或某个赛道：步骤，可左右滚动"><li class="step st-unv">
@@ -187,8 +187,8 @@
 </li></ol>
   <div class="note">收藏只存在本浏览器里，最多 500 条，不会同步到别的设备。页面可打开已在线上验证，点击与存储未验证。</div>
 </section><section class="journey" id="R5">
-  <header><h3><span class="jid">R5</span>打开融资日报或精选</h3><p>读者点侧栏或底栏里的“融资日报”和“精选”。</p></header>
-  <ol class="flow" tabindex="0" aria-label="打开融资日报或精选：步骤，可左右滚动"><li class="step st-paused">
+  <header><h3><span class="jid">R5</span>打开融资日报或全部动态</h3><p>读者点侧栏或底栏里的“融资日报”和“全部”。</p></header>
+  <ol class="flow" tabindex="0" aria-label="打开融资日报或全部动态：步骤，可左右滚动"><li class="step st-paused">
   <div class="n">1</div>
   <h4>点“融资日报”</h4>
   <div class="route">/daily</div>
@@ -196,16 +196,16 @@
   <p>融资日报显示最近有确认轮次或传闻的一天；切到周、月查看同一张表。候选未部署，切换仍须 #27 证据。</p>
   <div class="meta"><span class="tag paused">已暂停</span><code>READ-15</code> <code>NAV-01</code></div>
   
-</li><li class="step st-dead">
+</li><li class="step st-unv">
   <div class="n">2</div>
-  <h4>点“精选”</h4>
-  <div class="route">/ → /all</div>
+  <h4>点“全部”</h4>
+  <div class="route">/all</div>
   
-  <p>回到全部动态：“精选”与“全部动态”是同一页；手机顶部“精选｜全部”切换条无效果。</p>
-  <div class="meta"><span class="tag dead">断路</span><code>NAV-01</code> <code>NAV-04</code></div>
+  <p>侧栏、窄侧栏和手机底栏都没有“精选”（#35）；手机底栏第一格就是全部动态，顶部没有“精选｜全部”切换条。从文章页或找不到的页面返回也回到这里。本地浏览器验收通过，线上未验。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>NAV-01</code> <code>NAV-02</code> <code>NAV-03</code></div>
   
 </li></ol>
-  <div class="outcome">融资入口提供按披露日的窗口；精选重复入口仍待处理。</div><div class="note">正式切换前核对生产已应用代和缓存清理。</div>
+  <div class="outcome">融资入口提供按披露日的窗口；精选入口已去掉，列表入口只有全部动态。</div><div class="note">正式切换前核对生产已应用代和缓存清理。</div>
 </section><section class="journey" id="R6">
   <header><h3><span class="jid">R6</span>在手机上改外观、提反馈</h3><p>读者在手机上调整显示，或告诉站长一个问题。</p></header>
   <ol class="flow" tabindex="0" aria-label="在手机上改外观、提反馈：步骤，可左右滚动"><li class="step st-unv">

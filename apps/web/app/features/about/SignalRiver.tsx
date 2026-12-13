@@ -66,12 +66,13 @@ interface Layout {
   paper: { x: number; y: number; w: number; h: number };
 }
 
-function layout(w: number, h: number, sources: RiverSource[]): Layout {
+/** `gated`: the 精选 gate lets a few bundles through; without it (a site that selects nothing) every bundle passes. */
+function layout(w: number, h: number, sources: RiverSource[], gated: boolean): Layout {
   const rand = seededRandom(20260928 + sources.length);
   const n = Math.max(40, Math.min(160, Math.round(w / 7.5)));
   const B = w >= 900 ? 9 : w >= 560 ? 7 : 5;
   const K = B >= 9 ? 3 : 2;
-  const kept = new Set(Array.from({ length: K }, (_, k) => Math.round(((k + 0.5) * B) / K - 0.5)));
+  const kept = new Set(gated ? Array.from({ length: K }, (_, k) => Math.round(((k + 0.5) * B) / K - 0.5)) : Array.from({ length: B }, (_, k) => k));
   const pad = Math.max(14, h * 0.07);
   const x1 = w * STAGES[1];
   const x2 = w * STAGES[2];
@@ -247,12 +248,15 @@ export function SignalRiver({
   sources,
   focus,
   onArrive,
+  gate = true,
   className = "",
   children,
 }: {
   sources: RiverSource[];
   focus: number | null;
   onArrive?: () => void;
+  /** The 精选 gate (layout): false where the site selects nothing and shows every bundle. */
+  gate?: boolean;
   className?: string;
   children?: ReactNode;
 }) {
@@ -308,7 +312,7 @@ export function SignalRiver({
         c.width = Math.round(w * dpr);
         c.height = Math.round(h * dpr);
       }
-      L = layout(w, h, sources);
+      L = layout(w, h, sources, gate);
       passing = L.strands.flatMap((s, i) => (s.pass ? [i] : []));
       pulses = [];
       lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -489,6 +493,7 @@ export function SignalRiver({
       } else {
         hover = { s: null, bundle: s.bundle, paper: false };
         if (x < L.gate) place(x, y, t("同一件事", "One story"), t(`${b.n} 个来源的报道合成一条`, `Reports from ${b.n} ${b.n === 1 ? "source" : "sources"}, grouped into one`));
+        else if (!gate) place(x, y, t("按时间展示", "Shown by time"), t("抓到的都展示，不做取舍", "Everything collected is shown"));
         else if (b.kept) place(x, y, t("进了精选", "Made Top Picks"), t("有信息量，分数也够", "Substantive and scores high enough"));
         else place(x, y, t("没进精选", "Didn't make Top Picks"), t("信息不够、重复或只是营销", "Too thin, a repeat or just marketing"));
       }
@@ -532,7 +537,7 @@ export function SignalRiver({
       untrack();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [sources, t]);
+  }, [sources, t, gate]);
 
   return (
     <div ref={wrapRef} className={`relative ${className}`}>
