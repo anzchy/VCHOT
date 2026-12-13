@@ -34,21 +34,23 @@ import { parseFundingAmount } from "../modules/funding/backend/fields.ts";
 const DIR = path.join(import.meta.dirname, "..", "tests", "fixtures", "funding");
 // Independent sets for #27 are not read here, whatever is asked for.
 const SETS = ["labels", "holdout-r2"] as const;
-type SetName = typeof SETS[number];
+export type SetName = typeof SETS[number];
 // The site's monthly model budget the receipts' circuit breaker enforces (元).
-const MONTHLY_BUDGET = 100;
+export const MONTHLY_BUDGET = 100;
 
 interface Gold { kind: string; amount?: string | null; investors?: string[] }
 interface Sample { report: LayeredReport; gold: Gold }
-interface ArchiveItem { id: string; versions?: Partial<Record<EvidenceLayer, { revision?: unknown; textHash?: unknown }>>; output: unknown; usage?: { input?: number; output?: number }; ms?: number }
+/** One report's model reading, or the failure that left it without one (`error`: a FailureKind, or skipped:<kind>). */
+export interface ArchiveItem { id: string; versions?: Partial<Record<EvidenceLayer, { revision?: unknown; textHash?: unknown }>>; output?: unknown; error?: string;
+  usage?: { input?: number; output?: number }; ms?: number }
 const LAYERS: readonly EvidenceLayer[] = ["zh", "original"];
 const NO_MODEL = "缺证：没有真实模型归档";
 const FIXTURE = "fixture：只检验机制，不是任何模型的效果";
 const NOTHING_USABLE = "缺证：归档里没有与样本版本相符的读数";
 const NO_LAYER = "缺证：没有报道有这一层的原文";
 const ARCHIVE_KINDS = ["archive", "fixture"];
-interface Archive { kind: "archive" | "fixture"; model?: string; items: ArchiveItem[] }
-interface Pairs { kind: "paired" | "fixture"; items: Array<{ id: string; original: { title: string; summary: string | null; revision: number } }> }
+export interface Archive { kind: "archive" | "fixture"; model?: string; items: ArchiveItem[] }
+export interface Pairs { kind: "paired" | "fixture"; items: Array<{ id: string; original: { title: string; summary: string | null; revision: number } }> }
 
 const read = (file: string) => JSON.parse(readFileSync(path.join(DIR, file), "utf8"));
 const asReport = (x: Record<string, any>): LayeredReport => ({
@@ -64,6 +66,22 @@ function samples(set: SetName): Sample[] {
   return read("labels.json").items.filter((l: any) => "amount" in l)
     .map((l: any) => ({ report: asReport(text.get(l.id) as object), gold: l }));
 }
+
+/** The revision each sample of a set recorded for its Chinese text, or null when it recorded none (the reports then read as 1). */
+export function recordedRevisions(set: SetName): Map<string, number | null> {
+  const items = read(set === "holdout-r2" ? "holdout-r2.json" : "snapshot-2026-12-06.json").items as Array<Record<string, unknown>>;
+  return new Map(items.map((x) => [String(x.id), Number.isSafeInteger(x.revision) && (x.revision as number) >= 1 ? x.revision as number : null]));
+}
+
+/** The confirmed reports of a set as the comparison reads them, with any pairs attached: the replay gives the model these. */
+export function confirmedReports(set: SetName, pairs?: Pairs): LayeredReport[] {
+  const all = samples(set);
+  if (pairs) attachPairs(all, pairs);
+  return all.filter((s) => s.gold.kind === "confirmed").map((s) => s.report);
+}
+
+/** Every sample of a set, confirmed or not: the open dev ids the replay may read, with the Chinese text it must match. */
+export const sampleReports = (set: SetName): LayeredReport[] => samples(set).map((s) => s.report);
 
 /** An amount matches its label by currency and value where both have one (1亿美元 = $100 million), else as written. */
 function sameAmount(got: AmountValue, gold: string): boolean {
@@ -170,6 +188,7 @@ export function evaluate(set: SetName, archive?: Archive, price?: { input: numbe
   const pairedVersions = availability();
   const pairedOutputs = { zh: 0, original: 0 };
   let usableItems = 0;
+  const failed = { count: 0, kinds: {} as Record<string, number> };
   const byId = new Map(archive?.items.map((i) => [i.id, i]));
   const rule = tally(), model = tally(), combined = tally();
   const layers = { zh: 0, original: 0 };
@@ -185,7 +204,12 @@ export function evaluate(set: SetName, archive?: Archive, price?: { input: numbe
     const item = byId.get(report.article_id);
     if (archive) {
       if (!item) versions.zh.missing++;
-      else {
+      else if (item.error !== undefined || item.output === undefined) {
+        // A call that failed or was never made: no reading, and the rules' result stands.
+        const kind = item.error ?? "no_output";
+        failed.count++;
+        failed.kinds[kind] = (failed.kinds[kind] ?? 0) + 1;
+      } else {
         // Each layer the archive gave or the output reads from is bound on its own.
         const bound = new Set<EvidenceLayer>();
         for (const layer of LAYERS) {
@@ -211,7 +235,8 @@ export function evaluate(set: SetName, archive?: Archive, price?: { input: numbe
         if (!report.original) continue;
         // The paired reports, layer beside layer on the same reports.
         count(pairedLayer[layer], gold, resolveField("amount", own, report), investorsOf(own));
-        const given = item?.versions?.[layer];
+        // A failed call gave no reading of any layer, whatever versions it was sent.
+        const given = item && item.error === undefined && item.output !== undefined ? item.versions?.[layer] : undefined;
         const now = reportVersion(report, layer)!;
         if (!given) pairedVersions[layer].missing++;
         else if (given.revision !== now.revision || given.textHash !== now.textHash) pairedVersions[layer].stale++;
@@ -248,7 +273,7 @@ export function evaluate(set: SetName, archive?: Archive, price?: { input: numbe
     },
     model: archive ? { kind: archive.kind, name: archive.model ?? null, ...(archive.kind === "fixture" ? { note: FIXTURE } : {}) } : null,
     rule: { ...metrics(rule), ms: { total: Math.round(ruleMs.reduce((a, b) => a + b, 0)), median: median(ruleMs) }, tokens: 0, monthlyCost: 0 },
-    modelOnly: archive ? { ...metrics(model), usable: usableItems,
+    modelOnly: archive ? { ...metrics(model), usable: usableItems, failed,
       byLayer: { zh: layerMetrics("zh"), original: layerMetrics("original") },
       paired: { reports: bilingual, versions: pairedVersions, outputs: pairedOutputs, zh: metrics(pairedLayer.zh), original: metrics(pairedLayer.original),
         ...(bilingual ? {} : { evidence: "缺证：样本没有外文原文层" }) },
