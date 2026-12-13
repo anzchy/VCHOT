@@ -171,7 +171,10 @@ export interface FundingCorrectionsPage {
     /** Every member and cited report is as it was at the rebuild (the read guard): false until the next rebuild. */
     current: boolean;
     conflicts: FundingDateConflict[];
+    /** Same-deal hints whose two whole rows are both current, as `npm run identity-candidates` lists them. */
     candidates: Array<{ basis: string; other: { articleId: string; company: string; on: string } }>;
+    /** Hints recorded at the last rebuild whose own or other row has changed since: not shown until the next rebuild. */
+    staleCandidates: number;
     corrections: Array<{ id: number; kind: FundingCorrectionKind; state: "applied" | "stale" }>;
     members: Array<{
       articleId: string; revision: number; title: string; summary: string | null; publisher: string; publishedAt: string;

@@ -470,3 +470,70 @@ test("each member shows its fields' evidence and missing reasons from its curren
   const listed = (await page()).corrections.find((c) => c.id === correction.id)!;
   assert.deepEqual([listed.evidence, listed.version.revision, listed.versionCurrent], [{}, 1, false]);
 });
+
+// ---------------------------------------------------------------- review round 2 (#72 r3)
+
+test("the corrections page shows a same-deal hint only while both whole rows are current, exactly as the identity command does", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const other = await reporter(t, "补充来源");
+  /** The hint of a row as the page shows it (and whether the default list selects it), beside the identity command's. */
+  const hints = async (q: string, id: string) => {
+    const row = (await page(q)).rows.find((r) => r.primaryArticleId === id)!;
+    const listed = (await page()).rows.some((r) => r.primaryArticleId === id);
+    const command = (await readFundingIdentityCandidates(NOW)).filter((c) => c.articleId === id).map((c) => c.other.company);
+    return { page: row.candidates.map((c) => c.other.company), stale: row.staleCandidates, current: row.current, listed, command };
+  };
+  const pair = async (first: string, second: string, amount: string, at = "2026-12-10T0") => {
+    const a = await report(`${first}完成${amount}A轮融资`, `${at}1:00:00Z`);
+    const b = await report(`${second}完成${amount}A轮融资`, `${at}2:00:00Z`);
+    await rebuildFundingRounds();
+    assert.deepEqual(await hints(second, b), { page: [first], stale: 0, current: true, listed: true, command: [first] });
+    return [a, b] as const;
+  };
+  const gone = { page: [], stale: 0, current: true, listed: false, command: [] };
+
+  // The other row's report withdrawn: no name, id or amount of it is returned, and the merge it would offer is gone.
+  const [qing, lv] = await pair("晴川科技", "绿海科技", "6亿元");
+  assert.equal((await setVisibility(qing, { visibility: "withdrawn", reason: "测试撤回", version: 0 }, "test"))!.visibility, "withdrawn");
+  assert.deepEqual(await hints("绿海", lv), { page: [], stale: 1, current: true, listed: false, command: [] });
+  const shown = JSON.stringify((await page("绿海")).rows.find((r) => r.primaryArticleId === lv));
+  assert.ok(!shown.includes("晴川") && !shown.includes(qing), shown);
+  await rebuildFundingRounds();
+  assert.deepEqual(await hints("绿海", lv), gone);
+
+  // A supplementary report of the other row revised: hidden until the rebuild, which reads it again.
+  const [qingLan, lvAn] = await pair("晴岚科技", "绿岸科技", "7亿元");
+  const supplement = await other("晴岚科技完成7亿元A轮融资", "2026-12-10T01:30:00Z");
+  await rebuildFundingRounds();
+  assert.deepEqual(await hints("绿岸", lvAn), { page: ["晴岚科技"], stale: 0, current: true, listed: true, command: ["晴岚科技"] });
+  await overrideFields(supplement, { fields: { title: "晴岚科技宣布完成7亿元A轮融资" }, version: 0, reason: "原文更正" }, "test");
+  assert.deepEqual(await hints("绿岸", lvAn), { page: [], stale: 1, current: true, listed: false, command: [] });
+  await rebuildFundingRounds();
+  assert.deepEqual(await hints("绿岸", lvAn), { page: ["晴岚科技"], stale: 0, current: true, listed: true, command: ["晴岚科技"] });
+  assert.ok(qingLan);
+
+  // The other row's source no longer counts.
+  const isolated = await reporter(t, "将隔离来源");
+  const qingHe = await isolated("晴禾科技完成8亿元A轮融资", "2026-12-11T01:00:00Z");
+  const lvHe = await report("绿禾科技完成8亿元A轮融资", "2026-12-11T02:00:00Z");
+  await rebuildFundingRounds();
+  assert.deepEqual(await hints("绿禾", lvHe), { page: ["晴禾科技"], stale: 0, current: true, listed: true, command: ["晴禾科技"] });
+  await sql`UPDATE sources SET participation_mode = 'isolated' WHERE id = ${isolated.source}`;
+  assert.deepEqual(await hints("绿禾", lvHe), { page: [], stale: 1, current: true, listed: false, command: [] });
+  await rebuildFundingRounds();
+  assert.deepEqual(await hints("绿禾", lvHe), gone);
+  assert.ok(qingHe);
+
+  // The row itself revised: its hints wait for the rebuild too, and the row says it waits.
+  const [, lvYe] = await pair("晴野科技", "绿野科技", "9亿元", "2026-12-12T0");
+  await overrideFields(lvYe, { fields: { title: "绿野科技宣布完成9亿元A轮融资" }, version: 0, reason: "原文更正" }, "test");
+  assert.deepEqual(await hints("绿野", lvYe), { page: [], stale: 1, current: false, listed: false, command: [] });
+  await rebuildFundingRounds();
+  assert.deepEqual(await hints("绿野", lvYe), { page: ["晴野科技"], stale: 0, current: true, listed: true, command: ["晴野科技"] });
+
+  // A merge cannot rest on a hint that is no longer current: the preview refuses it until the rebuild.
+  await setVisibility(qingLan, { visibility: "withdrawn", reason: "测试撤回", version: 0 }, "test");
+  const refused = await call("POST", "/api/admin/funding/corrections/preview", { articleId: lvAn, kind: "merge", targetArticleId: qingLan, reason: "同一笔", evidence: EVIDENCE });
+  assert.equal(refused.statusCode, 400, refused.body);
+});

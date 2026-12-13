@@ -27,6 +27,17 @@ const publishersOf = (primary: ReturnType<typeof sql>) => sql`ARRAY(
   WHERE x.primary_article_id = ${primary} ORDER BY s.name)`;
 
 /**
+ * Whether hint `c` (a `identity.candidates` element) of round `r` may be shown: both whole rows are as they were at the
+ * rebuild, each member and each cited report (the read guard). The identity command and the corrections page read
+ * hints only through this, so neither shows or acts on a hint whose other row has a report withdrawn, revised or no
+ * longer counted, or whose own row has.
+ */
+export function candidateIsCurrent(now: Date, c = sql`c`, round = sql`r`) {
+  return sql`(${roundIsCurrent(now, round)} AND EXISTS (SELECT 1 FROM funding_rounds o
+    WHERE o.primary_article_id = ${c}->'other'->>'articleId' AND ${roundIsCurrent(now, sql`o`)}))`;
+}
+
+/**
  * Every hint whose two rows are both still whole: each member and each report a row cites as evidence is as it was at
  * the rebuild. The other row's amount and publishers may come from any of its members, so a withdrawn or revised
  * member of either row withdraws the hint with its id, name, amount and publishers until the next rebuild.
@@ -38,7 +49,7 @@ export async function readFundingIdentityCandidates(now = new Date()): Promise<F
       ${publishersOf(sql`o.primary_article_id`)} AS "otherPublishers"
     FROM funding_rounds r CROSS JOIN LATERAL jsonb_array_elements(coalesce(r.identity->'candidates', '[]'::jsonb)) c
     JOIN funding_rounds o ON o.primary_article_id = c->'other'->>'articleId'
-    WHERE ${roundIsCurrent(now)} AND ${roundIsCurrent(now, sql`o`)}
+    WHERE ${candidateIsCurrent(now)}
     ORDER BY r.disclosed_on DESC, r.disclosed_at, r.primary_article_id, o.primary_article_id`;
   const names = (sources: string[]) => [...new Set(sources.map(publicSourceName))].sort();
   return rows.map(({ candidate: { basis, dayGap, amount, other }, ...row }) => {

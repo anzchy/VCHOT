@@ -13,6 +13,7 @@ import { correctedLabel, subjectOf, type FundingCorrection, type FundingCorrecti
 import { invalid, writeFundingDateReview } from "./date-reviews.ts";
 import { FUNDING_WINDOWS, fundingKey } from "../windows.ts";
 import { requestFundingRebuild } from "./rebuild-job.ts";
+import { candidateIsCurrent } from "./identity.ts";
 import { deriveFundingTable, readFundingCorrections, readFundingInput, roundIsCurrent, windowAdjustments, type FundingInputArticle } from "./rounds.ts";
 
 const conflict = (message: string) => Object.assign(new Error(message), { code: "conflict" });
@@ -234,12 +235,17 @@ export async function listFundingCorrections(q: string, csrf: string, now = new 
   const match = query
     ? sql`(r.company_name ILIKE ${like} OR EXISTS (SELECT 1 FROM funding_round_articles m JOIN publications p ON p.article_id = m.article_id
         WHERE m.round_id = r.id AND (m.article_id = ${query} OR p.title ILIKE ${like})))`
-    : sql`(r.date_status <> 'current' OR r.identity->'candidates' <> '[]'::jsonb OR r.corrections <> '[]'::jsonb)`;
+    : sql`(r.date_status <> 'current' OR r.corrections <> '[]'::jsonb OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements(coalesce(r.identity->'candidates', '[]'::jsonb)) c WHERE ${candidateIsCurrent(now)}))`;
   const rows = await sql<Array<Omit<FundingCorrectionsPage["rows"][number], "members"> & { members: Array<FundingCorrectionsPage["rows"][number]["members"][number] & { source: string }> }>>`
     SELECT r.primary_article_id AS "primaryArticleId", r.disclosed_on::text AS "disclosedOn", r.company_name AS company,
            r.round_label AS "roundLabel", r.amount, r.amount_tier AS "amountTier", r.investors, r.date_status AS status,
            ${roundIsCurrent(now)} AS current, coalesce(r.dates->'conflicts', '[]'::jsonb) AS conflicts,
-           coalesce(r.identity->'candidates', '[]'::jsonb) AS candidates, r.corrections, (
+           -- Hints as the identity command reads them; the others only counted, naming nothing of a changed row.
+           (SELECT coalesce(jsonb_agg(c ORDER BY n), '[]'::jsonb) FROM jsonb_array_elements(coalesce(r.identity->'candidates', '[]'::jsonb)) WITH ORDINALITY h(c, n)
+             WHERE ${candidateIsCurrent(now)}) AS candidates,
+           (SELECT count(*)::int FROM jsonb_array_elements(coalesce(r.identity->'candidates', '[]'::jsonb)) c
+             WHERE NOT ${candidateIsCurrent(now)}) AS "staleCandidates", r.corrections, (
              SELECT coalesce(jsonb_agg(jsonb_build_object('articleId', p.article_id, 'revision', p.revision, 'title', p.title,
                'summary', p.summary, 'source', s.name, 'publishedAt', p.published_at) ORDER BY p.published_at, p.article_id), '[]'::jsonb)
              FROM funding_round_articles m JOIN publications p ON p.article_id = m.article_id JOIN sources s ON s.id = p.source_id

@@ -250,6 +250,11 @@ export default function FundingCorrections() {
                   <Button size="sm" onClick={() => setEditing({ articleId: row.primaryArticleId, title: row.members[0]?.title ?? "", kind: "merge", target: c.other.articleId })}>核实后合并…</Button>
                 </p>
               ))}
+              {row.staleCandidates > 0 && (
+                <p className="text-ink-3">
+                  <Badge tone="muted">提示已失效</Badge> {row.staleCandidates} 条疑似同笔提示所涉的{row.current ? "另一行" : "本行"}在重建后有报道撤回、修改或不再计入，暂不显示，重建后重新判断
+                </p>
+              )}
               <ul className="divide-y divide-line-soft border-t border-line-soft">
                 {row.members.map((m) => (
                   <li key={m.articleId} className="flex flex-col gap-1.5 py-2 sm:flex-row sm:items-start sm:justify-between">
