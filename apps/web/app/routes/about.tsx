@@ -13,6 +13,7 @@ import { buttonClass } from "../components/ui/Controls";
 import { IconArrowRight } from "../components/icons";
 import { SignalRiver, type RiverSource } from "../features/about/SignalRiver";
 import { PhoneBar } from "../components/shell/PhoneBar";
+import { picksInNav } from "../components/shell/nav";
 import type { Screen } from "../components/shell/screens";
 import { Link } from "../lib/link";
 import { useSwapped } from "../lib/motion";
@@ -103,6 +104,11 @@ interface Stage {
 /** A figure's unit in English, one or many (the site's English edition); the Chinese one where it has none. */
 const unitEn = (n: number, unit: { one: string; many: string } | undefined, zhUnit: string) => (unit ? (n === 1 ? unit.one : unit.many) : zhUnit);
 
+/**
+ * The river's four stages. A site that hides 精选 (NAV.hidden) names the third 标注 and shows no count of picks;
+ * one that publishes no reports (REPORTS.enabled) names the fourth 展示 and shows no count of issues: those
+ * counts would only say 0.
+ */
 function stagesOf(stats: SiteStats | null, t: Translate): Stage[] {
   const kinds = stats ? KIND_ORDER.filter(([k]) => stats.sourceKinds[k]).map(([k, label]) => `${t(label)} ${stats.sourceKinds[k]}`).join(" · ") : null;
   const units = ENGLISH?.reports.metricUnits;
@@ -123,15 +129,15 @@ function stagesOf(stats: SiteStats | null, t: Translate): Stage[] {
     },
     {
       no: "03",
-      title: t("精选", "Pick"),
-      figure: stats && <Figure n={stats.selected} unit={t(REPORTS.metricUnits.selectedCount, unitEn(stats.selected, units?.selectedCount, REPORTS.metricUnits.selectedCount))} />,
+      title: picksInNav ? t("精选", "Pick") : t("标注", "Annotate"),
+      figure: picksInNav && stats && <Figure n={stats.selected} unit={t(REPORTS.metricUnits.selectedCount, unitEn(stats.selected, units?.selectedCount, REPORTS.metricUnits.selectedCount))} />,
       text: t(ABOUT.steps.select, EN?.steps.select ?? ABOUT.steps.select),
-      note: stats && t(<>过去 24 小时 {stats.day.selected} 条进了精选</>, <>{stats.day.selected.toLocaleString("en-US")} picked in the last 24 hours</>),
+      note: picksInNav && stats && t(<>过去 24 小时 {stats.day.selected} 条进了精选</>, <>{stats.day.selected.toLocaleString("en-US")} picked in the last 24 hours</>),
     },
     {
       no: "04",
-      title: t("成刊", "Publish"),
-      figure: stats && <Figure n={stats.dailies} unit={t(REPORTS.metricUnits.reportsCovered, unitEn(stats.dailies, units?.reportsCovered, REPORTS.metricUnits.reportsCovered))} />,
+      title: REPORTS.enabled ? t("成刊", "Publish") : t("展示", "Show"),
+      figure: REPORTS.enabled && stats && <Figure n={stats.dailies} unit={t(REPORTS.metricUnits.reportsCovered, unitEn(stats.dailies, units?.reportsCovered, REPORTS.metricUnits.reportsCovered))} />,
       text: t(ABOUT.steps.publish, EN?.steps.publish ?? ABOUT.steps.publish),
       note: t("也可以用 RSS、API、MCP 订阅", "Also available via RSS, API and MCP"),
     },
@@ -280,9 +286,15 @@ export default function AboutPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-3 lg:pb-2">
-          <IntentLink to="/" className={buttonClass("primary", "lg")}>
-            {t(<>看今天的精选 <IconArrowRight size={15} /></>, <>See today's top picks <IconArrowRight size={15} /></>)}
-          </IntentLink>
+          {picksInNav ? (
+            <IntentLink to="/" className={buttonClass("primary", "lg")}>
+              {t(<>看今天的精选 <IconArrowRight size={15} /></>, <>See today's top picks <IconArrowRight size={15} /></>)}
+            </IntentLink>
+          ) : (
+            <IntentLink to="/all" className={buttonClass("primary", "lg")}>
+              {t(<>看全部动态 <IconArrowRight size={15} /></>, <>See all news <IconArrowRight size={15} /></>)}
+            </IntentLink>
+          )}
           <IntentLink to="/daily" className={buttonClass("secondary", "lg")}>
             {t("读融资日报", `Read the latest ${SITE.subject} Daily`)}
           </IntentLink>
@@ -293,14 +305,17 @@ export default function AboutPage() {
         <h2 id="how" className="sr-only">
           {t(`${SITE.name} 怎么工作`, `How ${SITE.name} works`)}
         </h2>
-        <SignalRiver sources={sources} focus={focus} onArrive={onArrive} className="h-[230px] sm:h-[300px] lg:h-[360px] 2xl:h-[420px]">
-          <Latest item={latest[at]} className="absolute left-[75%] top-[calc(42%+42px)] hidden w-[25%] px-6 lg:block" />
+        <SignalRiver sources={sources} focus={focus} onArrive={onArrive} gate={picksInNav} className="h-[230px] sm:h-[300px] lg:h-[360px] 2xl:h-[420px]">
+          {picksInNav && <Latest item={latest[at]} className="absolute left-[75%] top-[calc(42%+42px)] hidden w-[25%] px-6 lg:block" />}
         </SignalRiver>
-        <p className="sr-only">{t(
+        <p className="sr-only">{picksInNav ? t(
           `示意图：每条线是一个信源；线汇成一束束，代表同一件事的多篇报道；经过精选的闸门，只有少数几束通过，汇入按首次披露日分组的融资轮次表。`,
           `Diagram: each line is a source. Lines gather into bundles, each grouping the reports on one story. At the top-picks gate, only a few bundles get through and flow into each day's ${SITE.subject} Daily.`,
+        ) : t(
+          `示意图：每条线是一个信源；线汇成一束束，代表同一件事的多篇报道；每一束都经过标注，按时间汇入全部动态。`,
+          `Diagram: each line is a source. Lines gather into bundles, each grouping the reports on one story. Every bundle is annotated and flows, by time, into all news.`,
         )}</p>
-        <Latest item={latest[at]} className="mt-2 border-t border-line pt-4 lg:hidden" />
+        {picksInNav && <Latest item={latest[at]} className="mt-2 border-t border-line pt-4 lg:hidden" />}
         <ol className="mt-4 grid grid-cols-1 border-t border-line-strong sm:grid-cols-2 lg:mt-0 lg:grid-cols-4">
           {stages.map((s, i) => (
             <li

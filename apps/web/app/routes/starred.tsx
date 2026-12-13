@@ -18,6 +18,7 @@ import type { Screen } from "../components/shell/screens";
 import { webModules } from "../site-modules";
 import { Link } from "../lib/link";
 import { apiIn, L, localeOf, translator, useLocale, useT, type Text, type Translate } from "../lib/i18n";
+import { FEED } from "../components/shell/nav";
 
 export const handle: Screen = { tab: "me", name: L("收藏", "Saved") };
 
@@ -180,8 +181,8 @@ export default function StarredPage() {
         <div className="mt-3 flex flex-col items-center rounded-card border border-dashed border-line-strong px-6 py-12 text-center">
           <IconBookmark size={20} className="text-ink-4" />
           <p className="mt-3 text-ui-label text-ink-3">{t("还没有收藏。点卡片或文章里的书签，就能收进来。", "Nothing saved yet. Select the bookmark on any story to save it here.")}</p>
-          <Link to="/" className="mt-4 text-ui-caption-lg font-medium text-accent hover:text-accent-ink">
-            {t("去看精选 →", "See Top Picks →")}
+          <Link to={FEED.to} className="mt-4 text-ui-caption-lg font-medium text-accent hover:text-accent-ink">
+            {t(`去看${FEED.name.zh} →`, `See ${FEED.name.en} →`)}
           </Link>
         </div>
       ) : (

@@ -30,7 +30,7 @@ export const SITE = {
    */
   subject: "创投线索",
   /** 首页的完整标题（浏览器标签、搜索结果）。 */
-  homeTitle: "创投线索 — 中国硬科技创投资讯 · 每日精选与日报",
+  homeTitle: "创投线索 — 中国硬科技创投资讯 · 全部动态与融资日报",
   /** 主题目录页（/topics）的标题。 */
   topicsTitle: "创投主题：赛道、公司与机构、事件类型的最新融资动态",
   /** 反馈表单输入框里的示例。 */
@@ -132,10 +132,11 @@ export const NAV = {
     compact: { zh: "融资日报", en: "Funding" },
   },
   /**
-   * 不放进导航的引擎入口，目前只支持热点榜（"/hot"）和主题（"/topics"）。页面照样能打开；原来回到它的返回按钮和链接改回精选，
-   * 写 "/hot" 时首页也不放当前热点。
+   * 不放进导航的引擎入口：精选（"/"）、热点榜（"/hot"）和主题（"/topics"）。页面照样能打开；原来回到它的返回按钮和链接改回
+   * 精选，精选也不放时改回全部动态。写 "/" 时电脑侧栏、窄侧栏和手机底栏都不放精选，手机上没有“精选 | 全部”切换，底栏第一格是
+   * 全部动态，关于页不再写精选数和日报期数；写 "/hot" 时首页也不放当前热点。本站不做精选（ADR-0002），所以写了 "/"。
    */
-  hidden: [] as Array<"/hot" | "/topics">,
+  hidden: ["/"] as Array<"/" | "/hot" | "/topics">,
 };
 
 /** 条目卡片和详情页上的几处说法和显示。 */
@@ -155,7 +156,7 @@ interface ContactCard {
   alias?: string;
 }
 
-/** 关于页的文案。数字（信源数、收录数、精选数、日报期数）来自站内实时统计，不用写在这里。 */
+/** 关于页的文案。数字（信源数、收录数；导航有精选时的精选数、出日报时的日报期数）来自站内实时统计，不用写在这里。 */
 export const ABOUT = {
   kicker: `关于 ${SITE.name}`,
   /** 页面描述（搜索结果、分享卡片）。 */
@@ -229,7 +230,7 @@ export const REPORTS = {
    * 周报月报没有总述时的那句话，以及订阅说明里的“按栏目分好的大事”都用它。
    */
   entry: { measure: "条", noun: "要闻" },
-  /** 报头上其余几个数字后面的说法；精选数和日报期数在关于页、主题页也这样写。 */
+  /** 报头上其余几个数字后面的说法；导航有精选、出日报时，精选数和日报期数在关于页也这样写。 */
   metricUnits: { sourcesCount: "个来源", firstPartyEvents: "件一手披露", selectedCount: "条精选", reportsCovered: "期日报" },
   /** 报告分享图上“共几条”的说法。 */
   shareUnit: "条要闻",
@@ -266,7 +267,7 @@ export const COMMUNITY_FEEDS: { dev: string[]; hn: string[] } = {
 
 /** 各页分享图（/og/pages/*.png）上的文字。主题目录页的那张按主题数自动生成。 */
 export const CARDS: Record<string, { kicker: string; title: string; subtitle: string; accent?: "hot" | "amber" }> = {
-  site: { kicker: subjectAfter("每日", "精选"), title: SITE.tagline, subtitle: SITE.description },
+  site: { kicker: subjectAfter("每日", "动态"), title: SITE.tagline, subtitle: SITE.description },
   all: { kicker: subjectAfter("全部", "动态"), title: "所有信源的最新动态，一站看完", subtitle: "按时间汇总各信源的最新动态，可按类别与标签筛选。" },
   hot: { kicker: "热点榜", title: "过去 48 小时，大家在讨论什么", subtitle: "热度指数、趋势与组成热度的公开来源。", accent: "hot" },
   daily: { kicker: "融资日报", title: "按首次披露日查看融资轮次", subtitle: "多家报道合并一轮；传闻单列。解析可能有误，请以原文为准。" },

@@ -39,6 +39,7 @@ import { BarButton, PhoneBar } from "../components/shell/PhoneBar";
 import { isPhone, type Screen } from "../components/shell/screens";
 import { Link } from "../lib/link";
 import { L, localeOf, localizePath, translator, useLocale, useT, type Locale } from "../lib/i18n";
+import { listOf } from "../components/shell/nav";
 
 export const handle: Screen = { home: "featured", toolbar: true };
 export { pageHeaders as headers } from "../lib/api.server";
@@ -86,7 +87,7 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
       articleLd({ locale, path: `/items/${item.id}`, headline: item.title, description: item.summary, publishedAt: item.publishedDay ?? item.publishedAt ?? item.discoveredAt, image: `/og/items/${item.id}.png`, basedOn: item.links.original, section }),
       breadcrumbLd([
         { name: SITE.name, path: "/" },
-        { name: item.selected ? t("精选", "Top Picks") : t("全部动态", `All ${SITE.subject} News`), path: item.selected ? "/" : "/all" },
+        { name: t(listOf(item.selected).name), path: listOf(item.selected).to },
         { name: item.title, path: `/items/${item.id}` },
       ], locale),
     ],
@@ -261,7 +262,7 @@ function ItemView({ item, followups, arrived = false }: Loaded & { arrived?: boo
   // middle-click / Cmd-click opens the parent list in a new tab while normal clicks follow browser history.
   const backButton = (
     <BackLink
-      to={item.selected ? "/" : "/all"}
+      to={listOf(item.selected).to}
       label={L("返回", "Back")}
       showPrevious={false}
       iconSize={16}
@@ -390,7 +391,7 @@ function ItemView({ item, followups, arrived = false }: Loaded & { arrived?: boo
 
       {/* Phones: back to where the reader came from, the title once it has scrolled away, more actions. */}
       <PhoneBar
-        back={{ to: item.selected ? "/" : "/all", label: item.selected ? t("精选", "Top Picks") : t("全部", "All") }}
+        back={{ to: listOf(item.selected).to, label: t(listOf(item.selected).back) }}
         title={isPost ? item.x!.authorName : item.title}
         actions={
           <BarButton label={t("更多操作", "More actions")} onClick={() => setActionsOpen(true)}>
