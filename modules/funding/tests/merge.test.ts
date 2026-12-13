@@ -10,6 +10,7 @@ import { publishArticle } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import { mergeFundingReports, type FundingReport } from "../backend/merge.ts";
 import { rebuildFundingRounds } from "../backend/rounds.ts";
+import { readFundingIdentityCandidates } from "../backend/identity.ts";
 import type { FundingWindow } from "../contract.ts";
 import funding from "../server.ts";
 
@@ -1303,4 +1304,192 @@ test("a leading venture-weekly genre remains a roundup even with only one spotli
   const name = await publish({ at: day + "T05:00:00Z", title: "创投周报科技有限公司完成A轮融资" });
   await rebuildFundingRounds();
   assert.deepEqual(new Set((await daily(day)).rows.map(({ id }) => id)), new Set([attributed, cited, publication, name]));
+});
+
+// Issue #70: the issuer is settled before the deal. The fixtures keep the shape of the 2026-12-07/09 production rows
+// (a region-prefixed full name in the summary, a 将 headline, a product named as the issuer) under invented names.
+const report = (article_id: string, at: string, title: string, summary: string | null = null): FundingReport => ({
+  article_id, revision: 1, title, summary, published_at: new Date(at), discovered_at: new Date(at), date_only: false, tags: [], composite: false,
+});
+const rowsOf = (reports: readonly FundingReport[]) => mergeFundingReports(reports).rounds.map((round) => ({
+  company: round.company, mergeKey: round.mergeKey, members: round.members.map(({ article_id }) => article_id).sort(),
+  amount: round.fields.amount?.text ?? null, investors: round.fields.investors,
+}));
+
+test("a report's own summary names its issuer: a shorter title name joins the full name's row in either order", () => {
+  const short = report("short", "2026-03-02T09:16:00Z", "澄音科技完成数千万元天使+轮融资，沐岚股份与孚川资本领投",
+    "深圳澄音科技（Lumi AI）完成数千万元天使+轮融资，由沐岚股份与孚川资本领投。该公司为语音基础模型企业。");
+  const full = report("full", "2026-03-01T16:00:00Z", "深圳澄音科技完成数千万元天使+轮融资，沐岚股份、孚川资本领投",
+    "深圳澄音科技完成数千万元天使+轮融资，由沐岚股份与孚川资本领投，长岳投资参与。本轮融资金额未披露。");
+  const expected = [{ company: "深圳澄音科技", mergeKey: "天使+", members: ["full", "short"], amount: "数千万元", investors: ["沐岚股份", "孚川资本", "长岳投资"] }];
+  assert.deepEqual(rowsOf([short, full]), expected);
+  assert.deepEqual(rowsOf([full, short]), expected);
+  const [round] = mergeFundingReports([short, full]).rounds;
+  assert.deepEqual(round!.identity.aliases.filter(({ basis }) => basis === "summary_subject"), [
+    { name: "lumiai", articleId: "short", basis: "summary_subject" },
+    { name: "深圳澄音科技", articleId: "short", basis: "summary_subject" },
+  ]);
+  assert.deepEqual(round!.identity.members, [
+    { articleId: "full", company: "深圳澄音科技", basis: "anchor", name: null },
+    { articleId: "short", company: "澄音科技", basis: "name", name: "深圳澄音科技" },
+  ]);
+
+  // Without the report saying so, a place prefix, a longer name, another round or another deal links nothing.
+  assert.deepEqual(rowsOf([
+    report("bare", "2026-03-03T01:00:00Z", "澄岸科技完成天使+轮融资", "本轮由沐岚股份领投。"),
+    report("placed", "2026-03-03T02:00:00Z", "深圳澄岸科技完成天使+轮融资", "本轮由沐岚股份领投。"),
+    report("round", "2026-03-03T03:00:00Z", "澄川科技完成A轮融资", "深圳澄川科技完成天使轮融资。"),
+    report("amount", "2026-03-03T04:00:00Z", "澄河科技完成3亿元A轮融资", "深圳澄河科技完成5亿元A轮融资。"),
+    report("other", "2026-03-03T05:00:00Z", "澄溪科技完成A轮融资", "竞争对手深圳澄溪科技完成A轮融资。"),
+    report("placed-river", "2026-03-03T06:00:00Z", "深圳澄河科技完成5亿元A轮融资"),
+    report("placed-stream", "2026-03-03T07:00:00Z", "深圳澄溪科技完成A轮融资"),
+    report("placed-cove", "2026-03-03T08:00:00Z", "深圳澄川科技完成A轮融资"),
+    report("unrelated", "2026-03-03T09:00:00Z", "澄港科技完成B轮融资", "青屿科技完成B轮融资。"),
+    report("named", "2026-03-03T10:00:00Z", "青屿科技完成B轮融资"),
+    report("described", "2026-03-03T10:30:00Z", "Lumora 完成 5000 万美元 A 轮融资", "AI 公司 Lumora 完成 5000 万美元 A 轮融资，投资方包括 FirstPeak。"),
+    report("legal-long", "2026-03-03T11:00:00Z", "今日澄林(苏州)控股有限公司完成3亿元C轮融资", "澄林(苏州)控股有限公司完成3亿元C轮融资。"),
+    report("legal-short", "2026-03-03T12:00:00Z", "澄林(苏州)控股有限公司完成3亿元C轮融资"),
+  ]).map(({ company, members }) => [company, members]), [
+    ["澄岸科技", ["bare"]], ["深圳澄岸科技", ["placed"]], ["澄川科技", ["round"]], ["澄河科技", ["amount"]],
+    ["澄溪科技", ["other"]], ["深圳澄河科技", ["placed-river"]], ["深圳澄溪科技", ["placed-stream"]], ["深圳澄川科技", ["placed-cove"]],
+    ["澄港科技", ["unrelated"]], ["青屿科技", ["named"]], ["Lumora", ["described"]],
+    ["今日澄林(苏州)控股有限公司", ["legal-long"]], ["澄林(苏州)控股有限公司", ["legal-short"]],
+  ]);
+  // A subject the parser left with a descriptor, a relative clause or a date is no name evidence.
+  for (const [title, summary] of [["Lumora 完成 A 轮融资", "AI 公司 Lumora 完成 A 轮融资。"], ["三衡万智完成种子轮融资", "专注于生物混合智能的三衡万智完成种子轮融资。"],
+    ["开元中国完成 D 轮融资", "开元中国于 2026-12-04 完成 D 轮融资。"], ["宁波澄芯光电完成A轮融资", "宁波澄芯光电完成A轮融资。"]]) {
+    assert.deepEqual(mergeFundingReports([report("x", "2026-03-03T13:00:00Z", title!, summary!)]).rounds[0]!.identity.aliases
+      .filter(({ basis }) => basis === "summary_subject"), [], title);
+  }
+  assert.deepEqual(mergeFundingReports([report("x", "2026-03-03T13:00:00Z", "澄芯光电完成A轮融资", "宁波澄芯光电完成A轮融资。")]).rounds[0]!
+    .identity.aliases.filter(({ basis }) => basis === "summary_subject").map(({ name }) => name), ["宁波澄芯光电"]);
+  // Nor is another complete legal name recorded as this issuer's alias.
+  assert.deepEqual(mergeFundingReports([report("legal-long", "2026-03-03T11:00:00Z", "今日澄林(苏州)控股有限公司完成3亿元C轮融资",
+    "澄林(苏州)控股有限公司完成3亿元C轮融资。")]).rounds[0]!.identity.aliases.map(({ basis }) => basis), ["title"]);
+  // Unproven overlapping names stay two rows with a hint on the later one; conflicting amounts give none.
+  const { rounds } = mergeFundingReports([
+    report("bare", "2026-03-03T01:00:00Z", "澄岸科技完成天使+轮融资", "本轮由沐岚股份领投。"),
+    report("placed", "2026-03-03T02:00:00Z", "深圳澄岸科技完成天使+轮融资", "本轮由沐岚股份领投。"),
+    report("amount", "2026-03-03T04:00:00Z", "澄河科技完成3亿元A轮融资"),
+    report("placed-river", "2026-03-03T06:00:00Z", "深圳澄河科技完成5亿元A轮融资"),
+  ]);
+  assert.deepEqual(rounds.map(({ company, identity: { candidates } }) => [company, candidates.map(({ basis, other }) => [basis, other.company])]), [
+    ["澄岸科技", []], ["深圳澄岸科技", [["name_overlap", "澄岸科技"]]], ["澄河科技", []], ["深圳澄河科技", []],
+  ]);
+});
+
+test("a 将 headline that extends a round keeps the issuer without the particle", () => {
+  assert.deepEqual(rowsOf([report("extend", "2026-03-04T00:00:00Z", "Qubrix将A轮融资扩大至1.4亿欧元，加速硅基量子计算机商业化",
+    "法国硅基量子计算公司Qubrix完成2,500万欧元A轮追加融资，本轮总额达1.4亿欧元。")]).map(({ company, mergeKey }) => [company, mergeKey]),
+  [["Qubrix", "A"]]);
+  // A name that really ends in 将 is not cut when no extended round follows.
+  assert.deepEqual(rowsOf([report("name", "2026-03-04T01:00:00Z", "百川将完成A轮融资")]).map(({ company }) => company), []);
+});
+
+test("an alias-merged round, its rumour link and its count disappear with a withdrawn member until the rebuild splits it", async () => {
+  const rumour = await publish({ at: "2026-03-10T02:00:00Z", title: "澄鸣科技正在洽谈天使+轮融资" });
+  const full = await publish({ at: "2026-03-11T01:00:00Z", source: 2, title: "深圳澄鸣科技完成数千万元天使+轮融资",
+    summary: "深圳澄鸣科技完成数千万元天使+轮融资，由沐岚股份领投，长岳投资参与。" });
+  const short = await publish({ at: "2026-03-11T02:00:00Z", title: "澄鸣科技完成数千万元天使+轮融资",
+    summary: "深圳澄鸣科技（Echo AI）完成数千万元天使+轮融资，由沐岚股份与孚川资本领投。" });
+  await rebuildFundingRounds();
+  const merged = await daily("2026-03-11");
+  assert.deepEqual(merged.rows.map(({ id, investors, publishers }) => ({ id, investors, publishers: publishers.length })), [
+    { id: full, investors: ["沐岚股份", "长岳投资", "孚川资本"], publishers: 2 },
+  ]);
+  assert.equal(merged.count, 1);
+  const stored = await sql<{ identity: { aliases: unknown[]; members: Array<{ articleId: string; basis: string }> } }[]>`
+    SELECT identity FROM funding_rounds WHERE primary_article_id = ${full}`;
+  assert.deepEqual(stored[0]!.identity.members.map(({ articleId, basis }) => [articleId, basis]), [[full, "anchor"], [short, "name"]]);
+  assert.deepEqual((await daily("2026-03-10")).rumours.map(({ id, confirmation }) => ({ id, confirmation })), [
+    { id: rumour, confirmation: { id: full, disclosedOn: "2026-03-11" } },
+  ]);
+
+  await setVisibility(full, { visibility: "withdrawn", reason: "撤回虚构全称稿", version: 0 }, "test");
+  assert.deepEqual((await daily("2026-03-11")).rows, []);
+  assert.equal((await daily("2026-03-11")).count, 0);
+  assert.deepEqual((await daily("2026-03-10")).rumours.map(({ confirmation }) => confirmation), [null]);
+  await rebuildFundingRounds();
+  assert.deepEqual((await daily("2026-03-11")).rows.map(({ id, company, investors }) => ({ id, company, investors })), [
+    { id: short, company: "澄鸣科技", investors: ["沐岚股份", "孚川资本"] },
+  ]);
+  assert.deepEqual((await daily("2026-03-10")).rumours.map(({ confirmation }) => confirmation), [{ id: short, disclosedOn: "2026-03-11" }]);
+});
+
+test("the same round and amount under two issuers is a review hint beside two counted rows, never a merge or a deduction", async () => {
+  const company = await publish({ at: "2026-03-06T04:00:00Z", title: "苍穹起源完成超100亿美元A轮融资，英澜、OpenSky参投",
+    summary: "苍穹起源完成超100亿美元A轮融资，由Coastal和白岳领投，英澜、OpenSky等参投。" });
+  const product = await publish({ at: "2026-03-07T03:00:00Z", source: 2, title: "商业航天公司新远航完成超100亿美元A轮融资",
+    summary: "商业航天公司新远航完成超100亿美元A轮融资，投资方包括Accel、富岭投资和摩根青川。" });
+  // An ordinary coincidence: two companies, the same exact amount and round on the same day.
+  const exactA = await publish({ at: "2026-03-07T04:00:00Z", title: "汀岳材料完成3亿元B轮融资", summary: "本轮由青帆创投领投。" });
+  const exactB = await publish({ at: "2026-03-07T05:00:00Z", source: 2, title: "苇川光电完成3亿元B轮融资", summary: "本轮由岚澄投资领投。" });
+  // No hint: two complete legal names, a vague amount, another round, two days apart.
+  const legalA = await publish({ at: "2026-03-07T06:00:00Z", title: "苏州汀澜科技有限公司完成2亿元C轮融资" });
+  const legalB = await publish({ at: "2026-03-07T07:00:00Z", source: 2, title: "杭州汀澜科技有限公司完成2亿元C轮融资" });
+  const vagueA = await publish({ at: "2026-03-07T08:00:00Z", title: "星岚科技完成数千万元A轮融资" });
+  const vagueB = await publish({ at: "2026-03-07T09:00:00Z", title: "月岚科技完成数千万元A轮融资" });
+  const nextRound = await publish({ at: "2026-03-07T10:00:00Z", title: "苍穹起源完成超100亿美元B轮融资" });
+  const later = await publish({ at: "2026-03-09T04:00:00Z", title: "岳川航天完成超100亿美元A轮融资" });
+  // A date held under #69 stays held, and apart from any hint.
+  const old = await publish({ at: "2026-03-07T11:00:00Z", title: "砚川科技完成D轮融资", summary: "砚川科技于2019年3月1日宣布完成D轮融资。" });
+  await rebuildFundingRounds();
+
+  const ours = new Set([company, product, exactA, exactB, legalA, legalB, vagueA, vagueB, nextRound, later, old]);
+  const hints = async () => (await readFundingIdentityCandidates()).filter(({ articleId }) => ours.has(articleId))
+    .map(({ articleId, basis, dayGap, amount, other, publishers, otherPublishers, sharedPublishers }) =>
+      ({ articleId, basis, dayGap, amount, other, publishers, otherPublishers, sharedPublishers }));
+  const expectedHints = [
+    { articleId: product, basis: "same_amount", dayGap: 1, amount: { text: "超100亿美元", precision: "approximate" },
+      other: { articleId: company, company: "苍穹起源", on: "2026-03-06", amount: { text: "超100亿美元", precision: "approximate" } },
+      publishers: ["虚构商业报"], otherPublishers: ["虚构创投报"], sharedPublishers: [] },
+    { articleId: exactB, basis: "same_amount", dayGap: 0, amount: { text: "3亿元", precision: "exact" },
+      other: { articleId: exactA, company: "汀岳材料", on: "2026-03-07", amount: { text: "3亿元", precision: "exact" } },
+      publishers: ["虚构商业报"], otherPublishers: ["虚构创投报"], sharedPublishers: [] },
+  ];
+  assert.deepEqual(await hints(), expectedHints);
+
+  // Both rows of each pair are counted with their own amounts and investors; only #69's date hold is apart.
+  const first = await daily("2026-03-06");
+  assert.deepEqual(first.rows.map(({ id, amount, investors }) => ({ id, amount, investors })),
+    [{ id: company, amount: "超100亿美元", investors: ["Coastal", "白岳", "英澜", "OpenSky"] }]);
+  const second = await daily("2026-03-07");
+  assert.deepEqual(new Set(second.rows.map(({ id }) => id)), new Set([product, exactA, exactB, legalA, legalB, vagueA, vagueB, nextRound]));
+  assert.equal(second.count, 8);
+  assert.deepEqual(second.rows.find(({ id }) => id === product)!.investors, ["Accel", "富岭投资", "摩根青川"]);
+  assert.deepEqual(second.rows.find(({ id }) => id === product)!.dates.conflicts, []);
+  assert.deepEqual(second.pending.map(({ id, dates: { conflicts } }) => [id, conflicts.map(({ reason }) => reason)]), [[old, ["stated_earlier"]]]);
+
+  // A repeated rebuild stores the same identities.
+  const identities = async () => (await sql<{ id: string; identity: unknown }[]>`
+    SELECT primary_article_id AS id, identity FROM funding_rounds WHERE primary_article_id = ANY(${[...ours]}) ORDER BY primary_article_id`);
+  const stored = await identities();
+  await rebuildFundingRounds();
+  assert.deepEqual(await identities(), stored);
+
+  // Withdrawing the cited report drops the hint at once, without hiding the counted row; the rebuild keeps it gone.
+  await setVisibility(company, { visibility: "withdrawn", reason: "撤回虚构公告", version: 0 }, "test");
+  assert.deepEqual(await hints(), expectedHints.slice(1));
+  assert.ok((await daily("2026-03-07")).rows.some(({ id }) => id === product));
+  await rebuildFundingRounds();
+  assert.deepEqual(await hints(), expectedHints.slice(1));
+  assert.equal((await daily("2026-03-07")).count, 8);
+});
+
+test("identities, aliases and hints do not depend on input order", () => {
+  const reports = [
+    report("a", "2026-03-12T01:00:00Z", "澄音科技完成数千万元天使+轮融资", "深圳澄音科技（Lumi AI）完成数千万元天使+轮融资。"),
+    report("b", "2026-03-12T02:00:00Z", "深圳澄音科技完成数千万元天使+轮融资", "本轮由长岳投资参与。"),
+    report("c", "2026-03-12T03:00:00Z", "苍穹起源完成超100亿美元A轮融资"),
+    report("d", "2026-03-12T04:00:00Z", "新远航完成超100亿美元A轮融资"),
+    report("e", "2026-03-12T05:00:00Z", "澄岸科技完成天使+轮融资"),
+    report("f", "2026-03-12T06:00:00Z", "深圳澄岸科技完成天使+轮融资"),
+  ];
+  const forward = mergeFundingReports(reports);
+  assert.deepEqual(mergeFundingReports([...reports].reverse()), forward);
+  assert.deepEqual(forward.rounds.map(({ company, members, identity: { candidates } }) =>
+    [company, members.map(({ article_id }) => article_id), candidates.map(({ basis, other }) => [basis, other.articleId])]), [
+    ["澄音科技", ["a", "b"], []], ["苍穹起源", ["c"], []], ["新远航", ["d"], [["same_amount", "c"]]],
+    ["澄岸科技", ["e"], []], ["深圳澄岸科技", ["f"], [["name_overlap", "e"]]],
+  ]);
 });

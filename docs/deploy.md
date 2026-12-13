@@ -152,6 +152,14 @@ docker compose run --rm api npm run date-review -w @aihot/funding -- --article <
 docker compose run --rm api npm run date-review -w @aihot/funding -- --list
 ```
 
+#### 融资受资主体与疑似同笔（issue #70）
+
+模块迁移 `0275` 给 `funding_rounds` 加 `identity` 列（常量默认值，可在线执行），不删数据，没有新的环境变量。迁移后提交一次重建（`npm run rebuild -w @aihot/funding -- --enqueue`）：重建前旧行的 `identity` 为空；重建后摘要主语证明是同一受资方的报道并成一行（如 12 月 9 日的媲美科技与深圳媲美科技），相应窗口笔数变化写入 `funding_window_adjustments`。疑似同笔只是提示，不改计数，用下面的命令查看：
+
+```bash
+docker compose run --rm api npm run identity-candidates -w @aihot/funding
+```
+
 #### 融资日报改为按轮次归并（issue #21）
 
 运行 `0210`–`0217` 模块迁移后，先更新预览 API 和页面，再提交下面的回填任务，或手动重建融资表。旧的逐篇派生行会在重建时替换，升级后的预览在这次重建前显示空态。原始报道仍在信息流中。重建命令同时给出按原因汇总的跳过篇数。
