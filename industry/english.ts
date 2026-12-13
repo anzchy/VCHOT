@@ -28,8 +28,8 @@ export const TAG_EN: Record<string, string> = {
   "种子/天使": "Seed / Angel", "Pre-A": "Pre-A", A轮: "Series A", B轮: "Series B", C轮及以后: "Series C and later", "Pre-IPO": "Pre-IPO", 战略融资: "Strategic round",
 };
 
-/** 主题（topics.json 的 slug）：名字和一句话介绍。 */
-export const TOPIC_EN: Record<string, { name: string; definition: string }> = {
+/** 主题（topics.json 的 slug）：名字和一句话介绍；有 `entry` 的主题，入口的英文名。 */
+export const TOPIC_EN: Record<string, { name: string; definition: string; entry?: string }> = {
   "big-fund": { name: "China Big Fund", definition: "Investments, sub-funds and portfolio companies of the national IC industry fund, the key capital signal for semiconductors." },
   "sequoia-china": { name: "HongShan (Sequoia China)", definition: "Rounds HongShan invests in or leads, plus its fund-raising and organisational changes." },
   hillhouse: { name: "Hillhouse", definition: "Rounds Hillhouse Capital and Hillhouse Ventures invest in or lead, plus its fund-raising." },
@@ -61,7 +61,7 @@ export const TOPIC_EN: Record<string, { name: string; definition: string }> = {
   "low-altitude": { name: "Low-altitude Economy", definition: "Funding and airworthiness progress for eVTOL, drones and low-altitude infrastructure." },
   "smart-manufacturing": { name: "Smart Manufacturing", definition: "Funding and deployment of industrial software, industrial robots and digital factories." },
   "frontier-others": { name: "Other Frontier Sectors", definition: "Funding and progress in brain-computer interfaces, biomanufacturing, 6G and advanced materials." },
-  funding: { name: "Funding", definition: "Funding rounds completed or disclosed by companies across the sectors." },
+  funding: { name: "Funding", definition: "Funding rounds completed or disclosed by companies across the sectors.", entry: "Funding rounds table" },
   ma: { name: "M&A", definition: "Mergers, acquisitions, disposals and changes of control." },
   ipo: { name: "IPO", definition: "IPO tutoring, filing, review, approval, registration and listing." },
   fundraising: { name: "Fund-raising", definition: "Fund formation, first and final closes, government guidance funds and sub-fund selection." },

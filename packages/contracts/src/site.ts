@@ -385,13 +385,15 @@ export interface TopicSummary extends TopicLink {
   definition: string;
   /** Companies: their logo mark where the site has one, else their initial. */
   brand: Brand | null;
-  /** Selected reports, one per news card: a fact's representative stands for its other reports. */
+  /** News cards, the reports 全部动态 shows folded one per fact: a fact's representative stands for its other reports. */
   total: number;
-  /** Of those, in the last 30 days. */
+  /** The reports behind those cards. */
+  reports: number;
+  /** Of the cards, those in the last 30 days. */
   recent: number;
   /** Enough content to be listed and indexed. */
   indexable: boolean;
-  /** The newest selected report. */
+  /** The newest card's report. */
   latest: { id?: string; title: string; at: string } | null;
 }
 
@@ -406,8 +408,14 @@ export interface SearchSuggestions {
   hot: Array<{ rank: number; title: string; to: string }>;
 }
 
+/** A page of the site that tabulates a topic (industry/topics.json `entry`), linked from the topic's page. */
+export interface TopicEntry {
+  label: string;
+  path: string;
+}
+
 export interface TopicPage {
-  topic: TopicSummary & { groupName: string; /** Every listed report, selected or not. */ poolTotal: number };
+  topic: TopicSummary & { groupName: string; entry: TopicEntry | null };
   /** The site's modules' parts of the page, under their names; each module's web part draws its own. */
   modules: Record<string, unknown>;
   items: FeedItemSummary[];

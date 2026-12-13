@@ -243,7 +243,8 @@
       "name": "融资",
       "group": "genre",
       "tags": ["融资"],
-      "definition": "各赛道公司完成或披露的融资轮次。"
+      "definition": "各赛道公司完成或披露的融资轮次。",
+      "entry": { "label": "融资轮次表", "path": "/daily" }
     },
     {
       "slug": "ma",

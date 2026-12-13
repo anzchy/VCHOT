@@ -33,6 +33,8 @@
 - **`industry/topics.json`**（主题目录 `/topics`）：站点启动时读取，改完重新构建（`docker compose up -d --build`）生效。分 `company`（公司与机构）、`field`（方向）、`genre`（内容形态）三组，`slug` 上线后不要改：
   - `company` 主题用 `entityId`（`ENTITIES` 的 id）收以这家公司为主体的报道；一篇报道的主体有几家公司时，标题里点了它的名才算。可选 `aliases`：搜索框里只搜这个词，也能找出这家公司的报道。
   - `field` 和 `genre` 主题用 `tags` 收打了这些标签的报道。
+  - 主题页和目录读的是全部动态显示的那些报道（不只精选），同一事实的几篇报道合成一条，代表报道出面；页头分别写“N 条动态”和“合并自 N 篇报道”。
+  - 可选 `entry`（`{ "label": "融资轮次表", "path": "/daily" }`）：主题页头部链到站内另一张整理这个主题的页面；英文名写在 `industry/english.ts` 的 `TOPIC_EN[slug].entry`。
 
 ## 3. 信源：`industry/sources.json`
 

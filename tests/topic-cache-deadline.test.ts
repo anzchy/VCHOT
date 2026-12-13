@@ -8,7 +8,7 @@ import { loadTopicPage, topicPageCounts } from "@aihot/backend/publication/topic
 
 after(closeDb);
 
-test("topic directory and pool counts stop reusing a withdrawn entry after one minute", async (t) => {
+test("topic directory and report counts stop reusing a withdrawn entry after one minute", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const id = `topic-cache-${tag()}`;
   await sql`INSERT INTO sources(id,name,kind,tier,participation_mode) VALUES(${id},'Topic cache','rss','T1','editorial')`;
@@ -16,12 +16,12 @@ test("topic directory and pool counts stop reusing a withdrawn entry after one m
     VALUES(${id},${id},${id},${`https://example.org/${id}`},'MiniMax',now() - interval '1 minute',now() - interval '1 minute')`;
   await sql`INSERT INTO publications(article_id,source_id,title,summary,url,timeline_at,discovered_at,sort_at,selected,eligible,visible_after,tags,channel,category)
     VALUES(${id},${id},'MiniMax 更新','摘要',${`https://example.org/${id}`},now() - interval '1 minute',now() - interval '1 minute',now() - interval '1 minute',true,true,now()-interval '1 minute',ARRAY['entity:minimax'],'news','funding')`;
-  assert.equal((await loadTopicPage("minimax", 1))!.topic.poolTotal, 1);
+  assert.equal((await loadTopicPage("minimax", 1))!.topic.reports, 1);
   await sql`UPDATE publications SET visibility='withdrawn' WHERE article_id=${id}`;
   t.mock.timers.tick(61_000);
   const page = (await loadTopicPage("minimax", 1))!;
   assert.deepEqual(page.items, []);
-  assert.equal(page.topic.poolTotal, 0, "an expired count cannot be returned during its background refresh");
+  assert.equal(page.topic.reports, 0, "an expired count cannot be returned during its background refresh");
   t.mock.timers.tick(61_000);
   await sql`ALTER TABLE publications RENAME TO unavailable_publications`;
   try {
