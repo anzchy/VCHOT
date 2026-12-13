@@ -59,7 +59,7 @@ export async function readFundingCollectionOutcomes(
   const articles: CollectionFunding["articles"] = {};
   const memberships = new Map<
     string,
-    { roundIds: number[]; duplicate: boolean; datePending: boolean }
+    { roundIds: number[]; duplicate: boolean; datePending: boolean; excluded: boolean }
   >();
   for (const round of rounds) {
     for (const id of round.article_ids) {
@@ -67,8 +67,10 @@ export async function readFundingCollectionOutcomes(
         roundIds: [],
         duplicate: false,
         datePending: false,
+        excluded: false,
       };
-      membership.datePending ||= round.date_status !== "current";
+      membership.excluded ||= round.date_status === "excluded";
+      membership.datePending ||= round.date_status === "pending";
       membership.roundIds.push(round.id);
       membership.duplicate ||= id !== round.primary_article_id;
       memberships.set(id, membership);
@@ -87,12 +89,13 @@ export async function readFundingCollectionOutcomes(
     else if (report.category !== "funding" && subject.company)
       reason = "suspected-missed";
     else if (report.date_verdict === "historical") reason = "旧闻";
+    else if (membership?.excluded) reason = "operator-excluded";
     else if (membership?.datePending) reason = "date-pending";
     else if (!roundIds.length) reason = "not-confirmed";
     else if (membership?.duplicate) reason = "duplicate-report";
     articles[report.article_id] = { roundIds, reason };
   }
-  // Rounds held for a date review are not counted until it is settled (issue #69).
+  // Rounds held for review are not counted until it is settled (issue #69), nor those an operator excluded (#72).
   const selected = rounds.filter((r) => r.day === day && r.date_status === "current");
   const sourceCounts = new Map<
     string,

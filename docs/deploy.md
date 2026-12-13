@@ -160,6 +160,10 @@ docker compose run --rm api npm run date-review -w @aihot/funding -- --list
 docker compose run --rm api npm run identity-candidates -w @aihot/funding
 ```
 
+#### 融资运营者纠错（issue #72）
+
+模块迁移 `0280` 新增运营者更正表 `funding_corrections`，`0281` 给 `funding_rounds` 加 `corrections` 列（常量默认值），均可在线执行，不删数据，没有新的环境变量。升级后无需立即重建：更正表为空时表不变。管理员在后台“融资纠错”（`/admin/funding/corrections`）按证据提交更正，每次提交或撤销自动排队重建；预览只读，不写库。生产疑点先在隔离副本按预览核对，再由有权限的人在生产后台提交。
+
 #### 融资日报改为按轮次归并（issue #21）
 
 运行 `0210`–`0217` 模块迁移后，先更新预览 API 和页面，再提交下面的回填任务，或手动重建融资表。旧的逐篇派生行会在重建时替换，升级后的预览在这次重建前显示空态。原始报道仍在信息流中。重建命令同时给出按原因汇总的跳过篇数。

@@ -12,6 +12,7 @@ export const CHINESE_ONLY: Array<{ pattern: RegExp; why: string }> = [
   { pattern: /^modules\/codex-reset\/web\/agent\.tsx$/, why: "the module’s machine-readable answers are in Chinese" },
   { pattern: /^modules\/legacy\/web/, why: "the old domain's notices, migration and archived terms are for readers of the Chinese site; English pages leave them out" },
   { pattern: /^modules\/ops\/web\/expiry/, why: "an admin page" },
+  { pattern: /^modules\/funding\/web\/corrections\.tsx$/, why: "an admin page: operators' funding corrections (issue #72)" },
 ];
 
 // Babel's AST, as far as this check reads it.

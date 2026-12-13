@@ -39,8 +39,11 @@ export interface RoundIdentity {
   names: string[];
   legal: string | null;
   aliases: Array<{ name: string; articleId: string; basis: "title" | "summary_declaration" | "summary_subject" }>;
-  /** `anchor`: the report that first named this company; `name`: joined because it shares `name` with the anchor. */
-  members: Array<{ articleId: string; company: string; basis: "anchor" | "name"; name: string | null }>;
+  /**
+   * `anchor`: the report that first named this company; `name`: joined because it shares `name` with the anchor;
+   * `operator`: placed in this row by an operator's merge or split (issue #72, corrections.ts).
+   */
+  members: Array<{ articleId: string; company: string; basis: "anchor" | "name" | "operator"; name: string | null }>;
   /** Earlier rows of other issuers that may be this deal under another name: hints for review, never a merge or a deduction. */
   candidates: SameDealCandidate[];
 }
@@ -1185,7 +1188,7 @@ const MERGE_DAYS = 30;
 
 const MODEL_BUCKETS: readonly FundingBucket[] = ["种子/天使", "Pre-A", "A轮", "B轮", "C轮及以后", "战略融资", "Pre-IPO"];
 
-function filterBucket(key: string, tags: readonly string[]): FundingBucket {
+export function filterBucket(key: string, tags: readonly string[]): FundingBucket {
   if (key === "未标注") return MODEL_BUCKETS.find((bucket) => tags.includes(bucket)) ?? "未标注";
   if (/^(?:种子|天使)/.test(key)) return "种子/天使";
   if (/^Pre-A/.test(key)) return "Pre-A";
@@ -1318,7 +1321,12 @@ function sameDealCandidates(round: Round, earlier: readonly Round[]): SameDealCa
   });
 }
 
-export function mergeFundingReports(input: readonly FundingReport[]): { rounds: Round[]; skipped: Skipped } {
+/**
+ * `grouped` puts reports in the rows an operator settled (issue #72): every report given the same key forms one row,
+ * whatever its name and label, and no other report joins it. Each report still reads and anchors its names as
+ * usual, so the rows of reports outside a group are what they would be without it.
+ */
+export function mergeFundingReports(input: readonly FundingReport[], grouped: ReadonlyMap<string, string> = new Map()): { rounds: Round[]; skipped: Skipped } {
   const rounds: Round[] = [];
   const skipped: Skipped = {};
   const anchors = new Map<string, ReturnType<typeof companyAnchor>>();
@@ -1341,10 +1349,12 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
     const companyKey = matches.length === 1 ? matches[0]! : report.article_id;
     if (matches.length === 0) anchors.set(companyKey, candidate);
     const shared = companyKey === report.article_id ? null : [...candidate.names].sort().find((name) => anchors.get(companyKey)!.names.has(name))!;
-    const member = { articleId: report.article_id, company, basis: shared === null ? "anchor" as const : "name" as const, name: shared };
+    const group = grouped.get(report.article_id);
+    const member = { articleId: report.article_id, company, basis: group ? "operator" as const : shared === null ? "anchor" as const : "name" as const, name: group ? null : shared };
     const roundEvidence = readLabel(report.title, report.summary ?? "", company, false, day);
     const { key: mergeKey, display: roundLabel } = roundEvidence;
-    const round = rounds.find((r) => r.companyKey === companyKey && r.mergeKey === mergeKey && day <= addDays(r.day, MERGE_DAYS));
+    const round = group ? rounds.find((r) => r.companyKey === group)
+      : rounds.find((r) => r.companyKey === companyKey && r.mergeKey === mergeKey && day <= addDays(r.day, MERGE_DAYS));
     const fields: FundingFields = round?.fields ?? {
       amount: null, amountReports: [], amountConflict: false, investors: [], supplementedOn: null, sectors: [],
     };
@@ -1357,7 +1367,7 @@ export function mergeFundingReports(input: readonly FundingReport[]): { rounds: 
       round.identity.aliases.push(...aliases);
       round.identity.names = [...new Set([...round.identity.names, ...candidate.names])].sort();
     } else rounds.push({
-      companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),
+      companyKey: group ?? companyKey, company, mergeKey, roundLabel, filterBucket: filterBucket(mergeKey, report.tags),
       day, main: report, members: [report], fields, objectInvestorFallbacks,
       identity: { names: [...candidate.names].sort(), legal: anchors.get(companyKey)?.legal ?? candidate.legal, aliases, members: [member], candidates: [] },
     });

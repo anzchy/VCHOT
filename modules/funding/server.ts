@@ -1,7 +1,9 @@
-// The funding site API and the worker that keeps its derived table current (ADR-0003).
+// The funding site API, its corrections admin API and the worker that keeps its derived table current (ADR-0003).
+import { ADMIN } from "@aihot/site";
 import { defineServerModule } from "@aihot/backend/modules";
 import { fundingDiscovery, fundingLlms } from "./backend/discovery.ts";
 import { registerFundingApi } from "./api/daily.ts";
+import { registerFundingCorrections } from "./api/corrections.ts";
 import { readFundingCollectionOutcomes } from "./backend/collection-outcomes.ts";
 import { readFundingHealth } from "./backend/health.ts";
 import {
@@ -10,7 +12,11 @@ import {
 
 export default defineServerModule({
   name: "funding",
-  http: registerFundingApi,
+  http: (app) => {
+    registerFundingApi(app);
+    // Like the engine's admin API, only on a site with an admin to make corrections.
+    if (ADMIN) registerFundingCorrections(app);
+  },
   sitemap: { entries: fundingDiscovery },
   llms: async () => fundingLlms(),
   collectionOutcomes: readFundingCollectionOutcomes,
