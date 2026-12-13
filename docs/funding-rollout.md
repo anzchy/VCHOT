@@ -26,7 +26,7 @@
 
 ### 运行候选引擎评估
 
-评估入口使用 Node.js 24。先在候选工作树记录完整 HEAD SHA，把每套独立标注的 JSON 和预定报告路径交给执行人。预检只读原文与标注，核对类型、ID、同源同时间同文重复、必需标签及分类套的样本数，输出 `evidence.input.sha256`、`coverage`、`short`。跨套及与历史材料的交易级排重由样本负责人在冻结前完成。`coverage` 保留非空金标和多篇交易的计数，用于了解样本构成。
+评估入口使用 Node.js 24。先在候选工作树记录完整 HEAD SHA，把每套独立标注的 JSON 和预定报告路径交给执行人。预检只读原文与标注，核对类型、ID、同源同时间同文重复、必需标签及分类套的样本数，输出 `evidence.input.sha256`、`coverage`、`short`。单套预检不看其他套；跨套及与历史材料的排重、清单摘要和复核由下文的[冻结预检](#冻结预检)检查，交易级关系仍由样本负责人在冻结前登记。`coverage` 保留非空金标和多篇交易的计数，用于了解样本构成。
 
 ```bash
 node scripts/eval-funding-engine.ts --candidate "$candidate" --suite "$suite" \
@@ -54,6 +54,43 @@ node scripts/eval-funding-engine.ts --candidate "$candidate" --suite audit \
   --input tests/fixtures/funding/snapshot-2026-12-06.json \
   --labels tests/fixtures/funding/labels.json --output "$audit_report"
 ```
+
+### 冻结预检
+
+r7 的采样代理在交接后改写了排重辅助文件，封存摘要与实际文件不再一致；汇总套又有两篇出现在上一轮的原始候选池里。单套预检看不到这类问题。冻结前，样本负责人写一份冻结清单，在候选工作树运行预检；复核人拿到同一份清单再跑一次，核对报告里的摘要后签字。
+
+```bash
+node scripts/funding-freeze-preflight.ts --manifest "$manifest" --output "$freeze_preflight"
+```
+
+清单（路径相对清单所在目录，`sha256` 为封存时的摘要）：
+
+```json
+{
+  "version": 1, "round": "r8", "candidate": "<完整 HEAD SHA>", "operator": "<样本负责人>", "createdAt": "<带时区时间>",
+  "suites": [
+    { "suite": "holdout", "input": { "path": "holdout.json", "sha256": "…" },
+      "provenance": { "sampler": "<采样人>", "collectedAt": "<日期>", "pool": "<取样范围与来源>" } }
+  ],
+  "exclusions": [
+    { "name": "r7", "kind": "consumed", "path": "r7/holdout.json", "sha256": "…" },
+    { "name": "r7-pool", "kind": "pool", "path": "r7/candidate-pool.json", "sha256": "…" }
+  ],
+  "review": { "reviewer": "<第二人>", "manifestDigest": "<预检报告的 manifestDigest>", "reviewedAt": "<带时区时间>" }
+}
+```
+
+独立套（`holdout`、`rumours`、`negatives`、`roundups`）的每篇除评估输入的字段外，还要填 `url`（原文链接）和 `layer`：`published` 是生产解析器实际读取的中文标题和摘要，`original` 是来源原语种。预检只读，不改任何文件，逐项检查：
+
+| 检查 | 不通过时 |
+| --- | --- |
+| 清单里每个文件（各套输入、标注、排重目录）的 SHA-256 与封存值一致；候选是当前工作树的 HEAD | `拒绝`。封存后的文件不改；补查另建新文件并重新封存 |
+| 独立样本与本轮其他套、清单的排重目录（已消耗各轮、未入选的原始候选池、摘录、转载）、仓库 `tests/fixtures/funding/` 下的全部开发和回归材料比对。链接去掉协议、`www.`、片段、末尾斜杠和跟踪参数后比，标题经 NFKC、忽略大小写、空白和标点后比（不足 8 字不比）。同一 `gold.round` 或 `gold.pair` 出现在两套，也算重复 | `拒绝`，列在 `overlaps`。同一交易的多篇报道在同一套内是应有的。只有 ID 与清单排重目录相同时列在 `idMatches` 供核对，不拦截；仓库夹具的 ID 是各自的测试编号，不比 |
+| 每篇有原文链接和计分层，每套有采样人、采集日期和取样范围 | `拒绝`，列出缺项的 ID |
+| 按计分层分别读样本（与评估同一个读取和覆盖函数）。硬门槛按 `published` 层判断，`original` 层单列。留出集的金标已低于最低分母的，直接记为样本不足：公司、轮次 20，金额、投资方 15，多篇真实轮次 10（错并的实际合并行不会超过它） | `样本不足`。实际有效分母是候选读出的值，以正式评估报告为准 |
+| 复核：`review.manifestDigest` 等于本次报告的 `manifestDigest`（不含复核块的清单加全部文件摘要和仓库夹具摘要），复核人不是 `operator` | `未复核`、`摘要不符` 或 `复核人即操作人` |
+
+`verdict` 为 `可冻结` 时，才能对候选只跑一次正式评估。`dev` 和 `audit` 套是开放回归，不查排重，也不当作独立证据；原 122 篇以 `audit` 加 `labels` 登记时，报告标出 `historical-122`。
 
 ## 灰度发布、首次回填和回滚
 
@@ -105,6 +142,28 @@ docker compose run --rm api npm run rebuild -w @aihot/funding -- --enqueue
 | 北京日期／窗口 | 候选 SHA／已应用代 | 抽查数／缺口 | 轮次键与脱敏来源证据 | 错并／错金额／其他差异及复核 | 结论、复核人 |
 | --- | --- | --- | --- | --- | --- |
 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 | 待填写 |
+
+**观察记录绑定候选。** 7 个北京日的报告只能证明在同一份部署上的表现。每天记录部署的提交和镜像、`requested`／`applied`、`last_success.at`、核对时间、复核人，以及 10 行抽查（不足 10 行时写原因）。旧版生产的回填、追平代次和抽查不能代替候选版。用冻结预检同时核对：
+
+```bash
+node scripts/funding-freeze-preflight.ts --manifest "$manifest" --observations "$observations" --output "$observation_report"
+```
+
+```json
+{ "candidate": "<冻结清单的候选 SHA>", "deployment": { "image": "<镜像 ID/tag>", "deployedAt": "<带时区时间>" },
+  "days": [ { "day": "2026-12-13", "deploySha": "…", "image": "…", "requested": 31, "applied": 31,
+    "lastSuccessAt": "…", "checkedAt": "…", "reviewer": "…", "gap": "<不足 10 行时的原因>",
+    "rows": [ { "roundKey": "…", "window": "daily:2026-12-13", "wrongMerge": false, "wrongAmount": false, "evidence": "…" } ] } ] }
+```
+
+| 规则 | 结论 |
+| --- | --- |
+| 任一天的 `deploySha` 不是候选、镜像不同于部署记录，或 `lastSuccessAt` 早于候选部署 | `拒绝`：那一天的证据属于别的版本，或不能证明候选版已应用代次 |
+| `applied` 超过 `requested`，或比前一天小；核对时间早于当天北京 00:00 或早于最近成功重建 | `拒绝` |
+| 同一轮次键在两天被重复抽查 | `拒绝`：同一轮只算一行，分别记录各窗口的键 |
+| 不足连续 7 个北京日；某天不足 10 行且没有写原因；缺复核人或轮次键 | `不完整` |
+| 抽查发现错并或错金额 | `有错误`，逐条列出，不按平均值折算 |
+| 以上都没有 | `记录完整`。这只说明记录可用，是否切换仍由切换责任人结合冻结报告和回填证据判断 |
 
 另记每天队列失败、`oldestPendingChangeAt`、撤回后的可见性、回源缓存头和匿名抽查，保留实际结果而非“全通过”占位。收齐冻结报告、回填证据和实际灰度观察记录后，由切换责任人确认是否交给 #28。14 天撤提示另立观察记录。
 

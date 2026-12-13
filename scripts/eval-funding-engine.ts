@@ -7,7 +7,7 @@ import type { FundingReport } from "../modules/funding/backend/merge.ts";
 
 const kinds = ["confirmed", "rumour", "negative", "roundup"] as const;
 type Kind = typeof kinds[number];
-const suiteKinds = {
+export const suiteKinds = {
   dev: kinds,
   audit: kinds,
   holdout: kinds,
@@ -38,7 +38,7 @@ export const minimum = { merges: 10, company: 20, label: 20, amount: 15, investo
   multiRounds: 10, rumours: 20, confusers: 20, negatives: 20, controls: 20, roundups: 20 };
 
 // The original open snapshot and its reviewed transaction labels (docs/funding-rollout.md).
-const historicalAudit = {
+export const historicalAudit = {
   reports: 122,
   input: "91e017d221f0aad5f58e2327f83932af5c7ade851a5b23eb5c1966128a84a6af",
   labels: "13f9d8dc33c8effcf9c56a96d38134afecc48aa4c7b7bc9d7b418486228e164b",
@@ -95,7 +95,7 @@ function readGold(value: unknown, suite: Suite, id: string): Gold {
   return gold;
 }
 
-function readSamples(input: unknown, labels: unknown, suite: Suite): Sample[] {
+export function readSamples(input: unknown, labels: unknown, suite: Suite): Sample[] {
   const labelById = new Map<string, Record<string, unknown>>();
   if (labels !== undefined) {
     for (const entry of items(labels)) {
@@ -142,7 +142,7 @@ function readSamples(input: unknown, labels: unknown, suite: Suite): Sample[] {
   return selected;
 }
 
-function coverageOf(samples: readonly Sample[], suite: Suite) {
+export function coverageOf(samples: readonly Sample[], suite: Suite) {
   const labelled = samples.flatMap((sample) => sample.gold ? [sample.gold] : []);
   const real = labelled.filter((gold) => gold.kind === "confirmed");
   const rounds = new Map<string, number>();
@@ -183,7 +183,7 @@ function coverageOf(samples: readonly Sample[], suite: Suite) {
   return { coverage, short, verdict: short.length || incomplete ? "样本不足" : "结构验证通过" };
 }
 
-function jsonFile(file: string, expected?: string) {
+export function jsonFile(file: string, expected?: string) {
   const raw = readFileSync(file);
   const sha256 = createHash("sha256").update(raw).digest("hex");
   if (expected !== undefined && expected !== sha256) throw new Error("输入 SHA-256 不匹配");
@@ -229,7 +229,10 @@ async function main() {
   else process.stdout.write(json);
 }
 
-await main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 2;
-});
+// Imported by the freeze preflight (funding-freeze-preflight.ts) for the same sample reading and coverage.
+if (import.meta.main) {
+  await main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 2;
+  });
+}
