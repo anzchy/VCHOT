@@ -4,10 +4,11 @@ import { beijingDate } from "@aihot/contracts/time";
 import { sql, type Tx } from "@aihot/backend/db";
 import { publicSourceName } from "@aihot/backend/publication/rules";
 import { compositeCondition, listedCondition } from "@aihot/backend/publication/scope";
-import type { FundingBucket, FundingWindow, FundingWindowRow } from "../contract.ts";
+import type { FundingBucket, FundingDates, FundingWindow, FundingWindowRow } from "../contract.ts";
+import { effectiveReport, roundDates, type FundingDateReview, type ReviewedReport } from "./dates.ts";
 import { fundingReportSubject, mergeFundingReports, type FundingReport } from "./merge.ts";
 import { mergeFundingRumours } from "./rumours.ts";
-import { fundingKey, fundingRange, type FundingWindowKind } from "../windows.ts";
+import { FUNDING_WINDOWS, fundingKey, fundingRange, type FundingWindowKind } from "../windows.ts";
 
 /** The category the table is built from (industry/taxonomy.ts). */
 export const FUNDING = "funding";
@@ -47,20 +48,28 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
     // One rebuild at a time, taken before reading the input: one started meanwhile waits and then reads what
     // the first committed, so neither inserts beside the other's rows nor replaces them with an older input.
     await tx`SELECT pg_advisory_xact_lock(hashtext('funding.rebuild'))`;
-    const snapshot = await tx<Array<({ article_id: null } | (FundingReport & { category: string })) & { requested: number; applied: number }>>`
+    const at = now ?? new Date();
+    type Reviewed = FundingReport & { category: string } & { [K in keyof FundingDateReview]: FundingDateReview[K] | null };
+    const snapshot = await tx<Array<({ article_id: null } | Reviewed) & { requested: number; applied: number; undated: number }>>`
       WITH state AS (
         SELECT coalesce(requested, 0) AS requested, coalesce(applied, 0) AS applied
         FROM (VALUES (true)) singleton(id) LEFT JOIN funding_rebuild_state USING (id)
       )
-      SELECT state.*, articles.*
+      SELECT state.*, articles.*, (
+        -- Listed funding without a source date: never dated by when it was collected (ADR-0003).
+        SELECT count(*)::int FROM publications p JOIN sources s ON s.id = p.source_id
+        WHERE ${listedCondition(at)} AND s.participation_mode = 'editorial' AND p.category = ${FUNDING} AND p.published_at IS NULL
+      ) AS undated
       FROM state LEFT JOIN LATERAL (
         SELECT p.article_id, p.revision, p.title, p.summary, p.published_at, p.discovered_at, p.tags, p.category,
-               ${dateOnly} AS date_only, ${compositeCondition()} AS composite
+               ${dateOnly} AS date_only, ${compositeCondition()} AS composite, fr.verdict, fr.evidence_url, fr.evidence_on,
+               fr.revision IS DISTINCT FROM p.revision AS stale
         FROM publications p JOIN sources s ON s.id = p.source_id JOIN articles a ON a.id = p.article_id
-        WHERE ${fundingSourceCondition(now ?? new Date())} AND p.category IS NOT NULL AND (${!pendingOnly} OR state.requested > state.applied)
+        LEFT JOIN funding_date_reviews fr ON fr.article_id = p.article_id
+        WHERE ${fundingSourceCondition(at)} AND p.category IS NOT NULL AND (${!pendingOnly} OR state.requested > state.applied)
       ) articles ON true
       ORDER BY articles.published_at, articles.article_id`;
-    const { requested, applied } = snapshot[0]!;
+    const { requested, applied, undated } = snapshot[0]!;
     if (pendingOnly && requested <= applied) {
       // A publisher can have deduplicated against this job before we fetched it. Wait for its
       // generation write to commit even when the input snapshot has no pending work.
@@ -68,27 +77,54 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
       return { rows: 0, skipped: {} };
     }
     const input: FundingReport[] = [];
+    const reviewed = new Map<string, ReviewedReport>();
     let suspectedMissed = 0;
+    let historical = 0;
     for (const article of snapshot) {
       if (article.article_id === null) continue;
-      if (article.category === FUNDING) input.push(article);
-      else {
+      if (article.category === FUNDING) {
+        const { verdict, evidence_url, evidence_on, stale, category: _, ...report } = article;
+        const source: ReviewedReport = { ...report, review: verdict ? { verdict, evidence_url, evidence_on, stale: stale ?? false } : null };
+        reviewed.set(report.article_id, source);
+        const effective = effectiveReport(source);
+        if (effective) input.push(effective);
+        else historical++;
+      } else {
         const { company, reason } = fundingReportSubject(article);
         if (company && !reason) suspectedMissed++;
       }
     }
-    const { rounds, skipped } = mergeFundingReports(input);
+    const { rounds, skipped: parsed } = mergeFundingReports(input);
+    const skipped: Record<string, number> = { ...parsed };
+    if (historical) skipped["旧闻"] = historical;
+    if (undated) skipped["无来源日期"] = undated;
+    const before = await tx<{ day: string; n: number }[]>`
+      SELECT disclosed_on::text AS day, count(*)::int AS n FROM funding_rounds WHERE date_status = 'current' GROUP BY disclosed_on`;
+    const counted: string[] = [];
     await tx`DELETE FROM funding_rounds`;
-    for (const { companyKey, company, mergeKey, roundLabel, filterBucket, day, main, members, fields } of rounds) {
+    for (const r of rounds) {
+      const { companyKey, company, mergeKey, roundLabel, filterBucket, day, main, members, fields } = r;
+      const { status, dates, evidence } = roundDates(r, rounds, reviewed);
+      if (status === "current") counted.push(day);
       const [round] = await tx<{ id: number }[]>`
-        INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary, primary_article_id, company_name, company_key, round_key, round_label, filter_bucket, amount, amount_tier, amount_disclosures, investors, supplemented_on, sectors)
+        INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary, primary_article_id, company_name, company_key, round_key, round_label, filter_bucket, amount, amount_tier, amount_disclosures, investors, supplemented_on, sectors, date_status, dates)
         VALUES (${day}, ${main.published_at}, ${main.title}, ${main.summary}, ${main.article_id}, ${company}, ${companyKey},
           ${mergeKey}, ${roundLabel}, ${filterBucket}, ${fields.amount?.text ?? null}, ${fields.amount?.tier ?? null},
-          ${tx.json(fields.amountConflict ? fields.amountReports : [])}, ${fields.investors}, ${fields.supplementedOn}, ${fields.sectors}) RETURNING id`;
+          ${tx.json(fields.amountConflict ? fields.amountReports : [])}, ${fields.investors}, ${fields.supplementedOn}, ${fields.sectors},
+          ${status}, ${tx.json(dates as never)}) RETURNING id`;
       for (const member of members) {
+        // The guard compares the source's own precision, not a correction's.
         await tx`INSERT INTO funding_round_articles (round_id, article_id, revision, date_only, composite)
-          VALUES (${round!.id}, ${member.article_id}, ${member.revision}, ${member.date_only}, ${member.composite})`;
+          VALUES (${round!.id}, ${member.article_id}, ${member.revision}, ${reviewed.get(member.article_id)!.date_only}, ${member.composite})`;
       }
+      for (const cited of evidence) {
+        await tx`INSERT INTO funding_round_evidence (round_id, article_id, revision, date_only, composite)
+          VALUES (${round!.id}, ${cited.article_id}, ${cited.revision}, ${reviewed.get(cited.article_id)!.date_only}, ${cited.composite})`;
+      }
+    }
+    for (const { kind, key, before: was, after: is } of windowAdjustments(before, counted)) {
+      await tx`INSERT INTO funding_window_adjustments (generation, kind, window_key, before_count, after_count)
+        VALUES (${requested}, ${kind}, ${key}, ${was}, ${is})`;
     }
     await tx`DELETE FROM funding_rumours`;
     for (const { day, main, members, confirmationArticleId } of mergeFundingRumours(input, rounds)) {
@@ -110,7 +146,31 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
   });
 }
 
-// Both member tables stand in for m here. Missing publications fail the same guard.
+/** Every day, ISO week and month whose counted rounds changed, daily first, each in key order. */
+function windowAdjustments(before: ReadonlyArray<{ day: string; n: number }>, after: readonly string[]) {
+  return FUNDING_WINDOWS.flatMap((kind) => {
+    const counts = new Map<string, { before: number; after: number }>();
+    const entry = (day: string) => {
+      const key = fundingKey(kind, day);
+      return counts.get(key) ?? counts.set(key, { before: 0, after: 0 }).get(key)!;
+    };
+    for (const { day, n } of before) entry(day).before += n;
+    for (const day of after) entry(day).after++;
+    return [...counts].filter(([, c]) => c.before !== c.after).sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([key, c]) => ({ kind, key, ...c }));
+  });
+}
+
+/**
+ * Round r shows only while every member and every report it cites as earlier evidence is as it was at the rebuild:
+ * a withdrawn or revised one hides it until the next rebuild, so its id and date are never served stale.
+ */
+export function roundIsCurrent(now: Date) {
+  return sql`NOT EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})
+    AND NOT EXISTS (SELECT 1 FROM funding_round_evidence m WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})`;
+}
+
+// Both member tables and the evidence table stand in for m here. Missing publications fail the same guard.
 export function memberIsCurrent(now: Date) {
   return sql`EXISTS (
     SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id JOIN articles a ON a.id = p.article_id
@@ -128,7 +188,8 @@ interface WindowRead {
     confirmation_id: string | null; confirmation_day: string | null;
   }>;
   selected: Array<{
-    day: string; disclosed_at: string; title: string; summary: string | null; id: string; source_name: string;
+    day: string; disclosed_at: string; discovered_at: string; title: string; summary: string | null; id: string; source_name: string;
+    date_status: FundingWindowRow["dateStatus"]; dates: FundingDates | Record<string, never>;
     company_name: string; round_key: string; round_label: string; filter_bucket: FundingBucket; date_only: boolean;
     member_sources: string[];
     amount: string | null; amount_tier: FundingWindowRow["amountTier"];
@@ -147,14 +208,12 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
   const unit = { daily: "day", weekly: "week", monthly: "month" }[kind];
   const [result] = await sql<WindowRead[]>`
     WITH visible AS MATERIALIZED (
-      SELECT r.id, r.primary_article_id, r.disclosed_on, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
+      SELECT r.id, r.primary_article_id, r.disclosed_on, r.date_status, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
       FROM funding_rounds r
       WHERE r.disclosed_on <= ${requestedDay}::date
         AND r.primary_article_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND m.article_id = r.primary_article_id)
-        AND NOT EXISTS (
-          SELECT 1 FROM funding_round_articles m
-          WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})
+        AND ${roundIsCurrent(now)}
     ), visible_rumours AS MATERIALIZED (
       SELECT r.primary_article_id, r.confirmation_article_id, r.disclosed_on, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
       FROM funding_rumours r
@@ -182,14 +241,14 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
       SELECT bucket FROM populated, target WHERE bucket = opened
     ), selected AS (
       SELECT v.disclosed_on::text AS day, r.disclosed_at, r.title, r.summary, r.company_name, r.round_key, r.round_label, r.filter_bucket,
-             r.amount, r.amount_tier, r.investors, r.supplemented_on::text, r.sectors, ARRAY(
+             r.amount, r.amount_tier, r.investors, r.supplemented_on::text, r.sectors, r.date_status, r.dates, ARRAY(
                SELECT jsonb_build_object('articleId', pp.article_id, 'source_name', ss.name, 'amount', disclosure->>'amount')
                FROM jsonb_array_elements(r.amount_disclosures) WITH ORDINALITY AS d(disclosure, ord)
                JOIN publications pp ON pp.article_id = disclosure->>'articleId'
                JOIN sources ss ON ss.id = pp.source_id
                ORDER BY d.ord
              ) AS amount_disclosures,
-             main.date_only, p.discovered_at, p.article_id AS id, s.name AS source_name, ARRAY(
+             coalesce((r.dates->'firstCredible'->>'precision') = 'day', main.date_only) AS date_only, p.discovered_at, p.article_id AS id, s.name AS source_name, ARRAY(
                SELECT ss.name FROM funding_round_articles m
                JOIN publications pp ON pp.article_id = m.article_id
                JOIN sources ss ON ss.id = pp.source_id
@@ -231,8 +290,14 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
 
   const resolved = key ?? fundingKey(kind, opened);
   const { start, end } = requested ?? fundingRange(kind, resolved)!;
-  const rows = selected.map((r) => {
+  const all = selected.map((r): FundingWindowRow => {
     const source = publicSourceName(r.source_name);
+    // A row from before the first rebuild that records dates rests on its source date alone.
+    const dates: FundingDates = "firstCredible" in r.dates ? r.dates as FundingDates : {
+      discoveredAt: new Date(r.discovered_at).toISOString(), sourcePublishedAt: new Date(r.disclosed_at).toISOString(),
+      sourcePrecision: r.date_only ? "day" : "minute", stated: null,
+      firstCredible: { on: r.day, precision: r.date_only ? "day" : "minute", basis: "source", articleId: r.id }, conflicts: [],
+    };
     return {
       id: r.id, title: r.title, summary: r.summary, disclosedOn: r.day, publishedAt: new Date(r.disclosed_at).toISOString(),
       company: r.company_name, roundKey: r.round_key, roundLabel: r.round_label, filterBucket: r.filter_bucket,
@@ -242,17 +307,20 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
         ...disclosure, publisher: publicSourceName(source_name),
       })),
       publishers: [...new Set([source, ...r.member_sources.map(publicSourceName)])],
+      dateStatus: r.date_status, dates,
     };
   });
+  const rows = all.filter((row) => row.dateStatus === "current");
+  const pending = all.filter((row) => row.dateStatus !== "current");
   const rumours = selectedRumours.map((r) => ({
     id: r.id, title: r.title, disclosedOn: r.day,
     publishers: [...new Set([r.source_name, ...r.member_sources].map(publicSourceName))],
     confirmation: r.confirmation_id && r.confirmation_day ? { id: r.confirmation_id, disclosedOn: r.confirmation_day } : null,
   }));
-  const day = [rows[0]?.disclosedOn, rumours[0]?.disclosedOn]
+  const day = [rows[0]?.disclosedOn, pending[0]?.disclosedOn, rumours[0]?.disclosedOn]
     .reduce<string | null>((latest, date) => date && (!latest || date > latest) ? date : latest, null);
   return {
     requestedDay, day, previousDisclosureDay, window: { kind, key: resolved, start, end },
-    availableKeys: options.map((date) => fundingKey(kind, date)), count: rows.length, rows, rumours,
+    availableKeys: options.map((date) => fundingKey(kind, date)), count: rows.length, rows, pending, rumours,
   };
 }

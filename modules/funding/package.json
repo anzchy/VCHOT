@@ -8,7 +8,8 @@
     "./web": "./web.tsx"
   },
   "scripts": {
-    "rebuild": "node --env-file-if-exists=../../.env scripts/rebuild.ts"
+    "rebuild": "node --env-file-if-exists=../../.env scripts/rebuild.ts",
+    "date-review": "node --env-file-if-exists=../../.env scripts/date-review.ts"
   },
   "dependencies": {
     "@aihot/api": "*",

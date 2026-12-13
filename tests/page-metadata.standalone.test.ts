@@ -85,7 +85,7 @@ const api = createServer((req, res) => {
   if (path.startsWith("/api/funding/")) {
     const kind = path.split("/").at(-1)!;
     const key = url.searchParams.get("key") ?? report(kind as ReportKind).key;
-    return send({ requestedDay: "2026-10-04", day: "2026-10-04", previousDisclosureDay: null, count: 0, filteredCount: 0, rows: [], rumours: [], availableKeys: [], window: { kind, key, start: "2026-10-04", end: "2026-10-04" } });
+    return send({ requestedDay: "2026-10-04", day: "2026-10-04", previousDisclosureDay: null, count: 0, filteredCount: 0, rows: [], pending: [], rumours: [], availableKeys: [], window: { kind, key, start: "2026-10-04", end: "2026-10-04" } });
   }
   const match = /^\/api\/site\/reports\/(daily|weekly|monthly)\/(.+)$/.exec(path);
   if (match) {

@@ -28,8 +28,13 @@ const funding: FilteredFundingWindow = {
     disclosedOn: keys.daily, publishedAt: at, dateOnly: true,
     source: { name: "创投测试源" }, roundLabel: "A轮", roundKey: "A", filterBucket: "A轮",
     publishers: ["创投测试源", longTitle], amount: "1亿元", amountTier: "exact", amountDisclosures: [],
-    investors: [longTitle], sectors: ["半导体", "航空航天"], supplementedOn: null,
+    investors: [longTitle], sectors: ["半导体", "航空航天"], supplementedOn: null, dateStatus: "current",
+    dates: {
+      discoveredAt: at, sourcePublishedAt: at, sourcePrecision: "day", stated: null,
+      firstCredible: { on: keys.daily, precision: "day", basis: "source", articleId: "funding-width" }, conflicts: [],
+    },
   }],
+  pending: [],
 };
 
 const api = fakeApi((url) => {

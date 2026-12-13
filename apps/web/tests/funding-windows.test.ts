@@ -14,10 +14,14 @@ const row: FundingWindow["rows"][number] = {
   disclosedOn: "2025-01-02", publishedAt: "2025-01-02T01:00:00Z", dateOnly: false, source: { name: "窗口测试源" },
   roundLabel: "A轮", roundKey: "A", filterBucket: "A轮", publishers: ["窗口测试源", "补充测试源"], amount: "2亿元", amountTier: "exact",
   amountDisclosures: [{ articleId: "window-test", publisher: "窗口测试源", amount: "2亿元" }, { articleId: "window-other", publisher: "补充测试源", amount: "3亿元" }],
-  investors: [], supplementedOn: null, sectors: ["半导体"],
+  investors: [], supplementedOn: null, sectors: ["半导体"], dateStatus: "current",
+  dates: {
+    discoveredAt: "2025-01-02T01:00:00Z", sourcePublishedAt: "2025-01-02T01:00:00Z", sourcePrecision: "minute", stated: null,
+    firstCredible: { on: "2025-01-02", precision: "minute", basis: "source", articleId: "window-test" }, conflicts: [],
+  },
 };
 const daily: FundingWindow = {
-  requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row], rumours: [],
+  requestedDay: "2025-01-06", day: "2025-01-02", previousDisclosureDay: "2024-12-29", count: 1, rows: [row], pending: [], rumours: [],
   window: { kind: "daily", key: "2025-01-02", start: "2025-01-02", end: "2025-01-02" },
   availableKeys: ["2025-01-02", "2024-12-29"],
 };
