@@ -23,7 +23,7 @@ export const fundingRebuild = defineQueue<Record<string, never>>({
   }),
 });
 
-async function requestFundingRebuild(tx: Tx, inputChanged = false) {
+export async function requestFundingRebuild(tx: Tx, inputChanged = false) {
   const [request] = await tx<{ requested: number }[]>`INSERT INTO funding_rebuild_state (requested) VALUES (1)
     ON CONFLICT (id) DO UPDATE SET requested = funding_rebuild_state.requested + 1 RETURNING requested`;
   if (inputChanged) await tx`INSERT INTO funding_pending_changes (generation) VALUES (${request!.requested})`;

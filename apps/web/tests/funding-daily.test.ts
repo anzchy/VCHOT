@@ -4,21 +4,26 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import * as cheerio from "cheerio";
-import type { FundingWindow, FundingWindowRow } from "../../../modules/funding/contract.ts";
+import type { FundingDates, FundingWindow, FundingWindowRow } from "../../../modules/funding/contract.ts";
 import { titled } from "../app/lib/seo.ts";
 import { fakeApi, startWebServer, type WebServer } from "./web-server.ts";
 
 const PREVIEWER = "funding-previewer=yes";
+const dates = (id: string, on: string, dateOnly: boolean): FundingDates => ({
+  discoveredAt: `${on}T02:00:00.000Z`, sourcePublishedAt: `${on}T02:00:00.000Z`, sourcePrecision: dateOnly ? "day" : "minute", stated: null,
+  firstCredible: { on, precision: dateOnly ? "day" : "minute", basis: "source", articleId: id }, conflicts: [],
+});
 const row = (id: string, title: string, fields: Partial<FundingWindowRow> = {}): FundingWindowRow => ({
   id, title, summary: `${title}的摘要`, disclosedOn: "2025-03-02", publishedAt: "2025-03-02T02:00:00.000Z", dateOnly: false,
   company: "虚构公司", roundLabel: "A轮", roundKey: "A", filterBucket: "A轮",
   source: { name: "融资测试源" }, publishers: ["融资测试源"], amount: null, amountTier: null,
-  amountDisclosures: [], investors: [], supplementedOn: null, sectors: [], ...fields,
+  amountDisclosures: [], investors: [], supplementedOn: null, sectors: [],
+  dateStatus: "current", dates: dates(id, "2025-03-02", fields.dateOnly ?? false), ...fields,
 });
-const windowFields: Pick<FundingWindow, "previousDisclosureDay" | "requestedDay" | "window" | "availableKeys" | "rumours"> = {
-  rumours: [], previousDisclosureDay: null, requestedDay: "2025-03-02", window: { kind: "daily", key: "2025-03-02", start: "2025-03-02", end: "2025-03-02" }, availableKeys: ["2025-03-02"],
+const windowFields: Pick<FundingWindow, "previousDisclosureDay" | "requestedDay" | "window" | "availableKeys" | "rumours" | "pending"> = {
+  rumours: [], pending: [], previousDisclosureDay: null, requestedDay: "2025-03-02", window: { kind: "daily", key: "2025-03-02", start: "2025-03-02", end: "2025-03-02" }, availableKeys: ["2025-03-02"],
 };
-let answer: Pick<FundingWindow, "day" | "count" | "rows"> & Partial<Pick<FundingWindow, "rumours" | "requestedDay">> = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
+let answer: Pick<FundingWindow, "day" | "count" | "rows"> & Partial<Pick<FundingWindow, "rumours" | "requestedDay" | "pending">> = { day: "2025-03-02", count: 2, rows: [row("kept-1", "甲公司完成A轮融资"), row("withdrawn-1", "乙公司完成5亿元C轮融资")] };
 let reads = 0;
 const api = fakeApi((url) => {
   if (url.pathname === "/api/admin/preview" || url.pathname === "/api/funding/daily") {
@@ -139,4 +144,35 @@ test("a rumour-only preview renders closed details and only the supplied confirm
   assert.match($("main").text(), /0 笔融资.*所选时段仅有传闻/s);
   assert.match($("main").text(), /显示的是 3月2日/);
   assert.doesNotMatch($("main").text(), /今天还没有新的融资轮次/);
+});
+
+test("a round whose date is under review is listed apart with its evidence, shows only its day and is not counted", async () => {
+  const held = row("held-1", "青云QingCloud 宣布完成 1 亿美元 C 轮融资", {
+    dateOnly: true, dateStatus: "pending",
+    dates: { ...dates("held-1", "2025-03-02", true), conflicts: [
+      { reason: "evidence_earlier", articleId: "held-1", on: "2016-03-07", precision: "day", url: "https://www.prnasia.com/story/144024-1.shtml" },
+    ] },
+  });
+  const reprint = row("held-2", "虚构公司完成C轮融资", {
+    dateStatus: "pending",
+    dates: { ...dates("held-2", "2025-03-02", false), conflicts: [
+      { reason: "same_round_earlier", articleId: "held-2", earlierArticleId: "first-2", earlierOn: "2023-11-02" },
+    ] },
+  });
+  answer = { day: "2025-03-02", count: 0, rows: [], pending: [held, reprint] };
+  const res = await get("/daily", PREVIEWER);
+  assert.equal(res.status, 200, web.logs());
+  const $ = cheerio.load(await res.text());
+  const main = $("main");
+  assert.ok(main.text().includes("0 笔融资"));
+  assert.ok(main.text().includes("所选时段只有日期待核的融资"));
+  const details = main.find("details").filter((_, el) => $(el).find("summary").text().includes("日期待核（2 条，不计入笔数）"));
+  assert.equal(details.length, 1);
+  assert.equal(details.attr("open"), undefined, "closed by default");
+  assert.equal(details.find('a[href="/items/held-1"]').text(), "青云QingCloud 宣布完成 1 亿美元 C 轮融资");
+  const evidence = details.find('a[href="https://www.prnasia.com/story/144024-1.shtml"]');
+  assert.equal(evidence.text(), "已有 2016年3月7日 的披露");
+  assert.equal(evidence.attr("rel"), "noopener noreferrer nofollow");
+  assert.equal(details.find('a[href="/items/first-2"]').text(), "同轮次已于 2023年11月2日 披露");
+  assert.equal(details.find('time[datetime="2025-03-02"]').length, 1, "a source that gave only a day shows no time");
 });

@@ -16,6 +16,7 @@ import type { FilteredFundingWindow, FundingWindow, FundingWindowRow } from "../
 import { FUNDING_BUCKETS, FUNDING_SECTORS, readFundingFilters, type FundingFilters } from "../filters.ts";
 import { fundingKey, FUNDING_WINDOWS, type FundingWindowKind } from "../windows.ts";
 import { BUCKET_EN, FundingCards, FundingDate, FundingDisclosures, FundingRound } from "./Cards.tsx";
+import { FundingPending } from "./pending.tsx";
 import { FundingRumours } from "./rumours.tsx";
 
 const TITLES = {
@@ -246,10 +247,11 @@ function FundingTable({ rows, requestedDay }: { rows: FundingWindowRow[]; reques
 
 export default function FundingWindowPage() {
   const answer = useLoaderData<typeof loader>();
-  const { requestedDay, day, window, count, rows, rumours, explicit, filters, path } = answer;
+  const { requestedDay, day, window, count, rows, pending, rumours, explicit, filters, path } = answer;
   const active = filters.round.length > 0 || filters.sector.length > 0;
   const view = listPath(path, filterQuery(filters));
-  const onlyRumours = count === 0 && rumours.length > 0;
+  const onlyRumours = count === 0 && pending.length === 0 && rumours.length > 0;
+  const onlyPending = count === 0 && pending.length > 0;
   const t = useT();
   const { zh: zhTitle, en } = TITLES[window.kind];
   const label = window.kind === "daily"
@@ -289,8 +291,10 @@ export default function FundingWindowPage() {
               ? <EmptyState title={t("没有符合筛选的融资轮次", "No matching funding rounds")}>
                   <Link to={path} className="text-accent hover:underline">{t("清除筛选", "Clear filters")}</Link>
                 </EmptyState>
-              : <EmptyState title={onlyRumours ? t("所选时段仅有传闻", "This period contains only rumours") : t("还没有融资轮次", "No funding rounds yet")}>
-                  {!onlyRumours && t("所选时段没有融资轮次。", "There are no funding rounds in this period.")}
+              : <EmptyState title={onlyRumours ? t("所选时段仅有传闻", "This period contains only rumours")
+                  : onlyPending ? t("所选时段只有日期待核的融资", "This period only has rounds whose date is under review")
+                  : t("还没有融资轮次", "No funding rounds yet")}>
+                  {!onlyRumours && !onlyPending && t("所选时段没有融资轮次。", "There are no funding rounds in this period.")}
                 </EmptyState>}
           </div>
         ) : (
@@ -299,6 +303,7 @@ export default function FundingWindowPage() {
             <FundingCards key={view} rows={rows} requestedDay={requestedDay} />
           </>
         )}
+        <FundingPending rows={pending} requestedDay={requestedDay} />
         <FundingRumours rumours={rumours} requestedDay={requestedDay} />
       </div>
     </>

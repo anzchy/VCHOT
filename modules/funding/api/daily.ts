@@ -4,7 +4,7 @@ import { looseQuery, QueryError, sendJsonWithEtag, sendProblem } from "@aihot/ap
 import { loadFundingWindow } from "../backend/rounds.ts";
 import { FUNDING_WINDOWS } from "../windows.ts";
 import { readFundingFilters } from "../filters.ts";
-import type { FilteredFundingWindow } from "../contract.ts";
+import type { FilteredFundingWindow, FundingWindowRow } from "../contract.ts";
 
 export function registerFundingApi(app: FastifyInstance) {
   for (const kind of FUNDING_WINDOWS) {
@@ -27,9 +27,10 @@ export function registerFundingApi(app: FastifyInstance) {
         return sendProblem(req, reply, { status: 404, code: "not_found", detail: "No such funding window." });
       }
       const sectors = new Set<string>(sector);
-      const rows = answer.rows.filter((row) =>
-        (!round.length || round.includes(row.filterBucket)) && (!sectors.size || row.sectors.some((tag) => sectors.has(tag))));
-      const filtered: FilteredFundingWindow = { ...answer, rows, filteredCount: rows.length };
+      const matches = (row: FundingWindowRow) =>
+        (!round.length || round.includes(row.filterBucket)) && (!sectors.size || row.sectors.some((tag) => sectors.has(tag)));
+      const rows = answer.rows.filter(matches);
+      const filtered: FilteredFundingWindow = { ...answer, rows, pending: answer.pending.filter(matches), filteredCount: rows.length };
       return sendJsonWithEtag(req, reply, filtered, { etagPrefix: `funding-${kind}`, cacheControl: "public, no-cache" });
     });
   }

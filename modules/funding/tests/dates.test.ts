@@ -1,0 +1,230 @@
+// Funding disclosure dates (#69): source dates, dates the text states, operator evidence, conflicts held for review,
+// and the before/after counts of every affected Beijing day, ISO week and month.
+import { tag } from "../../../tests/setup.ts";
+import assert from "node:assert/strict";
+import { after, test, type TestContext } from "node:test";
+import { setVisibility } from "@aihot/backend/admin/content";
+import { upsertMaterial } from "@aihot/backend/content/materials";
+import { closeDb, sql } from "@aihot/backend/db";
+import { stopBoss } from "@aihot/backend/jobs/queue";
+import { installModules } from "@aihot/backend/modules";
+import { publishArticle } from "@aihot/backend/publication/publish";
+import { buildApp } from "../../../apps/api/src/app.ts";
+import funding from "../server.ts";
+import { rebuildFundingRounds } from "../backend/rounds.ts";
+import { recordFundingDateReview } from "../backend/date-reviews.ts";
+import { readFundingCollectionOutcomes } from "../backend/collection-outcomes.ts";
+import { statedFinancingDate } from "../backend/dates.ts";
+import type { FundingWindow } from "../contract.ts";
+
+installModules([funding]);
+const app = await buildApp();
+after(async () => {
+  await app.close();
+  await stopBoss();
+  await closeDb();
+});
+
+const NOW = new Date("2026-12-13T04:00:00Z");
+
+async function read(path: string): Promise<FundingWindow> {
+  const response = await app.inject({ method: "GET", url: `/api/funding/${path}` });
+  assert.equal(response.statusCode, 200, `${path}: ${response.body}`);
+  return response.json<FundingWindow>();
+}
+
+async function reporter(t: TestContext, name = "日期测试源") {
+  const T = tag();
+  const source = `test-funding-dates-${T}`;
+  await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
+            VALUES (${source}, ${name}, 'rss', 'T2', 'editorial', '2100-01-01')`;
+  t.after(async () => { await sql`UPDATE sources SET participation_mode = 'isolated' WHERE id = ${source}`; });
+  let n = 0;
+  return async (title: string, publishedAt: string, summary = "虚构摘要", { discoveredAt = publishedAt, publicationTime }: { discoveredAt?: string; publicationTime?: string } = {}) => {
+    const { articleId } = await upsertMaterial({
+      sourceId: source, url: `https://example.com/funding-dates-${T}-${n++}`, title, publicationTime,
+      bodyText: "正文", bodyStatus: "ok", via: "fetch", publishedAt: new Date(publishedAt), discoveredAt: new Date(discoveredAt),
+    });
+    await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected)
+              VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, ${summary}, 60, false)`;
+    await publishArticle(articleId);
+    return articleId;
+  };
+}
+
+const adjustments = async () => (await sql<{ kind: string; window_key: string; before_count: number; after_count: number }[]>`
+  SELECT kind, window_key, before_count, after_count FROM funding_window_adjustments ORDER BY id`)
+  .map(({ kind, window_key, before_count, after_count }) => `${kind} ${window_key} ${before_count}->${after_count}`);
+const clearAdjustments = () => sql`DELETE FROM funding_window_adjustments`;
+const ids = (rows: Array<{ id: string }>) => rows.map(({ id }) => id);
+
+test("stated financing dates come only from a completed financing clause of the same round", () => {
+  assert.deepEqual(statedFinancingDate("澄岭科技宣布完成1亿美元C轮融资", "澄岭科技于2016年3月7日宣布完成1亿美元C轮融资，由两家人民币基金领投。", "C"),
+    { on: "2016-03-07", precision: "day" });
+  assert.deepEqual(statedFinancingDate("澄岭科技完成C轮融资", "2016年3月，澄岭科技完成C轮融资。", "C"), { on: "2016-03", precision: "month" });
+  assert.deepEqual(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技已于2016-03-07完成C轮融资。", "C"), { on: "2016-03-07", precision: "day" });
+  // Founding years, earlier rounds, look-backs and other rounds are not this round's date.
+  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技成立于2016年，近日完成1亿美元C轮融资。", "C"), null);
+  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技2018年完成A轮融资。", "C"), null);
+  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "此前，澄岭科技曾于2016年完成C轮融资。", "C"), null);
+  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "2016年营收增长三倍，本轮融资用于研发。", "C"), null);
+  assert.equal(statedFinancingDate("澄岭科技完成新一轮融资", "该公司定位为企业级基础云服务商，融资信息于 2026-12-11 披露。", "未标注"), null);
+});
+
+test("the QingCloud reprint: operator evidence holds it for review, then marks it historical, without retracting the report", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t, "Koocool 投融资事件");
+  const old = await report("青云QingCloud 宣布完成 1 亿美元 C 轮融资", "2026-12-10T16:00:00Z",
+    "青云QingCloud 宣布完成 1 亿美元 C 轮融资，本轮由两家人民币基金领投，蓝驰创投跟投。该公司定位为企业级基础云服务商，融资信息于 2026-12-11 披露。",
+    { publicationTime: "2026-12-11", discoveredAt: "2026-12-11T13:03:00Z" });
+  const fresh = await report("岚岫科技完成数千万元A轮融资", "2026-12-11T03:00:00Z");
+  await rebuildFundingRounds();
+  await clearAdjustments();
+
+  const before = await read("daily?key=2026-12-11");
+  assert.deepEqual(ids(before.rows).sort(), [old, fresh].sort());
+  const qing = before.rows.find((row) => row.id === old)!;
+  // A source that gives only a day shows only a day, and every date keeps its source and precision.
+  assert.equal(qing.dateOnly, true);
+  assert.equal(qing.dateStatus, "current");
+  assert.deepEqual(qing.dates, {
+    discoveredAt: "2026-12-11T13:03:00.000Z",
+    sourcePublishedAt: "2026-12-10T16:00:00.000Z",
+    sourcePrecision: "day",
+    stated: null,
+    firstCredible: { on: "2026-12-11", precision: "day", basis: "source", articleId: old },
+    conflicts: [],
+  });
+
+  // One upstream date never decides the fact: the evidence must name its own source and date.
+  await assert.rejects(recordFundingDateReview({ articleId: old, verdict: "historical", reason: "疑似旧闻" }, "test"), /证据/);
+  await recordFundingDateReview({
+    articleId: old, verdict: "pending", reason: "2016 年公告披露同一轮次、金额和投资方",
+    evidenceUrl: "https://www.prnasia.com/story/144024-1.shtml", evidenceOn: "2016-03-07",
+  }, "test");
+  await rebuildFundingRounds();
+  const held = await read("daily?key=2026-12-11");
+  assert.deepEqual(ids(held.rows), [fresh]);
+  assert.equal(held.count, 1);
+  assert.deepEqual(ids(held.pending), [old]);
+  assert.equal(held.pending[0]!.dateStatus, "pending");
+  assert.deepEqual(held.pending[0]!.dates.conflicts, [{
+    reason: "evidence_earlier", articleId: old, on: "2016-03-07", precision: "day", url: "https://www.prnasia.com/story/144024-1.shtml",
+  }]);
+  assert.equal((await read("weekly?key=2026-W50")).count, 1);
+  assert.equal((await read("monthly?key=2026-12")).count, 1);
+  assert.deepEqual(await adjustments(), ["daily 2026-12-11 2->1", "weekly 2026-W50 2->1", "monthly 2026-12 2->1"]);
+  // Collection reconciliation counts only the current round and names why the held report is not counted.
+  const outcomes = await readFundingCollectionOutcomes("2026-12-11", [old, fresh], new Date());
+  assert.deepEqual(outcomes.rounds.map((round) => round.articleIds), [[fresh]]);
+  assert.equal(outcomes.articles[old]!.reason, "date-pending");
+  // The report itself stays public in the feed.
+  assert.equal((await sql`SELECT visibility FROM publications WHERE article_id = ${old}`)[0]!.visibility, "public");
+
+  await recordFundingDateReview({
+    articleId: old, verdict: "historical", reason: "已核实为 2016 年旧闻转载",
+    evidenceUrl: "https://www.prnasia.com/story/144024-1.shtml", evidenceOn: "2016-03-07",
+  }, "test");
+  await rebuildFundingRounds();
+  await rebuildFundingRounds();
+  const resolved = await read("daily?key=2026-12-11");
+  assert.deepEqual(ids(resolved.rows), [fresh]);
+  assert.deepEqual(resolved.pending, []);
+  assert.deepEqual(await adjustments(), ["daily 2026-12-11 2->1", "weekly 2026-W50 2->1", "monthly 2026-12 2->1"], "no change, no adjustment");
+  assert.equal((await readFundingCollectionOutcomes("2026-12-11", [old], new Date())).articles[old]!.reason, "旧闻");
+  const [state] = await sql<{ last_success: { skipped: Record<string, number> } }[]>`SELECT last_success FROM funding_rebuild_state`;
+  assert.equal(state!.last_success.skipped["旧闻"], 1);
+  const audit = await sql`SELECT action FROM audit_log WHERE subject = ${`content:${old}`} AND action = 'funding.date-review'`;
+  assert.equal(audit.length, 2);
+});
+
+test("a date the text states far before its source date is held for review; a recent completion date is only recorded", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const recap = await report("澄岭科技宣布完成1亿美元C轮融资", "2026-12-11T02:00:00Z",
+    "澄岭科技于2016年3月7日宣布完成1亿美元C轮融资，由两家人民币基金领投。");
+  const late = await report("湖汀科技披露完成B轮融资", "2026-12-11T03:00:00Z", "湖汀科技已于2026年2月完成B轮融资，近日对外披露。");
+  const history = await report("溪岸科技完成C轮融资", "2026-12-11T04:00:00Z", "溪岸科技成立于2016年，此前于2018年完成A轮融资。");
+  await rebuildFundingRounds();
+  const day = await read("daily?key=2026-12-11");
+  assert.deepEqual(ids(day.rows).sort(), [late, history].sort());
+  assert.deepEqual(ids(day.pending), [recap]);
+  assert.deepEqual(day.pending[0]!.dates.stated, { on: "2016-03-07", precision: "day", articleId: recap });
+  assert.deepEqual(day.pending[0]!.dates.conflicts, [{ reason: "stated_earlier", articleId: recap, on: "2016-03-07", precision: "day" }]);
+  assert.deepEqual(day.rows.find((row) => row.id === late)!.dates.stated, { on: "2026-02", precision: "month", articleId: late });
+  assert.equal(day.rows.find((row) => row.id === history)!.dates.stated, null);
+
+  // An operator who checks the source can count it as a current disclosure.
+  await recordFundingDateReview({ articleId: recap, verdict: "current", reason: "原文日期是笔误，已与公司公告核对" }, "test");
+  await rebuildFundingRounds();
+  assert.deepEqual(ids((await read("daily?key=2026-12-11")).rows).sort(), [recap, late, history].sort());
+});
+
+test("the same company's same labelled round over a year later is a reprint, while the same amount in another round and a real supplement count", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const first = await report("汀澜科技完成1亿美元C轮融资", "2025-12-08T02:00:00Z");
+  const tail = await report("汀澜科技完成1亿美元C轮融资", "2026-03-02T02:00:00Z");
+  const reprint = await report("汀澜科技完成1亿美元C轮融资", "2026-12-11T02:00:00Z");
+  const another = await report("汀澜科技完成1亿美元D轮融资", "2026-12-11T05:00:00Z");
+  const supplemented = await report("屿川科技完成A轮融资", "2026-12-01T02:00:00Z");
+  const supplement = await report("屿川科技完成2亿元A轮融资", "2026-12-10T02:00:00Z", "本轮由红杉中国领投。");
+  await rebuildFundingRounds();
+  await clearAdjustments();
+
+  const december = await read("monthly?key=2026-12");
+  assert.deepEqual(ids(december.rows).sort(), [another, supplemented].sort());
+  assert.equal(december.count, 2);
+  assert.deepEqual(ids(december.pending), [reprint]);
+  assert.deepEqual(december.pending[0]!.dates.conflicts, [{
+    reason: "same_round_earlier", articleId: reprint, earlierArticleId: first, earlierOn: "2025-12-08",
+  }]);
+  // A tail report beyond the 30-day window but within the year stays its own counted row (ADR-0003).
+  assert.deepEqual(ids((await read("monthly?key=2026-03")).rows), [tail]);
+  const row = december.rows.find((r) => r.id === supplemented)!;
+  assert.equal(row.supplementedOn, "2026-12-10");
+  assert.equal(row.dates.conflicts.length, 0);
+  assert.ok(row.publishers.length >= 1 && supplement);
+  assert.deepEqual(ids((await read("monthly?key=2025-12")).rows), [first]);
+
+  // Withdrawing the earlier report removes the evidence: the later one counts, and both months are recorded.
+  await setVisibility(first, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  await rebuildFundingRounds();
+  assert.deepEqual(ids((await read("daily?key=2026-12-11")).rows).sort(), [reprint, another].sort());
+  assert.deepEqual(await adjustments(), [
+    "daily 2025-12-08 1->0", "daily 2026-12-11 1->2", "weekly 2025-W50 1->0", "weekly 2026-W50 1->2", "monthly 2025-12 1->0", "monthly 2026-12 2->3",
+  ]);
+  await rebuildFundingRounds();
+  assert.equal((await adjustments()).length, 6, "a repeated rebuild records nothing");
+});
+
+test("a late collection lands on its source date's day, week and month; a day-precise correction moves it and never shows a time", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  await rebuildFundingRounds();
+  await clearAdjustments();
+  // Published on Monday 30 November (Beijing), collected in December.
+  const late = await report("渚清科技完成Pre-A轮融资", "2026-11-30T02:00:00Z", "虚构摘要", { discoveredAt: "2026-12-02T02:00:00Z" });
+  await rebuildFundingRounds();
+  assert.deepEqual(ids((await read("monthly?key=2026-11")).rows), [late]);
+  assert.deepEqual(await adjustments(), ["daily 2026-11-30 0->1", "weekly 2026-W49 0->1", "monthly 2026-11 0->1"]);
+
+  await clearAdjustments();
+  const moved = await report("沐汐科技完成A轮融资", "2026-12-01T02:30:00Z");
+  await rebuildFundingRounds();
+  await clearAdjustments();
+  await assert.rejects(recordFundingDateReview({ articleId: moved, verdict: "corrected", reason: "公司公告", evidenceUrl: "https://example.com/notice", evidenceOn: "2026-11" }, "test"), /日/);
+  await recordFundingDateReview({ articleId: moved, verdict: "corrected", reason: "公司公告日为 11 月 28 日", evidenceUrl: "https://example.com/notice", evidenceOn: "2026-11-28" }, "test");
+  await rebuildFundingRounds();
+  const november = await read("daily?key=2026-11-28");
+  assert.deepEqual(ids(november.rows), [moved]);
+  const row = november.rows[0]!;
+  assert.equal(row.disclosedOn, "2026-11-28");
+  assert.equal(row.dateOnly, true);
+  assert.deepEqual(row.dates.firstCredible, { on: "2026-11-28", precision: "day", basis: "evidence", articleId: moved });
+  assert.equal(row.dates.sourcePublishedAt, "2026-12-01T02:30:00.000Z");
+  assert.equal(row.dates.sourcePrecision, "minute");
+  assert.deepEqual(await adjustments(), [
+    "daily 2026-11-28 0->1", "daily 2026-12-01 1->0", "weekly 2026-W48 0->1", "weekly 2026-W49 2->1", "monthly 2026-11 1->2", "monthly 2026-12 1->0",
+  ]);
+});

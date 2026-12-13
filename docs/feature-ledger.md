@@ -237,4 +237,6 @@ REST 搜索和 Agent、MCP 搜索原先不一致（`/api/v1/items?q=…` 默认�
 | 日／周／月融资表 | Partial | 代码 | `modules/funding`；匿名访问 `/daily`、`/weekly`、`/monthly` 及带键地址。限制：正式切换候选未部署，仍须核对 #27 的冻结、生产已应用代和灰度证据。 |
 | 融资回源与索引 | Partial | 代码 | HTML、`.data` 与 API 每次回源，ETag 随守卫后的内容变化；sitemap 仅列有数据窗口、不写 lastmod。限制：生产缓存清理未执行。 |
 
+| 融资日期可信度与旧闻待核（#69） | Partial | 代码 | `modules/funding/backend/dates.ts`、`modules/funding/backend/date-reviews.ts`、`modules/funding/web/pending.tsx`；每行带发现时间、来源发布时间、原文日期和首次可信披露日。明确的历史冲突显示在“日期待核”折叠区、不计入笔数；运营者用 `npm run date-review -w @aihot/funding` 附证据判旧闻、更正日期或确认；重建记录日、周、月前后笔数。限制：未部署；一年界线未经样本校准；运营者入口只有命令行。 |
+
 旧文章式报告前端已由候选删除；旧 JSON、RSS、MCP、Markdown 仅保留历史兼容，成刊任务继续关闭。文章的历史收录链接落到历史 JSON，和融资披露窗口分开。

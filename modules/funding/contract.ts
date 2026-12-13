@@ -28,6 +28,36 @@ export interface FundingWindowRow {
   supplementedOn: string | null;
   /** Competing disclosures at the selected tier and currency. Empty when there is no dispute. */
   amountDisclosures: Array<{ articleId: string; publisher: string; amount: string }>;
+  /** `pending`: a date conflict holds it for review; it is listed apart and not counted. */
+  dateStatus: "current" | "pending";
+  dates: FundingDates;
+}
+
+export type FundingDatePrecision = "day" | "month" | "year";
+
+/** Why a round's disclosure date is doubtful (issue #69). `articleId` is the report the doubt is about. */
+export type FundingDateConflict =
+  /** The report's own text dates this round's completion more than a year before its source date. */
+  | { reason: "stated_earlier"; articleId: string; on: string; precision: FundingDatePrecision }
+  /** An operator recorded evidence of an earlier disclosure. */
+  | { reason: "evidence_earlier"; articleId: string; on: string; precision: FundingDatePrecision; url: string }
+  /** The same company disclosed this labelled round earlier, beyond the merge window. */
+  | { reason: "same_round_earlier"; articleId: string; earlierArticleId: string; earlierOn: string }
+  /** An operator held it for review without a dated source yet. */
+  | { reason: "operator"; articleId: string };
+
+/** Every date a round rests on, each with its basis and precision. Dates of only a day carry no time. */
+export interface FundingDates {
+  /** When this site first found the primary report (never used to date the round). */
+  discoveredAt: string;
+  /** The primary report's source date; `day` when the source gave no time. */
+  sourcePublishedAt: string;
+  sourcePrecision: "minute" | "day";
+  /** The earliest financing date a member's own text states for this round, as precise as the text. */
+  stated: { on: string; precision: FundingDatePrecision; articleId: string } | null;
+  /** The day the round is counted on: its earliest member's source date, or an operator's day-precise correction. */
+  firstCredible: { on: string; precision: "minute" | "day"; basis: "source" | "evidence"; articleId: string };
+  conflicts: FundingDateConflict[];
 }
 
 export interface FundingWindowRumour {
@@ -48,8 +78,11 @@ export interface FundingWindow {
   window: { kind: FundingWindowKind; key: string; start: string; end: string };
   /** Up to 15 populated windows on each side, plus the selected window if populated, newest first. */
   availableKeys: string[];
+  /** Counted rounds only. */
   count: number;
   rows: FundingWindowRow[];
+  /** Rounds disclosed in this window whose date awaits review: shown, never counted. */
+  pending: FundingWindowRow[];
   rumours: FundingWindowRumour[];
 }
 

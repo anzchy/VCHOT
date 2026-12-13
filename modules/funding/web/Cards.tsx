@@ -29,9 +29,14 @@ export function FundingDate({ row, requestedDay }: { row: FundingWindowRow; requ
   const t = useT();
   const locale = useLocale();
   return (
-    <time className="mono" dateTime={row.dateOnly ? row.disclosedOn : row.publishedAt}>
-      {row.dateOnly ? t(monthDay(row.disclosedOn, requestedDay), monthDayEn(row.disclosedOn, requestedDay)) : monthDayTime(row.publishedAt, locale)}
-    </time>
+    <>
+      <time className="mono" dateTime={row.dateOnly ? row.disclosedOn : row.publishedAt}>
+        {row.dateOnly ? t(monthDay(row.disclosedOn, requestedDay), monthDayEn(row.disclosedOn, requestedDay)) : monthDayTime(row.publishedAt, locale)}
+      </time>
+      {row.dates.firstCredible.basis === "evidence" && (
+        <span className="block text-ui-caption-lg text-ink-4">{t("按核实的披露日", "Verified disclosure date")}</span>
+      )}
+    </>
   );
 }
 

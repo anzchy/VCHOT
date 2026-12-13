@@ -139,6 +139,19 @@ docker compose run --rm setup && docker compose up -d
 
 融资表的版本发布、首次回填验收、灰度抽查与正式路由切换清单见[融资轮次表上线手册](funding-rollout.md)。
 
+#### 融资日期可信度与旧闻待核（issue #69）
+
+模块迁移 `0270`–`0273` 新增运营者日期结论表 `funding_date_reviews`、窗口调整记录表 `funding_window_adjustments`，并给 `funding_rounds` 加 `date_status`、`dates` 两列（常量默认值，可在线执行），不删数据，没有新的环境变量。迁移后提交一次重建（`npm run rebuild -w @aihot/funding -- --enqueue`）：重建前旧行按来源日期显示；这次重建会把原文写明一年多以前完成、或同公司同轮次一年多前已有一行的融资移入“日期待核”，变化的日、周、月前后笔数写入 `funding_window_adjustments`。
+
+处置已知冲突（例：12 月 11 日 Koocool 的青云 C 轮），先找到文章 id，再附证据记录：
+
+```bash
+docker compose run --rm api npm run date-review -w @aihot/funding -- --article <文章id> --verdict pending \
+  --evidence-url https://www.prnasia.com/story/144024-1.shtml --evidence-on 2016-03-07 --reason "2016 年公告披露同一轮次、金额和投资方" --actor <你的名字>
+# 核实后：--verdict historical（附同样的证据）不再进表；确认是新披露用 --verdict current
+docker compose run --rm api npm run date-review -w @aihot/funding -- --list
+```
+
 #### 融资日报改为按轮次归并（issue #21）
 
 运行 `0210`–`0217` 模块迁移后，先更新预览 API 和页面，再提交下面的回填任务，或手动重建融资表。旧的逐篇派生行会在重建时替换，升级后的预览在这次重建前显示空态。原始报道仍在信息流中。重建命令同时给出按原因汇总的跳过篇数。

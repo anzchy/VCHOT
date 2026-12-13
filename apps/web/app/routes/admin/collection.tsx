@@ -90,6 +90,7 @@ const LABELS: Record<string, string> = {
   "pending-publication": "待发布",
   "suspected-missed": "疑似漏分",
   "not-confirmed": "尚未确认轮次",
+  "date-pending": "日期待核",
 };
 const label = (value: string) => LABELS[value] ?? value;
 function originalUrl(value: string) {
