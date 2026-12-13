@@ -1,221 +1,283 @@
-// The funding freeze preflight (issue #27, scripts/funding-freeze-preflight.ts) checks a frozen sample manifest
-// before any candidate is run on it: every file still has the digest it was sealed with (the r7 exclusion file was
-// rewritten after hand-off), no sample repeats one already used (consumed rounds, candidate pools, the repository's
-// development and regression material) by link, title or deal, each sample names its source and scoring layer, the
-// denominators the gold can give are reported per layer, and a second person's review binds the manifest digest. It
-// also checks that a 7-day observation record belongs to the candidate's deployment. All samples here are fictional,
-// except the public 122-report snapshot used as the historical regression.
+// The funding freeze preflight (issue #27, scripts/funding-freeze-preflight.ts). It separates what one set shows (its
+// structure and denominators) from whether the #27 acceptance can be frozen: every set the rollout requires is there
+// once, the historical exclusion material (r5–r7 consumed sets and raw candidate pools) is listed and readable, every
+// sealed file has its digest, no sample was used before by link, headline or deal, deal-level matches a sampler must
+// look at are signed off, and a second person registered a review of the digest in time. It never claims to verify
+// a signature. It also checks that a 7-day observation record is of full Beijing days after the candidate's own
+// deployment, each with its own caught-up rebuild and checked rows. Samples are fictional, except the public
+// 122-report snapshot and its labels, which are the open regression.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
-import { promisify } from "node:util";
+import { checkObservations, freezePreflight } from "../scripts/funding-freeze-preflight.ts";
 
-const exec = promisify(execFile);
 const root = path.join(import.meta.dirname, "..");
-const script = path.join(root, "scripts", "funding-freeze-preflight.ts");
-const HEAD = (await exec("git", ["rev-parse", "HEAD"], { cwd: root })).stdout.trim();
-const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+const HEAD = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+const NOW = new Date("2026-12-13T12:00:00+08:00");
+const sha = (text: string | Buffer) => createHash("sha256").update(text).digest("hex");
+const fixture = (name: string) => {
+  const file = path.join(root, "tests/fixtures/funding", name);
+  return { path: file, sha256: sha(readFileSync(file)) };
+};
 
-/** A fictional confirmed report of deal `deal`, as a sampler records it. */
-const item = (id: string, deal: number, extra: Record<string, unknown> = {}) => ({
-  id, title: `合成甲${deal}号科技完成${deal}亿元A轮融资`, summary: null, source: { id: `s-${id}`, name: `合成来源${id}` },
-  url: `https://example.com/synthetic/${id}`, layer: "published", publishedAt: "2026-12-14T09:00:00+08:00",
-  gold: { kind: "confirmed", round: `d${deal}`, company: `合成甲${deal}号科技`, label: "A", amount: `${deal}亿元`, investors: [`合成资本${deal}`] },
+// ---------------------------------------------------------------- freeze manifests
+
+/** A fictional confirmed report of deal `deal` of company `prefix`+deal, as a sampler records it. */
+const confirmed = (id: string, prefix: string, deal: number, extra: Record<string, unknown> = {}) => ({
+  id, title: `${prefix}${deal}号科技完成${deal}亿元A轮融资`, summary: null, source: { id: `s-${id}`, name: `合成来源${id}` },
+  url: `https://example.com/synthetic/${id}`, layer: "published", publishedAt: "2026-12-11T09:00:00+08:00",
+  gold: { kind: "confirmed", round: `${prefix}-${deal}`, company: `${prefix}${deal}号科技`, label: "A", amount: `${deal}亿元`, investors: [`合成资本${deal}`] },
   ...extra,
 });
-/** Twelve two-report deals: enough gold for every holdout minimum. */
-const holdout = () => Array.from({ length: 24 }, (_, i) => item(`h${i}`, 100 + Math.floor(i / 2)));
+const kinded = (id: string, kind: string, title: string) => ({
+  id, title, summary: null, source: { id: `s-${id}`, name: `合成来源${id}` }, url: `https://example.com/synthetic/${id}`,
+  layer: "published", publishedAt: "2026-12-11T09:00:00+08:00", gold: { kind } as Record<string, unknown>,
+});
+const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+/** Every independent set with the minimums of docs/funding-rollout.md, none sharing a report or a deal. */
+const sets = () => ({
+  holdout: range(24).map((i): Record<string, unknown> => confirmed(`h${i}`, "合成甲", 100 + Math.floor(i / 2))),
+  rumours: [...range(20).map((i) => kinded(`r${i}`, "rumour", `据悉合成乙${i}号科技洽谈B轮融资`)), ...range(20).map((i) => confirmed(`rc${i}`, "合成乙", 200 + i))] as Array<Record<string, unknown>>,
+  negatives: [...range(20).map((i) => kinded(`n${i}`, "negative", `合成丙${i}号科技终止C轮融资`)), ...range(20).map((i) => confirmed(`nc${i}`, "合成丙", 300 + i))] as Array<Record<string, unknown>>,
+  roundups: [...range(20).map((i) => kinded(`u${i}`, "roundup", `本周合成融资汇总第${i}期共十笔`)), ...range(20).map((i) => confirmed(`uc${i}`, "合成丁", 400 + i))] as Array<Record<string, unknown>>,
+});
+const HISTORY = ["r5", "r6", "r7"].flatMap((round) => (["consumed", "pool"] as const).map((kind) => ({ round, kind })));
+const provenance = { sampler: "采样人甲", collectedAt: "2026-12-12", pool: "合成" };
 
-interface Files { [name: string]: unknown }
-
-async function workspace(t: TestContext) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "funding-freeze-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const write = async (name: string, data: unknown) => {
-    const text = typeof data === "string" ? data : JSON.stringify(data);
-    await writeFile(path.join(dir, name), text);
-    return sha(text);
+function workspace(t: TestContext) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "funding-freeze-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const write = (name: string, data: unknown) => {
+    const text = JSON.stringify(data);
+    writeFileSync(path.join(dir, name), text);
+    return { path: name, sha256: sha(text) };
   };
-  /** Writes the files and a manifest sealing their digests; returns the preflight's report. */
-  const seal = async (files: Files, manifest: Record<string, unknown>) => {
-    const digests: Record<string, string> = {};
-    for (const [name, data] of Object.entries(files)) digests[name] = await write(name, data);
-    const withDigests = JSON.parse(JSON.stringify(manifest), (_key, value) =>
-      value && typeof value === "object" && typeof value.path === "string" && !value.sha256 ? { ...value, sha256: digests[value.path] } : value);
-    await write("manifest.json", withDigests);
-    return withDigests;
+  /** The complete manifest: the open regression, every independent set and the historical exclusion material. */
+  const complete = (data = sets(), history: Record<string, unknown[]> = {}) => ({
+    version: 1, round: "synthetic", candidate: HEAD, operator: "采样人甲", createdAt: "2026-12-12T20:00:00+08:00",
+    suites: [
+      { suite: "dev", input: fixture("snapshot-2026-12-06.json"), labels: fixture("labels.json") } as Record<string, unknown>,
+      { suite: "audit", input: fixture("snapshot-2026-12-06.json"), labels: fixture("labels.json") },
+      ...Object.entries(data).map(([suite, items]) => ({ suite, input: write(`${suite}.json`, { items }), provenance })),
+    ],
+    exclusions: HISTORY.map(({ round, kind }) => ({
+      name: `${round}-${kind}`, round, kind,
+      ...write(`${round}-${kind}.json`, { items: history[`${round}-${kind}`] ?? [{ id: `${round}${kind}0`, title: `历史${round}${kind}样本完成融资一例`, url: `https://example.com/${round}/${kind}/0` }] }),
+    })),
+  });
+  const run = (manifest: unknown) => {
+    writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest));
+    return freezePreflight(path.join(dir, "manifest.json"), HEAD, NOW);
   };
-  const run = async (...args: string[]) =>
-    JSON.parse((await exec(process.execPath, [script, ...args], { cwd: dir })).stdout);
-  return { dir, write, seal, run, preflight: () => run("--manifest", "manifest.json") };
+  /** The manifest with a second person's review of its digest, registered after it was sealed. */
+  const reviewed = (manifest: Record<string, unknown>, review: Record<string, unknown> = {}) => {
+    const { manifestDigest } = run(manifest);
+    return { ...manifest, review: { reviewer: "复核人乙", manifestDigest, reviewedAt: "2026-12-13T09:00:00+08:00", ...review } };
+  };
+  return { dir, write, complete, run, reviewed };
 }
 
-const manifestOf = (suites: Array<Record<string, unknown>>, exclusions: Array<Record<string, unknown>> = [], extra: Record<string, unknown> = {}) => ({
-  version: 1, round: "synthetic", candidate: HEAD, operator: "采样人甲", createdAt: "2026-12-13T08:00:00+08:00",
-  suites, exclusions, ...extra,
-});
-const provenance = { sampler: "采样人甲", collectedAt: "2026-12-13", pool: "合成" };
-const suite = (name: string, file: string) => ({ suite: name, input: { path: file }, provenance });
-
-test("a complete, distinct manifest waits for a second person's review of its digest, and the review binds every file", async (t) => {
-  const w = await workspace(t);
-  await w.seal({ "holdout.json": { items: holdout() }, "pool.json": { items: [{ id: "p1", title: "合成乙号科技完成3亿元B轮融资", url: "https://example.com/pool/1" }] } },
-    manifestOf([suite("holdout", "holdout.json")], [{ name: "r-pool", kind: "pool", path: "pool.json" }]));
-  const first = await w.preflight();
-  assert.deepEqual([first.verdict, first.review.status, first.problems], ["未复核", "未复核", []]);
-  assert.match(first.manifestDigest, /^[a-f0-9]{64}$/);
-  const holdoutSuite = first.suites.find((s: { suite: string }) => s.suite === "holdout");
-  assert.deepEqual([holdoutSuite.layers, holdoutSuite.published.coverage.multiRounds, holdoutSuite.published.short], [{ published: 24 }, 12, []]);
-  assert.ok(first.builtInExclusions.some((e: { path: string }) => e.path.endsWith("snapshot-2026-12-06.json")));
-
-  // The operator cannot review their own manifest; another person's review of this digest is ready to freeze.
-  const sealed = JSON.parse(await readFile(path.join(w.dir, "manifest.json"), "utf8"));
-  await w.write("manifest.json", { ...sealed, review: { reviewer: "采样人甲", manifestDigest: first.manifestDigest, reviewedAt: "2026-12-13T09:00:00+08:00" } });
-  assert.deepEqual([(await w.preflight()).review.status, (await w.preflight()).verdict], ["复核人即操作人", "未复核"]);
-  await w.write("manifest.json", { ...sealed, review: { reviewer: "复核人乙", manifestDigest: first.manifestDigest, reviewedAt: "2026-12-13T09:00:00+08:00" } });
-  assert.deepEqual([(await w.preflight()).review.status, (await w.preflight()).verdict], ["已复核", "可冻结"]);
-
-  // Re-sealing a changed sample changes the digest: the earlier review no longer covers it.
-  const changed = holdout();
-  changed[0]!.summary = "补了一句摘要" as never;
-  const digest = await w.write("holdout.json", { items: changed });
-  await w.write("manifest.json", { ...sealed, suites: [{ ...sealed.suites[0], input: { path: "holdout.json", sha256: digest } }],
-    review: { reviewer: "复核人乙", manifestDigest: first.manifestDigest, reviewedAt: "2026-12-13T09:00:00+08:00" } });
-  const stale = await w.preflight();
-  assert.deepEqual([stale.review.status, stale.verdict], ["摘要不符", "未复核"]);
+test("a complete, distinct, reviewed manifest passes the machine checks and says what a person still has to confirm", (t) => {
+  const w = workspace(t);
+  const result = w.run(w.reviewed(w.complete()));
+  assert.deepEqual([result.verdict, result.problems, result.gaps, result.pendingMatches], ["机器预检通过", [], [], []]);
+  assert.deepEqual([result.review.status, result.review.signatureVerified], ["已登记复核", false]);
+  assert.ok(result.humanChecks.length >= 3);
+  assert.deepEqual(result.suites.map((s) => [s.suite, s.local]), [
+    ["dev", "结构通过"], ["audit", "结构通过"], ["holdout", "结构通过"], ["rumours", "结构通过"], ["negatives", "结构通过"], ["roundups", "结构通过"],
+  ]);
+  assert.equal(result.suites.find((s) => s.suite === "audit")!.auditScope, "historical-122");
 });
 
-test("r7: a sealed file changed after hand-off is refused, whatever it is", async (t) => {
-  const w = await workspace(t);
-  await w.seal({ "holdout.json": { items: holdout() }, "pool.json": { items: [{ id: "p1", title: "合成乙号科技完成3亿元B轮融资" }] } },
-    manifestOf([suite("holdout", "holdout.json")], [{ name: "r-pool", kind: "pool", path: "pool.json" }]));
-  // The exclusion file is extended after the manifest was sealed (the r7 incident).
-  await w.write("pool.json", { items: [{ id: "p1", title: "合成乙号科技完成3亿元B轮融资" }, { id: "p2", title: "合成丙号科技完成4亿元B轮融资" }] });
-  const result = await w.preflight();
-  assert.equal(result.verdict, "拒绝");
-  assert.deepEqual(result.files.filter((f: { ok: boolean }) => !f.ok).map((f: { path: string; role: string }) => [f.role, f.path]), [["exclusion", "pool.json"]]);
-  assert.ok(result.problems.some((p: string) => p.includes("pool.json") && p.includes("SHA-256")));
-  // Nor does a candidate other than the checked-out one pass.
-  const sealed = JSON.parse(await readFile(path.join(w.dir, "manifest.json"), "utf8"));
-  await w.write("pool.json", { items: [{ id: "p1", title: "合成乙号科技完成3亿元B轮融资" }] });
-  await w.write("manifest.json", { ...sealed, candidate: "0".repeat(40) });
-  assert.ok((await w.preflight()).problems.some((p: string) => p.includes("候选")));
-});
-
-test("a sample already used anywhere is refused by link, title or deal; a reprint in its own set and a bare id match are not", async (t) => {
-  const w = await workspace(t);
-  const snapshot = JSON.parse(await readFile(path.join(root, "tests/fixtures/funding/snapshot-2026-12-06.json"), "utf8"));
-  const samples = holdout();
-  // Same page as a pool entry, written with www, a tracking parameter and a trailing slash.
-  samples[0] = { ...samples[0]!, url: "https://WWW.example.com/pool/7/?utm_source=x#top" };
-  // Same headline as a consumed sample, with other spacing and full-width punctuation.
-  samples[2] = { ...samples[2]!, title: "合成 丁号科技，完成5亿元 B轮融资！" };
-  // A report of the public development snapshot (built in, never listed by the sampler).
-  samples[4] = { ...samples[4]!, title: snapshot.items[0].title };
-  // Only the id is shared with the consumed set: reported for a look, not refused.
-  samples[6] = { ...samples[6]!, id: "c9" };
-  // A reprint of samples[8] in the same set, as a deal's reports must be.
-  samples[9] = { ...samples[9]!, title: samples[8]!.title };
-  // The same deal sampled into two sets.
-  const rumours = [...Array.from({ length: 20 }, (_, i) => ({ ...item(`r${i}`, 300 + i), title: `据悉合成戊${i}号科技洽谈A轮融资`, gold: { kind: "rumour" } })),
-    ...Array.from({ length: 20 }, (_, i) => item(`rc${i}`, 400 + i)), { ...item("rx", 100), title: "合成甲100号科技A轮融资获追加" }];
-  await w.seal({
-    "holdout.json": { items: samples }, "rumours.json": { items: rumours },
-    "pool.json": { items: [{ id: "p7", title: "合成乙号科技完成3亿元B轮融资", url: "https://example.com/pool/7" }] },
-    "consumed.json": { items: [{ id: "c9", title: "合成丁号科技完成5亿元B轮融资", url: "https://example.com/r7/c9" }] },
-  }, manifestOf([suite("holdout", "holdout.json"), suite("rumours", "rumours.json")],
-    [{ name: "r7-pool", kind: "pool", path: "pool.json" }, { name: "r7", kind: "consumed", path: "consumed.json" }]));
-  const result = await w.preflight();
-  assert.equal(result.verdict, "拒绝");
-  const found = result.overlaps.map((o: { by: string; id: string; with: { set: string } }) => [o.by, o.id, o.with.set.replace(/^.*\//, "")]);
-  assert.deepEqual(found.sort(), [
-    ["deal", "rx", "holdout"], ["title", "h2", "r7"], ["title", "h4", "snapshot-2026-12-06.json"], ["url", "h0", "r7-pool"],
-  ].sort());
-  assert.deepEqual(result.idMatches.map((m: { id: string; with: { set: string } }) => [m.id, m.with.set]), [["c9", "r7"]]);
-});
-
-test("each independent sample names its link and scoring layer; the original-language layer is counted apart from what production reads", async (t) => {
-  const w = await workspace(t);
-  const missing = holdout();
-  delete (missing[0] as Record<string, unknown>).url;
-  missing[1] = { ...missing[1]!, layer: "machine" };
-  await w.seal({ "holdout.json": { items: missing } }, manifestOf([suite("holdout", "holdout.json")]));
-  const refused = await w.preflight();
-  assert.equal(refused.verdict, "拒绝");
-  assert.deepEqual(refused.suites[0].provenanceMissing, ["h0", "h1"]);
-  // Half the deals only in their original language: the published layer alone is short of the minimums.
-  const mixed = holdout().map((x, i) => (i >= 12 ? { ...x, layer: "original", title: `Synthetic ${x.id} raises Series A` } : x));
-  await w.seal({ "holdout.json": { items: mixed } }, manifestOf([suite("holdout", "holdout.json")]));
-  const split = await w.preflight();
-  assert.deepEqual(split.suites[0].layers, { published: 12, original: 12 });
-  assert.deepEqual(split.suites[0].published.short.map((s: { key: string }) => s.key), ["company", "label", "amount", "investors", "merges"]);
-  assert.equal(split.suites[0].original.coverage.reports, 12);
-  assert.equal(split.verdict, "样本不足");
-  // A sampler and collection date are recorded for every independent set.
-  await w.seal({ "holdout.json": { items: holdout() } }, manifestOf([{ suite: "holdout", input: { path: "holdout.json" } }]));
-  assert.ok((await w.preflight()).problems.some((p: string) => p.includes("provenance")));
-});
-
-test("the public 122-report audit is an open regression: pinned, not checked against the material it is", async (t) => {
-  const w = await workspace(t);
-  const manifest = manifestOf([{ suite: "audit", input: { path: path.join(root, "tests/fixtures/funding/snapshot-2026-12-06.json") },
-    labels: { path: path.join(root, "tests/fixtures/funding/labels.json") } }]);
-  for (const key of ["input", "labels"] as const) {
-    const file = (manifest.suites[0] as Record<string, { path: string; sha256?: string }>)[key]!;
-    file.sha256 = sha(await readFile(file.path, "utf8"));
+test("one set alone is a local check: its structure is reported, the acceptance lists every missing set and material", (t) => {
+  const w = workspace(t);
+  // The reviewer's reproduction: the open audit alone, with a review.
+  const full = w.complete();
+  const alone = w.run(w.reviewed({ ...full, suites: [full.suites[1]!], exclusions: [] }));
+  assert.equal(alone.verdict, "不完整");
+  assert.deepEqual(alone.suites.map((s) => [s.suite, s.local, s.auditScope]), [["audit", "结构通过", "historical-122"]]);
+  for (const suite of ["dev", "holdout", "rumours", "negatives", "roundups"]) assert.ok(alone.gaps.some((g) => g.includes(suite)), suite);
+  for (const { round, kind } of HISTORY) assert.ok(alone.gaps.some((g) => g.includes(round) && g.includes(kind)), `${round} ${kind}`);
+  // Each required set, and each piece of historical material, is required on its own.
+  for (const index of range(full.suites.length)) {
+    const result = w.run(w.reviewed({ ...full, suites: full.suites.filter((_, i) => i !== index) }));
+    assert.equal(result.verdict, "不完整", String(full.suites[index]!.suite));
   }
-  await w.write("manifest.json", manifest);
-  const result = await w.preflight();
-  assert.deepEqual([result.suites[0].auditScope, result.suites[0].reports, result.overlaps, result.problems], ["historical-122", 122, [], []]);
+  for (const index of range(full.exclusions.length)) {
+    const result = w.run(w.reviewed({ ...full, exclusions: full.exclusions.filter((_, i) => i !== index) }));
+    assert.equal(result.verdict, "不完整", full.exclusions[index]!.name);
+  }
+  // The audit counts only as the pinned historical 122 reports.
+  const custom = w.run(w.reviewed({ ...full, suites: full.suites.map((s) => (s.suite === "audit" ? { ...s, labels: undefined } : s)) }));
+  assert.ok(custom.gaps.some((g) => g.includes("historical-122")));
 });
 
-const day = (n: number) => `2026-12-${String(13 + n).padStart(2, "0")}`;
-const observed = (n: number, extra: Record<string, unknown> = {}) => ({
-  day: day(n), deploySha: HEAD, image: "app:candidate", requested: 30 + n, applied: 30 + n,
-  lastSuccessAt: `${day(n)}T16:30:00Z`, checkedAt: `${day(n + 1)}T00:10:00Z`, reviewer: "值班丙",
-  rows: Array.from({ length: 10 }, (_, i) => ({ roundKey: `k-${n}-${i}`, window: `daily:${day(n)}`, wrongMerge: false, wrongAmount: false })),
-  ...extra,
+test("listed material must be there: an unreadable catalogue, a changed file or a set given twice is refused, never assumed", (t) => {
+  const w = workspace(t);
+  const full = w.complete();
+  const missing = w.run(w.reviewed({ ...full, exclusions: full.exclusions.map((e, i) => (i === 0 ? { ...e, path: "r5-archive-not-here.json" } : e)) }));
+  assert.equal(missing.verdict, "拒绝");
+  assert.ok(missing.problems.some((p) => p.includes("r5-archive-not-here.json") && p.includes("无法读取")));
+  // r7: the exclusion catalogue changed after it was sealed.
+  const sealed = w.reviewed(full);
+  w.write("r7-pool.json", { items: [{ id: "x", title: "交接后追加的一条历史样本" }] });
+  const changed = w.run(sealed);
+  assert.equal(changed.verdict, "拒绝");
+  assert.deepEqual(changed.files.filter((f) => !f.ok).map((f) => f.path), ["r7-pool.json"]);
+  // A second holdout would compare only with itself: a set is given once.
+  const again = w.complete();
+  const twice = w.run(w.reviewed({ ...again, suites: [...again.suites, again.suites[2]!] }));
+  assert.equal(twice.verdict, "拒绝");
+  assert.ok(twice.problems.some((p) => p.includes("holdout") && p.includes("重复")));
+  assert.ok(w.run(w.reviewed({ ...again, candidate: "0".repeat(40) })).problems.some((p) => p.includes("候选")));
 });
-const observations = (days = Array.from({ length: 7 }, (_, n) => observed(n))) =>
-  ({ candidate: HEAD, deployment: { image: "app:candidate", deployedAt: "2026-12-12T20:00:00Z" }, days });
 
-test("seven Beijing days of observation count only on the candidate's own deployment and rebuilds, ten rows a day", async (t) => {
-  const w = await workspace(t);
-  await w.seal({ "holdout.json": { items: holdout() } }, manifestOf([suite("holdout", "holdout.json")]));
-  const check = async (record: unknown) => {
-    await w.write("observations.json", record);
-    return w.run("--manifest", "manifest.json", "--observations", "observations.json");
-  };
-  const complete = await check(observations());
-  assert.deepEqual([complete.observation.verdict, complete.observation.days, complete.observation.rows, complete.observation.problems],
-    ["记录完整", 7, 70, []]);
+test("a sample already used is refused by link, title or deal id; the same company and round elsewhere waits for a signed check", (t) => {
+  const w = workspace(t);
+  const snapshot = JSON.parse(readFileSync(path.join(root, "tests/fixtures/funding/snapshot-2026-12-06.json"), "utf8"));
+  const data = sets();
+  data.holdout[0] = { ...data.holdout[0]!, url: "https://WWW.example.com/r7/pool/0/?utm_source=x#top" };
+  data.holdout[2] = { ...data.holdout[2]!, title: "历史 r5，consumed 样本完成融资一例！" };
+  data.holdout[4] = { ...data.holdout[4]!, title: snapshot.items[0].title };
+  data.rumours[25] = { ...data.rumours[25]!, gold: { ...(data.rumours[25]!.gold as object), round: "合成甲-104" } };
+  const refused = w.run(w.reviewed(w.complete(data, { "r7-pool": [{ id: "p0", title: "历史r7pool样本完成融资一例", url: "https://example.com/r7/pool/0" }] })));
+  assert.equal(refused.verdict, "拒绝");
+  assert.deepEqual(refused.overlaps.map((o) => [o.by, o.id]).sort(), [["deal", "rc5"], ["title", "h2"], ["title", "h4"], ["url", "h0"]]);
 
-  // A day checked on the earlier release, or a rebuild applied before the candidate was deployed, is not its evidence.
-  const old = await check(observations(Array.from({ length: 7 }, (_, n) => observed(n, n === 3 ? { deploySha: "1".repeat(40) } : {}))));
-  assert.equal(old.observation.verdict, "拒绝");
-  assert.ok(old.observation.problems.some((p: string) => p.includes(day(3)) && p.includes("旧版")));
-  const before = await check(observations(Array.from({ length: 7 }, (_, n) => observed(n, n === 0 ? { lastSuccessAt: "2026-12-12T19:00:00Z" } : {}))));
-  assert.equal(before.observation.verdict, "拒绝");
-  const backwards = await check(observations(Array.from({ length: 7 }, (_, n) => observed(n, n === 5 ? { applied: 20, requested: 36 } : {}))));
-  assert.ok(backwards.observation.problems.some((p: string) => p.includes(day(5)) && p.includes("applied")));
+  // Another report of the same company and round in the history: no shared link or headline, still the same deal.
+  const sameDeal = sets();
+  const history = { "r6-consumed": [{ id: "c1", title: "早先另一篇报道", url: "https://example.com/r6/c1", gold: { kind: "confirmed", company: "合成甲100号科技", label: "A" } }] };
+  const pending = w.run(w.reviewed(w.complete(sameDeal, history)));
+  assert.equal(pending.verdict, "不完整");
+  assert.deepEqual(pending.pendingMatches.map((m) => [m.by, m.suite, m.id, m.with.set]), [["deal", "holdout", "h0", "r6-consumed"], ["deal", "holdout", "h1", "r6-consumed"]]);
+  // The reviewer's sign-off needs its reason; with it, the match is recorded as checked.
+  const ack = (reason: string) => pending.pendingMatches.map((m) => ({ by: m.by, suite: m.suite, id: m.id, with: m.with.set, reason }));
+  assert.equal(w.run(w.reviewed(w.complete(sameDeal, history), { acknowledgements: ack("") })).verdict, "不完整");
+  const signed = w.run(w.reviewed(w.complete(sameDeal, history), { acknowledgements: ack("r6 的是 2025 年的 A 轮，与本次不是同一笔") }));
+  assert.deepEqual([signed.verdict, signed.acknowledged.length], ["机器预检通过", 2]);
+  // An id shared with a listed catalogue is a match to look at too.
+  const id = sets();
+  id.holdout[6] = { ...id.holdout[6]!, id: "r5consumed0" };
+  assert.deepEqual(w.run(w.reviewed(w.complete(id))).pendingMatches.map((m) => [m.by, m.id]), [["id", "r5consumed0"]]);
+});
 
-  // Six days, or a short day without its reason, is incomplete; a short day with its reason is recorded as such.
-  assert.equal((await check(observations(Array.from({ length: 6 }, (_, n) => observed(n))))).observation.verdict, "不完整");
-  const short = (gap?: string) => observations(Array.from({ length: 7 }, (_, n) =>
-    observed(n, n === 2 ? { rows: observed(n).rows.slice(0, 7), ...(gap ? { gap } : {}) } : {})));
-  assert.equal((await check(short())).observation.verdict, "不完整");
-  const gapped = await check(short("当日可见确认行只有 7 行"));
-  assert.deepEqual([gapped.observation.verdict, gapped.observation.rows, gapped.observation.gaps], ["记录完整", 67, [{ day: day(2), rows: 7, gap: "当日可见确认行只有 7 行" }]]);
+test("a review is a different person's, after the manifest and not in the future, of this digest; it is registered, not a verified signature", (t) => {
+  const w = workspace(t);
+  const full = w.complete();
+  assert.equal(w.run(full).review.status, "未复核");
+  const cases: Array<[Record<string, unknown>, string]> = [
+    [{ reviewer: "采样人甲" }, "复核无效"],
+    [{ reviewer: " " }, "复核无效"],
+    [{ reviewedAt: "2026-12-13 09:00" }, "复核无效"],
+    [{ reviewedAt: "2026-12-12T19:00:00+08:00" }, "复核无效"],
+    [{ reviewedAt: "2026-12-14T09:00:00+08:00" }, "复核无效"],
+    [{ manifestDigest: "0".repeat(64) }, "摘要不符"],
+  ];
+  for (const [review, status] of cases) {
+    const result = w.run(w.reviewed(full, review));
+    assert.deepEqual([result.review.status, result.verdict], [status, "未复核"], JSON.stringify(review));
+  }
+  // The operator and each sampler are checked apart: here the operator is not the sets' sampler.
+  const led = { ...full, operator: "负责人丁" };
+  for (const reviewer of ["负责人丁", "采样人甲"]) assert.equal(w.run(w.reviewed(led, { reviewer })).review.status, "复核无效", reviewer);
+  assert.equal(w.run(w.reviewed(led)).verdict, "机器预检通过");
+});
 
-  // The same round checked twice is one row, and an observed wrong merge is reported, not averaged away.
-  const repeated = await check(observations(Array.from({ length: 7 }, (_, n) =>
-    observed(n, n === 1 ? { rows: [...observed(n).rows.slice(1), { ...observed(0).rows[0] }] } : {}))));
-  assert.ok(repeated.observation.problems.some((p: string) => p.includes("k-0-0")));
-  const wrong = await check(observations(Array.from({ length: 7 }, (_, n) =>
-    observed(n, n === 4 ? { rows: observed(n).rows.map((r, i) => (i === 0 ? { ...r, wrongMerge: true } : r)) } : {}))));
-  assert.deepEqual([wrong.observation.verdict, wrong.observation.wrongMerges], ["有错误", [{ day: day(4), roundKey: "k-4-0" }]]);
+test("each independent sample names its link and scoring layer; the original-language layer is counted apart from what production reads", (t) => {
+  const w = workspace(t);
+  const missing = sets();
+  delete missing.holdout[0]!.url;
+  missing.holdout[1] = { ...missing.holdout[1]!, layer: "machine" };
+  const refused = w.run(w.reviewed(w.complete(missing)));
+  assert.equal(refused.verdict, "拒绝");
+  assert.deepEqual(refused.suites.find((s) => s.suite === "holdout")!.provenanceMissing, ["h0", "h1"]);
+  const mixed = sets();
+  mixed.holdout = mixed.holdout.map((x, i) => (i >= 12 ? { ...x, layer: "original", title: `Synthetic ${String(x.id)} raises Series A` } : x));
+  const split = w.run(w.reviewed(w.complete(mixed)));
+  const holdout = split.suites.find((s) => s.suite === "holdout")!;
+  assert.deepEqual([holdout.layers, holdout.local, split.verdict], [{ published: 12, original: 12 }, "样本不足", "样本不足"]);
+  assert.deepEqual(holdout.published!.short.map((s) => s.key), ["company", "label", "amount", "investors", "merges"]);
+});
+
+// ---------------------------------------------------------------- observation records
+
+const DEPLOYED = "2026-12-05T20:00:00+08:00";
+const dayOf = (n: number) => `2026-12-${String(6 + n).padStart(2, "0")}`;
+const next = (day: string) => `2026-12-${String(Number(day.slice(8)) + 1).padStart(2, "0")}`;
+const row = (n: number, i: number, extra: Record<string, unknown> = {}) => ({
+  roundKey: `k-${n}-${i}`, window: `daily:${dayOf(n)}`, evidence: `原报道与表中第 ${i} 行一致`, wrongMerge: false, wrongAmount: false, ...extra,
+});
+const observedDay = (n: number, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+  day: dayOf(n), deploySha: HEAD, image: "app:candidate", requested: 40 + n, applied: 40 + n,
+  lastSuccessAt: `${dayOf(n)}T00:05:00+08:00`, checkedAt: `${next(dayOf(n))}T08:10:00+08:00`, reviewer: "值班丙",
+  rows: range(10).map((i) => row(n, i)), ...extra,
+});
+type Days = Array<Record<string, unknown>>;
+const record = (change: (days: Days) => Days = (d) => d, deployment: Record<string, unknown> = {}) =>
+  ({ candidate: HEAD, deployment: { image: "app:candidate", deployedAt: DEPLOYED, ...deployment }, days: change(range(7).map((n) => observedDay(n))) });
+const at = (n: number, extra: Record<string, unknown>) => (days: Days) => days.map((d, i) => (i === n ? { ...d, ...extra } : d));
+const observe = (r: unknown, now = NOW) => checkObservations(r, HEAD, now);
+
+test("seven full Beijing days after the candidate's deployment, each with its own caught-up rebuild and ten checked rows, pass", () => {
+  const passed = observe(record());
+  assert.deepEqual([passed.verdict, passed.counted, passed.rows, passed.problems, passed.insufficient], ["通过", 7, 70, [], []]);
+  assert.ok(passed.humanChecks.length >= 2);
+  // A check on the evening of the day itself is as good as the next morning's.
+  assert.equal(observe(record(at(6, { checkedAt: `${dayOf(6)}T22:00:00+08:00` }))).verdict, "通过");
+  // A short day with its visible-row count and reason, every visible row checked.
+  const short = observe(record(at(2, { rows: range(6).map((i) => row(2, i)), gap: { visibleRows: 6, reason: "当日只有 6 个确认行" } })));
+  assert.deepEqual([short.verdict, short.rows, short.gaps], ["通过", 66, [{ day: dayOf(2), visibleRows: 6, reason: "当日只有 6 个确认行" }]]);
+});
+
+test("the reviewer's reproduction: days before the deployment, or days without rows, are never a complete record", () => {
+  const before = record((days) => days.map((d, i) => ({ ...d, day: `2026-12-0${i + 1}`, checkedAt: "2026-12-10T02:00:00+08:00", lastSuccessAt: "2026-12-10T01:00:00+08:00" })),
+    { deployedAt: "2026-12-10T00:00:00+08:00" });
+  assert.equal(observe(before).verdict, "拒绝");
+  const empty = record((days) => days.map((d) => ({ ...d, rows: [], gap: "none" })));
+  assert.equal(observe(empty).verdict, "证据不足");
+  const zero = observe(record((days) => days.map((d) => ({ ...d, rows: [], gap: { visibleRows: 0, reason: "无确认行" } }))));
+  assert.deepEqual([zero.verdict, zero.counted], ["证据不足", 0]);
+});
+
+test("each rule on its own: what is refused, what is only short of evidence, and observed errors", () => {
+  const cases: Array<[string, unknown, string, Date?]> = [
+    ["the deployment day itself is partial", record(undefined, { deployedAt: `${dayOf(0)}T10:00:00+08:00` }), "拒绝"],
+    ["a day not yet over", record(at(6, { checkedAt: `${dayOf(6)}T19:00:00+08:00` })), "拒绝", new Date(`${dayOf(6)}T20:00:00+08:00`)],
+    ["a check in the future", record(at(6, { checkedAt: "2026-12-13T20:00:00+08:00" })), "拒绝"],
+    ["a check two days later", record(at(3, { checkedAt: `${dayOf(5)}T09:00:00+08:00` })), "拒绝"],
+    ["a check before the day", record(at(3, { checkedAt: `${dayOf(2)}T23:00:00+08:00` })), "拒绝"],
+    ["a time without its zone", record(at(1, { lastSuccessAt: `${dayOf(1)}T00:05:00` })), "拒绝"],
+    ["a deployment time without its zone", record(undefined, { deployedAt: "2026-12-05 20:00" }), "拒绝"],
+    ["an empty image", record((d) => d.map((x) => ({ ...x, image: "" })), { image: "" }), "拒绝"],
+    ["another image on a day", record(at(4, { image: "app:old" })), "拒绝"],
+    ["another commit on a day", record(at(4, { deploySha: "1".repeat(40) })), "拒绝"],
+    ["a negative generation", record(at(0, { requested: -1, applied: -1 })), "拒绝"],
+    ["a fractional generation", record(at(0, { applied: 40.5 })), "拒绝"],
+    ["applied beyond requested", record(at(2, { applied: 50 })), "拒绝"],
+    ["the previous day's status copied", record(at(3, { applied: 42, requested: 42, lastSuccessAt: `${dayOf(2)}T00:05:00+08:00` })), "拒绝"],
+    ["the same generation on a later day", record(at(3, { applied: 42, requested: 43 })), "拒绝"],
+    ["a rebuild outside the day", record(at(3, { lastSuccessAt: `${dayOf(2)}T23:00:00+08:00` })), "拒绝"],
+    ["a round checked twice", record(at(1, { rows: [...range(9).map((i) => row(1, i)), row(0, 0)] })), "拒绝"],
+    ["a record of another candidate", { ...record(), candidate: "2".repeat(40) }, "拒绝"],
+    ["not caught up", record(at(2, { requested: 45 })), "证据不足"],
+    ["six days", record((d) => d.slice(0, 6)), "证据不足"],
+    // Seven recorded days around a missing one: the seven have to be consecutive.
+    ["a day missing in between", record((d) => [observedDay(-1), ...d.filter((_, i) => i !== 3)], { deployedAt: "2026-12-04T20:00:00+08:00" }), "证据不足"],
+    ["nine rows without a gap", record(at(5, { rows: range(9).map((i) => row(5, i)) })), "证据不足"],
+    ["a gap that claims fewer rows than were visible", record(at(5, { rows: range(6).map((i) => row(5, i)), gap: { visibleRows: 12, reason: "抽不完" } })), "证据不足"],
+    ["a gap without its count", record(at(5, { rows: range(6).map((i) => row(5, i)), gap: "只有 6 行" })), "证据不足"],
+    ["a row without its window", record(at(5, { rows: range(10).map((i) => row(5, i, i === 0 ? { window: "" } : {})) })), "证据不足"],
+    ["a row without its evidence", record(at(5, { rows: range(10).map((i) => row(5, i, i === 0 ? { evidence: undefined } : {})) })), "证据不足"],
+    ["a row without its verdict", record(at(5, { rows: range(10).map((i) => row(5, i, i === 0 ? { wrongMerge: "no" } : {})) })), "证据不足"],
+    ["a day without its reviewer", record(at(5, { reviewer: "" })), "证据不足"],
+    ["a wrong merge found", record(at(4, { rows: range(10).map((i) => row(4, i, i === 0 ? { wrongMerge: true } : {})) })), "有错误"],
+    ["a wrong amount found", record(at(4, { rows: range(10).map((i) => row(4, i, i === 0 ? { wrongAmount: true } : {})) })), "有错误"],
+  ];
+  for (const [name, r, verdict, now] of cases) assert.equal(observe(r, now).verdict, verdict, name);
+  const wrong = observe(record(at(4, { rows: range(10).map((i) => row(4, i, i === 0 ? { wrongMerge: true } : {})) })));
+  assert.deepEqual(wrong.wrongMerges, [{ day: dayOf(4), roundKey: "k-4-0" }]);
 });
