@@ -3,13 +3,14 @@
 //   export: binds the open dev samples of a set to a version of their Chinese text and pairs them with their original
 //     text, read from a local dev copy. Only the set's own ids are read (WHERE article_id = ANY(ids), in a read-only
 //     transaction; never a table scan). The dev fixtures record no revision, so a version comes from a version list
-//     (--versions, kept outside the repository): for that set, each sample's revision bound to the hash of its
-//     Chinese text, with the basis the versions rest on. Without one every sample is "no_version" (缺证). A listed
-//     version is checked against the copy (see pairWith): historical when the copy's own history shows it live when
-//     the set was taken, else a new dev snapshot of the current text, never proof of a historical version and not
-//     for blind evaluation. Every id is listed with its reason; an unknown or Chinese language binds only the Chinese
-//     version and never counts as bilingual. The result is a --pairs file and a check file, created as new files
-//     outside the repository (an existing file is never overwritten) and readable by their owner only.
+//     (--versions, kept outside the repository): for that set, each sample's publication revision bound to the hash of
+//     its Chinese text, with the basis the versions rest on. Without one every sample is "no_version" (缺证). A listed
+//     version is checked against the copy's current publication (see pairWith): the site keeps no history of what it
+//     published when, so a binding is always a new dev snapshot, never proof of the version live when the set was
+//     taken, and not for blind evaluation. Only the original the site may show is exported. Every id is listed with
+//     its reason; an unknown or Chinese language binds only the Chinese version and never counts as bilingual. The
+//     result is a --pairs file and a check file, created as new files outside the repository (an existing file is
+//     never overwritten) and readable by their owner only.
 //   run: a stand-alone experiment step reads the same reports through the paid-request path (receipts, budgets,
 //     the model circuit), on the model the structure step uses, with its own prompt and output shape; the
 //     production prompts and steps are not touched. It sends requests only to a model service on this machine (a
@@ -101,14 +102,15 @@ const versionOf = (report: LayeredReport, layer: EvidenceLayer): Version | undef
   return v ? { revision: v.revision, textHash: v.textHash } : undefined;
 };
 
-export type PairStatus = "paired" | "not_allowed" | "no_version" | "text_drift" | "not_found" | "withdrawn" | "not_public" | "source_mismatch"
-  | "zh_mismatch" | "version_mismatch" | "projection_stale" | "language_unknown" | "same_language" | "no_original";
+export type PairStatus = "paired" | "title_only" | "not_allowed" | "no_version" | "text_drift" | "not_found" | "withdrawn" | "not_public"
+  | "source_mismatch" | "zh_mismatch" | "version_mismatch" | "projection_stale" | "original_suppressed" | "language_unknown" | "same_language"
+  | "no_original";
 export interface PairCheck {
   id: string;
   status: PairStatus;
-  /** The dev sample's Chinese layer, which the published or historical text matched (or not). */
+  /** The dev sample's Chinese layer, which the published text matched (or not). */
   zh?: Version;
-  /** What the binding rests on: the dev copy's history from before the set was taken, or only its current text. */
+  /** What the binding rests on: only the dev copy's current publication, never a historical one. */
   provenance?: Provenance;
   /** The original text's own revision and hash, and the language the source declared. */
   original?: Version;
@@ -116,8 +118,8 @@ export interface PairCheck {
   language?: string | null;
 }
 /**
- * A dev sample, the revision bound to its Chinese text (null: none, so it cannot be bound) and the source it was taken
- * from. `drift`: the version list was made for other Chinese words than the sample's.
+ * A dev sample, the publication revision bound to its Chinese text (null: none, so it cannot be bound) and the source
+ * it was taken from. `drift`: the version list was made for other Chinese words than the sample's.
  */
 export interface DevSample { report: LayeredReport; revision: number | null; sourceId: string | null; drift?: boolean }
 
@@ -162,39 +164,31 @@ const declaredLanguage = (language: string | null) => (language ?? "").trim().to
 
 /** Pairs the open dev samples of a set among `ids` with their original text, at the versions a version list binds. */
 export const exportPairs = (set: SetName, ids: readonly string[], kind: Pairs["kind"] = "paired", manifest?: VersionManifest) =>
-  pairWith(devSamples(set, manifest), ids, kind, sampleRecords(set).fetchedAt);
+  pairWith(devSamples(set, manifest), ids, kind);
 
 /**
- * Pairs `samples` among `ids` with their original text. When the dev copy's append-only analyses show which
- * revision was live at `takenAt` (when the set was taken), that revision must be the bound one and carry the
- * sample's Chinese words, and the original is the article as it was then (article_revisions): a historical
- * binding. Without such history only the current publication can be bound, at the bound revision and with the
- * sample's words, and the binding is a new dev snapshot with no historical proof. Unknown and Chinese-language
- * articles bind their Chinese version only.
+ * Pairs `samples` among `ids` with their original text, as the dev copy publishes them now. The Chinese layer's
+ * version is the publication's own revision (its sequence, not the article's): it must be the bound one and carry
+ * the sample's words. The original's is the article's revision, and the publication's analysis must be of this
+ * article at that revision. The site keeps no history of what it published when, and an analysis made from an
+ * earlier revision proves no publication, so every binding is a new dev snapshot, never a historical version.
+ * Only the original the site may show is exported: none when it withholds the original, the title alone when it
+ * shows the summary and not the source's body. Unknown and Chinese-language articles bind the Chinese version only.
  */
-export async function pairWith(samples: readonly DevSample[], ids: readonly string[], kind: Pairs["kind"], takenAt: Date | null): Promise<{ pairs: Pairs; checks: PairCheck[] }> {
+export async function pairWith(samples: readonly DevSample[], ids: readonly string[], kind: Pairs["kind"]): Promise<{ pairs: Pairs; checks: PairCheck[] }> {
   assertLocalDatabase(process.env.DATABASE_URL ?? "");
   const allowed = new Map(samples.map((s) => [s.report.article_id, s]));
   const asked = ids.filter((id) => { const s = allowed.get(id); return s?.revision != null && !s.drift; });
-  const { rows, history, revisions } = asked.length ? await sql.begin("read only", async (tx) => ({
-    rows: await tx<{
-      article_id: string; revision: number; visibility: string; title: string; summary: string | null; original_title: string; source_id: string;
-      excerpt: string | null; body_text: string | null; article_revision: number; language: string | null; input_revision: number | null;
-    }[]>`
-      SELECT p.article_id, p.revision, p.visibility, p.title, p.summary, a.title AS original_title, a.source_id, a.excerpt, a.body_text,
-             a.revision AS article_revision, a.language, an.input_revision
-      FROM publications p JOIN articles a ON a.id = p.article_id LEFT JOIN analyses an ON an.id = p.analysis_id
-      WHERE p.article_id = ANY(${asked})`,
-    // The last analysis made before the set was taken: the Chinese text live then and the revision it came from.
-    history: takenAt ? await tx<{ article_id: string; input_revision: number; title_zh: string | null; summary_zh: string | null }[]>`
-      SELECT DISTINCT ON (article_id) article_id, input_revision, title_zh, summary_zh FROM analyses
-      WHERE article_id = ANY(${asked}) AND created_at <= ${takenAt} ORDER BY article_id, id DESC` : [],
-    revisions: await tx<{ article_id: string; revision: number; title: string; body_text: string | null }[]>`
-      SELECT article_id, revision, title, body_text FROM article_revisions WHERE article_id = ANY(${asked})`,
-  })) : { rows: [], history: [], revisions: [] };
+  const rows = asked.length ? await sql.begin("read only", (tx) => tx<{
+    article_id: string; revision: number; visibility: string; title: string; summary: string | null; body_mode: string; suppress_original: boolean;
+    original_title: string; source_id: string; excerpt: string | null; body_text: string | null; article_revision: number; language: string | null;
+    analysis_article: string | null; input_revision: number | null;
+  }[]>`
+    SELECT p.article_id, p.revision, p.visibility, p.title, p.summary, p.body_mode, p.suppress_original, a.title AS original_title, a.source_id,
+           a.excerpt, a.body_text, a.revision AS article_revision, a.language, an.article_id AS analysis_article, an.input_revision
+    FROM publications p JOIN articles a ON a.id = p.article_id LEFT JOIN analyses an ON an.id = p.analysis_id
+    WHERE p.article_id = ANY(${asked})`) : [];
   const found = new Map(rows.map((r) => [r.article_id, r]));
-  const live = new Map(history.map((h) => [h.article_id, h]));
-  const kept = new Map(revisions.map((r) => [`${r.article_id}:${r.revision}`, r]));
   const checks: PairCheck[] = [];
   const items: Pairs["items"] = [];
   for (const id of ids) {
@@ -208,34 +202,25 @@ export async function pairWith(samples: readonly DevSample[], ids: readonly stri
     const published = { revision: row.revision, visibility: row.visibility };
     const base = { id, zh, published, language: row.language };
     const language = declaredLanguage(row.language);
-    const layered = (): PairStatus => UNDECLARED.has(language) ? "language_unknown" : language === "zh" ? "same_language" : "paired";
-    const shut: PairStatus | null = row.visibility === "withdrawn" ? "withdrawn" : row.visibility !== "public" ? "not_public"
-      : row.source_id !== sample.sourceId ? "source_mismatch" : null;
-    if (shut) { checks.push({ ...base, status: shut }); continue; }
-    const then = live.get(id);
-    const provenance: Provenance = then ? "history" : "new_snapshot";
-    let original: { title: string; summary: string | null; revision: number } | null;
-    let status: PairStatus;
-    if (then) {
-      const at = kept.get(`${id}:${sample.revision}`);
-      original = at?.title.trim() ? { title: at.title, summary: at.body_text, revision: sample.revision } : null;
-      status = then.input_revision !== sample.revision ? "version_mismatch"
-        : !same(then.title_zh, sample.report.title) || !same(then.summary_zh, sample.report.summary) ? "zh_mismatch"
-        : layered() !== "paired" ? layered()
-        : !original ? "no_original"
-        : "paired";
-    } else {
-      original = row.original_title.trim() ? { title: row.original_title, summary: row.body_text ?? row.excerpt ?? null, revision: row.article_revision } : null;
-      status = !same(row.title, sample.report.title) || !same(row.summary, sample.report.summary) ? "zh_mismatch"
-        : row.revision !== sample.revision ? "version_mismatch"
-        : row.input_revision !== row.article_revision || row.revision !== row.article_revision ? "projection_stale"
-        : layered() !== "paired" ? layered()
-        : !original ? "no_original"
-        : "paired";
-    }
+    const shown = row.body_mode === "full" ? row.body_text ?? row.excerpt ?? null : null;
+    const original = row.original_title.trim() ? { title: row.original_title, summary: shown, revision: row.article_revision } : null;
+    const status: PairStatus = row.visibility === "withdrawn" ? "withdrawn"
+      : row.visibility !== "public" ? "not_public"
+      : row.source_id !== sample.sourceId ? "source_mismatch"
+      : !same(row.title, sample.report.title) || !same(row.summary, sample.report.summary) ? "zh_mismatch"
+      : row.revision !== sample.revision ? "version_mismatch"
+      : row.analysis_article !== row.article_id || row.input_revision !== row.article_revision ? "projection_stale"
+      : row.suppress_original ? "original_suppressed"
+      : UNDECLARED.has(language) ? "language_unknown"
+      : language === "zh" ? "same_language"
+      : !original ? "no_original"
+      : original.summary === null ? "title_only"
+      : "paired";
+    if (["withdrawn", "not_public", "source_mismatch"].includes(status)) { checks.push({ ...base, status }); continue; }
+    const provenance: Provenance = "new_snapshot";
     const bound = { revision: sample.revision, textHash: zh.textHash, provenance };
-    if (status === "language_unknown" || status === "same_language") items.push({ id, zh: bound });
-    if (status !== "paired") { checks.push({ ...base, status, provenance }); continue; }
+    if (["original_suppressed", "language_unknown", "same_language"].includes(status)) items.push({ id, zh: bound });
+    if (status !== "paired" && status !== "title_only") { checks.push({ ...base, status, provenance }); continue; }
     items.push({ id, zh: bound, original: original! });
     checks.push({ ...base, status, provenance, original: versionOf({ ...sample.report, original: original! }, "original") });
   }

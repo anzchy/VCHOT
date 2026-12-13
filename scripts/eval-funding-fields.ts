@@ -17,9 +17,9 @@
 // Pairs: { "kind": "paired" | "fixture", "items": [{ "id", "zh"?: { "revision", "textHash", "provenance" }, "original"?: {
 // "title", "summary", "revision" } }] }: for reports in the set, each id once, the bound version of the Chinese text
 // and the source-language text with its own revision. A bound Chinese version must hash to the sample's own text and
-// becomes the report's revision; "history" means the dev copy showed it live when the set was taken, "new_snapshot"
-// that only current text was bound (no historical proof, not for blind evaluation). A "fixture" pairing only shows
-// the path works and is reported as such.
+// becomes the report's revision. Its provenance is "new_snapshot": only a dev copy's current publication was bound,
+// with no proof of the version live when the set was taken, so it is not for blind evaluation. A "fixture" pairing
+// only shows the path works and is reported as such.
 //
 // The model is scored three ways. modelOnly itself: every confirmed report, a report the archive did not read or
 // read from a stale text counting as not read. modelOnly.byLayer: each layer only on the reports that have its text
@@ -53,7 +53,7 @@ const NOTHING_USABLE = "缺证：归档里没有与样本版本相符的读数";
 const NO_LAYER = "缺证：没有报道有这一层的原文";
 const ARCHIVE_KINDS = ["archive", "fixture"];
 export interface Archive { kind: "archive" | "fixture"; model?: string; items: ArchiveItem[] }
-export type Provenance = "history" | "new_snapshot";
+export type Provenance = "new_snapshot";
 export interface Pairs { kind: "paired" | "fixture"; items: Array<{ id: string; zh?: { revision: number; textHash: string; provenance: Provenance };
   original?: { title: string; summary: string | null; revision: number } }> }
 
@@ -73,14 +73,13 @@ function samples(set: SetName): Sample[] {
 }
 
 /**
- * When a set was taken (null when it does not say) and, for each sample, the revision it recorded for its Chinese text
- * (null when it recorded none; the report then reads as 1) and the source it was taken from.
+ * For each sample of a set, the revision it recorded for its Chinese text (null when it recorded none; the report then
+ * reads as 1) and the source it was taken from.
  */
-export function sampleRecords(set: SetName): { fetchedAt: Date | null; items: Map<string, { revision: number | null; sourceId: string | null }> } {
+export function sampleRecords(set: SetName): { items: Map<string, { revision: number | null; sourceId: string | null }> } {
   const file = read(set === "holdout-r2" ? "holdout-r2.json" : "snapshot-2026-12-06.json");
   const items = file.items as Array<Record<string, any>>;
   return {
-    fetchedAt: typeof file.fetchedAt === "string" ? new Date(file.fetchedAt) : null,
     items: new Map(items.map((x) => [String(x.id), {
       revision: Number.isSafeInteger(x.revision) && x.revision >= 1 ? x.revision as number : null,
       sourceId: typeof x.source?.id === "string" ? x.source.id as string : null,
@@ -117,7 +116,7 @@ function attachPairs(set: Sample[], pairs: Pairs) {
     if (!sample) throw new Error("配对的报道不在样本里: " + id);
     if (!zh && !original) throw new Error("配对缺原文或版本: " + id);
     if (zh) {
-      if (!Number.isSafeInteger(zh.revision) || zh.revision < 1 || !["history", "new_snapshot"].includes(zh.provenance)) throw new Error("配对的中文版本不完整: " + id);
+      if (!Number.isSafeInteger(zh.revision) || zh.revision < 1 || zh.provenance !== "new_snapshot") throw new Error("配对的中文版本不完整: " + id);
       if (zh.textHash !== reportVersion(sample.report, "zh")!.textHash) throw new Error("配对的中文版本与样本文字不符: " + id);
       sample.report.revision = zh.revision;
       sample.provenance = zh.provenance;
@@ -287,10 +286,9 @@ export function evaluate(set: SetName, archive?: Archive, price?: { input: numbe
   const bilingual = confirmed.filter((s) => s.report.original).length;
   const bilingualEvidence = !bilingual ? "缺证：样本没有外文原文层"
     : pairs?.kind === "fixture" ? `fixture：${bilingual} 篇配对只检验通路，不是真实原文` : `${bilingual} 篇有外文原文层`;
-  const history = confirmed.filter((s) => s.provenance === "history").length;
   const snapshots = confirmed.filter((s) => s.provenance === "new_snapshot").length;
-  const versionEvidence = !history && !snapshots ? "缺证：样本没有可核对的中文版本"
-    : `${pairs?.kind === "fixture" ? "fixture：" : ""}${history} 篇中文版本有历史依据；${snapshots} 篇是新开发快照，没有历史版本证明，不能用于盲评`;
+  const versionEvidence = !snapshots ? "缺证：样本没有可核对的中文版本"
+    : `${pairs?.kind === "fixture" ? "fixture：" : ""}${snapshots} 篇是新开发快照，没有历史版本证明，不能用于盲评`;
   const layerMetrics = (layer: EvidenceLayer) => ({ ...metrics(perLayer[layer]), evidence: perLayer[layer].reports ? null : NO_LAYER });
   return {
     set, confirmed: confirmed.length,

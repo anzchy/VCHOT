@@ -51,11 +51,12 @@ async function seed(r: typeof dev[number], opts: {
   const [analysis] = await sql<{ id: string }[]>`
     INSERT INTO analyses (article_id, input_revision, origin, category, title_zh, summary_zh)
     VALUES (${r.article_id}, ${opts.analysedRevision ?? articleRevision}, 'rule', 'funding', ${r.title}, ${r.summary}) RETURNING id`;
+  // Shown in full, so the original's body may be exported; the limits have their own cases below.
   await sql`INSERT INTO publications (article_id, analysis_id, revision, visibility, title, original_title, summary, category, source_id, channel, url,
-                                      published_at, discovered_at, timeline_at, sort_at)
+                                      published_at, discovered_at, timeline_at, sort_at, body_mode)
             VALUES (${r.article_id}, ${analysis!.id}, ${opts.publishedRevision ?? articleRevision}, ${opts.visibility ?? "public"}, ${r.title}, ${title},
                     ${opts.summary === undefined ? r.summary : opts.summary}, 'funding', ${SOURCE}, 'news', ${"https://example.com/replay/" + r.article_id},
-                    ${at}, ${at}, ${at}, ${at})`;
+                    ${at}, ${at}, ${at}, ${at}, 'full')`;
 }
 await seed(paired!);
 await seed(withdrawn!, { visibility: "withdrawn" });
@@ -76,7 +77,7 @@ await seed(outsider);
 
 test("the export pairs only allowlisted, public, version-bound foreign-language dev samples, each layer checked on its own", async () => {
   const ids = [paired, withdrawn, changed, stale, renewed, reanalysed, summaryOnly, unknownLanguage, chinese, absent].map((r) => r!.article_id);
-  const { pairs, checks } = await pairWith(trusted, [...ids, outsider.article_id], "fixture", null);
+  const { pairs, checks } = await pairWith(trusted, [...ids, outsider.article_id], "fixture");
   assert.deepEqual(checks.map((c) => c.status), [
     "paired", "withdrawn", "zh_mismatch", "projection_stale", "version_mismatch", "projection_stale", "not_public", "language_unknown", "same_language", "not_found", "not_allowed",
   ]);
@@ -130,7 +131,7 @@ test("the experiment step goes through receipts, archives readings, failures and
   // Its own prompt and output shape: the production structure step is not changed.
   assert.notEqual(EXPERIMENT_PROMPT_VERSION, PROMPT_VERSIONS.structure);
   assert.notEqual(EXPERIMENT_SYSTEM, STRUCTURE_SYSTEM);
-  const { pairs } = await pairWith(trusted, [paired!.article_id], "fixture", null);
+  const { pairs } = await pairWith(trusted, [paired!.article_id], "fixture");
   const reports = confirmedReports("labels", pairs).filter((r) => [paired!.article_id, withdrawn!.article_id].includes(r.article_id));
   const rule = evaluate("labels").rows.find((row) => row.id === paired!.article_id)!.rule.find((e) => e.field === "amount")!;
   // The fake service answers the paired report from its Chinese text and returns no JSON for the other.
@@ -287,19 +288,17 @@ test("calls switched off stop the run; the cap and the tariff must be valid; not
 });
 
 // Version lists (#71 follow-up): a dev sample's Chinese version, bound from a version list made from a trusted local
-// dev copy. A version is historical only when the copy's own append-only history shows it was the one live when the
-// set was taken; current text alone proves nothing, and without that history a binding is a new dev snapshot.
+// dev copy. The Chinese layer's version is the publication's own revision (a sequence of its own, not the article's);
+// the original's is the article's revision its linked analysis was made from. The site keeps no history of what was
+// published when, so no binding can prove the version live when the set was taken: every one is a new dev snapshot.
 const records = sampleRecords("labels");
-const cutoff = records.fetchedAt!;
-const beforeCutoff = new Date(cutoff.getTime() - 5 * 86_400_000);
-const afterCutoff = new Date(cutoff.getTime() + 2 * 86_400_000);
 const spare = confirmedReports("labels").filter((r) => !dev.some((d) => d.article_id === r.article_id)).slice(-12);
-const [hist, histStale, histDrift, histNoOriginal, histChinese, snap, snapStale, hashDrift, wrongSource, unlisted] = spare;
+const [sequence, earlier, suppressed, summaryBody, analysisStale, hashDrift, wrongSource, unlisted, chineseSource, foreignAnalysis] = spare;
 const originalAt = (r: typeof dev[number], revision: number) => ({ title: `Original of ${r.article_id} at revision ${revision}`, body: `Body of ${r.article_id} at revision ${revision}.` });
 
 async function seedVersions(r: typeof dev[number], o: {
-  revision: number; history: Array<[number, "before" | "after", "same" | "other"]>; kept?: number[]; published?: { revision: number; text: "same" | "other" };
-  language?: string; source?: string;
+  revision: number; history: Array<[number, "before" | "after", "same" | "other"]>; published?: { revision: number; text: "same" | "other" };
+  language?: string; source?: string; bodyMode?: "full" | "summary"; suppressOriginal?: boolean;
 }) {
   const source = o.source ?? records.items.get(r.article_id)!.sourceId!;
   await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
@@ -309,47 +308,46 @@ async function seedVersions(r: typeof dev[number], o: {
   await sql`INSERT INTO articles (id, source_id, identity_key, url, title, language, published_at, discovered_at, timeline_at, revision, excerpt, body_text, body_status)
             VALUES (${r.article_id}, ${source}, ${"versions:" + r.article_id}, ${"https://example.com/versions/" + r.article_id}, ${now.title},
                     ${o.language ?? "en"}, ${at}, ${at}, ${at}, ${o.revision}, null, ${now.body}, 'ok')`;
-  for (const revision of o.kept ?? Array.from({ length: o.revision }, (_, i) => i + 1)) {
-    const text = originalAt(r, revision);
-    await sql`INSERT INTO article_revisions (article_id, revision, title, body_text) VALUES (${r.article_id}, ${revision}, ${text.title}, ${text.body})`;
-  }
   let analysis: string | null = null;
   for (const [revision, when, text] of o.history) {
+    // "before": an analysis made well before the set was taken, which still proves nothing about what was published.
     const [row] = await sql<{ id: string }[]>`
       INSERT INTO analyses (article_id, input_revision, origin, category, title_zh, summary_zh, created_at)
       VALUES (${r.article_id}, ${revision}, 'rule', 'funding', ${text === "same" ? r.title : "另一版中文标题"}, ${text === "same" ? r.summary : "另一版中文摘要"},
-              ${when === "before" ? beforeCutoff : afterCutoff}) RETURNING id`;
+              ${when === "before" ? new Date("2026-11-01T00:00:00Z") : new Date()}) RETURNING id`;
     analysis = row!.id;
   }
   const published = o.published ?? { revision: o.revision, text: "same" };
   await sql`INSERT INTO publications (article_id, analysis_id, revision, visibility, title, original_title, summary, category, source_id, channel, url,
-                                      published_at, discovered_at, timeline_at, sort_at)
-            VALUES (${r.article_id}, ${analysis}, ${published.revision}, 'public', ${published.text === "same" ? r.title : "另一版中文标题"}, ${now.title},
-                    ${published.text === "same" ? r.summary : "另一版中文摘要"}, 'funding', ${source}, 'news', ${"https://example.com/versions/" + r.article_id},
-                    ${at}, ${at}, ${at}, ${at})`;
+                                      published_at, discovered_at, timeline_at, sort_at, body_mode, suppress_original)
+            VALUES (${r.article_id}, ${analysis}, ${published.revision}, 'public', ${published.text === "same" ? r.title : "另一版中文标题"},
+                    ${o.suppressOriginal ? null : now.title}, ${published.text === "same" ? r.summary : "另一版中文摘要"}, 'funding', ${source}, 'news',
+                    ${"https://example.com/versions/" + r.article_id}, ${at}, ${at}, ${at}, ${at}, ${o.bodyMode ?? "full"}, ${o.suppressOriginal ?? false})`;
 }
-// Revision 2 was live when the set was taken; the article has since moved on to 3 and its published text changed.
-await seedVersions(hist!, { revision: 3, history: [[1, "before", "other"], [2, "before", "same"], [3, "after", "other"]], published: { revision: 3, text: "other" } });
-await seedVersions(histStale!, { revision: 3, history: [[1, "before", "other"], [2, "before", "same"], [3, "after", "other"]] });
-// The text published now is the sample's, but the history shows other words were live when the set was taken.
-await seedVersions(histDrift!, { revision: 1, history: [[1, "before", "other"]] });
-await seedVersions(histNoOriginal!, { revision: 2, kept: [1], history: [[2, "before", "same"]] });
-await seedVersions(histChinese!, { revision: 1, language: "zh", history: [[1, "before", "same"]] });
-// No history from before the set was taken: only the current text can be bound, as a new dev snapshot.
-await seedVersions(snap!, { revision: 2, history: [[2, "after", "same"]] });
-await seedVersions(snapStale!, { revision: 3, history: [[3, "after", "same"]] });
-await seedVersions(wrongSource!, { revision: 1, source: SOURCE, history: [[1, "before", "same"]] });
+// The publication is at its seventh revision, made from the article's second.
+await seedVersions(sequence!, { revision: 2, history: [[2, "after", "same"]], published: { revision: 7, text: "same" } });
+// The same, with its analysis made before the set was taken: an analysis's input revision is no publication revision.
+await seedVersions(earlier!, { revision: 2, history: [[2, "before", "same"]], published: { revision: 7, text: "same" } });
+// The site withholds the original entirely, or shows the summary only and not the source's body.
+await seedVersions(suppressed!, { revision: 2, history: [[2, "after", "same"]], bodyMode: "summary", suppressOriginal: true });
+await seedVersions(summaryBody!, { revision: 2, history: [[2, "after", "same"]], bodyMode: "summary" });
+// The article moved on to revision 3 after the published analysis of revision 2.
+await seedVersions(analysisStale!, { revision: 3, history: [[2, "after", "same"]], published: { revision: 3, text: "same" } });
+await seedVersions(wrongSource!, { revision: 1, source: SOURCE, history: [[1, "after", "same"]] });
 await seedVersions(unlisted!, { revision: 2, history: [[2, "after", "same"]] });
+await seedVersions(chineseSource!, { revision: 1, language: "zh", history: [[1, "after", "same"]] });
+// Its publication points at another article's analysis.
+await seedVersions(foreignAnalysis!, { revision: 2, history: [[2, "after", "same"]] });
+await sql`UPDATE publications SET analysis_id = (SELECT max(id) FROM analyses WHERE article_id = ${sequence!.article_id}) WHERE article_id = ${foreignAnalysis!.article_id}`;
 const hashOf = (r: typeof dev[number]) => reportVersion(r, "zh")!.textHash;
 const elsewhere = devSamples("holdout-r2")[0]!.report.article_id;
+const listed = (r: typeof dev[number], revision: number) => ({ id: r.article_id, revision, zhTextHash: hashOf(r) });
 const manifest = {
-  set: "labels", basis: "本机开发副本 v002_71c_test 的虚构行：analyses 追加记录与 article_revisions",
+  set: "labels", basis: "本机开发副本 v002_71c_test 的虚构行：当前 publications、articles 与关联 analyses",
   items: [
-    { id: hist!.article_id, revision: 2, zhTextHash: hashOf(hist!) }, { id: histStale!.article_id, revision: 1, zhTextHash: hashOf(histStale!) },
-    { id: histDrift!.article_id, revision: 1, zhTextHash: hashOf(histDrift!) }, { id: histNoOriginal!.article_id, revision: 2, zhTextHash: hashOf(histNoOriginal!) },
-    { id: histChinese!.article_id, revision: 1, zhTextHash: hashOf(histChinese!) }, { id: snap!.article_id, revision: 2, zhTextHash: hashOf(snap!) },
-    { id: snapStale!.article_id, revision: 2, zhTextHash: hashOf(snapStale!) }, { id: hashDrift!.article_id, revision: 1, zhTextHash: "0000000000000000" },
-    { id: wrongSource!.article_id, revision: 1, zhTextHash: hashOf(wrongSource!) }, { id: elsewhere, revision: 1, zhTextHash: "0000000000000000" },
+    listed(sequence!, 7), listed(earlier!, 2), listed(suppressed!, 2), listed(summaryBody!, 2), listed(analysisStale!, 3),
+    { id: hashDrift!.article_id, revision: 1, zhTextHash: "0000000000000000" }, listed(wrongSource!, 1), listed(chineseSource!, 1),
+    listed(foreignAnalysis!, 2), { id: elsewhere, revision: 1, zhTextHash: "0000000000000000" },
   ],
 };
 
@@ -364,47 +362,60 @@ test("a version list must belong to the set, state its basis, and give each id o
   assert.throws(() => parseVersionManifest({ ...manifest, items: [{ ...manifest.items[0]!, zhTextHash: 7 }] }, "labels"), /文本哈希/);
 });
 
-test("the export binds listed versions to the dev copy's history, and only current text makes a new dev snapshot", async () => {
-  const ids = [hist, histStale, histDrift, histNoOriginal, histChinese, snap, snapStale, hashDrift, wrongSource, unlisted].map((r) => r!.article_id);
+test("the export binds listed publication revisions as new dev snapshots and exports only the original the site may show", async () => {
+  const ids = [sequence, earlier, suppressed, summaryBody, analysisStale, hashDrift, wrongSource, unlisted, chineseSource, foreignAnalysis].map((r) => r!.article_id);
   const { pairs, checks } = await exportPairs("labels", [...ids, elsewhere], "paired", parseVersionManifest(manifest, "labels"));
-  assert.deepEqual(checks.map((c) => [c.status, c.provenance ?? null]), [
-    ["paired", "history"], ["version_mismatch", "history"], ["zh_mismatch", "history"], ["no_original", "history"], ["same_language", "history"],
-    ["paired", "new_snapshot"], ["version_mismatch", "new_snapshot"], ["text_drift", null], ["source_mismatch", null], ["no_version", null], ["not_allowed", null],
+  assert.deepEqual(checks.map((c) => c.status), [
+    "paired", "version_mismatch", "original_suppressed", "title_only", "projection_stale", "text_drift", "source_mismatch", "no_version",
+    "same_language", "projection_stale", "not_allowed",
   ]);
-  // The historical original is the article as it was at the bound revision, not as it is now.
-  const at2 = originalAt(hist!, 2);
+  // Nothing is historical: an analysis from before the set was taken proves no publication revision.
+  assert.ok(checks.every((c) => c.provenance === undefined || c.provenance === "new_snapshot"));
+  const snapshot = (r: typeof dev[number], revision: number) => ({ revision, textHash: hashOf(r), provenance: "new_snapshot" });
+  const at2 = (r: typeof dev[number]) => originalAt(r, 2);
   assert.deepEqual(pairs, { kind: "paired", items: [
-    { id: hist!.article_id, zh: { revision: 2, textHash: hashOf(hist!), provenance: "history" }, original: { title: at2.title, summary: at2.body, revision: 2 } },
-    { id: histChinese!.article_id, zh: { revision: 1, textHash: hashOf(histChinese!), provenance: "history" } },
-    { id: snap!.article_id, zh: { revision: 2, textHash: hashOf(snap!), provenance: "new_snapshot" },
-      original: { title: originalAt(snap!, 2).title, summary: originalAt(snap!, 2).body, revision: 2 } },
+    // The Chinese layer at the publication's revision 7, the original at the article's revision 2.
+    { id: sequence!.article_id, zh: snapshot(sequence!, 7), original: { title: at2(sequence!).title, summary: at2(sequence!).body, revision: 2 } },
+    // A withheld original binds the Chinese version only; a summary-only body leaves the original's title only.
+    { id: suppressed!.article_id, zh: snapshot(suppressed!, 2) },
+    { id: summaryBody!.article_id, zh: snapshot(summaryBody!, 2), original: { title: at2(summaryBody!).title, summary: null, revision: 2 } },
+    { id: chineseSource!.article_id, zh: snapshot(chineseSource!, 1) },
   ] });
+  assert.deepEqual(checks[0]!.published, { revision: 7, visibility: "public" });
+  assert.equal(checks[0]!.original?.revision, 2);
+  assert.equal(checks[2]!.original, undefined);
 });
 
 test("bound versions carry through the experiment and the comparison, and real pairs do not make a fixture a measurement", async () => {
-  const { pairs } = await exportPairs("labels", [hist, histChinese, snap].map((r) => r!.article_id), "paired", parseVersionManifest(manifest, "labels"));
-  const bound = [hist, histChinese, snap].map((r) => r!.article_id);
+  const bound = [sequence, chineseSource, summaryBody].map((r) => r!.article_id);
+  const { pairs } = await exportPairs("labels", bound, "paired", parseVersionManifest(manifest, "labels"));
   const reports = confirmedReports("labels", pairs).filter((r) => bound.includes(r.article_id));
-  assert.deepEqual(reports.map((r) => [r.revision, r.original?.revision ?? null]), [[2, 2], [1, null], [2, 2]]);
+  assert.deepEqual(new Map(reports.map((r) => [r.article_id, [r.revision, r.original?.revision ?? null]])), new Map([
+    [sequence!.article_id, [7, 2]], [chineseSource!.article_id, [1, null]], [summaryBody!.article_id, [2, 2]],
+  ]));
   const service = await stub(() => ({ id: "fake", choices: [{ message: { content: '{"amount": null, "investors": []}' }, finish_reason: "stop" }],
     usage: { prompt_tokens: 10, completion_tokens: 10 } }));
   const route = await modelRoute("structure");
   pointModels(service.url, [route.model, ...(route.fallbackModel ? [route.fallbackModel] : [])]);
   try {
     const archive = await runFieldExperiment(reports, { maxYuan: 1, price: PRICE });
-    assert.deepEqual(archive.items.map((i) => i.versions?.zh?.revision), [2, 1, 2]);
+    const given = new Map(archive.items.map((i) => [i.id, [i.versions?.zh?.revision, i.versions?.original?.revision ?? null]]));
+    assert.deepEqual(given.get(sequence!.article_id), [7, 2]);
     const result = evaluate("labels", archive, undefined, pairs);
     assert.equal(result.evidence.model, "fixture：只检验机制，不是任何模型的效果");
     assert.equal(result.evidence.bilingual, "2 篇有外文原文层");
-    assert.equal(result.evidence.versions, "2 篇中文版本有历史依据；1 篇是新开发快照，没有历史版本证明，不能用于盲评");
+    assert.equal(result.evidence.versions, "3 篇是新开发快照，没有历史版本证明，不能用于盲评");
     const only = result.modelOnly as Exclude<typeof result.modelOnly, string>;
     assert.equal(only.versions.zh.matched, 3);
-    // Read without the pairs, the samples are back at revision 1: the readings of revision 2 are stale.
+    assert.equal(only.versions.original.matched, 2);
+    // Read without the pairs, the samples are back at revision 1: the readings of revisions 7 and 2 are stale.
     const unbound = evaluate("labels", archive).modelOnly as Exclude<typeof result.modelOnly, string>;
     assert.deepEqual([unbound.versions.zh.matched, unbound.versions.zh.stale], [1, 2]);
-    // A pairs file whose Chinese version does not match the sample's text is refused.
-    const forged = { ...pairs, items: pairs.items.map((i) => i.id === hist!.article_id ? { ...i, zh: { ...i.zh!, textHash: "0000000000000000" } } : i) };
+    // A pairs file whose Chinese version does not match the sample's text is refused, and so is a claimed history.
+    const forged = { ...pairs, items: pairs.items.map((i) => i.id === sequence!.article_id ? { ...i, zh: { ...i.zh!, textHash: "0000000000000000" } } : i) };
     assert.throws(() => evaluate("labels", undefined, undefined, forged), /中文版本与样本文字不符/);
+    const claimed = { ...pairs, items: pairs.items.map((i) => ({ ...i, zh: { ...i.zh!, provenance: "history" } })) } as unknown as typeof pairs;
+    assert.throws(() => evaluate("labels", undefined, undefined, claimed), /中文版本不完整/);
   } finally {
     await service.close();
   }
