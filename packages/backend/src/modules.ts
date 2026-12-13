@@ -233,7 +233,7 @@ export interface ServerModule {
       index?: (members: readonly TopicMember[], now: Date) => Promise<unknown>;
       /**
        * The members it may name, read again with the page, and its part from them as they are now: one no
-       * longer selected is missing, `topics` is its current membership. Null when it has no part on the page.
+       * longer listed is missing, `topics` is its current membership. Null when it has no part on the page.
        * Work the part out inside `part`, from `current`: what `read` works out from `ask.members` is up to a
        * minute old, so a withdrawn or corrected report would stay on the page until the index is read again.
        */

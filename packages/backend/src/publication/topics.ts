@@ -2,12 +2,13 @@
 // pack (industry/topics.json) and read from there when the process starts. Which reports a topic takes
 // is one SQL predicate, `membership`: a direction or a form takes its tags; a company takes the reports
 // it is a subject of, but not those that only mention it — among several subject companies, its name must
-// appear in the Chinese or the original title. Lists and counts read the selected set one report per
-// news card: a fact's representative, picked when read (items.ts representativesOnly), stands for its other
-// reports. (v1 and RSS list every public report, one entry each.)
+// appear in the Chinese or the original title. Lists and counts read what 全部动态 shows (scope.ts
+// browsedCondition), one news card per fact: among a fact's reports in the topic, its representative
+// (representative.ts), picked when read, stands for the others. A topic counts both: its news cards and
+// the reports behind them. (v1 and RSS list every public report, one entry each.)
 import type { CategoryKey } from "@aihot/contracts/taxonomy";
 import type {
-  Brand, TopicGroup, TopicGroupKey, TopicLink, TopicPage, TopicSummary, TopicsResponse,
+  Brand, TopicEntry, TopicGroup, TopicGroupKey, TopicLink, TopicPage, TopicSummary, TopicsResponse,
 } from "@aihot/contracts/site";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -17,8 +18,11 @@ import { ENTITIES, entityNames } from "../editorial/vocabulary.ts";
 import { cached, type Cached } from "../lib/cache.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { serverModules, type ServerModule } from "../modules.ts";
-import { ITEM_COLUMNS, ITEM_FROM, representativesOnly, toFeedItemSummary, type ItemRow } from "./items.ts";
-import { evidenceCondition, listedCondition, ownFactEvidenceCondition, selectedCondition, storyReportCondition } from "./scope.ts";
+import { ITEM_COLUMNS, ITEM_FROM, toFeedItemSummary, type ItemRow } from "./items.ts";
+import { pickRepresentative, REPRESENTATIVE_COLUMNS, type RepresentativeRow } from "./representative.ts";
+import {
+  browsedCondition, evidenceCondition, foldableSelectionCondition, ownFactEvidenceCondition, storyReportCondition,
+} from "./scope.ts";
 
 export interface Topic {
   slug: string;
@@ -33,12 +37,14 @@ export interface Topic {
   pattern: string | null;
   /** Companies: what a whole search query may call it. */
   aliases: string[];
+  /** A page of the site that tabulates the topic, linked from its page. */
+  entry: TopicEntry | null;
 }
 
 interface TopicFile {
   groups: TopicGroup[];
   topics: Array<{
-    slug: string; name: string; group: TopicGroupKey; entityId?: string; aliases?: string[]; tags?: string[]; definition: string;
+    slug: string; name: string; group: TopicGroupKey; entityId?: string; aliases?: string[]; tags?: string[]; definition: string; entry?: TopicEntry;
   }>;
 }
 
@@ -65,6 +71,7 @@ export const TOPICS: Topic[] = file.topics.map((t) => ({
   tags: t.entityId ? [`entity:${t.entityId}`] : (t.tags ?? []),
   pattern: t.entityId ? titlePattern(t.name, t.entityId) : null,
   aliases: t.entityId ? [t.slug, t.name, ...nameParts(t.name), ...(t.aliases ?? [])] : [],
+  entry: t.entry ?? null,
 }));
 
 const BY_SLUG = new Map(TOPICS.map((t, position) => [t.slug, { topic: t, position }]));
@@ -123,16 +130,16 @@ function inTopic(t: Topic) {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// The selected set by topic, read in one pass and kept a minute (counts may lag by that much; the
+// What 全部动态 shows, by topic, read in one pass and kept a minute (counts may lag by that much; the
 // rows of a page are checked again when read).
 
-/** A selected report in the topic index: the facts about it that the topic pages and their modules' parts read. */
+/** A news card in the topic index: the facts about its report that the topic pages and their modules' parts read. */
 export interface TopicMember {
   id: string;
   /** Public projection changes, including corrections that leave the timeline unchanged. */
   revision: number;
   at: Date;
-  /** When the selected report became visible. */
+  /** When the report became visible: its release time when selected, else its place on the timeline. */
   released: Date;
   title: string;
   /** The topics it belongs to, in topic order. */
@@ -149,7 +156,7 @@ export interface TopicMember {
   factSubject: string | null;
   factAction: string | null;
   factOccurredAt: Date | null;
-  /** Earliest currently public selected evidence of the same fact, including replaced representatives. */
+  /** Earliest currently listed evidence of the same fact, including the reports its representative stands for. */
   factPublishedAt: Date | null;
   /** Whether its analysis found one event or several ("composite"). */
   scope: string | null;
@@ -177,52 +184,83 @@ interface SeatRow {
   scope: string | null;
   story: string | null;
   topics: string[];
+  /** The fact its card stands for with the topic's other reports of it; null when it keeps a card of its own. */
+  fold_fact: number | null;
 }
+
+type Seat = TopicMember & RepresentativeRow & { foldFact: number | null };
 
 interface TopicIndex {
   at: Date;
-  /** Each topic's reports, newest first. */
+  /** Each topic's news cards, newest first. */
   bySlug: Map<string, TopicMember[]>;
+  /** Each topic's reports, before a fact's representative stands for its others. */
+  reports: Map<string, number>;
   /** What each module's part of the topic pages computed with the index, by the module's name. */
   modules: Map<string, unknown>;
 }
 
-/** The full index or a bounded set of its candidates, with their current content and membership. */
-async function readSeats(now: Date, ids?: string[], topics: Topic[] = TOPICS): Promise<TopicMember[]> {
-  const rows = await sql<SeatRow[]>`
+/**
+ * The full index or a bounded set of its candidates, every report as it is now, before a fact's
+ * representative stands for its others: the reports 全部动态 shows (browsedCondition) with their membership.
+ */
+async function readSeats(now: Date, ids?: string[], topics: Topic[] = TOPICS): Promise<Seat[]> {
+  const rows = await sql<Array<SeatRow & RepresentativeRow>>`
     WITH seats AS (
-      SELECT p.article_id AS id, p.revision, p.timeline_at AS at, p.visible_after AS released, p.title, p.score, (s.tier = 'T1') AS first_party,
-        p.category, p.original_title, p.published_at, p.tags, p.fact_id,
-        f.subject AS fact_subject, f.action AS fact_action, f.occurred_at AS fact_occurred_at, a.output->>'scope' AS scope,
-        st.public_id::text AS story, ${topicMembership(topics)} AS topics
+      SELECT p.article_id AS id, p.revision, p.timeline_at AS at, coalesce(p.visible_after, p.timeline_at) AS released, p.title, p.score, (s.tier = 'T1') AS first_party,
+        p.category, p.original_title, p.published_at, p.tags, p.fact_id, p.body_mode, p.timeline_at, ${REPRESENTATIVE_COLUMNS},
+        f.action AS fact_action, f.occurred_at AS fact_occurred_at, a.output->>'scope' AS scope,
+        st.public_id::text AS story, ${topicMembership(topics)} AS topics,
+        CASE WHEN p.fact_id IS NOT NULL AND ${ownFactEvidenceCondition()} AND ${foldableSelectionCondition()} THEN p.fact_id END AS fold_fact
       FROM publications p JOIN sources s ON s.id = p.source_id
       LEFT JOIN facts f ON f.id = p.fact_id
       LEFT JOIN analyses a ON a.id = p.analysis_id
       LEFT JOIN stories st ON st.id = p.story_id AND st.merged_into IS NULL
-      WHERE ${selectedCondition(now)}
+      WHERE ${browsedCondition(now)}
         ${ids ? sql`AND p.article_id = ANY(${[...new Set(ids)]}::text[])` : sql``}
     ), dates AS (
       SELECT p.fact_id, min(coalesce(p.published_at, p.timeline_at)) AS fact_published_at
       FROM publications p WHERE p.fact_id IN (SELECT fact_id FROM seats WHERE fact_id IS NOT NULL)
-        AND ${selectedCondition(now)} AND ${ownFactEvidenceCondition()}
+        AND ${browsedCondition(now)} AND ${ownFactEvidenceCondition()}
       GROUP BY p.fact_id
     )
     SELECT seats.*, dates.fact_published_at FROM seats LEFT JOIN dates ON dates.fact_id = seats.fact_id
     ORDER BY seats.at DESC, seats.id DESC`;
-  return (await representativesOnly(rows, now)).map((r) => ({
+  return rows.map((r) => ({
     id: r.id, revision: r.revision, at: r.at, released: r.released, title: r.title, topics: r.topics,
-    score: r.score, firstParty: r.first_party, category: r.category, factId: r.fact_id, story: r.story,
+    score: r.score === null ? null : Number(r.score), firstParty: r.first_party, category: r.category, factId: r.fact_id, story: r.story,
     originalTitle: r.original_title, publishedAt: r.published_at, factPublishedAt: r.fact_published_at, tags: r.tags,
     factSubject: r.fact_subject, factAction: r.fact_action, factOccurredAt: r.fact_occurred_at, scope: r.scope,
+    foldFact: r.fold_fact === null ? null : Number(r.fold_fact),
+    source_tier: r.source_tier, publisher_role: r.publisher_role, owner_entity_id: r.owner_entity_id, fact_subject: r.fact_subject,
+    body_mode: r.body_mode, timeline_at: r.timeline_at,
   }));
 }
 
+/** A topic's news cards, newest first: of its reports of one fact, only the representative. */
+function cardsOf(reports: Seat[]): TopicMember[] {
+  const byFact = new Map<number, Seat[]>();
+  for (const r of reports) if (r.foldFact !== null) byFact.set(r.foldFact, [...(byFact.get(r.foldFact) ?? []), r]);
+  const representatives = new Set([...byFact.values()].map((list) => pickRepresentative(list).id));
+  return reports.filter((r) => r.foldFact === null || representatives.has(r.id)).map(member);
+}
+
+/** The member a module's part reads, without what only picking a representative needs. */
+function member(seat: Seat): TopicMember {
+  const { foldFact: _, source_tier: _t, publisher_role: _r, owner_entity_id: _o, fact_subject: _s, body_mode: _b, timeline_at: _a, ...rest } = seat;
+  return rest;
+}
+
 async function readIndex(now: Date): Promise<TopicIndex> {
-  const members = (await readSeats(now)).filter((seat) => seat.topics.length > 0);
-  const bySlug = new Map(TOPICS.map((t) => [t.slug, [] as TopicMember[]]));
-  for (const seat of members) for (const slug of seat.topics) bySlug.get(slug)?.push(seat);
+  const seats = (await readSeats(now)).filter((seat) => seat.topics.length > 0);
+  const byTopic = new Map(TOPICS.map((t) => [t.slug, [] as Seat[]]));
+  for (const seat of seats) for (const slug of seat.topics) byTopic.get(slug)?.push(seat);
+  const bySlug = new Map([...byTopic].map(([slug, reports]) => [slug, cardsOf(reports)]));
+  const reports = new Map([...byTopic].map(([slug, list]) => [slug, list.length]));
+  // Modules read each report once, as a card of some topic.
+  const members = [...new Map([...bySlug.values()].flat().map((m) => [m.id, m])).values()].sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1));
   const parts = serverModules().flatMap((m) => (m.topics?.page?.index ? [{ name: m.name, index: m.topics.page.index }] : []));
-  return { at: now, bySlug, modules: new Map(await Promise.all(parts.map(async (p) => [p.name, await p.index(members, now)] as const))) };
+  return { at: now, bySlug, reports, modules: new Map(await Promise.all(parts.map(async (p) => [p.name, await p.index(members, now)] as const))) };
 }
 
 const indexCaches = new WeakMap<readonly ServerModule[], Cached<TopicIndex>>();
@@ -275,11 +313,12 @@ const LATEST_CANDIDATES = 3;
  */
 async function currentSeats(ids: string[], now: Date, topics: Topic[] = TOPICS): Promise<Map<string, TopicMember>> {
   if (ids.length === 0) return new Map();
-  return new Map((await readSeats(now, ids, topics)).map((s) => [s.id, s]));
+  return new Map((await readSeats(now, ids, topics)).map((s) => [s.id, member(s)]));
 }
 
-function summarize(t: Topic, seats: TopicMember[], now: Date, brands: Map<string, Brand>, live: Map<string, TopicMember>): TopicSummary {
-  const recent = recentCount(seats, now);
+function summarize(t: Topic, index: TopicIndex, brands: Map<string, Brand>, live: Map<string, TopicMember>): TopicSummary {
+  const seats = index.bySlug.get(t.slug)!;
+  const recent = recentCount(seats, index.at);
   const latest = seats.slice(0, LATEST_CANDIDATES).map((s) => live.get(s.id)).find((s) => s?.topics.includes(t.slug));
   return {
     slug: t.slug,
@@ -288,16 +327,17 @@ function summarize(t: Topic, seats: TopicMember[], now: Date, brands: Map<string
     definition: t.definition,
     brand: brands.get(t.slug) ?? null,
     total: seats.length,
+    reports: index.reports.get(t.slug) ?? 0,
     recent,
     indexable: isIndexable(seats.length, recent),
     latest: latest ? { id: latest.id, title: latest.title, at: latest.at.toISOString() } : null,
   };
 }
 
-export async function listTopicSummaries(): Promise<TopicsResponse> {
-  const [index, brands] = await Promise.all([topicIndex(), companyBrands()]);
-  const live = await currentSeats(TOPICS.flatMap((t) => index.bySlug.get(t.slug)!.slice(0, LATEST_CANDIDATES).map((s) => s.id)), new Date());
-  return { groups: TOPIC_GROUPS, topics: TOPICS.map((t) => summarize(t, index.bySlug.get(t.slug)!, index.at, brands, live)) };
+export async function listTopicSummaries(now?: Date): Promise<TopicsResponse> {
+  const [index, brands] = await Promise.all([topicIndex(now), companyBrands()]);
+  const live = await currentSeats(TOPICS.flatMap((t) => index.bySlug.get(t.slug)!.slice(0, LATEST_CANDIDATES).map((s) => s.id)), now ?? new Date());
+  return { groups: TOPIC_GROUPS, topics: TOPICS.map((t) => summarize(t, index, brands, live)) };
 }
 
 export interface TopicCount {
@@ -332,17 +372,6 @@ export async function topicPageCounts(now?: Date, revisions = false): Promise<To
   });
 }
 
-const poolCounts = new Map<string, Cached<number>>();
-
-/** Every listed report of the topic, selected or not (收录). */
-function poolTotal(t: Topic, now?: Date): Promise<number> {
-  const read = async (at: Date) => (await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM publications p WHERE ${listedCondition(at)} AND ${inTopic(t)}`)[0]?.n ?? 0;
-  if (now) return read(now);
-  let count = poolCounts.get(t.slug);
-  if (!count) poolCounts.set(t.slug, (count = cached(() => read(new Date()), { freshMs: 60_000, maxStaleMs: 60_000 })));
-  return count.get();
-}
-
 export async function loadTopicPage(slug: string, page: number, now?: Date): Promise<TopicPage | null> {
   const topic = findTopic(slug);
   if (!topic || !Number.isInteger(page) || page < 1) return null;
@@ -360,19 +389,18 @@ export async function loadTopicPage(slug: string, page: number, now?: Date): Pro
     return part ? [{ name: m.name, ...part }] : [];
   });
   for (const part of parts) recheck.push(...part.recheck);
-  const [rows, pool, brands, live] = await Promise.all([
+  const [rows, brands, live] = await Promise.all([
     ids.length
-      ? sql<ItemRow[]>`SELECT ${ITEM_COLUMNS} ${ITEM_FROM} WHERE p.article_id = ANY(${ids}::text[]) AND ${selectedCondition(at)} AND ${inTopic(topic)}
+      ? sql<ItemRow[]>`SELECT ${ITEM_COLUMNS} ${ITEM_FROM} WHERE p.article_id = ANY(${ids}::text[]) AND ${browsedCondition(at)} AND ${inTopic(topic)}
           ORDER BY p.timeline_at DESC, p.article_id DESC`
       : [],
-    poolTotal(topic, now),
     companyBrands(),
     currentSeats(recheck, at, [topic]),
   ]);
   const groupName = TOPIC_GROUPS.find((g) => g.key === topic.group)?.name ?? "";
   const items = rows.map(toFeedItemSummary);
   return {
-    topic: { ...summarize(topic, seats, index.at, brands, live), groupName, poolTotal: pool },
+    topic: { ...summarize(topic, index, brands, live), groupName, entry: topic.entry },
     modules: Object.fromEntries(parts.map((part) => [part.name, part.part(live)])),
     items,
     tagTopics: tagTopics([...new Set(items.flatMap((i) => i.tags))]),

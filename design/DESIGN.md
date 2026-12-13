@@ -181,7 +181,6 @@ Tailwind 4，配置全在 `app.css` 的 `@theme`，无 `tailwind.config.*`。语
 - 关于页第 3 步仍写死“精选 / Pick”和“过去 24 小时 N 条进了精选”（`routes/about.tsx:124-130`），`SignalRiver` 动画里有“精选闸门”（`features/about/SignalRiver.tsx`），按钮“看今天的精选”（`about.tsx`）。
 - 条目详情页摘要上方的标签是“AI 导读”（线上抽样的 6 条条目全部如此；`routes/item.tsx:459`、`features/item/ItemChrome.tsx:131`）。只有可见性为“仅摘要”（`summary-only`）的条目才显示“摘要”和“本站只提供摘要与原文链接。”；站内全文关闭（`site_fulltext`）只会让条目没有正文，不会换成这个标签。“AI 评分”文案代码仍在（`Score.tsx`），`showScore=false` 时隐藏。
 - 导航仍有 精选 `/`（重定向到 `/all`，和“全部动态”同一内容；改导航见 #35）和 日报 `/daily`（`REPORTS.enabled=false`，不再产出新期）；`NAV.hidden` 只支持 `/hot` 与 `/topics`，**不能隐藏精选和日报**（`site/site.ts`、`nav.ts`）。
-- 主题页的“N 条精选”读精选集合的总数，本站恒为 0；“共收录 N 条”读全部条目，有真数字；文章列表读精选集合，所以恒空（`routes/topic.tsx`、`packages/backend/src/publication/topics.ts`）。
 - `site/changelog.json` 里的上线公告仍写“精选”“日报”（更新日志是历史记录，不改）。
 - `industry/taxonomy.ts` 的 `ENTITIES`、`IDENTITY_LEXICON`、`PUBLISHER_DOMAINS` 仍有大量 AI 公司。
 

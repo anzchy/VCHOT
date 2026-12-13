@@ -16,7 +16,8 @@ interface Report {
   originalTitle?: string;
   subjects?: string[];
   tags?: string[];
-  score?: number;
+  /** Unscored and unselected by default, as every report on this site is (docs/adr/0002). */
+  score?: number | null;
   selected?: boolean;
   fact?: number;
   category?: string;
@@ -30,7 +31,7 @@ export async function report(r: Report): Promise<string> {
   });
   await sql`UPDATE articles SET discovered_at = ${r.at}, timeline_at = ${r.at}, grouped_at = now() WHERE id = ${articleId}`;
   await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected, subjects, tags)
-            VALUES (${articleId}, 1, 'rule', 'pass', ${r.category ?? "funding"}, ${r.title}, ${`摘要 ${n}`}, ${r.score ?? 80}, ${r.selected ?? true}, ${r.subjects ?? []}, ${[r.category === "policy" ? "政策" : r.category === "ma-ipo" ? "并购" : r.category === "fund" ? "募资" : r.category === "industry" ? "技术突破" : r.category === "opinion" ? "研报观点" : "融资", ...(r.tags ?? [])]})`;
+            VALUES (${articleId}, 1, 'rule', 'pass', ${r.category ?? "funding"}, ${r.title}, ${`摘要 ${n}`}, ${r.score ?? null}, ${r.selected ?? false}, ${r.subjects ?? []}, ${[r.category === "policy" ? "政策" : r.category === "ma-ipo" ? "并购" : r.category === "fund" ? "募资" : r.category === "industry" ? "技术突破" : r.category === "opinion" ? "研报观点" : "融资", ...(r.tags ?? [])]})`;
   if (r.fact) await sql`INSERT INTO fact_articles (fact_id, article_id, role) VALUES (${r.fact}, ${articleId}, 'report')`;
   await publishArticle(articleId, { releasedAt: new Date(r.at.getTime() + 60_000) });
   return articleId;

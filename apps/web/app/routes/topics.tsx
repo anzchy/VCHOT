@@ -48,8 +48,8 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
     locale,
     title,
     description: t(
-      `按${by}整理 ${topics.length} 个${withSubject("主题")}${named ? `（含 ${named} 等）` : ""}，集中看各方向最新精选与进展。`,
-      `${topics.length} ${SITE.subject} topics across ${by}${named ? `, including ${named}` : ""}: the latest top picks and developments in each, in one place.`,
+      `按${by}整理 ${topics.length} 个${withSubject("主题")}${named ? `（含 ${named} 等）` : ""}，集中看各方向最新动态与进展。`,
+      `${topics.length} ${SITE.subject} topics across ${by}${named ? `, including ${named}` : ""}: the latest news and developments in each, in one place.`,
     ),
     path: "/topics",
     image: "/og/pages/topics.png",
@@ -114,8 +114,10 @@ function TopicCard({ topic }: { topic: TopicSummary }) {
                   <span className="num font-semibold text-ink-3">{formatCount(topic.recent, "en")}</span> in the last 30 days
                 </>,
               )
+            ) : topic.total > 0 ? (
+              t("近 30 天暂无新动态", "Nothing new in the last 30 days")
             ) : (
-              t("近 30 天暂无新精选", "No new top picks in the last 30 days")
+              t("暂无动态", "Nothing yet")
             )}
           </span>
         </span>

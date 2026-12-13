@@ -1,8 +1,9 @@
-import { REPORTS, SEO_TITLES, SITE } from "@aihot/site";
+import { SEO_TITLES, SITE } from "@aihot/site";
 import { ENGLISH } from "@aihot/contracts/english";
 import { TOPIC_GROUP_EN } from "@aihot/industry/english";
 import { topicDefinition, topicName } from "@aihot/contracts/taxonomy";
 import { data, redirect, useLoaderData, useNavigation } from "react-router";
+import { Link } from "../lib/link";
 import type { Route } from "./+types/topic";
 import type { TopicPage } from "@aihot/contracts/site";
 import { cachedPage, loadOr404, pagePathname } from "../lib/api.server";
@@ -27,7 +28,7 @@ export const handle: Screen = { home: UP.tab };
 export { pageHeaders as headers } from "../lib/api.server";
 export const { clientLoader, shouldRevalidate } = pageReuse<typeof loader>();
 
-/** Selected items of a topic: shared caches keep the page as long as its api answer (one minute). */
+/** A topic's news cards: shared caches keep the page as long as its api answer (one minute). */
 export async function loader({ params, request }: Route.LoaderArgs) {
   if (/[\u0000-\u001f\u007f]/.test(params.slug)) throw data({ message: "not_found" }, { status: 404 });
   const page = params.page ? Number(params.page) : 1;
@@ -73,13 +74,13 @@ export function meta({ loaderData, location }: Route.MetaArgs) {
   const name = topicName(topic.slug, topic.name, locale);
   const parts = partsOf(data);
   const path = page > 1 ? `/topics/${topic.slug}/page/${page}` : `/topics/${topic.slug}`;
-  const text = page > 1 ? t(`${topic.name} 精选归档（第 ${page} 页）。${topic.definition}`, `${name}: top picks archive, page ${page}. ${topicDefinition(topic.slug, topic.definition, locale)}`) : description(data, parts, locale);
+  const text = page > 1 ? t(`${topic.name} 动态归档（第 ${page} 页）。${topic.definition}`, `${name}: news archive, page ${page}. ${topicDefinition(topic.slug, topic.definition, locale)}`) : description(data, parts, locale);
   const crumbs = breadcrumbLd([{ name: SITE.name, path: "/" }, ...UP.crumbs, { name, path: `/topics/${topic.slug}` }], locale);
   const updated = topic.latest ? monthDay(beijingDate(topic.latest.at), Date.now(), locale) : null;
   return pageMeta({
     locale,
     title: page > 1
-      ? t(`${topic.name} 精选 · 第 ${page} 页`, `${name} Top Picks · Page ${page}`)
+      ? t(`${topic.name} 动态 · 第 ${page} 页`, `${name} News · Page ${page}`)
       : t(SEO_TITLES.topic(topic.name, topic.group, updated), ENGLISH?.seoTitles.topic(name, topic.group, updated) ?? SEO_TITLES.topic(name, topic.group, updated)),
     description: text,
     path,
@@ -109,7 +110,6 @@ export default function TopicRoute() {
   const { data } = useLoaderData<typeof loader>();
   const { topic, items, page, pageCount, pageSize } = data;
   const name = topicName(topic.slug, topic.name, locale);
-  const selectedEn = ENGLISH?.reports.metricUnits.selectedCount;
   const parts = partsOf(data);
   const href = (p: number) => (p <= 1 ? `/topics/${topic.slug}` : `/topics/${topic.slug}/page/${p}`);
   const first = (page - 1) * pageSize + 1;
@@ -140,7 +140,10 @@ export default function TopicRoute() {
           <p className="mt-1.5 text-pretty text-ui-label-lg leading-relaxed text-ink-3">{topicDefinition(topic.slug, topic.definition, locale)}</p>
           <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-ui-caption-lg text-ink-4">
             <span>
-              <span className="num font-semibold text-ink-2">{topic.total.toLocaleString(t("zh-CN", "en-US"))}</span>{t(` ${REPORTS.metricUnits.selectedCount}`, ` ${selectedEn ? (topic.total === 1 ? selectedEn.one : selectedEn.many) : REPORTS.metricUnits.selectedCount}`)}
+              {t(
+                <><span className="num font-semibold text-ink-2">{topic.total.toLocaleString("zh-CN")}</span> 条动态</>,
+                <><span className="num font-semibold text-ink-2">{topic.total.toLocaleString("en-US")}</span> {topic.total === 1 ? "story" : "stories"}</>,
+              )}
             </span>
             <span>
               {t(
@@ -150,13 +153,18 @@ export default function TopicRoute() {
             </span>
             <span>
               {t(
-                <>共收录 <span className="num font-semibold text-ink-2">{topic.poolTotal.toLocaleString("zh-CN")}</span> 条</>,
-                <><span className="num font-semibold text-ink-2">{topic.poolTotal.toLocaleString("en-US")}</span> {topic.poolTotal === 1 ? "item" : "items"} total</>,
+                <>合并自 <span className="num font-semibold text-ink-2">{topic.reports.toLocaleString("zh-CN")}</span> 篇报道</>,
+                <>from <span className="num font-semibold text-ink-2">{topic.reports.toLocaleString("en-US")}</span> {topic.reports === 1 ? "report" : "reports"}</>,
               )}
             </span>
           </p>
         </div>
         <div className="flex items-center gap-4 text-ui-caption text-ink-4">
+          {topic.entry && (
+            <Link to={topic.entry.path} className="font-semibold text-accent hover:underline">
+              {topic.entry.label} →
+            </Link>
+          )}
           {topic.latest && (
             <span>
               {t(
@@ -174,11 +182,11 @@ export default function TopicRoute() {
         </div>
       ))}
 
-      <h2 className="sr-only">{page === 1 ? t(`${topic.name}的精选`, `Top picks on ${name}`) : t(`精选归档 · 第 ${page} 页`, `Top picks archive · Page ${page}`)}</h2>
+      <h2 className="sr-only">{page === 1 ? t(`${topic.name}的动态`, `News on ${name}`) : t(`动态归档 · 第 ${page} 页`, `News archive · Page ${page}`)}</h2>
       <div className={`transition-opacity ${paging ? "opacity-55 delay-150" : ""}`}>
       {items.length === 0 ? (
         <div className="lg:card">
-          <EmptyState title={t("这个主题暂时还没有精选内容", "No top picks on this topic yet")} />
+          <EmptyState title={t("这个主题暂时还没有动态", "Nothing on this topic yet")} />
         </div>
       ) : (
         <DayList items={items} tagTopics={data.tagTopics} currentTopicSlug={topic.slug} headerAside={<span className="num whitespace-nowrap">{t(

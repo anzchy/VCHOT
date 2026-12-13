@@ -77,8 +77,8 @@
 | READ-10 | 条目页操作：收藏、复制链接、分享、生成分享海报、导出或复制 Markdown | Partial | 代码 | `apps/web/app/features/item/ItemChrome.tsx` | 在条目页点书签、“更多操作”菜单。限制：浏览器操作未验。 |
 | READ-11 | 热点榜：过去 48 小时 Top 10 事件 | Shipped | 线上 | `apps/web/app/routes/hot.tsx`、`packages/backend/src/publication/hot.ts` | 打开 `/hot`，返回 200，页面有事件链接。当前只有 1 条：上榜要有至少两个独立参与方，且其中至少一个是编辑源。 |
 | READ-12 | 事件页：同一件事多篇报道的时间线 | Partial | 线上 | `apps/web/app/routes/story.tsx` | 用 `/hot` 或 `/api/v1/hot-topics` 里的事件 id 请求 `/story/<id>`，返回 200；不存在的 id 返回 404。限制：单一来源事件页 noindex、已合并事件的 308 跳转没有验。 |
-| READ-13 | 主题目录：39 个主题 | Partial | 线上 | `apps/web/app/routes/topics.tsx`、`industry/topics.json` | 打开 `/topics`，返回 200，列出 39 个主题链接。限制：每个主题的“近 30 天”计数读的是精选集合，恒为 0。 |
-| READ-14 | 主题页：主题简介、“共收录 N 条”、文章列表 | Stub | 线上 | `apps/web/app/routes/topic.tsx`、`packages/backend/src/publication/topics.ts` | 打开 `/topics/big-fund`，显示“这个主题暂时还没有精选内容”，文章列表为空，“共收录”有数。原因：列表读精选集合，本站没有精选（#34 第二步处理）。同一事实的几篇精选报道只列一次、计一次，由读取时选出的代表出面。 |
+| READ-13 | 主题目录：39 个主题 | Partial | 代码 | `apps/web/app/routes/topics.tsx`、`industry/topics.json`、`packages/backend/src/publication/topics.ts` | 打开 `/topics`，返回 200，列出 39 个主题链接。有动态的主题卡片显示最新一条、更新时间和“近 30 天 N 条”，与该主题详情页的数一致；没有动态的显示“暂无动态”。限制：线上未验；#73 起计数读全部动态，本地浏览器验收（虚构数据）通过。 |
+| READ-14 | 主题页：主题简介、“N 条动态 · 近 30 天 · 合并自 N 篇报道”、文章列表 | Partial | 代码 | `apps/web/app/routes/topic.tsx`、`packages/backend/src/publication/topics.ts` | 打开 `/topics/funding`，列表有文章链接，各页条目数之和等于“N 条动态”；页头有“融资轮次表 →”，链到 `/daily`。列表与全部动态同一范围（`browsedCondition`），同一事实的几篇报道只列一次、计一次，由读取时选出的代表出面，“合并自 N 篇报道”数合并前的报道；没有动态的主题显示“这个主题暂时还没有动态”，越界页 404。限制：线上未验；本地浏览器验收（#73，虚构数据）通过。 |
 | READ-15 | 融资日报、周报、月报 | Partial | 代码 | `modules/funding/web/daily.tsx` | `/daily`、`/weekly`、`/monthly` 统一为融资表；匿名可读。限制：#28 候选未部署，生产切换门槛未验。 |
 | READ-16 | 融资窗口键与旧存档别名 | Partial | 代码 | `modules/funding/web/daily.tsx` | 带键地址读对应融资窗口；`/daily/archive` 301 到 `/daily`；旧成刊通过历史 JSON／Markdown 兼容。限制：候选未部署。 |
 | READ-17 | 关于页：站点介绍、信源河动画、实时统计 | Partial | 线上 | `apps/web/app/routes/about.tsx` | 打开 `/about`，返回 200。限制：页面仍有“精选”步骤和“精选条数、日报期数”两个恒为 0 的统计，与 ADR-0002 矛盾；动画和统计的显示未验。 |
@@ -215,7 +215,7 @@
 
 1. ~~**订阅出口为空（影响最大）。**~~ #34 已改：RSS、`/api/v1/items`、Agent 和 MCP 默认读全部动态，`/api/v1/selected/*` 删除；本地浏览器验收通过，线上未验。（FEED-01、FEED-04、FEED-06、API-02、API-07）
 2. **导航有死入口。** “精选”与“全部动态”是同一页；融资日报候选已替换空页，尚未部署，手机“精选 | 全部”切换条无效。（NAV-01 到 NAV-04、READ-15）
-3. **主题页没有文章。** 列表读精选集合，恒为空。（READ-13、READ-14）
+3. ~~**主题页没有文章。**~~ #73 已改：主题列表、计数和分页读全部动态的范围，同一事实合为一条；本地浏览器验收通过，线上未验。（READ-13、READ-14）
 4. **站点地图和 `llms.txt` 仍在宣传已暂停的功能；条目页不在站点地图里。**（SITE-01、SITE-03）
 5. **文案残留。** 关于页和更新日志仍提到“精选”“日报”“AI 评分”（`llms.txt`、OpenAPI、MCP 工具说明和 Agent 接入页已在 #34 改为全部动态；导航文案归 #35）；公开 API 的条目里，链接键名还是 `links.aihot`（上游遗留，属于公开约定）。（READ-17、READ-18、API-10、MCP-03）
 6. **待补内容。** 使用规则和隐私说明的四项仍是“请填写”；没有 `security.txt`；没有联系方式。（READ-21、SITE-05、READ-19）

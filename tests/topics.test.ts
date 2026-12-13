@@ -9,7 +9,11 @@
 // - withdrawn or not yet released articles appear in a list or a count;
 // - an article or story page names a topic its reports do not belong to;
 // - an article page cannot tell which of its tags are a topic's own, so they link to filtered lists;
-// - a topic without content has no page, or an unknown slug or a page past the end has one.
+// - a topic without content has no page, or an unknown slug or a page past the end has one;
+// - a topic lists only selected reports, while this site selects none (docs/adr/0002): every topic page
+//   says it has reports and shows none, so lists, counts and pages must read what 全部动态 shows;
+// - the directory and the page disagree on a topic's count, last 30 days or newest report, or the count
+//   of news cards is confused with the count of reports behind them.
 import { fact, mediaSource as MEDIA, officialSource as OFFICIAL, report, story, topicTag as T } from "./topic-fixtures.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
@@ -107,33 +111,63 @@ test("a story page names the topics of its reports", async () => {
 });
 
 test("withdrawn articles stay out of lists and counts", async () => {
-  const kept = await report({ at: hoursAgo(5), title: `Kimi 发布新模型 ${T}`, subjects: ["kimi"] });
-  const withdrawn = await report({ at: hoursAgo(4), title: `Kimi 撤回的消息 ${T}`, subjects: ["kimi"] });
+  const kept = await report({ at: hoursAgo(5), title: `智谱发布新模型 ${T}`, subjects: ["zhipu"] });
+  const withdrawn = await report({ at: hoursAgo(4), title: `智谱撤回的消息 ${T}`, subjects: ["zhipu"] });
   await sql`UPDATE publications SET visibility = 'withdrawn' WHERE article_id = ${withdrawn}`;
 
-  const data = await page("kimi");
+  const data = await page("zhipu");
   assert.deepEqual(ids(data.items), [kept]);
-  assert.equal(data.topic.total, 1);
-  const summary = (await listTopicSummaries()).topics.find((t) => t.slug === "kimi")!;
-  assert.equal(summary.latest?.title, `Kimi 发布新模型 ${T}`, "the index shows the newest public article");
+  assert.deepEqual([data.topic.total, data.topic.reports], [1, 1]);
+  const summary = (await listTopicSummaries()).topics.find((t) => t.slug === "zhipu")!;
+  assert.equal(summary.latest?.title, `智谱发布新模型 ${T}`, "the index shows the newest public article");
 });
 
-test("a fact's selected reports list once on its topic, under its representative, and count once", async () => {
+test("a fact's reports list once on its topic, under its representative, and count once", async () => {
   const launch = await story(`MiniMax 发布新模型 ${T}`);
   const f = await fact(launch.id, "MiniMax 发布新模型");
   const official = await report({ source: OFFICIAL, at: hoursAgo(8), title: `MiniMax 官方发布新模型 ${T}`, subjects: ["minimax"], fact: f });
   await report({ source: MEDIA, at: hoursAgo(7), title: `MiniMax 新模型发布 ${T}`, subjects: ["minimax"], fact: f });
   const other = await report({ at: hoursAgo(6), title: `MiniMax 另一件事 ${T}`, subjects: ["minimax"] });
+  const old = await report({ at: hoursAgo(24 * 40), title: `MiniMax 旧消息 ${T}`, subjects: ["minimax"] });
 
   const data = await page("minimax");
-  assert.deepEqual(ids(data.items), [other, official]);
-  assert.equal(data.topic.total, 2);
+  assert.deepEqual(ids(data.items), [other, official, old]);
+  assert.equal(data.topic.total, 3, "news cards");
+  assert.equal(data.topic.reports, 4, "the reports behind them");
+  assert.equal(data.topic.recent, 2);
+  assert.equal(data.topic.latest?.id, other);
+  // The directory says what the page says, read at the same time.
+  const at = new Date();
+  const [summary, same] = [(await listTopicSummaries(at)).topics.find((t) => t.slug === "minimax")!, (await loadTopicPage("minimax", 1, at))!.topic];
+  assert.equal(same.total, 3);
+  for (const key of ["total", "reports", "recent", "latest", "indexable"] as const) assert.deepEqual(summary[key], same[key], key);
+});
+
+test("a topic shows what 全部动态 shows: unselected and unscored reports, not those under the browse floor", async () => {
+  // Production: every source is EXCLUDE_MP, nothing is scored or selected.
+  const unscored = await report({ at: hoursAgo(9), title: `Moonshot 发布 Kimi 新版 ${T}`, subjects: ["kimi"], tags: ["半导体"] });
+  const selected = await report({ at: hoursAgo(10), title: `Kimi 精选消息 ${T}`, subjects: ["kimi"], score: 80, selected: true });
+  const noise = await report({ at: hoursAgo(11), title: `Kimi 低分噪声 ${T}`, subjects: ["kimi"], score: 10 });
+  const kimi = await page("kimi");
+  assert.ok(ids(kimi.items).includes(unscored), "an unscored, unselected report is listed");
+  assert.ok(ids(kimi.items).includes(selected), "a selected report is still listed");
+  assert.ok(!ids(kimi.items).includes(noise), "a report under the browse floor is not, as on 全部动态");
+  assert.ok(ids((await page("semiconductor")).items).includes(unscored), "a direction takes its tag");
+  const pool = await app.inject({ method: "GET", url: "/api/site/pool?tag=" + encodeURIComponent("半导体") });
+  assert.ok(ids(JSON.parse(pool.body).items).includes(unscored), "the same report is on 全部动态");
+  assert.ok(kimi.topic.total >= 2 && kimi.topic.reports >= kimi.topic.total);
+});
+
+test("the funding topic leads to the funding rounds table", async () => {
+  assert.deepEqual((await page("funding")).topic.entry, { label: "融资轮次表", path: "/daily" });
+  assert.equal((await page("kimi")).topic.entry, null);
 });
 
 test("every topic has a page; unknown topics and pages past the end have none", async () => {
   const empty = await page("hydrogen-storage");
   assert.equal(empty.topic.indexable, false, "a topic without content is not indexed");
   assert.deepEqual(empty.items, []);
+  assert.deepEqual([empty.topic.total, empty.topic.reports, empty.topic.recent, empty.topic.latest, empty.pageCount], [0, 0, 0, null, 1]);
   assert.equal(await loadTopicPage("not-a-topic", 1, new Date()), null);
   assert.equal(await loadTopicPage("hydrogen-storage", 2, new Date()), null);
   const index = await app.inject({ method: "GET", url: "/api/site/topics" });

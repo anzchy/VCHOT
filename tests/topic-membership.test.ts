@@ -1,7 +1,8 @@
 // Failure cases: a single-topic count disagrees with the membership list; a null company pattern
 // still depends on titles; a title match bypasses required tags; one subject differs from several;
 // an original-title or case-insensitive match is lost; a company name matches inside another word;
-// non-selected, withdrawn and unreleased reports change the selected list or pool count incorrectly.
+// withdrawn and unreleased reports enter a list or count, or an unselected listed report (every report on
+// this site, docs/adr/0002) is left out of the list while the report count takes it.
 import { tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -10,7 +11,7 @@ import { findTopic, loadTopicPage, topicMembership } from "@aihot/backend/public
 
 after(closeDb);
 
-test("topic lists and pool counts share the exact membership predicate", async () => {
+test("topic lists and report counts share the exact membership predicate", async () => {
   const prefix = `membership-${tag()}`;
   const at = new Date("2026-01-01T00:00:00Z");
   const now = new Date(+at + 1000);
@@ -46,7 +47,8 @@ test("topic lists and pool counts share the exact membership predicate", async (
     assert.ok(page);
     const visible = cases.map((row, i) => ({ ...row, id: `${prefix}-${i}` }))
       .filter(row => row.topics.includes(topic.slug) && !row.visibility && !row.future);
-    assert.equal(page.topic.poolTotal, visible.length, `${topic.slug} pool`);
-    assert.deepEqual(page.items.map(row => row.id).sort(), visible.filter(row => row.selected !== false).map(row => row.id).sort(), `${topic.slug} selected`);
+    assert.equal(page.topic.reports, visible.length, `${topic.slug} reports`);
+    assert.equal(page.topic.total, visible.length, `${topic.slug} news cards`);
+    assert.deepEqual(page.items.map(row => row.id).sort(), visible.map(row => row.id).sort(), `${topic.slug} list`);
   }
 });

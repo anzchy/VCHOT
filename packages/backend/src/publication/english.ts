@@ -19,7 +19,7 @@ import { ENGLISH, HAN, needsEnglish } from "@aihot/contracts/english";
 
 export { HAN, needsEnglish };
 import { sectionLabelIn, topicDefinition, topicName } from "@aihot/contracts/taxonomy";
-import { TOPIC_GROUP_EN } from "@aihot/industry/english";
+import { TOPIC_EN, TOPIC_GROUP_EN } from "@aihot/industry/english";
 import { SITE, withSubject } from "@aihot/site";
 import { sql } from "../db.ts";
 import { sha256 } from "../lib/ids.ts";
@@ -386,7 +386,10 @@ export const topics: Overlay<TopicsResponse> = (r, c) => ({ groups: r.groups.map
 
 export const topicPage: Overlay<TopicPage> = (r, c) => ({
   ...r,
-  topic: { ...topicSummary(r.topic, c), groupName: TOPIC_GROUP_EN[r.topic.group]?.name ?? r.topic.groupName },
+  topic: {
+    ...topicSummary(r.topic, c), groupName: TOPIC_GROUP_EN[r.topic.group]?.name ?? r.topic.groupName,
+    entry: r.topic.entry && { ...r.topic.entry, label: TOPIC_EN[r.topic.slug]?.entry ?? r.topic.entry.label },
+  },
   items: r.items.map((it) => feedItem(it, c)),
 });
 

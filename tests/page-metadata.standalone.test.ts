@@ -58,7 +58,7 @@ const sameSourceStory: StoryDetail = { ...story, publicId: "metadata-story-same-
 /** The same event once a second distinct source joined it. */
 const severalReports: StoryDetail = { ...story, publicId: "metadata-story-several", reportCount: 2, sourceCount: 2 };
 const topicPage = (pageNum: number): TopicPage => ({
-  topic: { slug: "openai", name: "OpenAI", group: "company", groupName: "公司", definition: "OpenAI 最新动态。", brand: null, total: 45, poolTotal: 60, recent: 5, latest: { title: item.title, at }, indexable: true },
+  topic: { slug: "openai", name: "OpenAI", group: "company", groupName: "公司", definition: "OpenAI 最新动态。", brand: null, total: 45, reports: 60, recent: 5, latest: { title: item.title, at }, indexable: true, entry: null },
   modules: {},
   items: [item],
   tagTopics: {},
