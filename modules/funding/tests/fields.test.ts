@@ -298,6 +298,20 @@ test("ranges, joint totals and tentative investors do not become confirmed field
   assert.deepEqual(rows.get("栖峰")?.investors, ["松湾资本"]);
 });
 
+test("计划 inside a quoted company name does not make the round's amount a plan", async () => {
+  const at = "2026-02-02T02:00:00Z";
+  await publish({ at, title: "汀岸负责人创业公司“千帆计划”完成超亿元天使轮融资",
+    summary: "汀岸负责人创业的具身智能公司“千帆计划”完成超亿元天使轮融资，投资方包括松湾资本、北岭资本。" });
+  await publish({ at, title: "“云帆计划”完成A轮融资", summary: "“云帆计划”完成A轮融资，投后估值超10亿元。" });
+  await publish({ at, title: "栖湾科技完成A轮融资", summary: "栖湾科技完成A轮融资，公司计划超亿元扩产。" });
+  await rebuildFundingRounds();
+  const rows = new Map((await daily()).rows.map((row) => [row.company, row]));
+  assert.equal(rows.get("千帆计划")?.amount, "超亿元");
+  assert.deepEqual(rows.get("千帆计划")?.investors, ["松湾资本", "北岭资本"]);
+  assert.equal(rows.get("云帆计划")?.amount, null);
+  assert.equal(rows.get("栖湾科技")?.amount, null);
+});
+
 test("Chinese amounts keep their full original spelling and the correct precision", async () => {
   const at = "2026-02-02T02:00:00Z";
   const cases = [

@@ -1391,6 +1391,19 @@ test("a 将 headline that extends a round keeps the issuer without the particle"
   assert.deepEqual(rowsOf([report("name", "2026-03-04T01:00:00Z", "百川将完成A轮融资")]).map(({ company }) => company), []);
 });
 
+test("a denied completion is no round, while a name or a denial of something else keeps the deal", () => {
+  const read = (title: string) => {
+    const { rounds, skipped } = mergeFundingReports([report("deny", "2026-03-04T00:00:00Z", title)]);
+    return [rounds.map(({ company, mergeKey }) => `${company}/${mergeKey}`), skipped];
+  };
+  assert.deepEqual(read("山云科技否认完成10亿元A轮融资"), [[], { "负面进展": 1 }]);
+  assert.deepEqual(read("山云科技否认已获A轮融资"), [[], { "负面进展": 1 }]);
+  assert.deepEqual(read("山云科技否认完成A轮融资，称仍在洽谈"), [[], { "负面进展": 1 }]);
+  assert.deepEqual(read("山云科技完成A轮融资，否认此前估值传闻"), [["山云科技/A"], {}]);
+  assert.deepEqual(read("否认科技完成A轮融资"), [["否认科技/A"], {}]);
+  assert.deepEqual(read("辟谣宝完成A轮融资"), [["辟谣宝/A"], {}]);
+});
+
 test("an alias-merged round, its rumour link and its count disappear with a withdrawn member until the rebuild splits it", async () => {
   const rumour = await publish({ at: "2026-03-10T02:00:00Z", title: "澄鸣科技正在洽谈天使+轮融资" });
   const full = await publish({ at: "2026-03-11T01:00:00Z", source: 2, title: "深圳澄鸣科技完成数千万元天使+轮融资",
