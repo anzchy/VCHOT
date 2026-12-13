@@ -549,47 +549,72 @@ r6 已消费材料仅作开发回归，原文、标注与门槛不变；下列�
 
 ### 结构化实验的离线回放（#71 第二部分）
 
-`scripts/funding-structured-replay.ts` 把「配对原文 → 实验步骤 → 模型归档 → 评分」接成一条能在本机复现的链。它不改生产提示词、生产步骤和默认开关，不加接口、迁移或定时任务，也不调用生产库。
+`scripts/funding-structured-replay.ts` 把「配对原文 → 实验步骤 → 模型归档 → 评分」接成一条能在本机复现的链。它不改生产提示词、生产步骤和默认开关，不加接口、迁移或定时任务，也不连生产库。它**只能向本机的假服务发请求**，所以不会发出真实的模型调用或付费请求。
 
-**数据现状（缺证）**：开放开发样本（`labels.json` 用到的快照 60 篇和 `holdout-r2.json` 41 篇，共 101 个 id）只存了站点公开出口的中文标题和摘要。样本里没有原文，也没有结构化输出。本机两个 PostgreSQL 实例上的所有数据库都核对过，没有一个含这 101 个 id 中的任何一篇（2026-12-13）。生产审计记录只有公开页面的快照，也不含原文和模型输出。所以目前：
+**数据现状（缺证）**：开放开发样本（`labels.json` 用到的快照 60 篇和 `holdout-r2.json` 41 篇，共 101 个 id）只存了站点公开出口的中文标题和摘要。样本没有记录中文稿的版本号，没有原文，也没有结构化输出。本机两个 PostgreSQL 实例上的所有数据库都核对过，没有一个含这 101 个 id 中的任何一篇（2026-12-13）。生产审计记录只有公开页面的快照，也不含原文和模型输出。所以目前：
 
-- **真实原文配对**：缺证。要拿到，需要一份只含这 101 个 id 的开放开发库副本（`articles`、`analyses`、`publications` 三张表），由使用者授权导出到本机库，再跑下面的导出。
-- **真实模型结果**：缺证。要拿到，需要在本机库上，带模型凭据和 `MODEL_CALLS_ENABLED=true`，经使用者批准跑一次 `run --real`。
+- **真实原文配对**：缺证。要拿到，需要两样东西：
+  - 开发样本记下各自中文稿的版本号（`revision`）；
+  - 一份只含这些 id 的开放开发库副本（`articles`、`analyses`、`publications` 三张表），由使用者授权导出到本机库。
+- **真实模型结果**：缺证。本脚本不能产生真实结果。要做真实实验，先要另开一张票，经使用者批准，设计带真实月度额度的调用路径（见下文「限制」）。
 - 翻译、规则回显和金标都不能当成模型结果。
 
 **导出配对**（`export`）：
 
-- 只读集合自己的 id，用 `WHERE article_id = ANY(ids)` 在只读事务里查，不扫全表。
-- 每篇的结果写进 check 文件：
+- 只查集合自己的、记录了中文版本号的 id。查询用 `WHERE article_id = ANY(ids)`，在只读事务里执行，不扫全表。
+- 每篇的结果写进 check 文件，按下面的顺序判定：
   - `not_allowed`：不是这套开发样本的 id，不查。
+  - `no_version`：样本没有记录中文稿的版本号，无法和发布版本绑定（缺证），不查。现有开发样本全部是这种情况。
   - `not_found`：库里没有。
   - `withdrawn`：已撤回。
+  - `not_public`：不是完全公开的（例如只展示摘要）。
   - `zh_mismatch`：发布的中文标题或摘要与开发样本不一致。
-  - `projection_stale`：中文投影出自更早的原文版本（`analyses.input_revision` 不等于 `articles.revision`）。
+  - `version_mismatch`：发布的版本不是样本记录的版本。
+  - `projection_stale`：中文投影和原文不是同一版本（`analyses.input_revision` 或 `publications.revision` 不等于 `articles.revision`，或者没有分析）。
+  - `language_unknown`：信源没有声明语言（空、`und`、`unknown` 等）。单列，不算双语。
+  - `same_language`：信源声明的是中文。单列，不算双语。
   - `no_original`：没有原文标题。
   - `paired`：配对成功。
 - 中文层按开发样本的版本和哈希记录，原文层另记自己的版本和哈希，两层可以分别核查。原文取 `articles.title` 和正文（没有正文时取摘录）。
-- 只在 DATABASE_URL 指向本机（127.0.0.1 或 localhost）时运行。文件只能写到仓库以外，权限为 0600。
+- 只在 DATABASE_URL 指向本机（127.0.0.1 或 localhost）时运行。
+- 输出位置在查库之前就核对：必须在仓库以外，目录必须存在，文件不能已经存在，已有的导出和归档不会被覆盖。文件权限为 0600。
 
 **实验步骤**（`run`）：
 
-- 用结构化步骤当前的模型路由（含经过评估的备用模型），但提示词和输出形状是实验自己的（`EXPERIMENT_PROMPT_VERSION`、`EXPERIMENT_SYSTEM`，输出即 `ModelFundingFields`）。
-- 每次调用都走 `chatJson`，所以回执、预算和模型熔断照常生效，用途记为 `funding_field_experiment`。
+- 用结构化步骤当前的模型路由（含备用模型），但提示词和输出形状是实验自己的（`EXPERIMENT_PROMPT_VERSION`、`EXPERIMENT_SYSTEM`，输出即 `ModelFundingFields`）。
+- 开跑之前核对模型和备用模型的服务地址都在本机（127.0.0.1 或 localhost），不在本机就整轮拒绝，一个请求也不发。归档一律标为 `fixture`，没有能把它标成真实结果的参数。
+- 每次调用都走 `chatJson`，所以回执、次数预算和模型熔断照常生效，用途记为 `funding_field_experiment`。
 - 调用被关闭、超预算、熔断或服务方暂时不可用时，整轮停止，剩下的报道记为 `skipped:<原因>`。其他失败（例如输出不能用）记在该篇报道上，这篇保留规则的结果。
-- `--max-yuan` 是本轮的费用上限，不能超过每月模型预算 ¥100。费用按归档里的 usage 和价目（`--price-in/--price-out`，或 `service_prices` 里该模型的人民币价）累计，到上限就不再发请求。没有价目时整轮不跑。
-- 归档默认标为 `fixture`，只有加 `--real` 才标为 `archive`。
+- `--max-yuan` 是这一轮的上限，必须在 0 到 ¥100 之间。价目来自 `--price-in/--price-out`，或 `service_prices` 里该模型的人民币价，输入和输出都必须是有限的正数，否则整轮不跑。
+- 每次调用之前，先按最坏情况估这一篇的费用，再看剩下的额度够不够。最坏情况的算法：提示词每个字节算一个 token，输出按满额 800 token 算，有备用模型时按两次请求算。不够就停，剩下的记为 `skipped:budget`。
+- 这笔最坏费用在调用前就记账，调用失败也照记。回答没有 usage 时，这篇的读数保留，整轮停止（`skipped:usage_unknown`）。usage 超过最坏估计，说明估计不可信，整轮停止（`skipped:billing_unclear`）。
+
+**限制**：这个上限只管一轮本机实验。它看不到其他轮次，也看不到回执里已经花掉的钱，所以**不是每月 ¥100 预算的执行机制**，不能拿来做真实付费调用。代码层面的预算只有次数熔断（`budgets`），每月 ¥100 仍是项目约定。
 
 **评分**：归档直接交给 `eval-funding-fields.ts --pairs --model`。失败的报道计入 `modelOnly.failed`（按原因分别计数），不算可用读数；全部失败的归档记「缺证」。规则在先，失败的报道结果与只用规则时相同。
 
-**复现**（本机库，不读 `.env`）：
+**复现**（本机库，本机假服务，不读 `.env`）：
 
 ```bash
-DATABASE_URL=postgres://…@127.0.0.1:…/<名字>_test node scripts/funding-structured-replay.ts export --set labels --out /tmp/replay
-DATABASE_URL=… node scripts/funding-structured-replay.ts run --set labels --pairs /tmp/replay/pairs.json --out /tmp/replay/archive.json --max-yuan 5 --price-in 0.3 --price-out 0.6
-node scripts/eval-funding-fields.ts --set labels --pairs /tmp/replay/pairs.json --model /tmp/replay/archive.json --price-in 0.3 --price-out 0.6 --monthly-reports 330
+OUT=$(mktemp -d)
+DATABASE_URL=postgres://…@127.0.0.1:…/<名字>_test node scripts/funding-structured-replay.ts export --set labels --out $OUT
+# 模型和备用模型的服务地址必须指向本机假服务，例如 <该模型的 BASE_URL 变量>=http://127.0.0.1:<端口>/v1
+DATABASE_URL=… node scripts/funding-structured-replay.ts run --set labels --pairs $OUT/pairs.json --out $OUT/archive.json --max-yuan 5 --price-in 0.3 --price-out 0.6
+node scripts/eval-funding-fields.ts --set labels --pairs $OUT/pairs.json --model $OUT/archive.json --price-in 0.3 --price-out 0.6 --monthly-reports 330
 ```
 
-在本机测试库上，导出得到 0 篇配对，60 篇都是 `not_found`。`run` 在模型调用关闭时整轮记为 `off`，评分记为缺证。这条链只由 `modules/funding/tests/replay.test.ts` 用种入的虚构行和本机假服务验证过：配对检查、回执、归档的版本和 usage、失败、费用上限、模型调用关闭、评分和回退。那些数字不是任何模型的效果。
+在本机测试库上，导出得到 0 篇配对，60 篇都是 `no_version`。`run` 在模型地址不在本机时拒绝运行；在本机地址、模型调用关闭时，整轮记为 `off`，评分记为缺证。
+
+这条链只由 `modules/funding/tests/replay.test.ts` 验证过，用的是种入的虚构行、手工给出版本号的样本和本机假服务。验证的内容有：
+- 配对检查；
+- 只发往本机；
+- 回执，以及归档里的版本和 usage；
+- 失败；
+- 调用前的最坏费用检查、没有 usage 和计费不明时停止、价目和上限的校验；
+- 模型调用关闭；
+- 评分和回退。
+
+那些数字不是任何模型的效果。
 
 ### 结论与退路
 

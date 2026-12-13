@@ -67,6 +67,12 @@ function samples(set: SetName): Sample[] {
     .map((l: any) => ({ report: asReport(text.get(l.id) as object), gold: l }));
 }
 
+/** The revision each sample of a set recorded for its Chinese text, or null when it recorded none (the reports then read as 1). */
+export function recordedRevisions(set: SetName): Map<string, number | null> {
+  const items = read(set === "holdout-r2" ? "holdout-r2.json" : "snapshot-2026-12-06.json").items as Array<Record<string, unknown>>;
+  return new Map(items.map((x) => [String(x.id), Number.isSafeInteger(x.revision) && (x.revision as number) >= 1 ? x.revision as number : null]));
+}
+
 /** The confirmed reports of a set as the comparison reads them, with any pairs attached: the replay gives the model these. */
 export function confirmedReports(set: SetName, pairs?: Pairs): LayeredReport[] {
   const all = samples(set);
