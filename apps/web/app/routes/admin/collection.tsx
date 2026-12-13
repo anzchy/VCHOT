@@ -91,6 +91,7 @@ const LABELS: Record<string, string> = {
   "suspected-missed": "疑似漏分",
   "not-confirmed": "尚未确认轮次",
   "date-pending": "日期待核",
+  "operator-excluded": "人工排除统计",
 };
 const label = (value: string) => LABELS[value] ?? value;
 function originalUrl(value: string) {

@@ -252,6 +252,7 @@ export default function FundingWindowPage() {
   const view = listPath(path, filterQuery(filters));
   const onlyRumours = count === 0 && pending.length === 0 && rumours.length > 0;
   const onlyPending = count === 0 && pending.length > 0;
+  const onlyExcluded = onlyPending && pending.every((row) => row.dateStatus === "excluded");
   const t = useT();
   const { zh: zhTitle, en } = TITLES[window.kind];
   const label = window.kind === "daily"
@@ -292,6 +293,7 @@ export default function FundingWindowPage() {
                   <Link to={path} className="text-accent hover:underline">{t("清除筛选", "Clear filters")}</Link>
                 </EmptyState>
               : <EmptyState title={onlyRumours ? t("所选时段仅有传闻", "This period contains only rumours")
+                  : onlyExcluded ? t("所选时段的融资均已排除统计", "Every funding round in this period is excluded from the counts")
                   : onlyPending ? t("所选时段只有日期待核的融资", "This period only has rounds whose date is under review")
                   : t("还没有融资轮次", "No funding rounds yet")}>
                   {!onlyRumours && !onlyPending && t("所选时段没有融资轮次。", "There are no funding rounds in this period.")}

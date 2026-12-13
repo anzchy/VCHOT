@@ -176,3 +176,21 @@ test("a round whose date is under review is listed apart with its evidence, show
   assert.equal(details.find('a[href="/items/first-2"]').text(), "同轮次已于 2023年11月2日 披露");
   assert.equal(details.find('time[datetime="2025-03-02"]').length, 1, "a source that gave only a day shows no time");
 });
+
+test("a round an operator excluded is listed apart from those under review, and a stale correction says why it is held", async () => {
+  const excluded = row("excluded-1", "商业航天公司新湾号完成超100亿美元A轮融资", { dateStatus: "excluded" });
+  const stale = row("stale-1", "砚川科技完成数千万元D轮融资", {
+    dateStatus: "pending",
+    dates: { ...dates("stale-1", "2025-03-02", false), conflicts: [{ reason: "correction_stale", articleId: "stale-1", kind: "company" }] },
+  });
+  answer = { day: "2025-03-02", count: 0, rows: [], pending: [excluded] };
+  let $ = cheerio.load(await (await get("/daily", PREVIEWER)).text());
+  assert.ok($("main").text().includes("所选时段的融资均已排除统计"));
+  answer = { day: "2025-03-02", count: 1, rows: [row("kept-1", "甲公司完成A轮融资")], pending: [excluded, stale] };
+  $ = cheerio.load(await (await get("/daily", PREVIEWER)).text());
+  const fold = (title: string) => $("main details").filter((_, el) => $(el).find("summary").text().includes(title));
+  assert.equal(fold("已排除统计（1 条，经人工核实不计入笔数，原报道保留）").find('a[href="/items/excluded-1"]').length, 1);
+  const held = fold("日期待核（1 条，不计入笔数）");
+  assert.equal(held.find('a[href="/items/excluded-1"]').length, 0);
+  assert.match(held.find("li").text(), /报道已修改，人工更正需重新核查/);
+});

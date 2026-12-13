@@ -28,8 +28,12 @@ export interface FundingWindowRow {
   supplementedOn: string | null;
   /** Competing disclosures at the selected tier and currency. Empty when there is no dispute. */
   amountDisclosures: Array<{ articleId: string; publisher: string; amount: string }>;
-  /** `pending`: a date conflict holds it for review; it is listed apart and not counted. */
-  dateStatus: "current" | "pending";
+  /**
+   * `pending`: a date conflict, or an operator's correction made on an earlier version of a report, holds it for
+   * review; `excluded`: an operator found it is no financing of its own to count (issue #72). Either is listed apart
+   * and not counted.
+   */
+  dateStatus: "current" | "pending" | "excluded";
   dates: FundingDates;
 }
 
@@ -46,7 +50,12 @@ export type FundingDateConflict =
   /** An operator held it for review without a dated source yet. */
   | { reason: "operator"; articleId: string }
   /** An operator's verdict was given on an earlier version of the report, which has since been revised. */
-  | { reason: "review_stale"; articleId: string; verdict: "pending" | "historical" | "corrected" | "current" };
+  | { reason: "review_stale"; articleId: string; verdict: "pending" | "historical" | "corrected" | "current" }
+  /** An operator corrected the row on an earlier version of the report, or on another issuer it was read as (issue #72). */
+  | { reason: "correction_stale"; articleId: string; kind: FundingCorrectionKind };
+
+/** What an operator may correct in a funding row (issue #72). */
+export type FundingCorrectionKind = "company" | "round" | "amount" | "investors" | "merge" | "split" | "exclude";
 
 /** Every date a round rests on, each with its basis and precision. Dates of only a day carry no time. */
 export interface FundingDates {
@@ -86,7 +95,7 @@ export interface FundingWindow {
   /** Counted rounds only. */
   count: number;
   rows: FundingWindowRow[];
-  /** Rounds disclosed in this window whose date awaits review: shown, never counted. */
+  /** Rounds disclosed in this window held for review or excluded by an operator (`dateStatus`): shown, never counted. */
   pending: FundingWindowRow[];
   rumours: FundingWindowRumour[];
 }
@@ -94,4 +103,98 @@ export interface FundingWindow {
 export interface FilteredFundingWindow extends FundingWindow {
   /** Matching rows; count, navigation and any window summary describe the full window. */
   filteredCount: number;
+}
+
+/** An operator's correction as submitted to the admin API (issue #72). `date` records a #69 date verdict. */
+export type FundingCorrectionProposal = {
+  /** The report the correction is given on: it binds to this report's current version. */
+  articleId: string;
+  reason: string;
+  /** A public source (`url`) or words quoted from the bound report's own title or summary (`quote`); at least one. */
+  evidence: { url?: string; quote?: string };
+} & (
+  | { kind: "company"; company: string }
+  | { kind: "round"; round: string }
+  | { kind: "amount"; amount: string | null; tier: "fuzzy" | "approximate" | "exact" | null }
+  | { kind: "investors"; investors: string[] }
+  /** The other row, by any of its reports. */
+  | { kind: "merge"; targetArticleId: string }
+  | { kind: "split" }
+  | { kind: "exclude" }
+  | { kind: "date"; verdict: "pending" | "historical" | "corrected" | "current"; evidenceOn?: string }
+);
+
+/** A funding row as the corrections page shows it, before or after a correction. */
+export interface FundingCorrectionRow {
+  primaryArticleId: string;
+  disclosedOn: string;
+  company: string;
+  roundLabel: string;
+  amount: string | null;
+  investors: string[];
+  status: FundingWindowRow["dateStatus"];
+  members: string[];
+}
+
+export interface FundingCorrectionPreview {
+  /** Send it back with the submission: it fails with 409 if the rows, reports or corrections changed meanwhile. */
+  token: string;
+  /** Every report whose row the correction changes, with its row before and after (null: in no row). */
+  affected: Array<{ articleId: string; title: string; before: FundingCorrectionRow | null; after: FundingCorrectionRow | null }>;
+  /** The counted rounds of every Beijing day, ISO week and month it changes. */
+  windows: Array<{ kind: FundingWindowKind; key: string; before: number; after: number }>;
+}
+
+/** A field reading with its evidence (#71, backend/evidence.ts `FieldEvidence`), as the admin shows it. */
+export interface FundingFieldEvidence {
+  field: "amount" | "round" | "investor";
+  status: "read" | "undisclosed" | "unread" | "conflict" | "insufficient";
+  value: { text: string } | { name: string | null; role: string } | null;
+  version: { articleId: string; revision: number; layer: "zh" | "original"; textHash: string };
+  method: "rule" | "model";
+  quote: { source: "title" | "summary"; text: string; start: number; end: number } | null;
+  reason: string | null;
+}
+
+export interface FundingCorrectionsPage {
+  csrf: string;
+  q: string;
+  rows: Array<{
+    primaryArticleId: string;
+    disclosedOn: string;
+    company: string;
+    roundLabel: string;
+    amount: string | null;
+    amountTier: string | null;
+    investors: string[];
+    status: FundingWindowRow["dateStatus"];
+    /** Every member and cited report is as it was at the rebuild (the read guard): false until the next rebuild. */
+    current: boolean;
+    conflicts: FundingDateConflict[];
+    /** Same-deal hints whose two whole rows are both current, as `npm run identity-candidates` lists them. */
+    candidates: Array<{ basis: string; other: { articleId: string; company: string; on: string } }>;
+    /** Hints recorded at the last rebuild whose own or other row has changed since: not shown until the next rebuild. */
+    staleCandidates: number;
+    corrections: Array<{ id: number; kind: FundingCorrectionKind; state: "applied" | "stale" }>;
+    members: Array<{
+      articleId: string; revision: number; title: string; summary: string | null; publisher: string; publishedAt: string;
+      /** The rules' reading of each field of the report as it is now (#71), with its words or why it is empty. */
+      evidence: FundingFieldEvidence[];
+    }>;
+  }>;
+  corrections: Array<{
+    id: number; kind: FundingCorrectionKind; articleId: string; title: string | null; revision: number;
+    targetArticleId: string | null; value: Record<string, unknown>; before: Record<string, unknown>;
+    /** The evidence as given; a quote of the report is left out once the report is no longer that version. */
+    reason: string; evidence: { url?: string; quote?: string }; actor: string; createdAt: string;
+    /** The report version (#71) the correction was given on, and whether the report is still that version. */
+    version: { articleId: string; revision: number; layer: "zh"; textHash: string }; versionCurrent: boolean;
+    revokedAt: string | null; revokedBy: string | null; revokeReason: string | null;
+    /** `applied`/`stale` as the last rebuild recorded it; `waiting` until a rebuild reads it; `inactive`: its report is out of the table. */
+    state: "applied" | "stale" | "waiting" | "inactive" | "revoked";
+  }>;
+  dateReviews: Array<{
+    articleId: string; title: string | null; revision: number; verdict: string; reason: string;
+    evidenceUrl: string | null; evidenceOn: string | null; actor: string; updatedAt: string;
+  }>;
 }
