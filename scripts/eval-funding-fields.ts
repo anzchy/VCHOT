@@ -14,9 +14,12 @@
 // (reportVersion) of that layer; a reading of a layer whose version is missing or differs is not used. An id given
 // twice or another kind is refused; an archive with no reading bound to the sample's texts is reported as 缺证.
 //
-// Pairs: { "kind": "paired" | "fixture", "items": [{ "id", "original": { "title", "summary", "revision" } }] }: the
-// source-language text of reports in the set, each with its own revision, each id once. A "fixture" pairing only
-// shows the path works and is reported as such.
+// Pairs: { "kind": "paired" | "fixture", "items": [{ "id", "zh"?: { "revision", "textHash", "provenance" }, "original"?: {
+// "title", "summary", "revision" } }] }: for reports in the set, each id once, the bound version of the Chinese text
+// and the source-language text with its own revision. A bound Chinese version must hash to the sample's own text and
+// becomes the report's revision; "history" means the dev copy showed it live when the set was taken, "new_snapshot"
+// that only current text was bound (no historical proof, not for blind evaluation). A "fixture" pairing only shows
+// the path works and is reported as such.
 //
 // The model is scored three ways. modelOnly itself: every confirmed report, a report the archive did not read or
 // read from a stale text counting as not read. modelOnly.byLayer: each layer only on the reports that have its text
@@ -39,7 +42,7 @@ export type SetName = typeof SETS[number];
 export const MONTHLY_BUDGET = 100;
 
 interface Gold { kind: string; amount?: string | null; investors?: string[] }
-interface Sample { report: LayeredReport; gold: Gold }
+interface Sample { report: LayeredReport; gold: Gold; provenance?: Provenance }
 /** One report's model reading, or the failure that left it without one (`error`: a FailureKind, or skipped:<kind>). */
 export interface ArchiveItem { id: string; versions?: Partial<Record<EvidenceLayer, { revision?: unknown; textHash?: unknown }>>; output?: unknown; error?: string;
   usage?: { input?: number; output?: number }; ms?: number }
@@ -50,7 +53,9 @@ const NOTHING_USABLE = "缺证：归档里没有与样本版本相符的读数";
 const NO_LAYER = "缺证：没有报道有这一层的原文";
 const ARCHIVE_KINDS = ["archive", "fixture"];
 export interface Archive { kind: "archive" | "fixture"; model?: string; items: ArchiveItem[] }
-export interface Pairs { kind: "paired" | "fixture"; items: Array<{ id: string; original: { title: string; summary: string | null; revision: number } }> }
+export type Provenance = "history" | "new_snapshot";
+export interface Pairs { kind: "paired" | "fixture"; items: Array<{ id: string; zh?: { revision: number; textHash: string; provenance: Provenance };
+  original?: { title: string; summary: string | null; revision: number } }> }
 
 const read = (file: string) => JSON.parse(readFileSync(path.join(DIR, file), "utf8"));
 const asReport = (x: Record<string, any>): LayeredReport => ({
@@ -67,10 +72,20 @@ function samples(set: SetName): Sample[] {
     .map((l: any) => ({ report: asReport(text.get(l.id) as object), gold: l }));
 }
 
-/** The revision each sample of a set recorded for its Chinese text, or null when it recorded none (the reports then read as 1). */
-export function recordedRevisions(set: SetName): Map<string, number | null> {
-  const items = read(set === "holdout-r2" ? "holdout-r2.json" : "snapshot-2026-12-06.json").items as Array<Record<string, unknown>>;
-  return new Map(items.map((x) => [String(x.id), Number.isSafeInteger(x.revision) && (x.revision as number) >= 1 ? x.revision as number : null]));
+/**
+ * When a set was taken (null when it does not say) and, for each sample, the revision it recorded for its Chinese text
+ * (null when it recorded none; the report then reads as 1) and the source it was taken from.
+ */
+export function sampleRecords(set: SetName): { fetchedAt: Date | null; items: Map<string, { revision: number | null; sourceId: string | null }> } {
+  const file = read(set === "holdout-r2" ? "holdout-r2.json" : "snapshot-2026-12-06.json");
+  const items = file.items as Array<Record<string, any>>;
+  return {
+    fetchedAt: typeof file.fetchedAt === "string" ? new Date(file.fetchedAt) : null,
+    items: new Map(items.map((x) => [String(x.id), {
+      revision: Number.isSafeInteger(x.revision) && x.revision >= 1 ? x.revision as number : null,
+      sourceId: typeof x.source?.id === "string" ? x.source.id as string : null,
+    }])),
+  };
 }
 
 /** The confirmed reports of a set as the comparison reads them, with any pairs attached: the replay gives the model these. */
@@ -95,12 +110,20 @@ function attachPairs(set: Sample[], pairs: Pairs) {
   if (!["paired", "fixture"].includes(pairs.kind) || !Array.isArray(pairs.items)) throw new Error("配对文件需要 kind 和 items");
   const byId = new Map(set.map((s) => [s.report.article_id, s]));
   const seen = new Set<string>();
-  for (const { id, original } of pairs.items) {
+  for (const { id, zh, original } of pairs.items) {
     if (seen.has(id)) throw new Error("配对里有重复的报道: " + id);
     seen.add(id);
     const sample = byId.get(id);
     if (!sample) throw new Error("配对的报道不在样本里: " + id);
-    if (!original || typeof original.title !== "string" || !original.title.trim() || (original.summary !== null && typeof original.summary !== "string")
+    if (!zh && !original) throw new Error("配对缺原文或版本: " + id);
+    if (zh) {
+      if (!Number.isSafeInteger(zh.revision) || zh.revision < 1 || !["history", "new_snapshot"].includes(zh.provenance)) throw new Error("配对的中文版本不完整: " + id);
+      if (zh.textHash !== reportVersion(sample.report, "zh")!.textHash) throw new Error("配对的中文版本与样本文字不符: " + id);
+      sample.report.revision = zh.revision;
+      sample.provenance = zh.provenance;
+    }
+    if (!original) continue;
+    if (typeof original.title !== "string" || !original.title.trim() || (original.summary !== null && typeof original.summary !== "string")
       || !Number.isSafeInteger(original.revision) || original.revision < 1) throw new Error("配对缺原文或版本: " + id);
     sample.report.original = { title: original.title, summary: original.summary, revision: original.revision };
   }
@@ -264,12 +287,17 @@ export function evaluate(set: SetName, archive?: Archive, price?: { input: numbe
   const bilingual = confirmed.filter((s) => s.report.original).length;
   const bilingualEvidence = !bilingual ? "缺证：样本没有外文原文层"
     : pairs?.kind === "fixture" ? `fixture：${bilingual} 篇配对只检验通路，不是真实原文` : `${bilingual} 篇有外文原文层`;
+  const history = confirmed.filter((s) => s.provenance === "history").length;
+  const snapshots = confirmed.filter((s) => s.provenance === "new_snapshot").length;
+  const versionEvidence = !history && !snapshots ? "缺证：样本没有可核对的中文版本"
+    : `${pairs?.kind === "fixture" ? "fixture：" : ""}${history} 篇中文版本有历史依据；${snapshots} 篇是新开发快照，没有历史版本证明，不能用于盲评`;
   const layerMetrics = (layer: EvidenceLayer) => ({ ...metrics(perLayer[layer]), evidence: perLayer[layer].reports ? null : NO_LAYER });
   return {
     set, confirmed: confirmed.length,
     evidence: {
       model: !archive ? NO_MODEL : !usableItems ? NOTHING_USABLE : archive.kind === "fixture" ? FIXTURE : `真实模型归档：${usableItems} 篇可用`,
       bilingual: bilingualEvidence,
+      versions: versionEvidence,
     },
     model: archive ? { kind: archive.kind, name: archive.model ?? null, ...(archive.kind === "fixture" ? { note: FIXTURE } : {}) } : null,
     rule: { ...metrics(rule), ms: { total: Math.round(ruleMs.reduce((a, b) => a + b, 0)), median: median(ruleMs) }, tokens: 0, monthlyCost: 0 },
