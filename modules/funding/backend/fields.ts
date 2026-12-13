@@ -336,6 +336,11 @@ function roundObjectStatus(tail: string, amountRound: string | undefined, compan
   return status;
 }
 
+/** The text with the company's name in quotes (“百人计划”) emptied, so words of the name are not read as the clause's. */
+function withoutQuotedName(text: string, company: string): string {
+  return Object.entries(QUOTE_END).reduce((rest, [open, close]) => open ? rest.replaceAll(open + company + close, open + close) : rest, text);
+}
+
 function readAmount(title: string, deal: string, summary: string, company: string, lastRound: string | null, headlineAmountClause: string | undefined, investorObject: InvestorObjectEvidence | undefined, reportYear: number, hasStageList: (text: string) => boolean): Amount | null {
   const headline = amountsIn(fundingHeadline(title));
   const body = amountsIn(summary);
@@ -361,7 +366,8 @@ function readAmount(title: string, deal: string, summary: string, company: strin
       const matchesConfirmedStage = sameNamedRound(confirmedStage, amountStage);
       if (confirmedStage && amountStage && !matchesConfirmedStage) continue;
       const issuerLead = amountLead.trimStart();
-      const amountContext = company.includes("拟") && issuerLead.startsWith(company) ? issuerLead.slice(company.length) : left;
+      // 「计划」「拟」 inside the company's own quoted name belong to the name (docs/funding-rules.md).
+      const amountContext = company.includes("拟") && issuerLead.startsWith(company) ? issuerLead.slice(company.length) : withoutQuotedName(left, company);
       if (OTHER_AMOUNT.test(amountContext) || CUMULATIVE.test(left) || HISTORICAL_AMOUNT.test(amountLead)
         || HISTORICAL_FUNDING.test(amountLead) || LONGER_AMOUNT_PERIOD.test(amountLead)) continue;
       const datedOwner = DATED_OWNER.exec(amountLead.trimStart());
