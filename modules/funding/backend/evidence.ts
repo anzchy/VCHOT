@@ -5,8 +5,9 @@
 // `modelEvidence`, which keeps nothing the report's own words do not show. Nothing here calls a model or writes
 // to the database; the table does not show evidence yet (that needs the round rebuild, #70).
 import { createHash } from "node:crypto";
+import { beijingDate } from "@aihot/contracts/time";
 import { fundingAmountSpans, parseFundingAmount } from "./fields.ts";
-import { mergeFundingReports, type FundingReport } from "./merge.ts";
+import { fundingReportSubject, mergeFundingReports, namesOf, readLabel, type FundingReport } from "./merge.ts";
 
 export type EvidenceStatus = "read" | "undisclosed" | "unread" | "conflict" | "insufficient";
 /** `zh` is the Chinese title and summary the site publishes, `original` the source's own wording. */
@@ -222,9 +223,9 @@ const DEAL_NOUN_VERB = /融资|募资|增资/;
 const ORGANISATION = /科技|公司|集团|资本|基金|创投|控股|股份|有限|实业|医药|生物|智能|机器人|电子|半导体|银行|证券|能源|汽车|网络|技术|竞争对手|对手|同行|友商|另一家|[A-Z][A-Za-z]{2,}/;
 // Words before the verb that only say when, or refer back to the company.
 const LEAD_FILLER = /^(?:近日|日前|今日|今天|昨日|昨天|目前|据悉|消息称|此前|之前|本轮|本次|此次|该轮|该公司|公司|其|它|\d{1,4}年|\d{1,2}月\d{1,2}日|\d{1,2}月|the company|the startup|the firm|it\b|\s|[,:：])+/i;
+const LEGAL_NAME = /(?:有限公司|有限责任公司|股份有限公司)/;
 const TAIL_FILLER = /(?:近日|日前|已经|已|正式|宣布|再次|成功|连续|顺利|于|\d{1,2}月\d{1,2}日|\bhas\b|\bhave\b|\s)+$/i;
 // Words that do not tell one company from another.
-const GENERIC = /科技|集团|公司|有限|股份|技术|智能|生物|医疗|医药|机器人|信息|网络|控股|实业|材料|能源|电子|半导体|创新|国际|中国|\binc\b|\bltd\b|technolog(?:y|ies)|\blabs?\b/gi;
 // Stage words as a text writes them, whole: Pre-A轮 is one, not A轮 after Pre-.
 const STAGE_TOKEN = /(?<![A-Za-z])(?:(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?|天使\+{0,4}|种子\+{0,4}|战略|Pre-?IPO)\s*(?:轮|系列|融资|投资|(?=\s*(?:、|和|及|与)\s*(?:pre-?\s*)?(?:[A-H]|天使|种子)))|\bSeries\s+[A-H]\d*\+{0,4}/gi;
 const EN_AMOUNT_TOKEN = /(?:(?:about|approximately|around|nearly|almost|roughly|over|more than|some)\s+)?(?:US\$|HK\$|S\$|\$|€|£|¥|RMB|CNY|USD|EUR|GBP)\s*\d+(?:\.\d+)?(?:\s*(?:million|billion|thousand|mn|bn|m|b|k)\b)?|\d+(?:\.\d+)?\s*(?:million|billion|thousand)\s+(?:US dollars|dollars|euros|yuan|pounds)/gi;
@@ -305,33 +306,19 @@ function whole(spans: ReadonlyArray<{ index: number; end: number }>, at: number,
 }
 const spansOf = (pattern: RegExp, text: string) => [...text.matchAll(pattern)].map((m) => ({ index: m.index, end: m.index + m[0].length }));
 
-const fold = (s: string) => nfkc(s).toLowerCase().replace(/[\s"'“”‘’「」『』《》]/g, "");
-
-/** Whether two ways of naming a company name the same one: one holds the other, or they share its distinctive part. */
-function sameSubject(main: string, other: string): boolean {
-  const a = fold(main), b = fold(other);
-  if (!a || !b) return false;
-  if (a.includes(b) || b.includes(a)) return true;
-  const core = a.replace(GENERIC, "");
-  for (let i = 0; i + 2 <= core.length; i++) {
-    const pair = core.slice(i, i + 2);
-    if (/^[一-鿿]{2}$/.test(pair) && b.includes(pair)) return true;
-  }
-  return (core.match(/[a-z]{3,}/g) ?? []).some((word) => b.includes(word));
-}
-
 /**
- * Whose deal the clause at `at` is about: the words before the deal verb of that clause, or of the nearest clause
- * before it that has one. Times, back-references and the deal's own figures (10亿元A轮) are not a company. ""
- * means the text's own company; null that no clause before it says.
+ * The deal the clause at `at` is part of: its owner, the words before the deal verb of that clause or of the nearest
+ * clause before it that has one, and the stages that clause names. Times, back-references and the deal's own figures
+ * (10亿元A轮) are not a company. An owner "" means the text's own deal (本轮, 本次), null that no clause before says.
  */
-function ownerAt(text: string, at: number): string | null {
+function dealAt(text: string, at: number): { owner: string | null; clause: string; stages: string[]; current: boolean } {
+  const stagesOf = (clause: string) => [...clause.matchAll(STAGE_TOKEN)].map((m) => m[0]);
   for (let clause = around(text, at, at, false); ; clause = around(text, clause.start - 2, clause.start - 2, false)) {
     const masked = clause.text.replace(QUOTED, (q) => "\u0000".repeat(q.length));
     const strong = DEAL_VERB.exec(masked);
     const verb = strong ?? DEAL_NOUN_VERB.exec(masked);
     // 本轮, 本次 and this round point back to the report's own deal.
-    if (CURRENT_FRAME.test(masked.slice(0, verb?.index ?? masked.length))) return "";
+    if (CURRENT_FRAME.test(masked.slice(0, verb?.index ?? masked.length))) return { owner: "", clause: clause.text, stages: stagesOf(clause.text), current: true };
     if (verb) {
       // An investor's deal with the company as its object (X完成对Y的C轮投资) is Y's deal.
       const object = strong && /^(?:了)?\s*(?:对|向)/.exec(clause.text.slice(verb.index + verb[0].length));
@@ -341,18 +328,33 @@ function ownerAt(text: string, at: number): string | null {
       }
       if (object) subject = subject.replace(/(?:的)?\s*(?:融资|投资|注资|增资).*$/, "");
       subject = subject.replace(DEAL_WORD, "").replace(LEAD_FILLER, "").replace(TAIL_FILLER, "");
-      if (strong || ORGANISATION.test(subject)) return subject;
+      if (strong || ORGANISATION.test(subject)) return { owner: subject, clause: clause.text, stages: stagesOf(clause.text), current: false };
     }
-    if (clause.start < 2) return null;
+    if (clause.start < 2) {
+      const own = around(text, at, at, false).text;
+      return { owner: null, clause: own, stages: stagesOf(own), current: false };
+    }
   }
 }
 
-/** The company a layer's own deal is about: the rules' company for the Chinese text, the original title's subject. */
-function mainSubject(report: LayeredReport, layer: EvidenceLayer, company: string): string | null {
-  if (layer === "zh") return company;
+/**
+ * The names a layer's own deal goes by: those the rules tie to its company (issue #70: the title's name, its bracketed
+ * alias, a legal name the summary declares, the summary's own subject), and for the original text also its title's
+ * subject. Names compare only whole, in the rules' compared form; null when the original title names no one.
+ */
+function dealNames(report: LayeredReport, layer: EvidenceLayer, names: readonly string[]): Set<string> | null {
+  if (layer === "zh") return new Set(names);
   const title = nfkc(report.original!.title);
-  const owner = ownerAt(title, title.length);
-  return owner ? owner : null;
+  const owner = dealAt(title, title.length).owner;
+  return owner ? new Set([...names, ...namesOf(owner, "")]) : null;
+}
+
+/** A stage's key in the rules' terms (A, A+, Pre-A, 种子+), English Series A included. */
+function stageKey(stage: string, day: string): string {
+  const s = nfkc(stage).trim();
+  const series = /^Series\s+([A-H]\d*\+*)/i.exec(s);
+  const label = series ? `${series[1]!.toUpperCase()}轮` : /(?:轮|融资|投资|系列)$/.test(s) ? s : `${s}轮`;
+  return readLabel(label, "", undefined, false, day).key;
 }
 
 /**
@@ -374,24 +376,44 @@ export function modelEvidence(output: unknown, report: LayeredReport): FieldEvid
   const out: FieldEvidence[] = [];
   // The rules' own deal for the report; a report handed over without its dates is read as of now.
   const valid = (d: unknown): d is Date => d instanceof Date && !Number.isNaN(d.getTime());
-  const at = valid(report.published_at) ? report.published_at : valid(report.discovered_at) ? report.discovered_at : new Date();
-  const [deal] = mergeFundingReports([{ ...report, published_at: at, discovered_at: valid(report.discovered_at) ? report.discovered_at : at,
-    tags: report.tags ?? [], composite: !!report.composite, date_only: !!report.date_only }]).rounds;
+  const when = valid(report.published_at) ? report.published_at : valid(report.discovered_at) ? report.discovered_at : new Date();
+  const dated = { ...report, published_at: when, discovered_at: valid(report.discovered_at) ? report.discovered_at : when,
+    tags: report.tags ?? [], composite: !!report.composite, date_only: !!report.date_only };
+  const [deal] = mergeFundingReports([dated]).rounds;
+  const day = beijingDate(when);
+  // The deal's own stages, each of a joint disclosure (种子和种子+轮) included.
+  const ownStages = new Set(deal && deal.mergeKey !== "未标注" ? [...deal.roundLabel.matchAll(STAGE_TOKEN)].map((m) => stageKey(m[0], day)) : []);
   // The layer a reading names, if the report has that text.
   const layerOf = (raw: Record<string, unknown>) => isLayer(raw.layer) && layerText(report, raw.layer) ? raw.layer : null;
   const refuse = <F extends FieldEvidence["field"]>(field: F, reason: string, layer: EvidenceLayer | null = null, quote: Located | null = null) =>
     out.push(evidence(field, layer ? reportVersion(report, layer)! : zh, "model", "insufficient", null, quoteOfLocated(quote), reason));
   /** Why the value at [at, end) of the quote's text is not part of the report's own completed deal, if it is not. */
-  const outsideDeal = (layer: EvidenceLayer, quote: Located, at: number, end: number): string | null => {
+  const outsideDeal = (layer: EvidenceLayer, quote: Located, at: number, end: number, value?: string): string | null => {
     const clause = around(quote.whole, at, end, false);
     const lead = quote.whole.slice(clause.start, at).replace(QUOTED, "");
     if (historical(quote.whole, at, end)) return "引文说的是此前的轮次";
     if (NOT_DONE.test(lead)) return "交易是拟议、待定或被否认的";
-    const owner = ownerAt(quote.whole, at);
-    if (owner === null || owner === "") return null;
-    const main = mainSubject(report, layer, deal!.company);
-    if (main === null) return "无法确定归属";
-    return sameSubject(main, owner) ? null : "归属其他主体";
+    const found = dealAt(quote.whole, at);
+    if (found.owner) {
+      const own = dealNames(report, layer, deal!.identity.names);
+      if (own === null) return "无法确定归属";
+      // The clause's company as the rules read a title (国内首家…企业格式塔科技 → 格式塔科技), beside its words as written.
+      const parsed = layer === "zh" ? fundingReportSubject({ ...dated, title: found.clause, summary: "" }).company : null;
+      const theirs = [...new Set([...namesOf(found.owner, ""), ...(parsed ? namesOf(parsed, "") : [])])];
+      if (!theirs.some((name) => own.has(name))) {
+        // A name holding the other (山云科技集团, 深圳山云科技) or a legal name (上海山云智能科技有限公司) may be a parent, a
+        // branch or the same company: only the rules' identity evidence says which, and without it the reading is not
+        // placed in either.
+        const related = LEGAL_NAME.test(found.owner) || theirs.some((a) => [...own].some((b) => a.includes(b) || b.includes(a)));
+        return related ? "主体同一性未核验" : "归属其他主体";
+      }
+    }
+    // The company's other round is not this one: every stage the deal's clause names must be the deal's. Where the
+    // rules read no stage, a stage is the deal's only in a clause that says it is this round's (本轮为A轮).
+    const stages = value === undefined ? found.stages : [...found.stages, value];
+    if (!stages.length) return null;
+    if (!ownStages.size) return found.current ? null : "无法确认是本篇的轮次";
+    return stages.every((stage) => ownStages.has(stageKey(stage, day))) ? null : "不是本篇的轮次";
   };
 
   /**
@@ -418,7 +440,7 @@ export function modelEvidence(output: unknown, report: LayeredReport): FieldEvid
     else if (!value) refuse("round", "缺值", layer);
     else {
       const { reason, quote } = judge(verbatim(report, layer, round.quote), value, (q, at, end) =>
-        !STAGE.test(value) || !whole(spansOf(STAGE_TOKEN, q.whole), at, end) ? "不是完整的轮次" : outsideDeal(layer, q, at, end));
+        !STAGE.test(value) || !whole(spansOf(STAGE_TOKEN, q.whole), at, end) ? "不是完整的轮次" : outsideDeal(layer, q, at, end, value));
       if (reason) refuse("round", reason, layer, quote);
       else out.push(evidence("round", reportVersion(report, layer)!, "model", "read", { text: value, key: null, raw: value }, quoteOfLocated(quote)));
     }

@@ -142,7 +142,8 @@ test("a short quote is read in its full context: valuation, negation, history an
     ["round", "insufficient", "引文说的是此前的轮次"],
     ["amount", "insufficient", "币种、档位或数值与原文不符"],
     ["investor", "insufficient", "引文是拟议、待定或否认的参与"],
-    ["investor", "insufficient", "角色与原文不符"],
+    // The nearest deal before these investors is the earlier A round: whose investors they are is not shown.
+    ["investor", "insufficient", "不是本篇的轮次"],
   ]);
   // One fault at a time, each beside a reading of the same report that holds.
   const amount = (text: string, quote: string, extra: object = {}) => reasons({ amount: { text, currency: "人民币", tier: "exact", quote, layer: "zh", ...extra } });
@@ -156,7 +157,9 @@ test("a short quote is read in its full context: valuation, negation, history an
     { currency: "人民币", tier: "exact", value: "99" }, { currency: "人民币", tier: "exact" }]) {
     assert.deepEqual(amountOf(wrong), [["insufficient", "币种、档位或数值与原文不符"]], JSON.stringify(wrong));
   }
-  const investor = (name: string, role: string, quote: string) => reasons({ investors: [{ name, role, quote, layer: "zh" }] });
+  const own = report("山云科技完成B轮融资，投后估值10亿元", "山云科技完成B轮融资，由明山创投领投，青河基金跟投，蓝谷资本未跟投。此前完成A轮融资。");
+  const investor = (name: string, role: string, quote: string) => modelEvidence({ investors: [{ name, role, quote, layer: "zh" }] }, own)
+    .filter((e) => e.status !== "unread").map((e) => [e.field, e.status, e.reason]);
   assert.deepEqual(investor("明山创投", "lead", "明山创投"), [["investor", "read", null]]);
   assert.deepEqual(investor("青河基金", "follow", "青河基金"), [["investor", "read", null]]);
   assert.deepEqual(investor("青河基金", "lead", "青河基金"), [["investor", "insufficient", "角色与原文不符"]]);
@@ -255,6 +258,54 @@ test("the original layer is held to the same deal: whole amounts, its own subjec
     [["amount", "insufficient", "引文说的是估值、收入、累计、此前或拟定金额"]]);
 });
 
+test("a deal is the report's own only under a name the rules tie to its company, and only in its own round", () => {
+  const ten = { text: "10亿元", currency: "人民币", tier: "exact", value: "1000000000", quote: "10亿元", layer: "zh" };
+  const a = { text: "A轮", quote: "A轮", layer: "zh" };
+  const ask = (title: string, summary: string, output: object = { amount: ten, round: a }) =>
+    modelEvidence(output, report(title, summary)).filter((e) => e.status !== "unread").map((e) => [e.field, e.status, e.reason]);
+  // The review's cases: a company sharing a prefix or holding the name is not shown to be the same one.
+  for (const summary of ["竞争对手山云生物完成10亿元A轮融资", "山云生物完成10亿元A轮融资"]) {
+    assert.deepEqual(ask("山云科技完成B轮融资", summary), [["round", "insufficient", "归属其他主体"], ["amount", "insufficient", "归属其他主体"]], summary);
+  }
+  assert.deepEqual(ask("山云科技完成B轮融资", "山云科技集团完成10亿元A轮融资"),
+    [["round", "insufficient", "主体同一性未核验"], ["amount", "insufficient", "主体同一性未核验"]]);
+  // The same round under another company, across title and summary: the quote also stands in the other's deal,
+  // and the other's investors do not cross over.
+  assert.deepEqual(ask("山云科技完成10亿元B轮融资", "同日，山云生物也完成10亿元B轮融资，由青河基金领投。",
+    { amount: ten, round: { text: "B轮", quote: "B轮", layer: "zh" }, investors: [{ name: "青河基金", role: "lead", quote: "青河基金", layer: "zh" }] }),
+  [["round", "insufficient", "归属其他主体"], ["amount", "insufficient", "归属其他主体"], ["investor", "insufficient", "归属其他主体"]]);
+  // Names the rules tie to the company: a bracketed alias, a declared legal name, the summary's own subject.
+  const lead = { name: "明山创投", role: "lead", quote: "明山创投", layer: "zh" };
+  const b = { text: "B轮", quote: "B轮", layer: "zh" };
+  assert.deepEqual(ask("星河动力（Galaxyon）完成B轮融资", "Galaxyon完成10亿元B轮融资，由明山创投领投。", { amount: ten, round: b, investors: [lead] }),
+    [["round", "read", null], ["amount", "read", null], ["investor", "read", null]]);
+  assert.deepEqual(ask("山云科技完成B轮融资", "上海山云科技有限公司（以下简称“山云科技”）是一家机器人公司。上海山云科技有限公司宣布完成10亿元B轮融资。", { amount: ten }),
+    [["amount", "read", null]]);
+  assert.deepEqual(ask("山云科技完成B轮融资", "深圳山云科技完成10亿元B轮融资，由明山创投领投。", { amount: ten, investors: [lead] }),
+    [["amount", "read", null], ["investor", "read", null]]);
+  // A descriptor before the name is read off as the rules read a title; a legal name nobody ties to the company is
+  // not taken for it.
+  assert.deepEqual(ask("山云科技完成B轮融资", "国内首家脑机接口企业山云科技完成10亿元B轮融资。", { amount: ten }), [["amount", "read", null]]);
+  assert.deepEqual(ask("山云科技完成B轮融资", "上海山云智能科技有限公司完成10亿元B轮融资。", { amount: ten }), [["amount", "insufficient", "主体同一性未核验"]]);
+  // The same company's other round is not this one: an earlier round with no 此前, its amount and its investors.
+  assert.deepEqual(ask("山云科技完成B轮融资", "山云科技2023年完成10亿元A轮融资，由青河基金领投。",
+    { amount: ten, round: a, investors: [{ name: "青河基金", role: "lead", quote: "青河基金", layer: "zh" }] }),
+  [["round", "insufficient", "不是本篇的轮次"], ["amount", "insufficient", "不是本篇的轮次"], ["investor", "insufficient", "不是本篇的轮次"]]);
+  assert.deepEqual(ask("山云科技完成B轮融资", "山云科技B轮融资金额为10亿元。", { amount: ten, round: b }), [["round", "read", null], ["amount", "read", null]]);
+  // Where the rules give no stage, a model's stage is the deal's only where the text says it is this round's.
+  assert.deepEqual(ask("山云科技完成新一轮融资", "山云科技2023年完成A轮融资。", { round: a }), [["round", "insufficient", "无法确认是本篇的轮次"]]);
+  assert.deepEqual(ask("山云科技完成新一轮融资", "本轮为A轮融资。", { round: a }), [["round", "read", null]]);
+});
+
+test("in the original layer a shared prefix is not the same company either", () => {
+  const amount = { text: "$100 million", currency: "美元", tier: "exact", value: "100000000", quote: "$100 million", layer: "original" };
+  const ask = (summary: string) => modelEvidence({ amount }, report("山云科技完成1亿美元B轮融资", "山云科技完成1亿美元B轮融资。",
+    { original: { title: "Shanyun Tech raises $100 million Series B", summary } })).filter((e) => e.field === "amount").map((e) => [e.status, e.reason]);
+  assert.deepEqual(ask("Shanyun Tech raised $100 million."), [["read", null]]);
+  assert.deepEqual(ask("Shanyun Bio raised $100 million."), [["insufficient", "归属其他主体"]]);
+  assert.deepEqual(ask("Shanyun Tech Group raised $100 million."), [["insufficient", "主体同一性未核验"]]);
+});
+
 test("a reading without a valid layer or with empty fields is refused", () => {
   const r = report("山云科技完成2亿元B轮融资", "由明山创投领投。", { original: { title: "Shanyun raises RMB200 million", summary: null } });
   const statuses = (output: unknown) => modelEvidence(output, r).filter((e) => e.status !== "unread").map((e) => [e.field, e.status, e.reason]);
@@ -340,13 +391,21 @@ test("the comparison runs the rules on open samples and marks the model and bili
 
 test("a fixture archive from a fake service exercises per-layer binding, one-to-one matching and the cost estimate", async () => {
   // The fake service answers from each report's own text only, never from labels: it repeats the rules'
-  // readings as model output, names every investor twice, invents an amount for one report, answers an older
-  // text of another, and claims an original-language reading for a report that has none.
+  // readings the validator keeps as model output, names every investor twice, invents an amount for one report,
+  // answers an older text of another, and claims an original-language reading for a report that has none.
   const { evaluate } = await import("../../../scripts/eval-funding-fields.ts");
+  const snapshot = new Map((JSON.parse(await readFile(new URL("../../../tests/fixtures/funding/snapshot-2026-12-06.json", import.meta.url), "utf8")).items as
+    Array<{ id: string; title: string; summary: string | null; publishedAt: string }>).map((x) => [x.id, x]));
+  const kept = (id: string, e: { field: string; value: unknown; quote: string | null }) => {
+    const x = snapshot.get(id)!;
+    const output = e.field === "amount" ? { amount: { ...(e.value as object), quote: e.quote, layer: "zh" } } : { investors: [{ ...(e.value as object), quote: e.quote, layer: "zh" }] };
+    return modelEvidence(output, report(x.title, x.summary, { published_at: new Date(x.publishedAt), discovered_at: new Date(x.publishedAt) }))
+      .some((m) => m.field === e.field && m.status === "read");
+  };
   const rows = evaluate("labels").rows;
   const items = rows.map((row, i) => {
-    const amount = row.rule.find((e) => e.field === "amount" && e.status === "read");
-    const investors = row.rule.filter((e) => e.field === "investor" && e.status === "read" && (e.value as { name: string | null }).name);
+    const amount = row.rule.find((e) => e.field === "amount" && e.status === "read" && kept(row.id, e));
+    const investors = row.rule.filter((e) => e.field === "investor" && e.status === "read" && (e.value as { name: string | null }).name && kept(row.id, e));
     const named = investors.map((e) => ({ ...(e.value as object), quote: e.quote, layer: "zh" }));
     const output = {
       amount: i === 0 ? { text: "999亿元", currency: "人民币", tier: "exact", value: "99900000000", quote: "完成999亿元融资", layer: "zh" }
@@ -372,7 +431,8 @@ test("a fixture archive from a fake service exercises per-layer binding, one-to-
     assert.deepEqual(result.modelOnly.layers.original, 0);
     // A name read twice matches its label once: recall stays within 100% and the repeat counts as wrong.
     assert.ok(result.modelOnly.investors.recall.n <= result.modelOnly.investors.recall.d);
-    assert.equal(result.modelOnly.investors.recall.n, result.rule.investors.recall.n - (rows[1]!.rule.filter((e) => e.field === "investor" && e.status === "read" && (e.value as { name: string | null }).name).length));
+    assert.ok(result.modelOnly.investors.recall.n <= result.rule.investors.recall.n - (rows[1]!.rule.filter((e) => e.field === "investor" && e.status === "read" && (e.value as { name: string | null }).name).length));
+    assert.ok(result.modelOnly.investors.recall.n > 0);
     assert.ok(result.modelOnly.investors.wrong > 0);
     // An estimate from the archive's usage and the given prices, never a measured charge.
     assert.deepEqual(result.modelOnly.monthlyCost, { yuan: 0.42, estimate: true, budgetShare: 0.004,
