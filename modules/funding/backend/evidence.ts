@@ -5,6 +5,7 @@
 // `modelEvidence`, which keeps nothing the report's own words do not show. Nothing here calls a model or writes
 // to the database; the table does not show evidence yet (that needs the round rebuild, #70).
 import { createHash } from "node:crypto";
+import { parseFundingAmount } from "./fields.ts";
 import { mergeFundingReports, type FundingReport } from "./merge.ts";
 
 export type EvidenceStatus = "read" | "undisclosed" | "unread" | "conflict" | "insufficient";
@@ -97,7 +98,7 @@ export function investorRole(clause: string, name: string): InvestorRole {
   const after = clause.slice(clause.indexOf(name) + name.length);
   const before = clause.slice(0, clause.indexOf(name));
   // The verb that closes a list (红杉中国、高瓴跟投) belongs to every name before it.
-  const verb = /^[^,，。;；]*?(联合领投|共同领投|领投|独家投资|跟投|参投|参与|加码)/.exec(after)?.[1];
+  const verb = /^[^,，。;；]*?(联合领投|共同领投|领投|独家投资|跟投|参投|继投|续投|参与|加码)/.exec(after)?.[1];
   if (verb) return /领投|独家/.test(verb) ? "lead" : "follow";
   if (/(?:^|[,，])由$/.test(before) && /^[^,，]*领投/.test(after)) return "lead";
   if (/\bled by\b|\blead investor/i.test(before)) return "lead";
@@ -108,6 +109,33 @@ export function investorRole(clause: string, name: string): InvestorRole {
 function evidence<F extends FieldEvidence["field"]>(field: F, version: ReportVersion, method: "rule" | "model",
   status: EvidenceStatus, value: Extract<FieldEvidence, { field: F }>["value"], quote: FieldEvidence["quote"], reason?: string) {
   return { field, status, value, version, method, quote, reason: status === "read" ? null : reason ?? REASON[status as keyof typeof REASON] } as Extract<FieldEvidence, { field: F }>;
+}
+
+/** Whether a clause says the name in it invests: a lead or follow verb, a list cue before it, or a closing verb. */
+function invests(whole: string, clause: { start: number; end: number; text: string }, at: number, end: number, name: string) {
+  const sentence = around(whole, at, end, true);
+  return investorRole(clause.text, name) !== "participant" || INVESTOR_CUE.test(whole.slice(sentence.start, end))
+    || INVESTING_TAIL.test(whole.slice(end, clause.end));
+}
+
+/**
+ * The clause that names an investor as investing, the summary before the title: a name can first appear as
+ * something else (蚂蚁集团旗下OceanBase) and invest later in the text (蚂蚁集团继投). Else its first mention.
+ */
+function locateInvestor(report: ReportText, name: string) {
+  const pattern = new RegExp([...nfkc(name).replace(/\s+/g, "")].map(escape).join("\\s*"), "g");
+  let first: ReturnType<typeof locate> = null;
+  for (const source of ["summary", "title"] as const) {
+    const whole = nfkc((source === "title" ? report.title : report.summary) ?? "");
+    for (const found of whole.matchAll(pattern)) {
+      const end = found.index + found[0].length;
+      const clause = around(whole, found.index, end, false);
+      const hit = { source, text: clause.text, start: clause.start, end: clause.end, match: found[0] };
+      if (invests(whole, clause, found.index, end, found[0])) return hit;
+      first ??= hit;
+    }
+  }
+  return first;
 }
 
 /**
@@ -134,7 +162,7 @@ export function ruleEvidence(report: FundingReport): FieldEvidence[] {
     out.push(evidence("amount", version, "rule", undisclosed ? "undisclosed" : "unread", null, quoteOf(undisclosed)));
   }
   for (const name of round.fields.investors) {
-    const found = locate(report, name, locate(report, name, "summary") ? "summary" : "any");
+    const found = locateInvestor(report, name);
     out.push(evidence("investor", version, "rule", found ? "read" : "unread",
       found ? { name, role: investorRole(found.text, found.match) } : null, quoteOf(found)));
   }
@@ -160,84 +188,190 @@ export interface ModelFundingFields {
   investors?: Array<{ name: string | null; role: InvestorRole; quote: string; layer: EvidenceLayer }>;
 }
 
-// Words before an amount that make it another figure: valuation, revenue, earlier or planned money.
+// Words before an amount, in its clause, that make it another figure: valuation, revenue, totals, earlier or planned money.
 const OTHER_FIGURE = /(?:估值|营收|收入|投前|投后|此前|上一轮|前一轮|累计|合计|共计|总计|迄今|有望|预计|计划|拟|valuation|valued at|valuing|revenue|previously|prior round|to date|in total|plans? to|seeking|expected|in talks)[^,，。;；]{0,12}$/i;
 // A quoted name (“百人计划”) is the company's, not words about the amount.
 const QUOTED = /[“「"『][^”」"』]{1,30}[”」"』]/g;
 // Participation that is proposed, expected or denied is not participation.
-const NOT_PARTICIPATING = /拟|计划|有意|洽谈|或将|有望|将会|据悉将|未参与|没有参与|并未参与|不参与|否认|退出|\bnot (?:participat|invest)|\bdeclined\b|\bin talks\b|\bplans? to\b|\bis expected to\b|\bmay (?:join|invest)\b|\bconsidering\b|\bdenied\b/i;
+const NOT_PARTICIPATING = /(?:未|没有|并未|并没有|不再|不会|不)(?:参与|跟投|参投|领投|投资|出资|加码|入股)|拟|计划|有意|洽谈|或将|有望|将会|据悉将|否认|退出|\bnot (?:participat|invest|join)|\bdeclined\b|\bin talks\b|\bplans? to\b|\bis expected to\b|\bmay (?:join|invest)\b|\bconsidering\b|\bdenied\b/i;
+// An earlier round: in the clause itself, or as the frame a sentence opens with.
+const HISTORY = /此前|之前|以前|早前|上一轮|上轮|前一轮|曾获|曾完成|曾于|曾经|曾领投|曾参与|previously|prior round|earlier round|last round|had raised/i;
+const HISTORY_FRAME = /^\s*(?:此前|之前|以前|早前|previously|earlier|before that)/i;
+const CURRENT_FRAME = /本轮|本次|此次|this round|the new round/i;
+// Words that say the names after them invest, where the clause gives no lead or follow verb.
+const INVESTOR_CUE = /投资方(?:包括|为|有|是|含)|投资人(?:包括|为|有)|投资者(?:包括|为)|股东(?:包括|为)|引入|获得?[^,，。;；]{0,20}(?:投资|注资)|参与(?:本轮|投资)|investors? (?:include|including|are)|backed by/i;
+// Or a verb that closes the name's clause (共同投资, 追加投资, 持续加注, 新股东入局), not one inside it (签署投资协议).
+const INVESTING_TAIL = /^[^,，。;；]*?(?:投资|出资|注资|入股|加注|加码|入局|参与|追加|继投|续投|追投)(?:本轮|融资)?$/;
+const UNNAMED_EN = /\b(?:other|several|existing|multiple|a number of) investors\b/i;
+// Characters that continue a Chinese institution name: a quoted name stopping before one is only part of it.
+const NAME_GOES_ON = /^[创投资本基金科技集团控股管理合伙公司企业银行证券产业发展中心国际实业有限责]/;
+const NAME_STARTS_AFTER = /(?:^|[、,，;；:：。.!！?？\s“「"(（由和与及括为入获含是方者东自轮次])$/;
+const NUMERAL_BEFORE = /(?:[0-9.点零〇一二两三四五六七八九十百千万亿数几半壹贰叁肆伍陆柒捌玖拾佰仟$€£¥]|接近|近乎|超过|将近|约为|约合|近|约|超|逾|过|达|突破)$/;
+const NUMERAL_AFTER = /^[0-9.点零〇一二两三四五六七八九十百千万亿余多级]/;
+const EN_UNIT_AFTER = /^\s*(?:million|billion|thousand|mn|bn|m|b|k)\b/i;
+// One stage (B轮, 天使+++轮, Series B), or the stages a report discloses together (天使轮、天使+轮及天使++轮).
+const ONE_STAGE = String.raw`(?:(?:pre-?\s*)?[A-H](?:\d+|\+{1,4})?|天使\+{0,4}|种子\+{0,4}|战略|Pre-?IPO)\s*(?:轮|系列|融资|投资)?`;
+const STAGE = new RegExp(String.raw`^${ONE_STAGE}(?:\s*(?:、|和|及|与|,)\s*${ONE_STAGE})*$|^Series\s+[A-H]\d*\+{0,4}$`, "i");
 const ROLES: readonly InvestorRole[] = ["lead", "follow", "participant", "unnamed"];
 
-/** The quote at NFKC offsets of the layer's title or summary; null unless copied verbatim. */
-function verbatim(report: LayeredReport, layer: EvidenceLayer, quote: unknown) {
-  const text = layerText(report, layer);
-  if (!text || typeof quote !== "string" || !nfkc(quote).trim()) return null;
-  const target = nfkc(quote).trim();
-  for (const source of ["title", "summary"] as const) {
-    const whole = nfkc((source === "title" ? text.title : text.summary) ?? "");
-    const start = whole.indexOf(target);
-    if (start >= 0) return { source, text: target, start, end: start + target.length };
-  }
-  return null;
+const EN_CURRENCY: Readonly<Record<string, string>> = {
+  "$": "美元", "us$": "美元", usd: "美元", dollars: "美元", "us dollars": "美元", "€": "欧元", eur: "欧元", euros: "欧元",
+  "£": "英镑", gbp: "英镑", pounds: "英镑", "hk$": "港元", "s$": "新加坡元", "¥": "人民币", rmb: "人民币", cny: "人民币", yuan: "人民币",
+};
+const EN_SCALE: Readonly<Record<string, bigint>> = { "": 1n, thousand: 1000n, k: 1000n, million: 1_000_000n, mn: 1_000_000n, m: 1_000_000n, billion: 1_000_000_000n, bn: 1_000_000_000n, b: 1_000_000_000n };
+const EN_AMOUNT = /^(?<q>(?:about|approximately|around|nearly|almost|roughly|over|more than|some)\s+)?(?:(?<cur>US\$|HK\$|S\$|\$|€|£|¥|RMB|CNY|USD|EUR|GBP)\s*(?<n>\d+(?:\.\d+)?)\s*(?<u>million|billion|thousand|mn|bn|m|b|k)?|(?<n2>\d+(?:\.\d+)?)\s*(?<u2>million|billion|thousand)\s+(?<cur2>US dollars|dollars|euros|yuan|pounds))$/i;
+
+/** An amount written in English ($100 million, about €20 million) as currency, tier and value. */
+function parseEnglishAmount(text: string): Omit<AmountValue, "text"> | null {
+  const g = EN_AMOUNT.exec(text.trim())?.groups;
+  if (!g) return null;
+  const currency = EN_CURRENCY[(g.cur ?? g.cur2 ?? "").toLowerCase()];
+  const [integer, fraction = ""] = (g.n ?? g.n2)!.split(".");
+  const numerator = BigInt(integer! + fraction) * EN_SCALE[(g.u ?? g.u2 ?? "").toLowerCase()]!;
+  const denominator = 10n ** BigInt(fraction.length);
+  if (!currency || numerator % denominator !== 0n) return null;
+  return { currency, tier: g.q ? "approximate" : "exact", value: (numerator / denominator).toString() };
 }
 
 const isLayer = (value: unknown): value is EvidenceLayer => value === "zh" || value === "original";
+const text = (value: unknown) => typeof value === "string" && nfkc(value).trim() ? nfkc(value).trim() : null;
+const isLatin = (c: string | undefined) => !!c && /[A-Za-z0-9]/.test(c);
+
+/** The span around `at` up to the nearest stop: a clause, or a sentence when only sentence ends count. */
+function around(whole: string, at: number, end: number, sentence: boolean) {
+  const stop = (i: number) => {
+    const c = whole[i]!;
+    if (sentence ? /[。!！?？;；\n]/.test(c) : CLAUSE_STOP.test(c)) return true;
+    // An English full stop ends a sentence; a decimal point does not.
+    return c === "." && (i + 1 >= whole.length || /\s/.test(whole[i + 1]!)) && !/\d/.test(whole[i - 1] ?? "");
+  };
+  let start = at, stopAt = end;
+  while (start > 0 && !stop(start - 1)) start--;
+  while (stopAt < whole.length && !stop(stopAt)) stopAt++;
+  return { start, end: stopAt, text: whole.slice(start, stopAt) };
+}
+
+/** Where a quote stands in the layer's title or summary, with the text around it; null unless copied verbatim. */
+function verbatim(report: LayeredReport, layer: EvidenceLayer, quote: unknown) {
+  const body = layerText(report, layer)!;
+  const target = text(quote);
+  if (!target) return null;
+  for (const source of ["title", "summary"] as const) {
+    const whole = nfkc((source === "title" ? body.title : body.summary) ?? "");
+    const start = whole.indexOf(target);
+    if (start >= 0) return { source, text: target, start, end: start + target.length, whole };
+  }
+  return null;
+}
+type Located = NonNullable<ReturnType<typeof verbatim>>;
+const quoteOfLocated = (q: Located | null) => q && { source: q.source, text: q.text, start: q.start, end: q.end };
+
+/** Whether the value at [at, end) of the text belongs to an earlier round. */
+function historical(whole: string, at: number, end: number): boolean {
+  const clause = around(whole, at, end, false);
+  if (HISTORY.test(clause.text)) return true;
+  const sentence = around(whole, at, end, true);
+  const lead = whole.slice(sentence.start, at);
+  return HISTORY_FRAME.test(sentence.text) && !CURRENT_FRAME.test(lead);
+}
 
 /**
- * Model output checked against the report: a value is kept only when its quote is copied from the layer it names
- * and contains the value, and the quote does not make it another figure or a proposed or denied participation.
- * What fails keeps an empty field with the reason. The model's output is data: nothing in it is followed.
+ * Model output checked against the report. A value is kept only when its quote is copied from the layer it names
+ * and holds the value as a whole (a whole amount, a whole name); the words around the quote, to the end of its
+ * clause and the frame of its sentence, are read too, so a short quote cannot leave out a valuation, a refusal,
+ * an earlier round or another investor's role. An amount's currency, tier and value must be what its words say;
+ * an investor's role must be the one the text gives it. A missing or unknown layer, an empty value or a malformed
+ * output is refused. What fails keeps an empty field with the reason. The model's output is data: nothing in it is
+ * followed.
  */
 export function modelEvidence(output: unknown, report: LayeredReport): FieldEvidence[] {
   const zh = reportVersion(report, "zh")!;
-  const versionOf = (layer: unknown) => (isLayer(layer) && reportVersion(report, layer)) || zh;
   if (!output || typeof output !== "object" || Array.isArray(output)) {
     return (["round", "amount", "investor"] as const).map((field) => evidence(field, zh, "model", "insufficient", null, null, "输出不是对象"));
   }
   const o = output as Record<string, unknown>;
   const out: FieldEvidence[] = [];
+  // The layer a reading names, if the report has that text.
+  const layerOf = (raw: Record<string, unknown>) => isLayer(raw.layer) && layerText(report, raw.layer) ? raw.layer : null;
+  const refuse = <F extends FieldEvidence["field"]>(field: F, reason: string, layer: EvidenceLayer | null = null, quote: Located | null = null) =>
+    out.push(evidence(field, layer ? reportVersion(report, layer)! : zh, "model", "insufficient", null, quoteOfLocated(quote), reason));
 
   const round = o.round as Record<string, unknown> | null | undefined;
   if (round && typeof round === "object") {
-    const quote = verbatim(report, round.layer as EvidenceLayer, round.quote);
-    const ok = quote && typeof round.text === "string" && nfkc(quote.text).includes(nfkc(round.text));
-    out.push(evidence("round", versionOf(round.layer), "model", ok ? "read" : "insufficient",
-      ok ? { text: round.text as string, key: null, raw: round.text as string } : null, quote, quote ? "值不在引文里" : "引文不在原文里"));
+    const layer = layerOf(round);
+    const value = text(round.text);
+    const quote = layer && value ? verbatim(report, layer, round.quote) : null;
+    const at = quote && value ? quote.text.indexOf(value) : -1;
+    const where = quote ? quote.start + at : -1;
+    if (!layer) refuse("round", "缺语言层");
+    else if (!value) refuse("round", "缺值", layer);
+    else if (!quote) refuse("round", "引文不在原文里", layer);
+    else if (at < 0) refuse("round", "值不在引文里", layer, quote);
+    else if (!STAGE.test(value) || isLatin(quote.whole[where - 1]) || /^[A-Za-z0-9+]/.test(quote.whole.slice(where + value.length))) refuse("round", "不是完整的轮次", layer, quote);
+    else if (historical(quote.whole, where, where + value.length)) refuse("round", "引文说的是此前的轮次", layer, quote);
+    else out.push(evidence("round", reportVersion(report, layer)!, "model", "read", { text: value, key: null, raw: value }, quoteOfLocated(quote)));
   } else out.push(evidence("round", zh, "model", "unread", null, null));
 
   const amount = o.amount as Record<string, unknown> | null | undefined;
   if (amount && typeof amount === "object") {
-    const quote = verbatim(report, amount.layer as EvidenceLayer, amount.quote);
-    const version = versionOf(amount.layer);
-    if (amount.undisclosed === true) {
-      const ok = quote && UNDISCLOSED.test(quote.text);
-      out.push(evidence("amount", version, "model", ok ? "undisclosed" : "insufficient", null, quote, ok ? undefined : "引文没有说未披露"));
+    const layer = layerOf(amount);
+    if (!layer) refuse("amount", "缺语言层");
+    else if (amount.undisclosed === true) {
+      const quote = verbatim(report, layer, amount.quote);
+      const ok = !!quote && UNDISCLOSED.test(around(quote.whole, quote.start, quote.end, false).text);
+      if (ok) out.push(evidence("amount", reportVersion(report, layer)!, "model", "undisclosed", null, quoteOfLocated(quote)));
+      else refuse("amount", "引文没有说未披露", layer, quote);
     } else {
-      const text = typeof amount.text === "string" ? nfkc(amount.text) : "";
-      const at = quote && text ? quote.text.indexOf(text) : -1;
-      const reason = !quote ? "引文不在原文里" : at < 0 ? "值不在引文里"
-        : typeof amount.currency !== "string" || typeof amount.tier !== "string" ? "缺币种或量级"
-        : OTHER_FIGURE.test(quote.text.slice(0, at).replace(QUOTED, "")) ? "引文说的是估值、收入、累计、此前或拟定金额" : null;
-      out.push(evidence("amount", version, "model", reason ? "insufficient" : "read", reason ? null : {
-        text: amount.text as string, currency: amount.currency as string, tier: amount.tier as string,
-        value: typeof amount.value === "string" ? amount.value : null,
-      }, quote, reason ?? undefined));
+      const value = text(amount.text);
+      const quote = value ? verbatim(report, layer, amount.quote) : null;
+      const at = quote && value ? quote.text.indexOf(value) : -1;
+      const where = quote ? quote.start + at : -1;
+      const parsed = value && (/[一-鿿]/.test(value) ? parseFundingAmount(value) : parseEnglishAmount(value));
+      const claimed = { currency: amount.currency, tier: amount.tier, value: amount.value ?? null };
+      const lead = quote ? quote.whole.slice(around(quote.whole, where, where, false).start, where).replace(QUOTED, "") : "";
+      if (!value) refuse("amount", "缺值", layer);
+      else if (!quote) refuse("amount", "引文不在原文里", layer);
+      else if (at < 0) refuse("amount", "值不在引文里", layer, quote);
+      else if (NUMERAL_BEFORE.test(quote.whole.slice(0, where)) || NUMERAL_AFTER.test(quote.whole.slice(where + value.length))
+        || (!/[一-鿿]/.test(value) && EN_UNIT_AFTER.test(quote.whole.slice(where + value.length)))) refuse("amount", "值不是原文里完整的金额", layer, quote);
+      else if (!parsed || parsed.currency !== claimed.currency || parsed.tier !== claimed.tier || parsed.value !== claimed.value) refuse("amount", "币种、档位或数值与原文不符", layer, quote);
+      else if (historical(quote.whole, where, where + value.length)) refuse("amount", "引文说的是此前的轮次", layer, quote);
+      else if (OTHER_FIGURE.test(lead)) refuse("amount", "引文说的是估值、收入、累计、此前或拟定金额", layer, quote);
+      else out.push(evidence("amount", reportVersion(report, layer)!, "model", "read", { text: value, ...parsed }, quoteOfLocated(quote)));
     }
   } else out.push(evidence("amount", zh, "model", "unread", null, null));
 
   const investors = Array.isArray(o.investors) ? o.investors : [];
   for (const raw of investors) {
     const i = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    const quote = verbatim(report, i.layer as EvidenceLayer, i.quote);
-    const name = typeof i.name === "string" && i.name.trim() ? nfkc(i.name).trim() : null;
+    const layer = layerOf(i);
     const role = ROLES.includes(i.role as InvestorRole) ? i.role as InvestorRole : null;
-    const reason = !quote ? "引文不在原文里" : !role ? "缺角色"
-      : (role === "unnamed") !== (name === null) ? "未具名投资方不能带名字"
-      : name !== null && !quote.text.includes(name) ? "值不在引文里"
-      : role === "lead" && !/领投|独家|\blead|\bled\b/i.test(quote.text) ? "引文没有说领投"
-      : NOT_PARTICIPATING.test(quote.text) ? "引文是拟议、待定或否认的参与" : null;
-    out.push(evidence("investor", versionOf(i.layer), "model", reason ? "insufficient" : "read",
-      reason ? null : { name, role: role! }, quote, reason ?? undefined));
+    const name = text(i.name);
+    if (!layer) { refuse("investor", "缺语言层"); continue; }
+    if (!role) { refuse("investor", "缺角色", layer); continue; }
+    if (role === "unnamed" && name) { refuse("investor", "未具名投资方不能带名字", layer); continue; }
+    if (role !== "unnamed" && !name) { refuse("investor", "缺值", layer); continue; }
+    const quote = verbatim(report, layer, i.quote);
+    if (!quote) { refuse("investor", "引文不在原文里", layer); continue; }
+    const at = name ? quote.text.indexOf(name) : 0;
+    if (at < 0) { refuse("investor", "值不在引文里", layer, quote); continue; }
+    const where = quote.start + at, end = name ? where + name.length : quote.end;
+    const clause = around(quote.whole, where, end, false);
+    if (name && (/[A-Za-z]/.test(name)
+      ? isLatin(quote.whole[where - 1]) || isLatin(quote.whole[end])
+      : !NAME_STARTS_AFTER.test(quote.whole.slice(0, where)) || NAME_GOES_ON.test(quote.whole.slice(end)))) {
+      refuse("investor", "名字不是原文里完整的名称", layer, quote); continue;
+    }
+    if (NOT_PARTICIPATING.test(clause.text)) { refuse("investor", "引文是拟议、待定或否认的参与", layer, quote); continue; }
+    if (historical(quote.whole, where, end)) { refuse("investor", "引文说的是此前的轮次", layer, quote); continue; }
+    if (!name) {
+      if (!UNNAMED_INVESTORS.test(clause.text) && !UNNAMED_EN.test(clause.text)) { refuse("investor", "引文没有说未具名投资方", layer, quote); continue; }
+    } else {
+      const stated = investorRole(clause.text, name);
+      if (!invests(quote.whole, clause, where, end, name)) { refuse("investor", "引文没有说它投资", layer, quote); continue; }
+      if (stated !== role) { refuse("investor", "角色与原文不符", layer, quote); continue; }
+    }
+    out.push(evidence("investor", reportVersion(report, layer)!, "model", "read", { name, role }, quoteOfLocated(quote)));
   }
   if (!investors.length) out.push(evidence("investor", zh, "model", "unread", null, null));
   return out;

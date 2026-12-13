@@ -153,6 +153,11 @@ function parseMoney(text: string): Omit<Amount, "text"> | null {
   return { tier, currency: money, value };
 }
 
+/** An amount as written (2亿元, 超亿元, 数千万美元) read the way the rules read it: currency, tier and value. */
+export function parseFundingAmount(text: string): Omit<Amount, "text"> | null {
+  return parseMoney(text);
+}
+
 type LocatedAmount = Amount & { index: number; end: number };
 
 /** Match on NFKC text, keeping an original slice for display even when an unrelated character expands. */
