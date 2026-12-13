@@ -1,13 +1,16 @@
 // Structured funding-field experiment, offline (#71, second part). Two steps feed scripts/eval-funding-fields.ts:
 //
-//   export: pairs the open dev samples of a set with their original text, read from a local database. Only the
-//     set's own ids are read (WHERE article_id = ANY(ids), in a read-only transaction; never a table scan). A pair is
-//     made only when the sample recorded the revision of its Chinese text and the published article is that
-//     revision, public, matching the sample's text, analysed from the article's current revision, and declared in
-//     a language other than Chinese. Every other id is listed with its reason; an unknown or Chinese language is
-//     listed on its own and never counted as bilingual. The dev fixtures record no revision yet, so every real
-//     sample comes out "no_version" (缺证). The result is a --pairs file and a check file, written as new files
-//     outside the repository and readable by their owner only.
+//   export: binds the open dev samples of a set to a version of their Chinese text and pairs them with their original
+//     text, read from a local dev copy. Only the set's own ids are read (WHERE article_id = ANY(ids), in a read-only
+//     transaction; never a table scan). The dev fixtures record no revision, so a version comes from a version list
+//     (--versions, kept outside the repository): for that set, each sample's publication revision bound to the hash of
+//     its Chinese text, with the basis the versions rest on. Without one every sample is "no_version" (缺证). A listed
+//     version is checked against the copy's current publication (see pairWith): the site keeps no history of what it
+//     published when, so a binding is always a new dev snapshot, never proof of the version live when the set was
+//     taken, and not for blind evaluation. Only the original the site may show is exported. Every id is listed with
+//     its reason; an unknown or Chinese language binds only the Chinese version and never counts as bilingual. The
+//     result is a --pairs file and a check file, created as new files outside the repository (an existing file is
+//     never overwritten) and readable by their owner only.
 //   run: a stand-alone experiment step reads the same reports through the paid-request path (receipts, budgets,
 //     the model circuit), on the model the structure step uses, with its own prompt and output shape; the
 //     production prompts and steps are not touched. It sends requests only to a model service on this machine (a
@@ -20,7 +23,7 @@
 //     switched off, over budget or with the provider down stops the run; any other failure is archived for its
 //     report, which then keeps the rules' result. Without a positive tariff for the model nothing runs.
 //
-//   node scripts/funding-structured-replay.ts export --set labels|holdout-r2 --out DIR [--ids a,b] [--fixture]
+//   node scripts/funding-structured-replay.ts export --set labels|holdout-r2 --out DIR [--versions FILE] [--ids a,b] [--fixture]
 //   node scripts/funding-structured-replay.ts run --set labels|holdout-r2 --pairs FILE --out FILE --max-yuan N
 //     [--price-in 元/百万token --price-out 元/百万token]
 //   node scripts/eval-funding-fields.ts --set ... --pairs FILE --model FILE [--price-in ... --price-out ... --monthly-reports N]
@@ -40,7 +43,7 @@ import { priceFor } from "@aihot/backend/providers/prices";
 import { failureKind, stopsBatchRun } from "@aihot/backend/providers/receipts";
 import { reportVersion, type EvidenceLayer, type LayeredReport } from "../modules/funding/backend/evidence.ts";
 import {
-  confirmedReports, MONTHLY_BUDGET, recordedRevisions, sampleReports, type Archive, type ArchiveItem, type Pairs, type SetName,
+  confirmedReports, MONTHLY_BUDGET, sampleRecords, sampleReports, type Archive, type ArchiveItem, type Pairs, type Provenance, type SetName,
 } from "./eval-funding-fields.ts";
 
 const ROOT = path.join(import.meta.dirname, "..");
@@ -69,11 +72,17 @@ export function assertLocalModels(models: readonly string[]): void {
   }
 }
 
-/** A new file outside the repository, in a directory that exists: checked before anything is read or called. */
-export function assertNewPrivatePath(file: string): string {
+/** A path outside the repository: originals, version lists and outputs are never kept in it. */
+function outsideRepository(file: string): string {
   const full = path.resolve(file);
   const inside = path.relative(ROOT, full);
-  if (!inside.startsWith("..") && !path.isAbsolute(inside)) throw new Error("原文和模型输出不能写进仓库: " + full);
+  if (!inside.startsWith("..") && !path.isAbsolute(inside)) throw new Error("原文、版本清单和模型输出不能放进仓库: " + full);
+  return full;
+}
+
+/** A new file outside the repository, in a directory that exists: checked before anything is read or called. */
+export function assertNewPrivatePath(file: string): string {
+  const full = outsideRepository(file);
   if (existsSync(full)) throw new Error("文件已存在，不覆盖: " + full);
   const dir = path.dirname(full);
   if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error("目录不存在: " + dir);
@@ -83,7 +92,7 @@ export function assertNewPrivatePath(file: string): string {
 /** Writes JSON as a new file outside the repository, readable by its owner only: originals and outputs are not committed. */
 export async function writePrivate(file: string, data: unknown): Promise<void> {
   const full = assertNewPrivatePath(file);
-  await writeFile(full, JSON.stringify(data, null, 2) + "\n", { mode: 0o600 });
+  await writeFile(full, JSON.stringify(data, null, 2) + "\n", { mode: 0o600, flag: "wx" });
   await chmod(full, 0o600);
 }
 
@@ -93,47 +102,90 @@ const versionOf = (report: LayeredReport, layer: EvidenceLayer): Version | undef
   return v ? { revision: v.revision, textHash: v.textHash } : undefined;
 };
 
-export type PairStatus = "paired" | "not_allowed" | "no_version" | "not_found" | "withdrawn" | "not_public" | "zh_mismatch"
-  | "version_mismatch" | "projection_stale" | "language_unknown" | "same_language" | "no_original";
+export type PairStatus = "paired" | "title_only" | "not_allowed" | "no_version" | "text_drift" | "not_found" | "withdrawn" | "not_public"
+  | "source_mismatch" | "zh_mismatch" | "version_mismatch" | "projection_stale" | "original_suppressed" | "language_unknown" | "same_language"
+  | "no_original";
 export interface PairCheck {
   id: string;
   status: PairStatus;
   /** The dev sample's Chinese layer, which the published text matched (or not). */
   zh?: Version;
+  /** What the binding rests on: only the dev copy's current publication, never a historical one. */
+  provenance?: Provenance;
   /** The original text's own revision and hash, and the language the source declared. */
   original?: Version;
   published?: { revision: number; visibility: string };
   language?: string | null;
 }
-/** A dev sample and the revision it recorded for its Chinese text (null: none, so it cannot be bound). */
-export interface DevSample { report: LayeredReport; revision: number | null }
+/**
+ * A dev sample, the publication revision bound to its Chinese text (null: none, so it cannot be bound) and the source
+ * it was taken from. `drift`: the version list was made for other Chinese words than the sample's.
+ */
+export interface DevSample { report: LayeredReport; revision: number | null; sourceId: string | null; drift?: boolean }
 
-export function devSamples(set: SetName): DevSample[] {
-  const revisions = recordedRevisions(set);
-  return sampleReports(set).map((report) => ({ report, revision: revisions.get(report.article_id) ?? null }));
+/**
+ * A version list, kept outside the repository: for one open set, the revision of each listed sample's Chinese text,
+ * bound to the hash of that text, and what the versions rest on (the trusted local dev copy they came from).
+ */
+export interface VersionManifest { set: SetName; basis: string; items: Array<{ id: string; revision: number; zhTextHash: string }> }
+
+export function parseVersionManifest(raw: unknown, set: SetName): VersionManifest {
+  const m = raw as Partial<VersionManifest> | null;
+  if (!m || typeof m !== "object" || !Array.isArray(m.items)) throw new Error("版本清单需要 set、basis 和 items");
+  if (m.set !== set) throw new Error(`版本清单属于 ${String(m.set)}，不是 ${set}`);
+  if (typeof m.basis !== "string" || !m.basis.trim()) throw new Error("版本清单要写明版本依据（basis）：出自哪份可信的本机开发副本");
+  const seen = new Set<string>();
+  for (const item of m.items) {
+    if (!item || typeof item.id !== "string") throw new Error("版本清单的每一项都要有 id");
+    if (seen.has(item.id)) throw new Error("版本清单里有重复的 id: " + item.id);
+    seen.add(item.id);
+    if (!Number.isSafeInteger(item.revision) || item.revision < 1) throw new Error("版本号须是正整数: " + item.id);
+    if (typeof item.zhTextHash !== "string") throw new Error("版本清单缺中文文本哈希: " + item.id);
+  }
+  return { set, basis: m.basis, items: m.items };
+}
+
+/** The open dev samples of a set, with the versions a version list binds; without one every sample is unbound. */
+export function devSamples(set: SetName, manifest?: VersionManifest): DevSample[] {
+  const records = sampleRecords(set).items;
+  const listed = new Map((manifest?.items ?? []).map((i) => [i.id, i]));
+  return sampleReports(set).map((report) => {
+    const record = records.get(report.article_id);
+    const entry = listed.get(report.article_id);
+    const revision = entry?.revision ?? record?.revision ?? null;
+    const drift = !!entry && entry.zhTextHash !== reportVersion(report, "zh")!.textHash;
+    return { report: revision === null ? report : { ...report, revision }, revision, sourceId: record?.sourceId ?? null, ...(drift ? { drift } : {}) };
+  });
 }
 
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").normalize("NFKC").trim() === (b ?? "").normalize("NFKC").trim();
 const UNDECLARED = new Set(["", "und", "unknown", "other", "zxx"]);
 const declaredLanguage = (language: string | null) => (language ?? "").trim().toLowerCase().split(/[-_]/)[0]!;
 
-/** Pairs the open dev samples of a set among `ids` with their original text. */
-export const exportPairs = (set: SetName, ids: readonly string[], kind: Pairs["kind"] = "paired") => pairWith(devSamples(set), ids, kind);
+/** Pairs the open dev samples of a set among `ids` with their original text, at the versions a version list binds. */
+export const exportPairs = (set: SetName, ids: readonly string[], kind: Pairs["kind"] = "paired", manifest?: VersionManifest) =>
+  pairWith(devSamples(set, manifest), ids, kind);
 
 /**
- * Pairs `samples` among `ids` with their original text. The Chinese layer is checked against the sample's recorded
- * revision and text, the original against the revision its Chinese projection was made from.
+ * Pairs `samples` among `ids` with their original text, as the dev copy publishes them now. The Chinese layer's
+ * version is the publication's own revision (its sequence, not the article's): it must be the bound one and carry
+ * the sample's words. The original's is the article's revision, and the publication's analysis must be of this
+ * article at that revision. The site keeps no history of what it published when, and an analysis made from an
+ * earlier revision proves no publication, so every binding is a new dev snapshot, never a historical version.
+ * Only the original the site may show is exported: none when it withholds the original, the title alone when it
+ * shows the summary and not the source's body. Unknown and Chinese-language articles bind the Chinese version only.
  */
 export async function pairWith(samples: readonly DevSample[], ids: readonly string[], kind: Pairs["kind"]): Promise<{ pairs: Pairs; checks: PairCheck[] }> {
   assertLocalDatabase(process.env.DATABASE_URL ?? "");
   const allowed = new Map(samples.map((s) => [s.report.article_id, s]));
-  const asked = ids.filter((id) => allowed.get(id)?.revision != null);
+  const asked = ids.filter((id) => { const s = allowed.get(id); return s?.revision != null && !s.drift; });
   const rows = asked.length ? await sql.begin("read only", (tx) => tx<{
-    article_id: string; revision: number; visibility: string; title: string; summary: string | null; original_title: string;
-    excerpt: string | null; body_text: string | null; article_revision: number; language: string | null; input_revision: number | null;
+    article_id: string; revision: number; visibility: string; title: string; summary: string | null; body_mode: string; suppress_original: boolean;
+    original_title: string; source_id: string; excerpt: string | null; body_text: string | null; article_revision: number; language: string | null;
+    analysis_article: string | null; input_revision: number | null;
   }[]>`
-    SELECT p.article_id, p.revision, p.visibility, p.title, p.summary, a.title AS original_title, a.excerpt, a.body_text,
-           a.revision AS article_revision, a.language, an.input_revision
+    SELECT p.article_id, p.revision, p.visibility, p.title, p.summary, p.body_mode, p.suppress_original, a.title AS original_title, a.source_id,
+           a.excerpt, a.body_text, a.revision AS article_revision, a.language, an.article_id AS analysis_article, an.input_revision
     FROM publications p JOIN articles a ON a.id = p.article_id LEFT JOIN analyses an ON an.id = p.analysis_id
     WHERE p.article_id = ANY(${asked})`) : [];
   const found = new Map(rows.map((r) => [r.article_id, r]));
@@ -142,26 +194,35 @@ export async function pairWith(samples: readonly DevSample[], ids: readonly stri
   for (const id of ids) {
     const sample = allowed.get(id);
     if (!sample) { checks.push({ id, status: "not_allowed" }); continue; }
-    const zh = versionOf(sample.report, "zh");
-    if (sample.revision == null || !zh) { checks.push({ id, status: "no_version" }); continue; }
+    const zh = versionOf(sample.report, "zh")!;
+    if (sample.revision == null) { checks.push({ id, status: "no_version", zh }); continue; }
+    if (sample.drift) { checks.push({ id, status: "text_drift", zh }); continue; }
     const row = found.get(id);
     if (!row) { checks.push({ id, status: "not_found", zh }); continue; }
     const published = { revision: row.revision, visibility: row.visibility };
     const base = { id, zh, published, language: row.language };
-    const original = { title: row.original_title, summary: row.body_text ?? row.excerpt ?? null, revision: row.article_revision };
     const language = declaredLanguage(row.language);
+    const shown = row.body_mode === "full" ? row.body_text ?? row.excerpt ?? null : null;
+    const original = row.original_title.trim() ? { title: row.original_title, summary: shown, revision: row.article_revision } : null;
     const status: PairStatus = row.visibility === "withdrawn" ? "withdrawn"
       : row.visibility !== "public" ? "not_public"
+      : row.source_id !== sample.sourceId ? "source_mismatch"
       : !same(row.title, sample.report.title) || !same(row.summary, sample.report.summary) ? "zh_mismatch"
       : row.revision !== sample.revision ? "version_mismatch"
-      : row.input_revision !== row.article_revision || row.revision !== row.article_revision ? "projection_stale"
+      : row.analysis_article !== row.article_id || row.input_revision !== row.article_revision ? "projection_stale"
+      : row.suppress_original ? "original_suppressed"
       : UNDECLARED.has(language) ? "language_unknown"
       : language === "zh" ? "same_language"
-      : !original.title.trim() ? "no_original"
+      : !original ? "no_original"
+      : original.summary === null ? "title_only"
       : "paired";
-    if (status !== "paired") { checks.push({ ...base, status }); continue; }
-    items.push({ id, original });
-    checks.push({ ...base, status, original: versionOf({ ...sample.report, original }, "original") });
+    if (["withdrawn", "not_public", "source_mismatch"].includes(status)) { checks.push({ ...base, status }); continue; }
+    const provenance: Provenance = "new_snapshot";
+    const bound = { revision: sample.revision, textHash: zh.textHash, provenance };
+    if (["original_suppressed", "language_unknown", "same_language"].includes(status)) items.push({ id, zh: bound });
+    if (status !== "paired" && status !== "title_only") { checks.push({ ...base, status, provenance }); continue; }
+    items.push({ id, zh: bound, original: original! });
+    checks.push({ ...base, status, provenance, original: versionOf({ ...sample.report, original: original! }, "original") });
   }
   return { pairs: { kind, items }, checks };
 }
@@ -260,7 +321,7 @@ export async function runFieldExperiment(reports: readonly LayeredReport[], opts
 async function main() {
   const [command] = process.argv.slice(2);
   const { values } = parseArgs({ args: process.argv.slice(3), options: {
-    set: { type: "string" }, out: { type: "string" }, ids: { type: "string" }, fixture: { type: "boolean" }, pairs: { type: "string" },
+    set: { type: "string" }, out: { type: "string" }, ids: { type: "string" }, fixture: { type: "boolean" }, pairs: { type: "string" }, versions: { type: "string" },
     "max-yuan": { type: "string" }, "price-in": { type: "string" }, "price-out": { type: "string" },
   } });
   const set = values.set as SetName;
@@ -269,8 +330,9 @@ async function main() {
   if (command === "export") {
     const files = [path.join(values.out, "pairs.json"), path.join(values.out, "checks.json")];
     for (const file of files) assertNewPrivatePath(file);
+    const manifest = values.versions ? parseVersionManifest(JSON.parse(readFileSync(outsideRepository(values.versions), "utf8")), set) : undefined;
     const ids = values.ids ? values.ids.split(",").map((s) => s.trim()).filter(Boolean) : sampleReports(set).map((r) => r.article_id);
-    const { pairs, checks } = await exportPairs(set, ids, values.fixture ? "fixture" : "paired");
+    const { pairs, checks } = await exportPairs(set, ids, values.fixture ? "fixture" : "paired", manifest);
     await writePrivate(files[0]!, pairs);
     await writePrivate(files[1]!, checks);
     const counts: Record<string, number> = {};

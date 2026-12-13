@@ -551,33 +551,84 @@ r6 已消费材料仅作开发回归，原文、标注与门槛不变；下列�
 
 `scripts/funding-structured-replay.ts` 把「配对原文 → 实验步骤 → 模型归档 → 评分」接成一条能在本机复现的链。它不改生产提示词、生产步骤和默认开关，不加接口、迁移或定时任务，也不连生产库。它**只能向本机的假服务发请求**，所以不会发出真实的模型调用或付费请求。
 
-**数据现状（缺证）**：开放开发样本（`labels.json` 用到的快照 60 篇和 `holdout-r2.json` 41 篇，共 101 个 id）只存了站点公开出口的中文标题和摘要。样本没有记录中文稿的版本号，没有原文，也没有结构化输出。本机两个 PostgreSQL 实例上的所有数据库都核对过，没有一个含这 101 个 id 中的任何一篇（2026-12-13）。生产审计记录只有公开页面的快照，也不含原文和模型输出。所以目前：
+**数据现状（缺证）**：开放开发样本（`labels.json` 用到的快照 60 篇和 `holdout-r2.json` 41 篇，共 101 个 id）只存了站点公开出口的中文标题和摘要。样本没有记录中文稿的版本号，没有原文，也没有结构化输出。本机两个 PostgreSQL 实例上的所有数据库都核对过，没有一个含这 101 个 id 中的任何一篇（2026-12-13）。生产审计记录只有公开页面的快照，也不含原文和模型输出。两套样本的情况还不一样：
 
-- **真实原文配对**：缺证。要拿到，需要两样东西：
-  - 开发样本记下各自中文稿的版本号（`revision`）；
-  - 一份只含这些 id 的开放开发库副本（`articles`、`analyses`、`publications` 三张表），由使用者授权导出到本机库。
+- `labels` 的快照（`snapshot-2026-12-06.json`）是从本站公开出口取的，id 是本站文章 id，文件记了取样时间 `fetchedAt`（2026-12-06T15:58:49Z）。但站点**不留发布历史**，所以任何副本都证明不了取样时发布的是哪个版本（见下文「历史证据的边界」）。这 60 篇的信源全是中文信源，就算绑定了版本，也大多只能绑定中文层，成不了双语对照。
+- `holdout-r2` 是从外站列表页原样抄的（`h3-…` id，投资界、太空日报、Koocool），不是本站文章，没有取样时间。任何本站数据库都不会有它们的版本，所以这一套的版本**在结构上就缺证**，只能当开发资料用。
+
+所以目前：
+
+- **取样时的历史版本**：缺证，而且在现有数据结构下拿不到（见下文「历史证据的边界」）。
+- **当前版本的新开发快照**：缺证。要拿到，需要一份由使用者授权导出到本机库的 `labels` 开发副本，至少含这些 id 的 `articles`、`analyses`、`publications`。还要一份版本清单，写明这些版本出自哪份副本。这样得到的绑定只说明副本现在发布的是什么，不能用于盲评。
+- **真实原文配对**：缺证。条件同上，而且信源要是外文。现有 `labels` 样本都来自中文信源。
 - **真实模型结果**：缺证。本脚本不能产生真实结果。要做真实实验，先要另开一张票，经使用者批准，设计带真实月度额度的调用路径（见下文「限制」）。
-- 翻译、规则回显和金标都不能当成模型结果。
+- 翻译、规则回显和金标都不能当成模型结果。现有快照、金标、评分口径和 #27 的冻结工具都没有改，也没有给样本补填版本号。
+
+**版本清单**（`export --versions FILE`，放在仓库以外，可选）：
+
+```json
+{ "set": "labels", "basis": "出自哪份可信的本机开发副本、何时导出、谁授权",
+  "items": [{ "id": "<样本 id>", "revision": 2, "zhTextHash": "<样本中文文字的哈希>" }] }
+```
+
+- 清单必须属于 `--set` 指定的那一套，否则整份拒绝（错集）。
+- `basis` 必须写明。
+- 同一个 id 只能出现一次，版本号必须是正整数，否则整份拒绝。
+- `zhTextHash` 是样本自己中文标题和摘要的哈希（`reportVersion` 的 `textHash`）。不带清单导出时，check 文件里每篇的 `zh.textHash` 就是它。哈希对不上的条目记为 `text_drift`，说明清单是按别的文字做的。
+- 不带清单时，每篇仍然是 `no_version`（缺证）。
+
+导出时，每个清单里的版本都拿本机副本**现在的发布**核对一遍：
+
+- 中文层的版本是 `publications.revision`。这是发布自己的序号，每次发布内容变化就加 1，和文章版本无关（`packages/backend/src/publication/publish.ts`）。清单里填的就是这个序号，它必须等于现在的发布序号，中文标题和摘要也必须与样本相同。
+- 原文层的版本是 `articles.revision`。发布所关联的分析必须就是这篇文章的、而且出自文章现在的版本（`analyses.article_id = articles.id`，`analyses.input_revision = articles.revision`），否则中文投影和原文对不上。
+- 例如发布序号是 7、文章版本是 2：中文层绑定 7，原文层绑定 2，两者分别贯穿导出、实验和评分。
+- 所有绑定都标为**新开发快照**（`new_snapshot`）：**没有历史版本证明，不能用于盲评**。
+
+**历史证据的边界**：
+
+- `publications` 每篇文章只有一行，发布变化时原地改写，不留旧序号、旧文字和时间。
+- `analyses` 是只追加的，但一条分析只说明当时分析过文章的哪个版本。它不说明那次分析发布过、被选中过，也不说明发布序号是多少。分析建于取样之前，也证明不了取样时发布的是什么。
+- `article_revisions` 只保存原文的旧版本，不保存中文发布。
+- 所以，只凭分析记录、现在的文字相同或原文旧版本，都不能推定取样时的发布版本，工具也不会这样推定。要证明历史版本，需要另外记录「哪个发布序号、什么文字、何时公开」，现有数据结构里没有这样的记录。
+
+**原文的展示限制**：只导出站点自己允许展示的原文。
+
+- 撤回（`withdrawn`）或不是完全公开（`not_public`）的，什么都不导出。
+- 站点抑制原文（`suppress_original`）的，只绑定中文版本，记为 `original_suppressed`，不导出原文标题和正文。
+- 只展示摘要（`body_mode = 'summary'`，这也是默认值）的，原文只导出标题，不导出正文，记为 `title_only`。
+- 只有 `body_mode = 'full'`、而且没有抑制原文的，才导出原文标题和正文（`paired`）。
 
 **导出配对**（`export`）：
 
-- 只查集合自己的、记录了中文版本号的 id。查询用 `WHERE article_id = ANY(ids)`，在只读事务里执行，不扫全表。
+- 只查集合自己的、绑定了中文版本号的 id。查询用 `WHERE article_id = ANY(ids)`，在只读事务里执行，不扫全表。
 - 每篇的结果写进 check 文件，按下面的顺序判定：
   - `not_allowed`：不是这套开发样本的 id，不查。
-  - `no_version`：样本没有记录中文稿的版本号，无法和发布版本绑定（缺证），不查。现有开发样本全部是这种情况。
+  - `no_version`：样本没有绑定中文版本号（缺证），不查。不带版本清单时，现有开发样本全部是这种情况。
+  - `text_drift`：版本清单的文本哈希与样本文字不符，不查。
   - `not_found`：库里没有。
   - `withdrawn`：已撤回。
   - `not_public`：不是完全公开的（例如只展示摘要）。
-  - `zh_mismatch`：发布的中文标题或摘要与开发样本不一致。
-  - `version_mismatch`：发布的版本不是样本记录的版本。
-  - `projection_stale`：中文投影和原文不是同一版本（`analyses.input_revision` 或 `publications.revision` 不等于 `articles.revision`，或者没有分析）。
-  - `language_unknown`：信源没有声明语言（空、`und`、`unknown` 等）。单列，不算双语。
-  - `same_language`：信源声明的是中文。单列，不算双语。
+  - `source_mismatch`：文章的信源与样本记录的信源不同。
+  - `zh_mismatch`：现在发布的中文标题或摘要与开发样本不一致。
+  - `version_mismatch`：现在的发布序号（`publications.revision`）不是清单给的版本。
+  - `projection_stale`：发布关联的分析不是这篇文章的、不是出自文章现在的版本，或者没有分析。
+  - `original_suppressed`：站点抑制原文。只绑定中文版本，不导出原文。
+  - `language_unknown`：信源没有声明语言（空、`und`、`unknown` 等）。只绑定中文版本，单列，不算双语。
+  - `same_language`：信源声明的是中文。只绑定中文版本，单列，不算双语。
   - `no_original`：没有原文标题。
-  - `paired`：配对成功。
-- 中文层按开发样本的版本和哈希记录，原文层另记自己的版本和哈希，两层可以分别核查。原文取 `articles.title` 和正文（没有正文时取摘录）。
+  - `title_only`：站点只展示摘要，原文只导出标题，带原文版本。
+  - `paired`：中文版本和原文都绑定了。
+- pairs 文件里每篇带上中文版本（版本号、哈希和依据），有外文原文的再带上原文。原文层另记自己的版本和哈希，两层可以分别核查。原文取现在的 `articles.title`，`body_mode = 'full'` 时再取正文（没有正文时取摘录）。
 - 只在 DATABASE_URL 指向本机（127.0.0.1 或 localhost）时运行。
-- 输出位置在查库之前就核对：必须在仓库以外，目录必须存在，文件不能已经存在，已有的导出和归档不会被覆盖。文件权限为 0600。
+- 输出位置在查库之前就核对：必须在仓库以外，目录必须存在，文件不能已经存在。文件用独占方式创建，已有的导出和归档不会被覆盖。文件权限为 0600。版本清单也只能放在仓库以外。
+
+**版本贯穿全程**：`run` 和 `eval-funding-fields.ts` 都读同一份 pairs。
+
+- 绑定的中文版本号成为报道的版本。实验归档里记的就是这个版本，评分也按它核对。
+- 评分时不给 pairs，样本退回版本 1，那些读数都算作版本过期。
+- pairs 里的中文哈希与样本文字不符时，评分直接拒绝。
+- 评分结果里的 `evidence.versions` 分别写出两种依据各有几篇。没有就写「缺证：样本没有可核对的中文版本」。
+- 配对是真的，也不会让实验归档变成实测：归档一律是 `fixture`，评分照样写「fixture：只检验机制」。
 
 **实验步骤**（`run`）：
 
@@ -597,16 +648,26 @@ r6 已消费材料仅作开发回归，原文、标注与门槛不变；下列�
 
 ```bash
 OUT=$(mktemp -d)
+# 不带版本清单：每篇都是 no_version，check 文件里有每篇要绑定的 zh.textHash
 DATABASE_URL=postgres://…@127.0.0.1:…/<名字>_test node scripts/funding-structured-replay.ts export --set labels --out $OUT
+# 带版本清单（仓库以外；出自经授权的本机开发副本），导出到一个新目录
+OUT2=$(mktemp -d)
+DATABASE_URL=… node scripts/funding-structured-replay.ts export --set labels --versions /path/outside/versions.json --out $OUT2
 # 模型和备用模型的服务地址必须指向本机假服务，例如 <该模型的 BASE_URL 变量>=http://127.0.0.1:<端口>/v1
-DATABASE_URL=… node scripts/funding-structured-replay.ts run --set labels --pairs $OUT/pairs.json --out $OUT/archive.json --max-yuan 5 --price-in 0.3 --price-out 0.6
-node scripts/eval-funding-fields.ts --set labels --pairs $OUT/pairs.json --model $OUT/archive.json --price-in 0.3 --price-out 0.6 --monthly-reports 330
+DATABASE_URL=… node scripts/funding-structured-replay.ts run --set labels --pairs $OUT2/pairs.json --out $OUT2/archive.json --max-yuan 5 --price-in 0.3 --price-out 0.6
+node scripts/eval-funding-fields.ts --set labels --pairs $OUT2/pairs.json --model $OUT2/archive.json --price-in 0.3 --price-out 0.6 --monthly-reports 330
 ```
 
-在本机测试库上，导出得到 0 篇配对，60 篇都是 `no_version`。`run` 在模型地址不在本机时拒绝运行；在本机地址、模型调用关闭时，整轮记为 `off`，评分记为缺证。
+在本机测试库上：
 
-这条链只由 `modules/funding/tests/replay.test.ts` 验证过，用的是种入的虚构行、手工给出版本号的样本和本机假服务。验证的内容有：
-- 配对检查；
+- 不带清单导出，得到 0 篇配对，60 篇都是 `no_version`。
+- 带一份格式正确的清单导出，因为库里没有这些 id，结果都是 `not_found`。
+- `run` 在模型地址不在本机时拒绝运行。在本机地址、模型调用关闭时，整轮记为 `off`，评分记为缺证。
+
+这条链只由 `modules/funding/tests/replay.test.ts` 验证过，用的是种入的虚构行、手工给出版本号的样本、虚构的版本清单和本机假服务。验证的内容有：
+
+- 配对检查：版本清单的错集、重复、版本号、依据和文本漂移；发布序号与文章版本分开绑定（例如 7 和 2）；取样前的分析不算历史依据；投影过期或关联到别的文章；原文抑制、只展示摘要、撤回；同语种和信源不符；
+- 版本贯穿导出、实验和评分；
 - 只发往本机；
 - 回执，以及归档里的版本和 usage；
 - 失败；
