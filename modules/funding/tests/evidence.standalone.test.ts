@@ -480,6 +480,9 @@ test("paired original texts come in with their own version and are scored layer 
     // The third reading was made from an earlier revision of the original and is not used.
     assert.deepEqual(result.modelOnly.versions.original, { matched: 3, stale: 1, missing: 0 });
     assert.deepEqual([result.modelOnly.byLayer.original.amount.precision.n, result.modelOnly.byLayer.original.amount.precision.d], [3, 3]);
+    // The original layer is scored on the four paired reports only, each with a labelled amount.
+    assert.deepEqual([result.modelOnly.byLayer.original.reports, result.modelOnly.byLayer.original.amount.recall.d], [4, 4]);
+    assert.deepEqual(result.modelOnly.paired.versions.original, { usable: 3, missing: 0, stale: 1 });
     assert.equal(result.modelOnly.byLayer.zh.amount.precision.d, 0);
     // A pairs file cannot name a report outside the set, nor leave out the text.
     await writeFile(path.join(dir, "bad.json"), JSON.stringify({ kind: "paired", items: [{ id: "nope", original: { title: "x", summary: null, revision: 1 } }] }));
@@ -487,4 +490,55 @@ test("paired original texts come in with their own version and are scored layer 
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("a layer is scored only on the reports that have it, beside the whole sample and a paired comparison", async () => {
+  // The review's reproduction: no pair, then one pair, with an archive that reads nothing.
+  const { evaluate } = await import("../../../scripts/eval-funding-fields.ts");
+  type Result = ReturnType<typeof evaluate>;
+  const only = (r: Result) => r.modelOnly as Exclude<Result["modelOnly"], string>;
+  const [first] = evaluate("labels").rows;
+  const id = first!.id;
+  const one = [{ id, original: { title: "Tushi raises ¥20 million", summary: null, revision: 1 } }];
+  const empty = { kind: "fixture" as const, items: [] };
+  const none = evaluate("labels", empty, undefined, { kind: "fixture", items: [] });
+  assert.equal(none.evidence.bilingual, "缺证：样本没有外文原文层");
+  assert.equal(only(none).byLayer.original.reports, 0);
+  assert.deepEqual(only(none).byLayer.original.amount.recall, { n: 0, d: 0, rate: null });
+  assert.equal(only(none).byLayer.original.evidence, "缺证：没有报道有这一层的原文");
+  assert.equal(only(none).byLayer.zh.reports, 60);
+  // An archive with nothing usable is no measurement, fixture or not; the whole sample still counts every report.
+  assert.equal(none.evidence.model, "缺证：归档里没有与样本版本相符的读数");
+  assert.equal(only(none).reports, 60);
+  const paired = evaluate("labels", empty, undefined, { kind: "fixture", items: one });
+  assert.equal(paired.evidence.bilingual, "fixture：1 篇配对只检验通路，不是真实原文");
+  assert.equal(only(paired).byLayer.original.reports, 1);
+  assert.deepEqual(only(paired).byLayer.original.amount.recall, { n: 0, d: 1, rate: 0 });
+  assert.equal(only(paired).byLayer.original.evidence, null);
+  // The paired reports compared layer by layer on the same reports: what the archive gave, missed or gave stale.
+  assert.deepEqual(only(paired).paired.versions, { zh: { usable: 0, missing: 1, stale: 0 }, original: { usable: 0, missing: 1, stale: 0 } });
+  assert.deepEqual(only(paired).paired.outputs, { zh: 0, original: 0 });
+  assert.equal(only(paired).paired.reports, 1);
+  assert.deepEqual([only(paired).paired.zh.amount.recall.d, only(paired).paired.original.amount.recall.d], [1, 1]);
+
+  // One usable reading of each layer of the paired report.
+  const rule = first!.rule.find((e) => e.field === "amount" && e.status === "read")!;
+  const zhHash = first!.version;
+  const originalHash = reportVersion(report("x", null, { original: one[0]!.original }), "original")!.textHash;
+  const both = evaluate("labels", { kind: "fixture", items: [{ id, versions: { zh: { revision: 1, textHash: zhHash }, original: { revision: 1, textHash: originalHash } },
+    output: { amount: { ...(rule.value as object), quote: rule.quote, layer: "zh" } } }] }, undefined, { kind: "fixture", items: one });
+  assert.equal(both.evidence.model, "fixture：只检验机制，不是任何模型的效果");
+  assert.deepEqual(only(both).paired.versions, { zh: { usable: 1, missing: 0, stale: 0 }, original: { usable: 1, missing: 0, stale: 0 } });
+  assert.deepEqual(only(both).paired.outputs, { zh: 1, original: 0 });
+  assert.deepEqual([only(both).paired.zh.amount.recall.n, only(both).paired.original.amount.recall.n], [1, 0]);
+  // The whole sample counts the 59 reports the archive never read as not read: no gain from what is missing.
+  assert.deepEqual(only(both).amount.recall, { n: 1, d: 50, rate: 0.02 });
+
+  // What cannot stand as input is refused: a pair or an archive item given twice, an archive of an unknown kind.
+  assert.throws(() => evaluate("labels", undefined, undefined, { kind: "fixture", items: [...one, ...one] }), /配对里有重复的报道: /);
+  assert.throws(() => evaluate("labels", { kind: "fixture", items: [{ id, output: {} }, { id, output: {} }] }), /归档里有重复的报道: /);
+  assert.throws(() => evaluate("labels", { kind: "measured", items: [] } as never), /归档的 kind 只能是 archive 或 fixture/);
+  // A real archive with no reading bound to the sample's texts is not a measurement either.
+  assert.equal(evaluate("labels", { kind: "archive", items: [{ id, versions: { zh: { revision: 1, textHash: "0000000000000000" } }, output: {} }] }).evidence.model,
+    "缺证：归档里没有与样本版本相符的读数");
 });

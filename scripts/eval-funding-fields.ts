@@ -11,11 +11,18 @@
 // Archive: { "kind": "archive" | "fixture", "model": "...", "items": [{ "id", "versions": { "zh": { "revision",
 // "textHash" }, "original"?: {...} }, "output": {...see ModelFundingFields}, "usage": { "input": n, "output": n },
 // "ms": n }] }. `versions` holds, for each layer the model was given, the report revision and the text hash
-// (reportVersion) of that layer; a reading of a layer whose version is missing or differs is not used.
+// (reportVersion) of that layer; a reading of a layer whose version is missing or differs is not used. An id given
+// twice or another kind is refused; an archive with no reading bound to the sample's texts is reported as 缺证.
 //
 // Pairs: { "kind": "paired" | "fixture", "items": [{ "id", "original": { "title", "summary", "revision" } }] }: the
-// source-language text of reports in the set, each with its own revision. A model reading of that layer is scored
-// on its own (modelOnly.byLayer). A "fixture" pairing only shows the path works and is reported as such.
+// source-language text of reports in the set, each with its own revision, each id once. A "fixture" pairing only
+// shows the path works and is reported as such.
+//
+// The model is scored three ways. modelOnly itself: every confirmed report, a report the archive did not read or
+// read from a stale text counting as not read. modelOnly.byLayer: each layer only on the reports that have its text
+// (the original layer on the paired ones; none paired is 缺证, not 0%). modelOnly.paired: the paired reports, the
+// same reports layer by layer, with how many each layer's version made usable, missing or stale and how many
+// readings each gave.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -37,6 +44,9 @@ interface ArchiveItem { id: string; versions?: Partial<Record<EvidenceLayer, { r
 const LAYERS: readonly EvidenceLayer[] = ["zh", "original"];
 const NO_MODEL = "缺证：没有真实模型归档";
 const FIXTURE = "fixture：只检验机制，不是任何模型的效果";
+const NOTHING_USABLE = "缺证：归档里没有与样本版本相符的读数";
+const NO_LAYER = "缺证：没有报道有这一层的原文";
+const ARCHIVE_KINDS = ["archive", "fixture"];
 interface Archive { kind: "archive" | "fixture"; model?: string; items: ArchiveItem[] }
 interface Pairs { kind: "paired" | "fixture"; items: Array<{ id: string; original: { title: string; summary: string | null; revision: number } }> }
 
@@ -66,7 +76,10 @@ function sameAmount(got: AmountValue, gold: string): boolean {
 function attachPairs(set: Sample[], pairs: Pairs) {
   if (!["paired", "fixture"].includes(pairs.kind) || !Array.isArray(pairs.items)) throw new Error("配对文件需要 kind 和 items");
   const byId = new Map(set.map((s) => [s.report.article_id, s]));
+  const seen = new Set<string>();
   for (const { id, original } of pairs.items) {
+    if (seen.has(id)) throw new Error("配对里有重复的报道: " + id);
+    seen.add(id);
     const sample = byId.get(id);
     if (!sample) throw new Error("配对的报道不在样本里: " + id);
     if (!original || typeof original.title !== "string" || !original.title.trim() || (original.summary !== null && typeof original.summary !== "string")
@@ -104,6 +117,8 @@ function count(t: Tally, gold: Gold, amount: ReturnType<typeof resolveField>, in
 }
 
 const rate = (n: number, d: number) => ({ n, d, rate: d ? Math.round(n / d * 1000) / 1000 : null });
+type Availability = { usable: number; missing: number; stale: number };
+const availability = () => Object.fromEntries(LAYERS.map((l) => [l, { usable: 0, missing: 0, stale: 0 }])) as Record<EvidenceLayer, Availability>;
 function metrics(t: Tally) {
   return {
     reports: t.reports,
@@ -134,11 +149,27 @@ function boundOutput(output: unknown, bound: ReadonlySet<EvidenceLayer>): unknow
 
 const median = (xs: number[]) => xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]! : null;
 
+/** The archive checked as input: a known kind, items, and each report at most once. */
+function checkArchive(archive: Archive) {
+  if (!ARCHIVE_KINDS.includes(archive.kind)) throw new Error("归档的 kind 只能是 archive 或 fixture");
+  if (!Array.isArray(archive.items)) throw new Error("归档需要 items");
+  const seen = new Set<string>();
+  for (const { id } of archive.items) {
+    if (seen.has(id)) throw new Error("归档里有重复的报道: " + id);
+    seen.add(id);
+  }
+}
+
 export function evaluate(set: SetName, archive?: Archive, price?: { input: number; output: number; monthlyReports: number }, pairs?: Pairs) {
+  if (archive) checkArchive(archive);
   const all = samples(set);
   if (pairs) attachPairs(all, pairs);
   const confirmed = all.filter((s) => s.gold.kind === "confirmed");
   const perLayer = Object.fromEntries(LAYERS.map((l) => [l, tally()])) as Record<EvidenceLayer, Tally>;
+  const pairedLayer = Object.fromEntries(LAYERS.map((l) => [l, tally()])) as Record<EvidenceLayer, Tally>;
+  const pairedVersions = availability();
+  const pairedOutputs = { zh: 0, original: 0 };
+  let usableItems = 0;
   const byId = new Map(archive?.items.map((i) => [i.id, i]));
   const rule = tally(), model = tally(), combined = tally();
   const layers = { zh: 0, original: 0 };
@@ -166,14 +197,26 @@ export function evaluate(set: SetName, archive?: Archive, price?: { input: numbe
           else { versions[layer].matched++; bound.add(layer); }
         }
         fromModel = modelEvidence(boundOutput(item.output, bound), report);
+        if (bound.size) usableItems++;
         for (const e of fromModel) if (e.status === "read") layers[e.version.layer]++;
         if (bound.size && typeof item.ms === "number") modelMs.push(item.ms);
         if (bound.size && item.usage) { tokens.input += item.usage.input ?? 0; tokens.output += item.usage.output ?? 0; tokens.items++; }
       }
       count(model, gold, resolveField("amount", fromModel, report), investorsOf(fromModel));
+      // A layer is scored only on the reports that have its text: an unpaired report is no missed original reading.
       for (const layer of LAYERS) {
+        if (!reportVersion(report, layer)) continue;
         const own = fromModel.filter((e) => e.version.layer === layer);
         count(perLayer[layer], gold, resolveField("amount", own, report), investorsOf(own));
+        if (!report.original) continue;
+        // The paired reports, layer beside layer on the same reports.
+        count(pairedLayer[layer], gold, resolveField("amount", own, report), investorsOf(own));
+        const given = item?.versions?.[layer];
+        const now = reportVersion(report, layer)!;
+        if (!given) pairedVersions[layer].missing++;
+        else if (given.revision !== now.revision || given.textHash !== now.textHash) pairedVersions[layer].stale++;
+        else pairedVersions[layer].usable++;
+        pairedOutputs[layer] += own.filter((e) => e.status === "read").length;
       }
       // Rules first; the model only fills what the rules left empty, and a disagreement empties the field.
       const ruleNames = investorsOf(fromRules);
@@ -196,15 +239,20 @@ export function evaluate(set: SetName, archive?: Archive, price?: { input: numbe
   const bilingual = confirmed.filter((s) => s.report.original).length;
   const bilingualEvidence = !bilingual ? "缺证：样本没有外文原文层"
     : pairs?.kind === "fixture" ? `fixture：${bilingual} 篇配对只检验通路，不是真实原文` : `${bilingual} 篇有外文原文层`;
+  const layerMetrics = (layer: EvidenceLayer) => ({ ...metrics(perLayer[layer]), evidence: perLayer[layer].reports ? null : NO_LAYER });
   return {
     set, confirmed: confirmed.length,
     evidence: {
-      model: !archive ? NO_MODEL : archive.kind === "fixture" ? FIXTURE : "真实模型归档",
+      model: !archive ? NO_MODEL : !usableItems ? NOTHING_USABLE : archive.kind === "fixture" ? FIXTURE : `真实模型归档：${usableItems} 篇可用`,
       bilingual: bilingualEvidence,
     },
     model: archive ? { kind: archive.kind, name: archive.model ?? null, ...(archive.kind === "fixture" ? { note: FIXTURE } : {}) } : null,
     rule: { ...metrics(rule), ms: { total: Math.round(ruleMs.reduce((a, b) => a + b, 0)), median: median(ruleMs) }, tokens: 0, monthlyCost: 0 },
-    modelOnly: archive ? { ...metrics(model), byLayer: { zh: metrics(perLayer.zh), original: metrics(perLayer.original) }, versions, layers, ms: { median: median(modelMs) }, tokens: perItem,
+    modelOnly: archive ? { ...metrics(model), usable: usableItems,
+      byLayer: { zh: layerMetrics("zh"), original: layerMetrics("original") },
+      paired: { reports: bilingual, versions: pairedVersions, outputs: pairedOutputs, zh: metrics(pairedLayer.zh), original: metrics(pairedLayer.original),
+        ...(bilingual ? {} : { evidence: "缺证：样本没有外文原文层" }) },
+      versions, layers, ms: { median: median(modelMs) }, tokens: perItem,
       monthlyCost: monthly === null ? null : { yuan: monthly, estimate: true, budgetShare: Math.round(monthly / MONTHLY_BUDGET * 1000) / 1000,
         formula: "(每条输入token×输入单价 + 每条输出token×输出单价) / 1e6 × 每月融资报道数" } } : NO_MODEL,
     rulesThenModel: archive ? metrics(combined) : NO_MODEL,
@@ -219,7 +267,6 @@ async function main() {
     "price-out": { type: "string" }, "monthly-reports": { type: "string" }, pairs: { type: "string" }, json: { type: "boolean" } } });
   if (!SETS.includes(values.set as SetName)) throw new Error(`--set 只能是 ${SETS.join(" | ")}（独立评估集不在这里跑）`);
   const archive = values.model ? JSON.parse(readFileSync(values.model, "utf8")) as Archive : undefined;
-  if (archive && (!["archive", "fixture"].includes(archive.kind) || !Array.isArray(archive.items))) throw new Error("归档需要 kind 和 items");
   const price = values["price-in"] && values["price-out"] && values["monthly-reports"]
     ? { input: Number(values["price-in"]), output: Number(values["price-out"]), monthlyReports: Number(values["monthly-reports"]) } : undefined;
   const pairs = values.pairs ? JSON.parse(readFileSync(values.pairs, "utf8")) as Pairs : undefined;
