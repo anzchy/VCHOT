@@ -7,8 +7,8 @@
 // give, `suites[].local`); the overall verdict is about the #27 acceptance, and only `机器预检通过` lets the candidate run
 // once on the sets. That needs:
 // - every set the rollout requires (REQUIRED_SUITES), each once, the audit as the pinned historical 122 reports;
-// - the historical exclusion material listed and readable (REQUIRED_HISTORY: the consumed sets and raw candidate pools
-//   of r5–r7), every sealed file with its SHA-256, the candidate as the checked-out HEAD;
+// - the historical exclusion material listed, readable and each its own file with records to compare (REQUIRED_HISTORY:
+//   the consumed sets and raw candidate pools of r5–r7), every sealed file with its SHA-256, the candidate as HEAD;
 // - no independent sample used before: against the other sets, the listed material and the repository's funding
 //   fixtures, by normalised link and headline, and a deal id (`gold.round`, `gold.pair`) in two sets. The same company
 //   and round elsewhere, or an id shared with a listed catalogue, is a match the reviewer signs off with a reason;
@@ -25,6 +25,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { stableJson } from "@aihot/contracts/sync";
 import { addDays, beijingDate, beijingMidnight, isValidDate } from "@aihot/contracts/time";
+import { FUNDING_WINDOWS, fundingKey } from "../modules/funding/windows.ts";
 import { coverageOf, historicalAudit, minimum, readSamples, suiteKinds, type Suite } from "./eval-funding-engine.ts";
 
 /** The sets the #27 acceptance is measured on (docs/funding-rollout.md, 正式切换检查). */
@@ -94,26 +95,31 @@ function catalogue(data: unknown) {
   const links = new Map<string, string | null>();
   const deals = new Map<string, string | null>();
   const ids = new Set<string>();
+  /** The records with something to compare (a link, a headline, a labelled deal), by id or, without one, by object. */
+  const records = new Set<unknown>();
   const walk = (value: unknown, parent: string | null) => {
     if (Array.isArray(value)) return value.forEach((entry) => walk(entry, parent));
     if (!isObject(value)) return;
     const id = typeof value.id === "string" ? value.id : parent;
+    const keys: Array<[Map<string, string | null>, string]> = [];
     const title = headlineKey(value.title);
-    if (title && !titles.has(title)) titles.set(title, id);
+    if (title) keys.push([titles, title]);
     for (const field of ["url", "siteUrl", "link", "originalUrl", "sourceUrl"]) {
       const link = linkKey(value[field]);
-      if (link && !links.has(link)) links.set(link, id);
+      if (link) keys.push([links, link]);
     }
     for (const link of Array.isArray(value.urls) ? value.urls : []) {
       const key = linkKey(link);
-      if (key && !links.has(key)) links.set(key, id);
+      if (key) keys.push([links, key]);
     }
-    for (const deal of dealKeys(value.company, value.label)) if (!deals.has(deal)) deals.set(deal, id);
+    for (const deal of dealKeys(value.company, value.label)) keys.push([deals, deal]);
+    for (const [map, key] of keys) if (!map.has(key)) map.set(key, id);
+    if (keys.length) records.add(id ?? value);
     if (typeof value.id === "string" && (value.title !== undefined || value.url !== undefined || value.gold !== undefined)) ids.add(value.id);
     Object.values(value).forEach((entry) => walk(entry, id));
   };
   walk(data, null);
-  return { titles, links, deals, ids };
+  return { titles, links, deals, ids, records: records.size };
 }
 
 function fileRef(value: unknown, key: string): FileRef {
@@ -157,11 +163,30 @@ export function freezePreflight(manifestPath: string, head: string, now = new Da
   // Exclusion material: what the manifest lists, then every funding fixture of the repository.
   const exclusions: Array<{ set: string; data: ReturnType<typeof catalogue>; listed: boolean }> = [];
   const listedHistory = new Set<string>();
+  const material: Array<{ name: string; round: string | null; kind: string | null; path: string; records: number; links: number; titles: number; deals: number }> = [];
+  const byDigest = new Map<string, string>();
   for (const [index, entry] of ((manifest.exclusions as unknown[]) ?? []).entries()) {
     if (!isObject(entry) || !text(entry.name)) throw new Error(`exclusions[${index}] 需要 name`);
+    const name = text(entry.name);
     const data = read(fileRef(entry, `exclusions[${index}]`), "exclusion");
     if (data === undefined) continue;
-    exclusions.push({ set: text(entry.name), data: catalogue(data), listed: true });
+    const listed = catalogue(data);
+    material.push({ name, round: text(entry.round) || null, kind: text(entry.kind) || null, path: String(entry.path),
+      records: listed.records, links: listed.links.size, titles: listed.titles.size, deals: listed.deals.size });
+    exclusions.push({ set: name, data: listed, listed: true });
+    // Material is what it holds to compare: a file that is empty, or of ids and notes only, excludes nothing.
+    if (!listed.records) {
+      problems.push(`排重材料 ${name} 没有可比记录（有效链接、8 字以上标题或已标注的公司与轮次）：空白或无意义的材料不能当作已提供`);
+      continue;
+    }
+    // One file is one piece of material: listed twice, it stands for one round or kind only.
+    const actual = files.at(-1)!.actual as string;
+    const earlier = byDigest.get(actual);
+    if (earlier) {
+      problems.push(`排重材料 ${earlier} 和 ${name} 是同一份文件：每份必需材料各自提供`);
+      continue;
+    }
+    byDigest.set(actual, name);
     listedHistory.add(`${text(entry.round)}:${text(entry.kind)}`);
   }
   for (const { round, kind } of REQUIRED_HISTORY) {
@@ -296,7 +321,7 @@ export function freezePreflight(manifestPath: string, head: string, now = new Da
     version: 2, mode: "freeze-preflight", round: manifest.round ?? null, candidate, head, operator,
     manifestDigest,
     review: { status: reviewStatus, reviewer: reviewer || null, reviewedAt: r?.reviewedAt ?? null, notes: reviewNotes, signatureVerified: false },
-    files, builtInExclusions, suites, overlaps, pendingMatches, acknowledged, problems, gaps, verdict,
+    files, exclusions: material, builtInExclusions, suites, overlaps, pendingMatches, acknowledged, problems, gaps, verdict,
     humanChecks: [
       "复核人的身份和签名由人核对，工具只登记复核记录",
       "排重目录是否列全（每轮全部已用样本、未入选候选、摘录、原始 URL、转载和同轮关系）由复核人核对",
@@ -307,11 +332,22 @@ export function freezePreflight(manifestPath: string, head: string, now = new Da
 }
 
 /**
+ * Whether a row's window (`daily:<day>`, `weekly:<ISO week>`, `monthly:<month>`, as the funding pages key them) is the
+ * day's own: a row read in another window was not checked on that day.
+ */
+function holdsDay(window: unknown, day: string) {
+  const [kind, key, ...rest] = text(window).split(":");
+  return rest.length === 0 && (FUNDING_WINDOWS as readonly string[]).includes(kind!)
+    && fundingKey(kind as (typeof FUNDING_WINDOWS)[number], day) === key;
+}
+
+/**
  * A 7-day observation record. Counted days are full Beijing days after the candidate's deployment, consecutive, over
  * and checked on the day or the next, none in the future; each on the candidate's commit and image, with that day's own
  * successful rebuild, applied caught up with requested and higher than the day before, and ten checked rows (or every
- * visible row, with the count and reason), each row with its window, evidence and explicit verdicts. A day that cannot
- * belong to the candidate is refused; a day short of evidence does not count.
+ * visible row, with the count and reason, never more than it), each row in the day's own daily, ISO-week or month
+ * window, with its evidence and explicit verdicts. A day that cannot belong to the candidate is refused; a day short of
+ * evidence does not count.
  */
 export function checkObservations(record: unknown, candidate: string, now = new Date()) {
   if (!isObject(record) || !Array.isArray(record.days) || !isObject(record.deployment)) throw new Error("观察记录需要 deployment 和 days");
@@ -362,13 +398,17 @@ export function checkObservations(record: unknown, candidate: string, now = new 
     if (previous && day !== addDays(previous.day, 1)) short(`与前一个记录日 ${previous.day} 不连续`);
     if (!text(d.reviewer)) short("缺复核人");
     const list = (Array.isArray(d.rows) ? d.rows : []) as Json[];
-    const checkedRows = list.filter((row) => text(row.roundKey) && text(row.window) && text(row.evidence)
+    const checkedRows = list.filter((row) => text(row.roundKey) && holdsDay(row.window, day) && text(row.evidence)
       && typeof row.wrongMerge === "boolean" && typeof row.wrongAmount === "boolean");
-    if (checkedRows.length < list.length) short(`${list.length - checkedRows.length} 行缺轮次键、窗口、证据或布尔核查结论，不算已检查`);
+    if (checkedRows.length < list.length) {
+      short(`${list.length - checkedRows.length} 行缺轮次键、证据或布尔核查结论，或窗口不是当天所在的日／周／月窗口，不算已检查`);
+    }
     const gap = isObject(d.gap) ? d.gap : null;
     const visible = gap ? count(gap.visibleRows) : null;
-    const required = gap && visible !== null && text(gap.reason) ? Math.min(DAILY_ROWS, visible) : DAILY_ROWS;
-    if (d.gap !== undefined && (visible === null || !text(gap?.reason))) short("缺口须写明当日可见行数（visibleRows）和原因");
+    const stated = gap !== null && visible !== null && !!text(gap.reason);
+    if (d.gap !== undefined && !stated) short("缺口须写明当日可见行数（visibleRows）和原因");
+    if (stated && list.length > visible!) refuse(`写明当天可见 ${visible} 行，却列了 ${list.length} 行抽查：可见行数与检查行数矛盾`);
+    const required = stated ? Math.min(DAILY_ROWS, visible!) : DAILY_ROWS;
     if (checkedRows.length === 0) short("当天没有已检查的行，不计入七天");
     else if (checkedRows.length < required) short(`只检查了 ${checkedRows.length} 行，需要 ${required} 行`);
     else if (required < DAILY_ROWS) gaps.push({ day, visibleRows: visible, reason: text(gap!.reason) });

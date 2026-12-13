@@ -1,11 +1,12 @@
 // The funding freeze preflight (issue #27, scripts/funding-freeze-preflight.ts). It separates what one set shows (its
 // structure and denominators) from whether the #27 acceptance can be frozen: every set the rollout requires is there
-// once, the historical exclusion material (r5–r7 consumed sets and raw candidate pools) is listed and readable, every
-// sealed file has its digest, no sample was used before by link, headline or deal, deal-level matches a sampler must
-// look at are signed off, and a second person registered a review of the digest in time. It never claims to verify
-// a signature. It also checks that a 7-day observation record is of full Beijing days after the candidate's own
-// deployment, each with its own caught-up rebuild and checked rows. Samples are fictional, except the public
-// 122-report snapshot and its labels, which are the open regression.
+// once, the historical exclusion material (r5–r7 consumed sets and raw candidate pools) is listed, readable and holds
+// records to compare, every sealed file has its digest, no sample was used before by link, headline or deal, deal-level
+// matches a sampler must look at are signed off, and a second person registered a review of the digest in time. It
+// never claims to verify a signature. It also checks that a 7-day observation record is of full Beijing days after the
+// candidate's own deployment, each with its own caught-up rebuild and rows checked in the day's own windows, never more
+// than were visible. Samples are fictional, except the public 122-report snapshot and its labels, which are the open
+// regression.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -13,6 +14,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { isoWeekLabel } from "@aihot/contracts/time";
 import { checkObservations, freezePreflight } from "../scripts/funding-freeze-preflight.ts";
 
 const root = path.join(import.meta.dirname, "..");
@@ -136,6 +138,33 @@ test("listed material must be there: an unreadable catalogue, a changed file or 
   assert.ok(w.run(w.reviewed({ ...again, candidate: "0".repeat(40) })).problems.some((p) => p.includes("候选")));
 });
 
+test("listed material has to hold records to compare: each piece reports its count, and blank or repeated material is refused", (t) => {
+  const w = workspace(t);
+  const counted = w.run(w.reviewed(w.complete()));
+  assert.equal(counted.verdict, "机器预检通过");
+  assert.deepEqual(counted.exclusions.map((e) => [e.name, e.records, e.links, e.titles]),
+    HISTORY.map(({ round, kind }) => [`${round}-${kind}`, 1, 1, 1]));
+  // The reviewer's reproduction: every piece of history listed, sealed and empty.
+  const empty = w.run(w.reviewed(w.complete(sets(), Object.fromEntries(HISTORY.map(({ round, kind }) => [`${round}-${kind}`, []])))));
+  assert.equal(empty.verdict, "拒绝");
+  for (const { round, kind } of HISTORY) assert.ok(empty.problems.some((p) => p.includes(`${round}-${kind}`) && p.includes("可比")), `${round} ${kind}`);
+  // Records without a valid link, a headline long enough or a labelled deal give nothing to compare.
+  for (const items of [[], [{ id: "only-an-id" }], [{ id: "x1", title: "短标题", url: "见归档" }], [{ note: "见内部归档" }]]) {
+    const result = w.run(w.reviewed(w.complete(sets(), { "r6-pool": items })));
+    assert.equal(result.verdict, "拒绝", JSON.stringify(items));
+    assert.equal(result.exclusions.find((e) => e.name === "r6-pool")!.records, 0, JSON.stringify(items));
+  }
+  // A labelled deal alone is something to compare.
+  const deals = w.run(w.reviewed(w.complete(sets(), { "r6-pool": [{ id: "p1", company: "历史某某科技", label: "B" }] })));
+  assert.deepEqual([deals.verdict, deals.exclusions.find((e) => e.name === "r6-pool")!.records], ["机器预检通过", 1]);
+  // One file listed as two pieces of material stands for only one of them.
+  const one = w.complete();
+  const first = one.exclusions[0]!;
+  const shared = w.run(w.reviewed({ ...one, exclusions: one.exclusions.map((e) => (e.name === "r6-consumed" ? { ...e, path: first.path, sha256: first.sha256 } : e)) }));
+  assert.equal(shared.verdict, "拒绝");
+  assert.ok(shared.problems.some((p) => p.includes("r5-consumed") && p.includes("r6-consumed")));
+});
+
 test("a sample already used is refused by link, title or deal id; the same company and round elsewhere waits for a signed check", (t) => {
   const w = workspace(t);
   const snapshot = JSON.parse(readFileSync(path.join(root, "tests/fixtures/funding/snapshot-2026-12-06.json"), "utf8"));
@@ -231,6 +260,11 @@ test("seven full Beijing days after the candidate's deployment, each with its ow
   // A short day with its visible-row count and reason, every visible row checked.
   const short = observe(record(at(2, { rows: range(6).map((i) => row(2, i)), gap: { visibleRows: 6, reason: "当日只有 6 个确认行" } })));
   assert.deepEqual([short.verdict, short.rows, short.gaps], ["通过", 66, [{ day: dayOf(2), visibleRows: 6, reason: "当日只有 6 个确认行" }]]);
+  // Rows may be read on the day's own daily, ISO-week or month window.
+  const windows = record((days) => days.map((d, n) => ({ ...d, rows: range(10).map((i) => row(n, i, {
+    window: i % 3 === 0 ? `weekly:${isoWeekLabel(dayOf(n))}` : i % 3 === 1 ? `monthly:${dayOf(n).slice(0, 7)}` : `daily:${dayOf(n)}`,
+  })) })));
+  assert.equal(observe(windows).verdict, "通过");
 });
 
 test("the reviewer's reproduction: days before the deployment, or days without rows, are never a complete record", () => {
@@ -269,11 +303,25 @@ test("each rule on its own: what is refused, what is only short of evidence, and
     ["a day missing in between", record((d) => [observedDay(-1), ...d.filter((_, i) => i !== 3)], { deployedAt: "2026-12-04T20:00:00+08:00" }), "证据不足"],
     ["nine rows without a gap", record(at(5, { rows: range(9).map((i) => row(5, i)) })), "证据不足"],
     ["a gap that claims fewer rows than were visible", record(at(5, { rows: range(6).map((i) => row(5, i)), gap: { visibleRows: 12, reason: "抽不完" } })), "证据不足"],
+    ["a gap without its reason", record(at(5, { rows: range(6).map((i) => row(5, i)), gap: { visibleRows: 6, reason: " " } })), "证据不足"],
     ["a gap without its count", record(at(5, { rows: range(6).map((i) => row(5, i)), gap: "只有 6 行" })), "证据不足"],
     ["a row without its window", record(at(5, { rows: range(10).map((i) => row(5, i, i === 0 ? { window: "" } : {})) })), "证据不足"],
     ["a row without its evidence", record(at(5, { rows: range(10).map((i) => row(5, i, i === 0 ? { evidence: undefined } : {})) })), "证据不足"],
     ["a row without its verdict", record(at(5, { rows: range(10).map((i) => row(5, i, i === 0 ? { wrongMerge: "no" } : {})) })), "证据不足"],
     ["a day without its reviewer", record(at(5, { reviewer: "" })), "证据不足"],
+    // Each row's window has to parse and hold the day it was checked on.
+    ["another year's daily window", record(at(1, { rows: range(10).map((i) => row(1, i, { window: "daily:2016-01-01" })) })), "证据不足"],
+    ["the next day's daily window", record(at(1, { rows: range(10).map((i) => row(1, i, i === 0 ? { window: `daily:${dayOf(2)}` } : {})) })), "证据不足"],
+    ["a date that does not exist", record(at(1, { rows: range(10).map((i) => row(1, i, i === 0 ? { window: "daily:2026-12-40" } : {})) })), "证据不足"],
+    ["a week the day is not in", record(at(1, { rows: range(10).map((i) => row(1, i, i === 0 ? { window: "weekly:2026-W10" } : {})) })), "证据不足"],
+    ["a month the day is not in", record(at(1, { rows: range(10).map((i) => row(1, i, i === 0 ? { window: "monthly:2026-11" } : {})) })), "证据不足"],
+    ["a window with more after its key", record(at(1, { rows: range(10).map((i) => row(1, i, i === 0 ? { window: `daily:${dayOf(1)}:旧版` } : {})) })), "证据不足"],
+    ["a window of no known kind", record(at(1, { rows: range(10).map((i) => row(1, i, i === 0 ? { window: `yearly:${dayOf(1)}` } : {})) })), "证据不足"],
+    // The visible count and the checked rows have to agree.
+    ["no visible row but one checked", record(at(1, { rows: [row(1, 1)], gap: { visibleRows: 0, reason: "zero" } })), "拒绝"],
+    ["three visible rows but four checked", record(at(1, { rows: range(4).map((i) => row(1, i)), gap: { visibleRows: 3, reason: "只有 3 行" } })), "拒绝"],
+    ["four visible rows but three checked", record(at(1, { rows: range(3).map((i) => row(1, i)), gap: { visibleRows: 4, reason: "只有 4 行" } })), "证据不足"],
+    ["a gap of ten visible rows", record(at(1, { rows: range(6).map((i) => row(1, i)), gap: { visibleRows: 10, reason: "只抽 6 行" } })), "证据不足"],
     ["a wrong merge found", record(at(4, { rows: range(10).map((i) => row(4, i, i === 0 ? { wrongMerge: true } : {})) })), "有错误"],
     ["a wrong amount found", record(at(4, { rows: range(10).map((i) => row(4, i, i === 0 ? { wrongAmount: true } : {})) })), "有错误"],
   ];
