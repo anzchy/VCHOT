@@ -77,8 +77,8 @@ export async function readFundingInput(tx: Tx, at: Date, { pendingOnly = false, 
 /** The unrevoked operator corrections (issue #72), oldest first. */
 export async function readFundingCorrections(tx: Tx): Promise<FundingCorrection[]> {
   return tx<FundingCorrection[]>`
-    SELECT id::int, kind, article_id AS "articleId", revision, subject, target_article_id AS "targetArticleId",
-           target_revision AS "targetRevision", target_subject AS "targetSubject", value
+    SELECT id::int, kind, article_id AS "articleId", revision, text_hash AS "textHash", subject, target_article_id AS "targetArticleId",
+           target_revision AS "targetRevision", target_text_hash AS "targetTextHash", target_subject AS "targetSubject", value
     FROM funding_corrections WHERE revoked_at IS NULL ORDER BY id`;
 }
 
@@ -164,7 +164,7 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
         VALUES (${requested}, ${kind}, ${key}, ${was}, ${is})`;
     }
     await tx`DELETE FROM funding_rumours`;
-    for (const { day, main, members, confirmationArticleId } of mergeFundingRumours(input, rounds.map(({ round }) => round))) {
+    for (const { day, main, members, confirmationArticleId } of mergeFundingRumours(input, rounds.filter(({ status }) => status !== "excluded").map(({ round }) => round))) {
       await tx`INSERT INTO funding_rumours (primary_article_id, disclosed_on, confirmation_article_id)
         VALUES (${main.article_id}, ${day}, ${confirmationArticleId})`;
       for (const member of members) {

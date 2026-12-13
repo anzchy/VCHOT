@@ -238,7 +238,7 @@ REST 搜索和 Agent、MCP 搜索原先不一致（`/api/v1/items?q=…` 默认�
 | 融资回源与索引 | Partial | 代码 | HTML、`.data` 与 API 每次回源，ETag 随守卫后的内容变化；sitemap 仅列有数据窗口、不写 lastmod。限制：生产缓存清理未执行。 |
 
 | 融资日期可信度与旧闻待核（#69） | Partial | 代码 | `modules/funding/backend/dates.ts`、`modules/funding/backend/date-reviews.ts`、`modules/funding/web/pending.tsx`；每行带发现时间、来源发布时间、原文日期和首次可信披露日。明确的历史冲突（原文更早的宣布日期、运营者证据、改版后失效的结论、一年以上的同轮跨稿疑似）显示在“日期待核”折叠区、不计入笔数；运营者用 `npm run date-review -w @aihot/funding` 附证据判旧闻、更正日期或确认；重建记录日、周、月前后笔数。限制：未部署；一年界线未经样本校准。运营者也可在后台“融资纠错”页给结论（#72）。 |
-| 融资运营者纠错、审计与撤销（#72） | Partial | 代码 | `modules/funding/backend/corrections.ts`、`modules/funding/backend/correction-records.ts`、`modules/funding/web/corrections.tsx`；管理员在 `/admin/funding/corrections` 查找行，以某篇报道为依据更正公司、日期、轮次、金额、投资方，合并、拆分或排除统计，提交前预览受影响的报道和日、周、月笔数；更正绑定报道版本、附理由和证据、写审计、可撤销，并发提交返回 409；手动和定时重建都重新应用，报道改版则该行待核，撤回则更正不起作用。限制：未部署；生产疑点只在隔离库演练。 |
+| 融资运营者纠错、审计与撤销（#72） | Partial | 代码 | `modules/funding/backend/corrections.ts`、`modules/funding/backend/correction-records.ts`、`modules/funding/web/corrections.tsx`；管理员在 `/admin/funding/corrections` 查找行，以某篇报道为依据更正公司、日期、轮次、金额、投资方，合并、拆分或排除统计，提交前预览受影响的报道和日、周、月笔数；更正绑定报道版本、附理由和证据、写审计、可撤销；提交的内容或预览显示的行和笔数有变（含并发提交）返回 409 且不写入；手动和定时重建都重新应用，报道改版则该行待核，撤回则更正不起作用；疑似同笔提示和传闻确认按更正后的值重算；每篇成员报道显示按当前文本读出的字段证据和缺失原因（#71）。限制：未部署；生产疑点只在隔离库演练。 |
 | 融资受资主体识别与疑似同笔提示（#70） | Partial | 代码 | `modules/funding/backend/merge.ts`、`modules/funding/backend/identity.ts`；摘要第一句以同一轮次、金额报道同一笔交易时其主语作为别名证据并行，“X将A轮融资扩大至”不把“将”读进公司名；每行在 `funding_rounds.identity` 记录名字、别名来源和成员并入理由；不同主体的同轮同额只记疑似同笔提示、照常计数，`npm run identity-candidates -w @aihot/funding` 列出提示。限制：未部署；没有阅读界面；产品被写成受资方而报道里没有任何同一性证据时只能提示，处置靠 #72。 |
 
 旧文章式报告前端已由候选删除；旧 JSON、RSS、MCP、Markdown 仅保留历史兼容，成刊任务继续关闭。文章的历史收录链接落到历史 JSON，和融资披露窗口分开。

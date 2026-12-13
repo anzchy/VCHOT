@@ -16,6 +16,10 @@ import { buildApp } from "../../../apps/api/src/app.ts";
 import funding from "../server.ts";
 import { registerFundingCorrections } from "../api/corrections.ts";
 import { rebuildFundingRounds } from "../backend/rounds.ts";
+import { correctFundingRounds, type FundingCorrection } from "../backend/corrections.ts";
+import { readFundingIdentityCandidates } from "../backend/identity.ts";
+import { reportVersion } from "../backend/evidence.ts";
+import type { FundingReport } from "../backend/merge.ts";
 import type { FundingCorrectionPreview, FundingCorrectionProposal, FundingCorrectionsPage, FundingWindow } from "../contract.ts";
 
 installModules([funding]);
@@ -323,4 +327,146 @@ test("only a signed-in admin sees corrections, and only with the session's CSRF 
   } finally {
     config.devAdmin = dev;
   }
+});
+
+// ---------------------------------------------------------------- review round 1 (#72 r2)
+
+const report = (id: string, title: string, minute: number, summary = ""): FundingReport => ({
+  article_id: id, title, summary, tags: [], revision: 1, published_at: new Date(1780000000000 + minute * 60_000),
+  discovered_at: new Date(1780000000000), composite: false, date_only: false,
+});
+const fix = (id: number, articleId: string, subject: string, kind: FundingCorrection["kind"], value: FundingCorrection["value"], input: FundingReport[]): FundingCorrection => ({
+  id, kind, articleId, revision: 1, subject, textHash: reportVersion(input.find((r) => r.article_id === articleId)!, "zh")!.textHash,
+  targetArticleId: null, targetRevision: null, targetSubject: null, targetTextHash: null, value,
+});
+const hints = (rounds: ReturnType<typeof correctFundingRounds>["rounds"]) =>
+  rounds.flatMap((r) => r.identity.candidates.map((c) => [r.company, c.basis, c.other.company]));
+
+test("same-deal hints are read from the corrected rows: a corrected amount, company, round or exclusion leaves no stale hint", () => {
+  const input = [
+    report("0", "星澜科技完成3亿元A轮融资", 0), report("1", "天翼科技完成3亿元A轮融资", 1),
+    // An untouched pair keeps its hint.
+    report("2", "雾川科技完成2亿元B轮融资", 2), report("3", "霜岭科技完成2亿元B轮融资", 3),
+  ];
+  assert.deepEqual(hints(correctFundingRounds(input, []).rounds), [["天翼科技", "same_amount", "星澜科技"], ["霜岭科技", "same_amount", "雾川科技"]]);
+  const amount = correctFundingRounds(input, [fix(1, "0", "星澜科技", "amount", { amount: "5亿元", tier: "exact" }, input)]);
+  assert.deepEqual(amount.rounds.map((r) => [r.company, r.fields.amount?.text]).slice(0, 2), [["星澜科技", "5亿元"], ["天翼科技", "3亿元"]]);
+  assert.deepEqual(hints(amount.rounds), [["霜岭科技", "same_amount", "雾川科技"]]);
+  // A corrected amount equal to the other's is the same amount again, read the way the rules read amounts.
+  assert.deepEqual(hints(correctFundingRounds(input, [fix(1, "0", "星澜科技", "amount", { amount: "3亿元", tier: "exact" }, input)]).rounds),
+    [["天翼科技", "same_amount", "星澜科技"], ["霜岭科技", "same_amount", "雾川科技"]]);
+  assert.deepEqual(hints(correctFundingRounds(input, [fix(1, "1", "天翼科技", "round", { round: "B轮" }, input)]).rounds), [["霜岭科技", "same_amount", "雾川科技"]]);
+  assert.deepEqual(hints(correctFundingRounds(input, [fix(1, "1", "天翼科技", "exclude", {}, input)]).rounds), [["霜岭科技", "same_amount", "雾川科技"]]);
+  assert.deepEqual(hints(correctFundingRounds(input, [fix(1, "0", "星澜科技", "exclude", {}, input)]).rounds), [["霜岭科技", "same_amount", "雾川科技"]]);
+  // A corrected company is compared by its corrected name: the hint names it, not the parser's wrong one.
+  const named = correctFundingRounds(input, [fix(1, "0", "星澜科技", "company", { company: "天翼科技（深圳）" }, input)]);
+  assert.deepEqual(hints(named.rounds), [["天翼科技", "same_amount", "天翼科技（深圳）"], ["霜岭科技", "same_amount", "雾川科技"]]);
+});
+
+test("a preview's token covers the proposal, its reason and evidence, every before and after and the counts shown: anything else is refused with no write", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const id = await report("砺川科技完成3亿元A轮融资", "2026-12-05T02:00:00Z");
+  await rebuildFundingRounds();
+  const proposal = { articleId: id, kind: "amount", amount: "5亿元", tier: "exact", reason: "公告金额", evidence: EVIDENCE } as const;
+  const shown = await preview(proposal);
+  const writes = async () => (await sql`SELECT (SELECT count(*)::int FROM funding_corrections) AS c, (SELECT count(*)::int FROM audit_log WHERE action LIKE 'funding.%') AS a`)[0];
+  const before = await writes();
+  for (const other of [
+    { ...proposal, amount: "8亿元" }, { ...proposal, tier: "approximate" }, { ...proposal, reason: "另一个理由" },
+    { ...proposal, evidence: { url: "https://example.com/other" } }, { articleId: id, kind: "exclude", reason: "公告金额", evidence: EVIDENCE },
+  ] as FundingCorrectionProposal[]) {
+    const refused = await call("POST", "/api/admin/funding/corrections", { proposal: other, token: shown.token });
+    assert.equal(refused.statusCode, 409, JSON.stringify(other));
+  }
+  // Another round counted in the same day changes the counts the preview showed, unchanged or not.
+  const exclusion = { articleId: id, kind: "exclude", reason: "不是融资", evidence: EVIDENCE } as const;
+  const excluding = await preview(exclusion);
+  assert.deepEqual(excluding.windows.find((w) => w.kind === "daily"), { kind: "daily", key: "2026-12-05", before: 1, after: 0 });
+  await report("砺岩科技完成数千万元天使轮融资", "2026-12-05T03:00:00Z");
+  await rebuildFundingRounds();
+  assert.equal((await call("POST", "/api/admin/funding/corrections", { proposal, token: shown.token })).statusCode, 409);
+  assert.equal((await call("POST", "/api/admin/funding/corrections", { proposal: exclusion, token: excluding.token })).statusCode, 409);
+  assert.deepEqual(await writes(), before, "nothing written");
+  // Two operators submitting the same preview: one is recorded, the other refused.
+  const fresh = await preview(proposal);
+  const [first, second] = await Promise.all([0, 1].map(() => call("POST", "/api/admin/funding/corrections", { proposal, token: fresh.token })));
+  assert.deepEqual([first!.statusCode, second!.statusCode].sort(), [200, 409]);
+  assert.equal((await writes())!.c, before!.c + 1);
+
+  // Revocation keeps what was revoked, by whom and why.
+  const [{ id: correction }] = await sql<{ id: number }[]>`SELECT id::int FROM funding_corrections ORDER BY id DESC LIMIT 1`;
+  assert.equal((await revoke(correction!, "金额来源有误")).statusCode, 200);
+  const [entry] = await sql`SELECT actor, reason, before, after FROM audit_log WHERE action = 'funding.correction-revoke' ORDER BY id DESC LIMIT 1`;
+  assert.equal(entry!.actor, `dev:${OPERATOR}`);
+  assert.equal(entry!.reason, "金额来源有误");
+  assert.deepEqual([entry!.before.id, entry!.before.kind, entry!.before.value, entry!.before.reason, entry!.before.evidence, entry!.before.actor, entry!.before.revokedAt],
+    [correction, "amount", { amount: "5亿元", tier: "exact" }, "公告金额", EVIDENCE, `dev:${OPERATOR}`, null]);
+  assert.deepEqual([entry!.after.revokedBy, entry!.after.revokeReason, typeof entry!.after.revokedAt], [`dev:${OPERATOR}`, "金额来源有误", "string"]);
+});
+
+test("rows, hints and rumour links read through the API, the identity command and the windows follow the corrected issuer, and come back on revocation", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const other = await reporter(t, "第三来源");
+  const star = await report("星岚科技完成3亿元A轮融资", "2026-12-04T02:00:00Z");
+  await other("天岚科技完成3亿元A轮融资", "2026-12-04T03:00:00Z");
+  const fogA = await report("雾湾科技完成2亿元B轮融资", "2026-12-04T04:00:00Z");
+  const fogB = await other("霜湾科技完成2亿元B轮融资", "2026-12-04T05:00:00Z");
+  // A rumour the 星岚 row confirms.
+  const rumour = await report("据悉，星岚科技正洽谈A轮融资", "2026-12-03T02:00:00Z");
+  await rebuildFundingRounds();
+  const pairs = async () => (await readFundingIdentityCandidates(NOW)).filter((c) => [star, fogA, fogB].includes(c.other.articleId) || [star, fogA, fogB].includes(c.articleId))
+    .map((c) => [c.company, c.basis, c.other.company]).sort();
+  assert.deepEqual(await pairs(), [["天岚科技", "same_amount", "星岚科技"], ["霜湾科技", "same_amount", "雾湾科技"]]);
+  const rumourOf = async () => (await read("daily?key=2026-12-03")).rumours.find((r) => r.id === rumour)!.confirmation?.id ?? null;
+  assert.equal(await rumourOf(), star);
+
+  const amount = await correct({ articleId: star, kind: "amount", amount: "5亿元", tier: "exact", reason: "公告为5亿元", evidence: EVIDENCE });
+  assert.deepEqual(await pairs(), [["霜湾科技", "same_amount", "雾湾科技"]], "the corrected pair is no longer hinted; the other pair still is");
+  assert.ok(!(await page("星岚")).rows.some((r) => r.candidates.length), "the page shows no stale hint");
+  // The issuer was another company: the rumour about 星岚 is no longer confirmed by this row.
+  const company = await correct({ articleId: star, kind: "company", company: "岚星智能", reason: "工商主体为岚星智能", evidence: EVIDENCE });
+  assert.equal(await rumourOf(), null);
+  assert.equal(rowOf(await read("daily?key=2026-12-04"), star)!.company, "岚星智能");
+  for (const c of [company, amount]) assert.equal((await revoke(c.id!)).statusCode, 200);
+  await rebuildFundingRounds(undefined, { pendingOnly: true });
+  assert.equal(await rumourOf(), star);
+  assert.deepEqual(await pairs(), [["天岚科技", "same_amount", "星岚科技"], ["霜湾科技", "same_amount", "雾湾科技"]]);
+  // An excluded row confirms no rumour and has no hint either way.
+  const excluded = await correct({ articleId: star, kind: "exclude", reason: "不是融资", evidence: EVIDENCE });
+  assert.equal(await rumourOf(), null);
+  assert.deepEqual(await pairs(), [["霜湾科技", "same_amount", "雾湾科技"]]);
+  assert.equal((await revoke(excluded.id!)).statusCode, 200);
+  await rebuildFundingRounds(undefined, { pendingOnly: true });
+  // A row an operator merged is still its issuer's row: it confirms the rumour and leaves no hint between its halves.
+  const tian = (await page("天岚")).rows[0]!.primaryArticleId;
+  const merged = await correct({ articleId: star, kind: "merge", targetArticleId: tian, reason: "同一笔交易", evidence: EVIDENCE });
+  assert.equal(await rumourOf(), star);
+  assert.deepEqual(await pairs(), [["霜湾科技", "same_amount", "雾湾科技"]]);
+  assert.equal((await revoke(merged.id!)).statusCode, 200);
+});
+
+test("each member shows its fields' evidence and missing reasons from its current version; a revised report never shows its old evidence", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const id = await report("砾溪科技完成2亿元B轮融资，青梧资本领投", "2026-12-02T02:00:00Z", "砾溪科技完成2亿元B轮融资，由青梧资本领投。");
+  await rebuildFundingRounds();
+  const fields = async () => (await page("砾溪")).rows[0]!.members.find((m) => m.articleId === id)!.evidence
+    .map((e) => [e.field, e.status, e.quote?.text ?? null, e.reason, e.version.revision]);
+  assert.deepEqual(await fields(), [
+    ["round", "read", "砾溪科技完成2亿元B轮融资", null, 1],
+    ["amount", "read", "砾溪科技完成2亿元B轮融资", null, 1],
+    ["investor", "read", "由青梧资本领投", null, 1],
+  ]);
+  const correction = await correct({ articleId: id, kind: "investors", investors: ["青梧资本", "澜岸基金"], reason: "公告列出两家", evidence: { quote: "由青梧资本领投" } });
+  await overrideFields(id, { fields: { title: "砾溪科技完成B轮融资", summary: "砾溪科技完成B轮融资，金额未披露。" }, version: 0, reason: "原文更正" }, "test");
+  // Read before the next rebuild: the evidence is of the report as it is now, never the old quote.
+  const now = await fields();
+  assert.ok(now.every(([, , , , revision]) => revision === 2));
+  assert.ok(!now.some(([, , quote]) => typeof quote === "string" && quote.includes("2亿元")));
+  assert.deepEqual(now.find(([field]) => field === "amount"), ["amount", "undisclosed", "金额未披露", "未披露", 2]);
+  // The correction's own quote belongs to the old version: it is not shown as current evidence.
+  const listed = (await page()).corrections.find((c) => c.id === correction.id)!;
+  assert.deepEqual([listed.evidence, listed.version.revision, listed.versionCurrent], [{}, 1, false]);
 });

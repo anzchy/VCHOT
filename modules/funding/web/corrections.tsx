@@ -7,7 +7,7 @@ import { adminPageGet, GRAY_HEADERS } from "@aihot/web/lib/admin.server";
 import { Link } from "@aihot/web/lib/link";
 import { Badge, Button, Card, Field, Input, ReasonDialog, Select, Textarea } from "@aihot/web/features/admin/ui";
 import { bj } from "@aihot/web/features/admin/format";
-import type { FundingCorrectionKind, FundingCorrectionPreview, FundingCorrectionProposal, FundingCorrectionRow, FundingCorrectionsPage, FundingDateConflict } from "../contract.ts";
+import type { FundingCorrectionKind, FundingCorrectionPreview, FundingCorrectionProposal, FundingCorrectionRow, FundingCorrectionsPage, FundingDateConflict, FundingFieldEvidence } from "../contract.ts";
 
 export async function loader({ request }: { request: Request }) {
   const q = new URL(request.url).searchParams.get("q") ?? "";
@@ -41,6 +41,27 @@ function conflictText(c: FundingDateConflict) {
     case "review_stale": return "报道已改，日期结论待重核";
     case "correction_stale": return `报道已改，${KIND_NAME[c.kind]}更正待重核`;
   }
+}
+
+const FIELD_NAME: Record<FundingFieldEvidence["field"], string> = { round: "轮次", amount: "金额", investor: "投资方" };
+
+/** What the rules read from the report as it is now (#71): each field with its words, or why it is empty. */
+function FieldEvidenceList({ evidence }: { evidence: FundingFieldEvidence[] }) {
+  if (!evidence.length) return <div className="text-ui-caption-lg text-ink-4">字段证据：规则未从这篇报道读出融资字段</div>;
+  return (
+    <ul className="space-y-0.5 text-ui-caption-lg text-ink-3">
+      {evidence.map((e, i) => {
+        const value = !e.value ? null : "text" in e.value ? e.value.text : e.value.name ?? "未具名机构";
+        return (
+          <li key={`${e.field}-${i}`} className="break-words">
+            <span className="text-ink-2">{FIELD_NAME[e.field]}：</span>
+            {e.status === "read" ? value : <span className="text-amber-ink">{e.reason}</span>}
+            {e.quote && <span className="text-ink-4"> · {e.quote.source === "title" ? "标题" : "摘要"}“{e.quote.text}”</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 async function post<T>(csrf: string, path: string, body: unknown): Promise<{ ok: true; value: T } | { ok: false; status: number; message: string }> {
@@ -237,6 +258,7 @@ export default function FundingCorrections() {
                       <div className="text-ui-caption-lg text-ink-4">
                         {m.publisher} · {bj(m.publishedAt, true)} · 版本 {m.revision} · <Link to={`/admin/content/${m.articleId}`} className="underline">文章修正</Link>
                       </div>
+                      <FieldEvidenceList evidence={m.evidence} />
                     </div>
                     <Button size="sm" className="self-start" onClick={() => setEditing({ articleId: m.articleId, title: m.title, kind: "company" })}>以此报道更正…</Button>
                   </li>
@@ -257,10 +279,10 @@ export default function FundingCorrections() {
                     <Badge tone={STATE[c.state][1]}>{STATE[c.state][0]}</Badge>
                     <span className="text-ink-4">{c.actor} · {bj(c.createdAt, true)}</span>
                   </div>
-                  <div>报道：<Link to={`/items/${c.articleId}`} className="underline">{c.title ?? c.articleId}</Link>（版本 {c.revision}）{c.targetArticleId && <> ＋ <Link to={`/items/${c.targetArticleId}`} className="underline">另一行</Link></>}</div>
+                  <div>报道：<Link to={`/items/${c.articleId}`} className="underline">{c.title ?? c.articleId}</Link>（版本 {c.version.revision}{c.versionCurrent ? "" : "，报道已修改"}）{c.targetArticleId && <> ＋ <Link to={`/items/${c.targetArticleId}`} className="underline">另一行</Link></>}</div>
                   {Object.keys(c.value).length > 0 && <div>更正为：{JSON.stringify(c.value)}</div>}
                   <div>理由：{c.reason}</div>
-                  <div className="break-all">证据：{c.evidence.url && <a href={c.evidence.url} target="_blank" rel="noopener noreferrer nofollow" className="underline">{c.evidence.url}</a>}{c.evidence.quote && ` “${c.evidence.quote}”`}</div>
+                  <div className="break-all">证据：{c.evidence.url && <a href={c.evidence.url} target="_blank" rel="noopener noreferrer nofollow" className="underline">{c.evidence.url}</a>}{c.evidence.quote && ` “${c.evidence.quote}”`}{!c.versionCurrent && <span className="text-ink-4">（报道已修改，原引文不再显示）</span>}</div>
                   {c.revokedAt && <div className="text-ink-4">{c.revokedBy} 于 {bj(c.revokedAt, true)} 撤销：{c.revokeReason}</div>}
                 </div>
                 {!c.revokedAt && <Button size="sm" tone="danger" className="self-start" onClick={() => setRevoking({ path: `/api/admin/funding/corrections/${c.id}/revoke`, label: `#${c.id} ${KIND_NAME[c.kind]}` })}>撤销</Button>}

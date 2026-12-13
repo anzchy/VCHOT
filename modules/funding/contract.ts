@@ -145,6 +145,17 @@ export interface FundingCorrectionPreview {
   windows: Array<{ kind: FundingWindowKind; key: string; before: number; after: number }>;
 }
 
+/** A field reading with its evidence (#71, backend/evidence.ts `FieldEvidence`), as the admin shows it. */
+export interface FundingFieldEvidence {
+  field: "amount" | "round" | "investor";
+  status: "read" | "undisclosed" | "unread" | "conflict" | "insufficient";
+  value: { text: string } | { name: string | null; role: string } | null;
+  version: { articleId: string; revision: number; layer: "zh" | "original"; textHash: string };
+  method: "rule" | "model";
+  quote: { source: "title" | "summary"; text: string; start: number; end: number } | null;
+  reason: string | null;
+}
+
 export interface FundingCorrectionsPage {
   csrf: string;
   q: string;
@@ -162,12 +173,19 @@ export interface FundingCorrectionsPage {
     conflicts: FundingDateConflict[];
     candidates: Array<{ basis: string; other: { articleId: string; company: string; on: string } }>;
     corrections: Array<{ id: number; kind: FundingCorrectionKind; state: "applied" | "stale" }>;
-    members: Array<{ articleId: string; revision: number; title: string; summary: string | null; publisher: string; publishedAt: string }>;
+    members: Array<{
+      articleId: string; revision: number; title: string; summary: string | null; publisher: string; publishedAt: string;
+      /** The rules' reading of each field of the report as it is now (#71), with its words or why it is empty. */
+      evidence: FundingFieldEvidence[];
+    }>;
   }>;
   corrections: Array<{
     id: number; kind: FundingCorrectionKind; articleId: string; title: string | null; revision: number;
     targetArticleId: string | null; value: Record<string, unknown>; before: Record<string, unknown>;
+    /** The evidence as given; a quote of the report is left out once the report is no longer that version. */
     reason: string; evidence: { url?: string; quote?: string }; actor: string; createdAt: string;
+    /** The report version (#71) the correction was given on, and whether the report is still that version. */
+    version: { articleId: string; revision: number; layer: "zh"; textHash: string }; versionCurrent: boolean;
     revokedAt: string | null; revokedBy: string | null; revokeReason: string | null;
     /** `applied`/`stale` as the last rebuild recorded it; `waiting` until a rebuild reads it; `inactive`: its report is out of the table. */
     state: "applied" | "stale" | "waiting" | "inactive" | "revoked";

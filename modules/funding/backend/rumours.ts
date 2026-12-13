@@ -18,7 +18,8 @@ const CONFIRMATION_DAYS = 60;
 function confirmedAnchors(rounds: readonly ConfirmedRound[]) {
   const anchors = new Map<string, ReturnType<typeof companyAnchor>>();
   for (const round of rounds) {
-    if (round.companyKey !== round.main.article_id) continue;
+    // A row an operator regrouped (#72) is keyed by its group; it is still a row of its own issuer.
+    if (round.companyKey !== round.main.article_id && !round.companyKey.startsWith("operator:")) continue;
     // Every name the round's members give its issuer (issue #70), not only the main report's.
     const candidate = { names: new Set(round.identity.names), legal: round.identity.legal };
     // An ambiguous round also has its own key, but already matches existing anchors.

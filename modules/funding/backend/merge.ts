@@ -1303,7 +1303,7 @@ const amountOf = (fields: FundingFields) => fields.amount && { text: fields.amou
  * and either overlapping names with no conflicting amounts, or the same specific (not 数千万) amount. Two complete
  * legal names that differ are two issuers and give no hint.
  */
-function sameDealCandidates(round: Round, earlier: readonly Round[]): SameDealCandidate[] {
+export function sameDealCandidates(round: Round, earlier: readonly Round[]): SameDealCandidate[] {
   if (round.mergeKey === "未标注") return [];
   const mine = round.fields.amount;
   return earlier.flatMap((other): SameDealCandidate[] => {
