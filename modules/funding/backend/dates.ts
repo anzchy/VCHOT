@@ -3,7 +3,7 @@
 // reports and the operators' verdicts (date-reviews.ts).
 import { addDays, beijingDate, beijingMidnight } from "@aihot/contracts/time";
 import type { FundingDateConflict, FundingDatePrecision, FundingDates } from "../contract.ts";
-import { readLabel, type FundingReport } from "./merge.ts";
+import { companyAnchor, readLabel, type FundingReport } from "./merge.ts";
 
 export type FundingDateVerdict = "pending" | "historical" | "corrected" | "current";
 
@@ -50,7 +50,7 @@ const ANNOUNCED = /^(?:宣布|官宣|披露|公布)/;
 // Only adverbs may stand between the date and the verb: anything else (启动的项目, 推出首款产品) is what the date dates.
 const DATE_TO_VERB = /^\s*(?:[日号])?\s*(?:已经|已|正式|成功|顺利|对外|再次)*\s*$/;
 // A clause that is nothing but the time of the next one: 「2016年3月，某公司完成C轮融资」.
-const TIME_CLAUSE = /^\s*(?:[在于]\s*)?$/;
+const TIME_ONLY = new RegExp(String.raw`^\s*(?:[在于]\s*)?${DATE.source}\s*[日号]?\s*$`);
 // Founding, earlier rounds and look-backs date something else.
 const OTHER_TIME = /成立|创立|创办|此前|先前|早前|之前|上一轮|前一轮|曾|累计|迄今|至今|截至|以来|营收|收入|早在|回顾/;
 
@@ -69,38 +69,81 @@ function calendarDate(match: RegExpExecArray): string | null {
 
 type Stated = { on: string; precision: FundingDatePrecision; kind: "disclosed" | "completed" };
 
+// What may stand between a clause's subject and its date: 「海山科技已于」「于」.
+const SUBJECT_TAIL = /(?:已经|已|曾经|于|在|正式|成功|顺利|对外|再次|近日|日前|\s)+$/;
+// A subject that names no one: it refers back to whoever the sentence is about.
+const BACK_REFERENCE = /^(?:该公司|公司|其|该企业)?$/;
+// The same deal referred back to and dated as disclosed: 「该轮于2023年5月1日首次披露」.
+const DEAL_REFERENCE = /^\s*(?:该|本|此|这)(?:轮|笔|次)(?:融资|交易)?\s*(?:已经|已|于|在)*\s*$/;
+const DATE_TO_DISCLOSURE = /^\s*(?:[日号])?\s*(?:首次|首度|正式|对外|才)*\s*(?:披露|公布|宣布|官宣)/;
+
 /**
- * The financing date a report's own words give for this round (原文可证), or null. Only a date that dates this
- * round's financing counts: it stands in the clause that completes or announces a financing with this round's label
- * (or with none when the round has none), right before the verb with nothing but adverbs between, or alone as the
- * clause before it. A date of a project, a product, the industry, the founding or an earlier round is not read, and
- * a date that is not on the calendar makes the statement unreadable rather than coarser. `disclosed` dates an
- * announcement (宣布, 官宣, 披露, 公布); `completed` dates the deal, which may well precede its first disclosure.
+ * The financing date a report's own words give for this round of this company (原文可证), or null. Only a date that
+ * dates this company's financing counts:
+ * - in the clause that completes or announces a financing with this round's label (or none when the round has none),
+ *   right before the verb with nothing but adverbs between, or alone as the clause before it;
+ * - whose subject is this company by the merge's own name comparison, or names no one while the sentence is plainly
+ *   about this company (its nearest preceding clause starts with the company's name);
+ * - or in a later clause of the same sentence that refers back to such a deal and dates its disclosure
+ *   (「该轮于2023年5月1日首次披露」).
+ * Another company's round, a project, a product, the industry, the founding or an earlier round gives no date, nor
+ * does a subject that cannot be tied to the company. A date that is not on the calendar makes the statement
+ * unreadable rather than coarser. `disclosed` dates an announcement (宣布, 官宣, 披露, 公布) and outranks
+ * `completed`, which dates the deal and may well precede its first disclosure.
  */
-export function statedFinancingDate(title: string, summary: string, roundKey: string): Stated | null {
+export function statedFinancingDate(title: string, summary: string, roundKey: string, company: string): Stated | null {
+  const names = companyAnchor(company, summary).names;
+  const keyOf = (text: string) => text.toLowerCase().replace(/\s+/g, "");
+  const isCompany = (subject: string) => [...companyAnchor(subject, "").names].some((name) => names.has(name));
+  const opensWithCompany = (clause: string) => [...names].some((name) => keyOf(clause).startsWith(name));
+  const found: Stated[] = [];
   for (const sentence of `${title}。${summary}`.normalize("NFKC").split(SENTENCE)) {
     const clauses = sentence.split(CLAUSE);
+    // Whether a clause of this sentence already reported this company's deal, which 「该轮」 may then refer to.
+    let ownDeal = false;
+    const owned = (subject: string, i: number) => {
+      const bare = subject.replace(SUBJECT_TAIL, "").trim();
+      if (!BACK_REFERENCE.test(bare)) return isCompany(bare);
+      const previous = clauses.slice(0, i).reverse().find((clause) => !TIME_ONLY.test(clause));
+      return previous !== undefined && opensWithCompany(previous);
+    };
     for (const [i, clause] of clauses.entries()) {
       const verb = FINANCING.exec(clause);
-      if (!verb || OTHER_TIME.test(clause) || readLabel(clause, "").key !== roundKey) continue;
+      if (!verb) {
+        const date = [...clause.matchAll(DATE)][0];
+        if (ownDeal && date && DEAL_REFERENCE.test(clause.slice(0, date.index))
+          && DATE_TO_DISCLOSURE.test(clause.slice(date.index + date[0].length))) {
+          const on = calendarDate(date);
+          if (!on) return null;
+          found.push({ on, precision: precisionOf(on), kind: "disclosed" });
+        }
+        continue;
+      }
+      if (OTHER_TIME.test(clause) || readLabel(clause, "").key !== roundKey) continue;
       const kind = ANNOUNCED.test(verb[0]) ? "disclosed" : "completed";
       const before = clause.slice(0, verb.index);
       const inClause = [...before.matchAll(DATE)].at(-1);
       let match: RegExpExecArray | undefined;
-      if (inClause && DATE_TO_VERB.test(before.slice(inClause.index + inClause[0].length))) match = inClause;
-      else if (!inClause && i > 0) {
+      let subject = before;
+      if (inClause && DATE_TO_VERB.test(before.slice(inClause.index + inClause[0].length))) {
+        match = inClause;
+        subject = before.slice(0, inClause.index);
+      } else if (!inClause && i > 0) {
         const lead = clauses[i - 1]!;
         const time = [...lead.matchAll(DATE)];
-        if (time.length === 1 && TIME_CLAUSE.test(lead.slice(0, time[0]!.index)) && /^\s*[日号]?\s*$/.test(lead.slice(time[0]!.index + time[0]![0].length))
-          && !OTHER_TIME.test(lead)) match = time[0];
+        if (time.length === 1 && TIME_ONLY.test(lead) && !OTHER_TIME.test(lead)) match = time[0];
         else if (/^\s*(?:此前|先前|早前|之前|曾经|早在|回顾)/.test(lead)) continue;
       }
+      if (!owned(subject, i)) continue;
+      ownDeal = true;
       if (!match) continue;
       const on = calendarDate(match);
-      return on ? { on, precision: precisionOf(on), kind } : null;
+      if (!on) return null;
+      found.push({ on, precision: precisionOf(on), kind });
     }
   }
-  return null;
+  const earliest = (kind: Stated["kind"]) => found.filter((date) => date.kind === kind).sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0))[0];
+  return earliest("disclosed") ?? found.find((date) => date.kind === "completed") ?? null;
 }
 
 /**
@@ -122,7 +165,7 @@ export function effectiveReport(report: ReviewedReport): FundingReport | null {
  * announcement in its own words (a completion date alone is not one), an operator's hold or earlier evidence, or a
  * verdict the report has since been revised away from.
  */
-export function reportConflicts(report: ReviewedReport, roundKey: string): FundingDateConflict[] {
+export function reportConflicts(report: ReviewedReport, roundKey: string, company: string): FundingDateConflict[] {
   const { review } = report;
   if (review && !review.stale && review.verdict !== "pending") return [];
   const sourceDay = beijingDate(report.published_at);
@@ -134,7 +177,7 @@ export function reportConflicts(report: ReviewedReport, roundKey: string): Fundi
       ? { reason: "evidence_earlier", articleId: report.article_id, on, precision: precisionOf(on), url: review.evidence_url }
       : { reason: "operator", articleId: report.article_id });
   }
-  const stated = statedFinancingDate(report.title, report.summary ?? "", roundKey);
+  const stated = statedFinancingDate(report.title, report.summary ?? "", roundKey, company);
   if (stated?.kind === "disclosed" && lastDay(stated.on) < addDays(sourceDay, -SAME_NEWS_DAYS)) {
     conflicts.push({ reason: "stated_earlier", articleId: report.article_id, on: stated.on, precision: stated.precision });
   }
@@ -143,6 +186,7 @@ export function reportConflicts(report: ReviewedReport, roundKey: string): Fundi
 
 interface DatedRound {
   companyKey: string;
+  company: string;
   mergeKey: string;
   day: string;
   main: FundingReport;
@@ -156,7 +200,7 @@ interface DatedRound {
  */
 export function roundDates(round: DatedRound, rounds: readonly DatedRound[], reviewed: ReadonlyMap<string, ReviewedReport>): { status: "current" | "pending"; dates: FundingDates; evidence: FundingReport[] } {
   const source = reviewed.get(round.main.article_id)!;
-  const conflicts = round.members.flatMap((member) => reportConflicts(reviewed.get(member.article_id)!, round.mergeKey));
+  const conflicts = round.members.flatMap((member) => reportConflicts(reviewed.get(member.article_id)!, round.mergeKey, round.company));
   const earlier = round.mergeKey === "未标注" ? undefined
     : rounds.find((other) => other !== round && other.companyKey === round.companyKey && other.mergeKey === round.mergeKey
       && lastDay(other.day) < addDays(round.day, -REPRINT_DAYS));
@@ -167,7 +211,7 @@ export function roundDates(round: DatedRound, rounds: readonly DatedRound[], rev
     evidence.push(earlier.main);
   }
   const stated = round.members
-    .map((member) => ({ member, date: statedFinancingDate(member.title, member.summary ?? "", round.mergeKey) }))
+    .map((member) => ({ member, date: statedFinancingDate(member.title, member.summary ?? "", round.mergeKey, round.company) }))
     .filter(({ date }) => date)
     .sort((a, b) => (a.date!.on < b.date!.on ? -1 : a.date!.on > b.date!.on ? 1 : 0))[0];
   const corrected = mainReview === "corrected" && round.main.date_only && round.main.published_at.getTime() !== source.published_at.getTime();

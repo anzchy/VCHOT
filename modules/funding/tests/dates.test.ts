@@ -59,28 +59,43 @@ const clearAdjustments = () => sql`DELETE FROM funding_window_adjustments`;
 const ids = (rows: Array<{ id: string }>) => rows.map(({ id }) => id);
 
 test("stated financing dates come only from a clause that dates this round's financing", () => {
-  assert.deepEqual(statedFinancingDate("澄岭科技宣布完成1亿美元C轮融资", "澄岭科技于2016年3月7日宣布完成1亿美元C轮融资，由两家人民币基金领投。", "C"),
+  assert.deepEqual(statedFinancingDate("澄岭科技宣布完成1亿美元C轮融资", "澄岭科技于2016年3月7日宣布完成1亿美元C轮融资，由两家人民币基金领投。", "C", "澄岭科技"),
     { on: "2016-03-07", precision: "day", kind: "disclosed" });
-  assert.deepEqual(statedFinancingDate("澄岭科技完成C轮融资", "2016年3月，澄岭科技完成C轮融资。", "C"), { on: "2016-03", precision: "month", kind: "completed" });
-  assert.deepEqual(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技已于2016-03-07完成C轮融资。", "C"), { on: "2016-03-07", precision: "day", kind: "completed" });
-  assert.deepEqual(statedFinancingDate("海山科技完成C轮融资", "海山科技于2024年2月29日完成C轮融资。", "C"), { on: "2024-02-29", precision: "day", kind: "completed" });
+  assert.deepEqual(statedFinancingDate("澄岭科技完成C轮融资", "2016年3月，澄岭科技完成C轮融资。", "C", "澄岭科技"), { on: "2016-03", precision: "month", kind: "completed" });
+  assert.deepEqual(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技已于2016-03-07完成C轮融资。", "C", "澄岭科技"), { on: "2016-03-07", precision: "day", kind: "completed" });
+  assert.deepEqual(statedFinancingDate("海山科技完成C轮融资", "海山科技于2024年2月29日完成C轮融资。", "C", "海山科技"), { on: "2024-02-29", precision: "day", kind: "completed" });
   // Founding years, earlier rounds, look-backs and other rounds are not this round's date.
-  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技成立于2016年，近日完成1亿美元C轮融资。", "C"), null);
-  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技2018年完成A轮融资。", "C"), null);
-  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "此前，澄岭科技曾于2016年完成C轮融资。", "C"), null);
-  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "2016年营收增长三倍，本轮融资用于研发。", "C"), null);
-  assert.equal(statedFinancingDate("澄岭科技完成新一轮融资", "该公司定位为企业级基础云服务商，融资信息于 2026-12-11 披露。", "未标注"), null);
+  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技成立于2016年，近日完成1亿美元C轮融资。", "C", "澄岭科技"), null);
+  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技2018年完成A轮融资。", "C", "澄岭科技"), null);
+  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "此前，澄岭科技曾于2016年完成C轮融资。", "C", "澄岭科技"), null);
+  assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "2016年营收增长三倍，本轮融资用于研发。", "C", "澄岭科技"), null);
+  assert.equal(statedFinancingDate("澄岭科技完成新一轮融资", "该公司定位为企业级基础云服务商，融资信息于 2026-12-11 披露。", "未标注", "澄岭科技"), null);
   // A date of the project the money goes to, or of someone else's product, is not the financing's date.
-  assert.equal(statedFinancingDate("海山科技完成C轮融资，资金用于2016年启动的项目", "", "C"), null);
-  assert.equal(statedFinancingDate("合作方于2014年推出首款产品，海山科技完成C轮融资", "", "C"), null);
-  assert.equal(statedFinancingDate("海山科技完成C轮融资", "海山科技完成C轮融资，用于2016年立项的产线。", "C"), null);
-  assert.equal(statedFinancingDate("海山科技完成C轮融资", "海山科技完成C轮融资，行业自2015年起快速增长。", "C"), null);
-  assert.equal(statedFinancingDate("海山科技完成C轮融资", "海山科技2016年推出的平台完成C轮融资。", "C"), null);
+  assert.equal(statedFinancingDate("海山科技完成C轮融资，资金用于2016年启动的项目", "", "C", "海山科技"), null);
+  assert.equal(statedFinancingDate("合作方于2014年推出首款产品，海山科技完成C轮融资", "", "C", "合作方"), null);
+  assert.equal(statedFinancingDate("海山科技完成C轮融资", "海山科技完成C轮融资，用于2016年立项的产线。", "C", "海山科技"), null);
+  assert.equal(statedFinancingDate("海山科技完成C轮融资", "海山科技完成C轮融资，行业自2015年起快速增长。", "C", "海山科技"), null);
+  assert.equal(statedFinancingDate("海山科技完成C轮融资", "海山科技2016年推出的平台完成C轮融资。", "C", "海山科技"), null);
   // A date that is not on the calendar is no date: it is not read at a coarser precision either.
-  assert.equal(statedFinancingDate("海山科技于2019年2月30日完成C轮融资", "", "C"), null);
-  assert.equal(statedFinancingDate("海山科技于2023-13-40完成C轮融资", "", "C"), null);
-  assert.equal(statedFinancingDate("海山科技于2023年13月完成C轮融资", "", "C"), null);
-  assert.equal(statedFinancingDate("海山科技于2023年2月29日完成C轮融资", "", "C"), null);
+  assert.equal(statedFinancingDate("海山科技于2019年2月30日完成C轮融资", "", "C", "海山科技"), null);
+  assert.equal(statedFinancingDate("海山科技于2023-13-40完成C轮融资", "", "C", "海山科技"), null);
+  assert.equal(statedFinancingDate("海山科技于2023年13月完成C轮融资", "", "C", "海山科技"), null);
+  assert.equal(statedFinancingDate("海山科技于2023年2月29日完成C轮融资", "", "C", "海山科技"), null);
+  // A date belongs to the company the report is about: another company's same round, or an unnamed subject that
+  // cannot be tied to it, gives no date.
+  assert.equal(statedFinancingDate("海山科技完成C轮融资", "海山科技完成C轮融资。竞争对手青川科技于2017年宣布完成C轮融资。", "C", "海山科技"), null);
+  assert.equal(statedFinancingDate("海山科技完成C轮融资", "青川科技于2017年宣布完成C轮融资，海山科技完成C轮融资。", "C", "海山科技"), null);
+  assert.equal(statedFinancingDate("海山科技完成C轮融资", "行业里，该公司于2017年宣布完成C轮融资。", "C", "海山科技"), null);
+  assert.deepEqual(statedFinancingDate("海山科技完成C轮融资", "海山科技成立于2010年，于2017年宣布完成C轮融资。", "C", "海山科技"),
+    { on: "2017", precision: "year", kind: "disclosed" });
+  // An explicit first disclosure of the same deal outranks its completion date.
+  assert.deepEqual(statedFinancingDate("墨云科技完成C轮融资", "墨云科技于2023年完成C轮融资，该轮于2023年5月1日首次披露。", "C", "墨云科技"),
+    { on: "2023-05-01", precision: "day", kind: "disclosed" });
+  assert.deepEqual(statedFinancingDate("新雪科技完成C轮融资", "新雪科技于2023年完成C轮融资，直到今天才首次披露。", "C", "新雪科技"),
+    { on: "2023", precision: "year", kind: "completed" });
+  // 「该轮」 refers to a deal only after this company's deal; after another company's it gives nothing.
+  assert.equal(statedFinancingDate("墨云科技完成C轮融资", "青川科技于2023年完成C轮融资，该轮于2023年5月1日首次披露。", "C", "墨云科技"), null);
+  assert.equal(statedFinancingDate("墨云科技完成C轮融资", "该轮于2023年5月1日首次披露。", "C", "墨云科技"), null);
 });
 
 test("the QingCloud reprint: operator evidence holds it for review, then marks it historical, without retracting the report", async (t) => {
@@ -292,4 +307,32 @@ test("a verdict binds to the report version it was given on: a revised report is
   assert.deepEqual(ids(settled.rows).sort(), [id, other].sort());
   assert.equal(settled.count, 2);
   assert.equal((await sql`SELECT count(*)::int AS n FROM audit_log WHERE subject = ${`content:${id}`} AND action = 'funding.date-review'`)[0]!.n, 2);
+});
+
+test("a date counts only for the company and deal it belongs to, and a stated first disclosure outranks a completion date", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const at = "2026-12-11T04:00:00Z";
+  const haishan = await report("海山科技完成C轮融资", at, "海山科技完成C轮融资。竞争对手青川科技于2017年宣布完成C轮融资。");
+  const moyun = await report("墨云科技完成C轮融资", at, "墨云科技于2023年完成C轮融资，该轮于2023年5月1日首次披露。");
+  const xinxue = await report("新雪科技完成C轮融资", at, "新雪科技于2023年完成C轮融资，直到今天才首次披露。");
+  const shanhe = await report("山河科技完成C轮融资", at, "山河科技于2023年5月1日宣布完成C轮融资。");
+  await rebuildFundingRounds();
+  const membership = (rows: FundingWindow["rows"]) => rows
+    .map(({ id, company, dateStatus, dates: { stated, conflicts, firstCredible } }) => ({ id, company, dateStatus, stated, conflicts, firstCredible: firstCredible.on }))
+    .sort((a, b) => (a.company < b.company ? -1 : 1));
+  for (const path of ["daily?key=2026-12-11", "weekly?key=2026-W50", "monthly?key=2026-12"]) {
+    const window = await read(path);
+    assert.equal(window.count, 2, path);
+    assert.deepEqual(membership(window.rows), [
+      { id: haishan, company: "海山科技", dateStatus: "current", stated: null, conflicts: [], firstCredible: "2026-12-11" },
+      { id: xinxue, company: "新雪科技", dateStatus: "current", stated: { on: "2023", precision: "year", kind: "completed", articleId: xinxue }, conflicts: [], firstCredible: "2026-12-11" },
+    ].sort((a, b) => (a.company < b.company ? -1 : 1)), path);
+    assert.deepEqual(membership(window.pending), [
+      { id: moyun, company: "墨云科技", dateStatus: "pending", stated: { on: "2023-05-01", precision: "day", kind: "disclosed", articleId: moyun },
+        conflicts: [{ reason: "stated_earlier", articleId: moyun, on: "2023-05-01", precision: "day" }], firstCredible: "2026-12-11" },
+      { id: shanhe, company: "山河科技", dateStatus: "pending", stated: { on: "2023-05-01", precision: "day", kind: "disclosed", articleId: shanhe },
+        conflicts: [{ reason: "stated_earlier", articleId: shanhe, on: "2023-05-01", precision: "day" }], firstCredible: "2026-12-11" },
+    ].sort((a, b) => (a.company < b.company ? -1 : 1)), path);
+  }
 });
