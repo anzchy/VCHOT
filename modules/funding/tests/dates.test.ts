@@ -96,6 +96,19 @@ test("stated financing dates come only from a clause that dates this round's fin
   // 「该轮」 refers to a deal only after this company's deal; after another company's it gives nothing.
   assert.equal(statedFinancingDate("墨云科技完成C轮融资", "青川科技于2023年完成C轮融资，该轮于2023年5月1日首次披露。", "C", "墨云科技"), null);
   assert.equal(statedFinancingDate("墨云科技完成C轮融资", "该轮于2023年5月1日首次披露。", "C", "墨云科技"), null);
+  // 「该轮」 refers to the nearest deal: once a clause switches to another company, another round, a look-back or
+  // anything that cannot be tied to this deal, the reference no longer reaches this company's round.
+  const own = (summary: string) => statedFinancingDate("海山科技完成C轮融资", summary, "C", "海山科技");
+  assert.equal(own("海山科技完成C轮融资，竞争对手青川科技于2017年完成C轮融资，该轮于2017年5月1日首次披露。"), null);
+  assert.equal(own("海山科技完成C轮融资，海山科技于2017年完成B轮融资，该轮于2017年5月1日首次披露。"), null);
+  assert.equal(own("海山科技完成C轮融资，此前曾获B轮投资，该轮于2017年5月1日首次披露。"), null);
+  assert.equal(own("海山科技完成C轮融资，青川科技则专注芯片，该轮于2017年5月1日首次披露。"), null);
+  assert.equal(own("海山科技完成C轮融资，海山科技此前估值较低，该轮于2017年5月1日首次披露。"), null);
+  assert.equal(own("海山科技完成C轮融资，海山科技2016年推出首款产品，该轮于2017年5月1日首次披露。"), null);
+  // The same deal referred to directly, or after clauses that only describe this deal, keeps its disclosure date.
+  assert.deepEqual(own("海山科技完成C轮融资，该轮于2017年5月1日首次披露。"), { on: "2017-05-01", precision: "day", kind: "disclosed" });
+  assert.deepEqual(own("海山科技完成C轮融资，本轮由两家人民币基金领投，资金将用于产品研发，该公司表示将扩大产能，该轮于2017年5月1日首次披露。"),
+    { on: "2017-05-01", precision: "day", kind: "disclosed" });
 });
 
 test("the QingCloud reprint: operator evidence holds it for review, then marks it historical, without retracting the report", async (t) => {
@@ -334,5 +347,33 @@ test("a date counts only for the company and deal it belongs to, and a stated fi
       { id: shanhe, company: "山河科技", dateStatus: "pending", stated: { on: "2023-05-01", precision: "day", kind: "disclosed", articleId: shanhe },
         conflicts: [{ reason: "stated_earlier", articleId: shanhe, on: "2023-05-01", precision: "day" }], firstCredible: "2026-12-11" },
     ].sort((a, b) => (a.company < b.company ? -1 : 1)), path);
+  }
+});
+
+test("「该轮」 dates only the nearest deal it can be tied to, not one after another company's or another round's", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const at = "2026-12-11T04:00:00Z";
+  const rival = await report("海山科技完成C轮融资", at, "海山科技完成C轮融资，竞争对手青川科技于2017年完成C轮融资，该轮于2017年5月1日首次披露。");
+  const earlier = await report("云岭科技完成C轮融资", at, "云岭科技完成C轮融资，云岭科技于2017年完成B轮融资，该轮于2017年5月1日首次披露。");
+  const direct = await report("墨云科技完成C轮融资", at, "墨云科技完成C轮融资，该轮于2017年5月1日首次披露。");
+  const described = await report("山河科技完成C轮融资", at, "山河科技完成C轮融资，本轮由两家人民币基金领投，资金将用于产品研发，该轮于2017年5月1日首次披露。");
+  await rebuildFundingRounds();
+  const membership = (rows: FundingWindow["rows"]) => rows
+    .map(({ id, company, dateStatus, dates: { stated, conflicts, firstCredible } }) => ({ id, company, dateStatus, stated, conflicts, firstCredible: firstCredible.on }))
+    .sort((a, b) => (a.company < b.company ? -1 : 1));
+  const held = (id: string, company: string) => ({
+    id, company, dateStatus: "pending", stated: { on: "2017-05-01", precision: "day", kind: "disclosed", articleId: id },
+    conflicts: [{ reason: "stated_earlier", articleId: id, on: "2017-05-01", precision: "day" }], firstCredible: "2026-12-11",
+  });
+  for (const path of ["daily?key=2026-12-11", "weekly?key=2026-W50", "monthly?key=2026-12"]) {
+    const window = await read(path);
+    assert.equal(window.count, 2, path);
+    assert.deepEqual(membership(window.rows), [
+      { id: rival, company: "海山科技", dateStatus: "current", stated: null, conflicts: [], firstCredible: "2026-12-11" },
+      { id: earlier, company: "云岭科技", dateStatus: "current", stated: null, conflicts: [], firstCredible: "2026-12-11" },
+    ].sort((a, b) => (a.company < b.company ? -1 : 1)), path);
+    assert.deepEqual(membership(window.pending), [held(direct, "墨云科技"), held(described, "山河科技")]
+      .sort((a, b) => (a.company < b.company ? -1 : 1)), path);
   }
 });

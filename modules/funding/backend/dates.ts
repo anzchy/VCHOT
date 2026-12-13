@@ -76,6 +76,9 @@ const BACK_REFERENCE = /^(?:该公司|公司|其|该企业)?$/;
 // The same deal referred back to and dated as disclosed: 「该轮于2023年5月1日首次披露」.
 const DEAL_REFERENCE = /^\s*(?:该|本|此|这)(?:轮|笔|次)(?:融资|交易)?\s*(?:已经|已|于|在)*\s*$/;
 const DATE_TO_DISCLOSURE = /^\s*(?:[日号])?\s*(?:首次|首度|正式|对外|才)*\s*(?:披露|公布|宣布|官宣)/;
+// A clause that only goes on about the deal just reported: its terms (本轮由…领投), its money (资金将用于…) or what
+// the company says. 「该轮」 after it still means that deal.
+const DEAL_DETAIL = /^\s*(?:(?:该|本|此|这)(?:轮|笔|次)|(?:所募|募集)?资金|该公司)/;
 
 /**
  * The financing date a report's own words give for this round of this company (原文可证), or null. Only a date that
@@ -85,7 +88,9 @@ const DATE_TO_DISCLOSURE = /^\s*(?:[日号])?\s*(?:首次|首度|正式|对外|�
  * - whose subject is this company by the merge's own name comparison, or names no one while the sentence is plainly
  *   about this company (its nearest preceding clause starts with the company's name);
  * - or in a later clause of the same sentence that refers back to such a deal and dates its disclosure
- *   (「该轮于2023年5月1日首次披露」).
+ *   (「该轮于2023年5月1日首次披露」), when that deal is the nearest one: only clauses that go on about it (its
+ *   terms, its money, the company's words) may stand between; another company, another round, a look-back, a
+ *   date of something else or a clause that cannot be tied to the deal ends the reference.
  * Another company's round, a project, a product, the industry, the founding or an earlier round gives no date, nor
  * does a subject that cannot be tied to the company. A date that is not on the calendar makes the statement
  * unreadable rather than coarser. `disclosed` dates an announcement (宣布, 官宣, 披露, 公布) and outranks
@@ -99,7 +104,7 @@ export function statedFinancingDate(title: string, summary: string, roundKey: st
   const found: Stated[] = [];
   for (const sentence of `${title}。${summary}`.normalize("NFKC").split(SENTENCE)) {
     const clauses = sentence.split(CLAUSE);
-    // Whether a clause of this sentence already reported this company's deal, which 「该轮」 may then refer to.
+    // Whether the nearest deal this sentence speaks of is this company's round, which 「该轮」 may then refer to.
     let ownDeal = false;
     const owned = (subject: string, i: number) => {
       const bare = subject.replace(SUBJECT_TAIL, "").trim();
@@ -111,14 +116,18 @@ export function statedFinancingDate(title: string, summary: string, roundKey: st
       const verb = FINANCING.exec(clause);
       if (!verb) {
         const date = [...clause.matchAll(DATE)][0];
-        if (ownDeal && date && DEAL_REFERENCE.test(clause.slice(0, date.index))
-          && DATE_TO_DISCLOSURE.test(clause.slice(date.index + date[0].length))) {
+        if (date && DEAL_REFERENCE.test(clause.slice(0, date.index)) && DATE_TO_DISCLOSURE.test(clause.slice(date.index + date[0].length))) {
+          if (!ownDeal) continue;
           const on = calendarDate(date);
           if (!on) return null;
           found.push({ on, precision: precisionOf(on), kind: "disclosed" });
+        } else {
+          ownDeal &&= !date && !OTHER_TIME.test(clause) && (DEAL_DETAIL.test(clause) || opensWithCompany(clause));
         }
         continue;
       }
+      // Any other deal is now the nearest one, until this clause proves to be this company's round.
+      ownDeal = false;
       if (OTHER_TIME.test(clause) || readLabel(clause, "").key !== roundKey) continue;
       const kind = ANNOUNCED.test(verb[0]) ? "disclosed" : "completed";
       const before = clause.slice(0, verb.index);
