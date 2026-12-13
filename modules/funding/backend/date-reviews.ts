@@ -38,14 +38,17 @@ function checked(input: FundingDateReviewInput) {
 export async function recordFundingDateReview(input: FundingDateReviewInput, actor: string) {
   const review = checked(input);
   return sql.begin(async (tx) => {
-    const [article] = await tx`SELECT 1 FROM publications WHERE article_id = ${review.articleId} AND category = ${FUNDING}`;
+    // The verdict describes the report as it is now; a later revision of it no longer carries the verdict.
+    const [article] = await tx<{ revision: number }[]>`SELECT revision FROM publications
+      WHERE article_id = ${review.articleId} AND category = ${FUNDING} FOR SHARE`;
     if (!article) throw new Error("只能为融资类文章记录日期核查");
-    const [before] = await tx`SELECT verdict, reason, evidence_url, evidence_on FROM funding_date_reviews WHERE article_id = ${review.articleId} FOR UPDATE`;
-    const { articleId: _, ...after } = review;
-    await tx`INSERT INTO funding_date_reviews (article_id, verdict, reason, evidence_url, evidence_on, actor)
-      VALUES (${review.articleId}, ${after.verdict}, ${after.reason}, ${after.evidence_url}, ${after.evidence_on}, ${actor})
-      ON CONFLICT (article_id) DO UPDATE SET verdict = excluded.verdict, reason = excluded.reason, evidence_url = excluded.evidence_url,
-        evidence_on = excluded.evidence_on, actor = excluded.actor, updated_at = clock_timestamp()`;
+    const [before] = await tx`SELECT revision, verdict, reason, evidence_url, evidence_on FROM funding_date_reviews WHERE article_id = ${review.articleId} FOR UPDATE`;
+    const { articleId: _, ...verdict } = review;
+    const after = { ...verdict, revision: article.revision };
+    await tx`INSERT INTO funding_date_reviews (article_id, revision, verdict, reason, evidence_url, evidence_on, actor)
+      VALUES (${review.articleId}, ${after.revision}, ${after.verdict}, ${after.reason}, ${after.evidence_url}, ${after.evidence_on}, ${actor})
+      ON CONFLICT (article_id) DO UPDATE SET revision = excluded.revision, verdict = excluded.verdict, reason = excluded.reason,
+        evidence_url = excluded.evidence_url, evidence_on = excluded.evidence_on, actor = excluded.actor, updated_at = clock_timestamp()`;
     await audit(actor, "funding.date-review", `content:${review.articleId}`, review.reason, before ?? null, after, { db: tx });
     return requestFundingRebuild(tx, true);
   });

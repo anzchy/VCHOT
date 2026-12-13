@@ -37,14 +37,16 @@ export type FundingDatePrecision = "day" | "month" | "year";
 
 /** Why a round's disclosure date is doubtful (issue #69). `articleId` is the report the doubt is about. */
 export type FundingDateConflict =
-  /** The report's own text dates this round's completion more than a year before its source date. */
+  /** The report's own text dates this round's announcement before its source date (one day's leeway). */
   | { reason: "stated_earlier"; articleId: string; on: string; precision: FundingDatePrecision }
   /** An operator recorded evidence of an earlier disclosure. */
   | { reason: "evidence_earlier"; articleId: string; on: string; precision: FundingDatePrecision; url: string }
-  /** The same company disclosed this labelled round earlier, beyond the merge window. */
+  /** The same company disclosed this labelled round more than a year earlier, with no dated evidence either way. */
   | { reason: "same_round_earlier"; articleId: string; earlierArticleId: string; earlierOn: string }
   /** An operator held it for review without a dated source yet. */
-  | { reason: "operator"; articleId: string };
+  | { reason: "operator"; articleId: string }
+  /** An operator's verdict was given on an earlier version of the report, which has since been revised. */
+  | { reason: "review_stale"; articleId: string; verdict: "pending" | "historical" | "corrected" | "current" };
 
 /** Every date a round rests on, each with its basis and precision. Dates of only a day carry no time. */
 export interface FundingDates {
@@ -53,8 +55,11 @@ export interface FundingDates {
   /** The primary report's source date; `day` when the source gave no time. */
   sourcePublishedAt: string;
   sourcePrecision: "minute" | "day";
-  /** The earliest financing date a member's own text states for this round, as precise as the text. */
-  stated: { on: string; precision: FundingDatePrecision; articleId: string } | null;
+  /**
+   * The earliest financing date a member's own text states for this round, as precise as the text: `disclosed`
+   * dates an announcement, `completed` the deal (which may precede its first disclosure and is only recorded).
+   */
+  stated: { on: string; precision: FundingDatePrecision; kind: "disclosed" | "completed"; articleId: string } | null;
   /** The day the round is counted on: its earliest member's source date, or an operator's day-precise correction. */
   firstCredible: { on: string; precision: "minute" | "day"; basis: "source" | "evidence"; articleId: string };
   conflicts: FundingDateConflict[];

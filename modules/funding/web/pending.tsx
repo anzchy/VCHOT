@@ -11,7 +11,7 @@ export function FundingPending({ rows, requestedDay }: { rows: FundingWindowRow[
   const why = (conflict: FundingDateConflict) => {
     switch (conflict.reason) {
       case "stated_earlier":
-        return <span>{t(`原文称于 ${date(conflict.on)} 完成`, `The report dates it ${date(conflict.on)}`)}</span>;
+        return <span>{t(`原文称已于 ${date(conflict.on)} 宣布`, `The report says it was announced on ${date(conflict.on)}`)}</span>;
       case "evidence_earlier":
         return (
           <a href={conflict.url} target="_blank" rel="noopener noreferrer nofollow" className="text-accent underline">
@@ -26,6 +26,8 @@ export function FundingPending({ rows, requestedDay }: { rows: FundingWindowRow[
         );
       case "operator":
         return <span>{t("人工核查中", "Under review")}</span>;
+      case "review_stale":
+        return <span>{t("报道已修改，需重新核查", "The report changed and needs a new review")}</span>;
     }
   };
   if (rows.length === 0) return null;

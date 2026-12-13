@@ -4,7 +4,7 @@ import { beijingDate } from "@aihot/contracts/time";
 import { sql } from "@aihot/backend/db";
 import { sha256, stableJson } from "@aihot/backend/lib/ids";
 import { siteUrl } from "@aihot/backend/publication/links";
-import { memberIsCurrent } from "./rounds.ts";
+import { memberIsCurrent, roundIsCurrent } from "./rounds.ts";
 import { fundingKey, FUNDING_WINDOWS } from "../windows.ts";
 
 export async function fundingDiscovery(revisions: boolean) {
@@ -14,7 +14,7 @@ export async function fundingDiscovery(revisions: boolean) {
       SELECT r.* FROM funding_rounds r
       WHERE r.disclosed_on <= ${beijingDate(now)}::date AND r.primary_article_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND m.article_id = r.primary_article_id)
-        AND NOT EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})
+        AND ${roundIsCurrent(now)}
     )
     SELECT r.disclosed_on::text AS day,
       jsonb_build_object('round', to_jsonb(r) - 'id', 'members', (

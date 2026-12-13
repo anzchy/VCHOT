@@ -62,7 +62,8 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
       ) AS undated
       FROM state LEFT JOIN LATERAL (
         SELECT p.article_id, p.revision, p.title, p.summary, p.published_at, p.discovered_at, p.tags, p.category,
-               ${dateOnly} AS date_only, ${compositeCondition()} AS composite, fr.verdict, fr.evidence_url, fr.evidence_on
+               ${dateOnly} AS date_only, ${compositeCondition()} AS composite, fr.verdict, fr.evidence_url, fr.evidence_on,
+               fr.revision IS DISTINCT FROM p.revision AS stale
         FROM publications p JOIN sources s ON s.id = p.source_id JOIN articles a ON a.id = p.article_id
         LEFT JOIN funding_date_reviews fr ON fr.article_id = p.article_id
         WHERE ${fundingSourceCondition(at)} AND p.category IS NOT NULL AND (${!pendingOnly} OR state.requested > state.applied)
@@ -82,8 +83,8 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
     for (const article of snapshot) {
       if (article.article_id === null) continue;
       if (article.category === FUNDING) {
-        const { verdict, evidence_url, evidence_on, category: _, ...report } = article;
-        const source: ReviewedReport = { ...report, review: verdict ? { verdict, evidence_url, evidence_on } : null };
+        const { verdict, evidence_url, evidence_on, stale, category: _, ...report } = article;
+        const source: ReviewedReport = { ...report, review: verdict ? { verdict, evidence_url, evidence_on, stale: stale ?? false } : null };
         reviewed.set(report.article_id, source);
         const effective = effectiveReport(source);
         if (effective) input.push(effective);
@@ -103,7 +104,7 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
     await tx`DELETE FROM funding_rounds`;
     for (const r of rounds) {
       const { companyKey, company, mergeKey, roundLabel, filterBucket, day, main, members, fields } = r;
-      const { status, dates } = roundDates(r, rounds, reviewed);
+      const { status, dates, evidence } = roundDates(r, rounds, reviewed);
       if (status === "current") counted.push(day);
       const [round] = await tx<{ id: number }[]>`
         INSERT INTO funding_rounds (disclosed_on, disclosed_at, title, summary, primary_article_id, company_name, company_key, round_key, round_label, filter_bucket, amount, amount_tier, amount_disclosures, investors, supplemented_on, sectors, date_status, dates)
@@ -115,6 +116,10 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
         // The guard compares the source's own precision, not a correction's.
         await tx`INSERT INTO funding_round_articles (round_id, article_id, revision, date_only, composite)
           VALUES (${round!.id}, ${member.article_id}, ${member.revision}, ${reviewed.get(member.article_id)!.date_only}, ${member.composite})`;
+      }
+      for (const cited of evidence) {
+        await tx`INSERT INTO funding_round_evidence (round_id, article_id, revision, date_only, composite)
+          VALUES (${round!.id}, ${cited.article_id}, ${cited.revision}, ${reviewed.get(cited.article_id)!.date_only}, ${cited.composite})`;
       }
     }
     for (const { kind, key, before: was, after: is } of windowAdjustments(before, counted)) {
@@ -156,7 +161,16 @@ function windowAdjustments(before: ReadonlyArray<{ day: string; n: number }>, af
   });
 }
 
-// Both member tables stand in for m here. Missing publications fail the same guard.
+/**
+ * Round r shows only while every member and every report it cites as earlier evidence is as it was at the rebuild:
+ * a withdrawn or revised one hides it until the next rebuild, so its id and date are never served stale.
+ */
+export function roundIsCurrent(now: Date) {
+  return sql`NOT EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})
+    AND NOT EXISTS (SELECT 1 FROM funding_round_evidence m WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})`;
+}
+
+// Both member tables and the evidence table stand in for m here. Missing publications fail the same guard.
 export function memberIsCurrent(now: Date) {
   return sql`EXISTS (
     SELECT 1 FROM publications p JOIN sources s ON s.id = p.source_id JOIN articles a ON a.id = p.article_id
@@ -199,9 +213,7 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
       WHERE r.disclosed_on <= ${requestedDay}::date
         AND r.primary_article_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND m.article_id = r.primary_article_id)
-        AND NOT EXISTS (
-          SELECT 1 FROM funding_round_articles m
-          WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})
+        AND ${roundIsCurrent(now)}
     ), visible_rumours AS MATERIALIZED (
       SELECT r.primary_article_id, r.confirmation_article_id, r.disclosed_on, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
       FROM funding_rumours r

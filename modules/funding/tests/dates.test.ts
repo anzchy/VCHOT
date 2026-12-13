@@ -3,7 +3,7 @@
 import { tag } from "../../../tests/setup.ts";
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
-import { setVisibility } from "@aihot/backend/admin/content";
+import { overrideFields, setVisibility } from "@aihot/backend/admin/content";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { closeDb, sql } from "@aihot/backend/db";
 import { stopBoss } from "@aihot/backend/jobs/queue";
@@ -58,17 +58,29 @@ const adjustments = async () => (await sql<{ kind: string; window_key: string; b
 const clearAdjustments = () => sql`DELETE FROM funding_window_adjustments`;
 const ids = (rows: Array<{ id: string }>) => rows.map(({ id }) => id);
 
-test("stated financing dates come only from a completed financing clause of the same round", () => {
+test("stated financing dates come only from a clause that dates this round's financing", () => {
   assert.deepEqual(statedFinancingDate("澄岭科技宣布完成1亿美元C轮融资", "澄岭科技于2016年3月7日宣布完成1亿美元C轮融资，由两家人民币基金领投。", "C"),
-    { on: "2016-03-07", precision: "day" });
-  assert.deepEqual(statedFinancingDate("澄岭科技完成C轮融资", "2016年3月，澄岭科技完成C轮融资。", "C"), { on: "2016-03", precision: "month" });
-  assert.deepEqual(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技已于2016-03-07完成C轮融资。", "C"), { on: "2016-03-07", precision: "day" });
+    { on: "2016-03-07", precision: "day", kind: "disclosed" });
+  assert.deepEqual(statedFinancingDate("澄岭科技完成C轮融资", "2016年3月，澄岭科技完成C轮融资。", "C"), { on: "2016-03", precision: "month", kind: "completed" });
+  assert.deepEqual(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技已于2016-03-07完成C轮融资。", "C"), { on: "2016-03-07", precision: "day", kind: "completed" });
+  assert.deepEqual(statedFinancingDate("海山科技完成C轮融资", "海山科技于2024年2月29日完成C轮融资。", "C"), { on: "2024-02-29", precision: "day", kind: "completed" });
   // Founding years, earlier rounds, look-backs and other rounds are not this round's date.
   assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技成立于2016年，近日完成1亿美元C轮融资。", "C"), null);
   assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "澄岭科技2018年完成A轮融资。", "C"), null);
   assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "此前，澄岭科技曾于2016年完成C轮融资。", "C"), null);
   assert.equal(statedFinancingDate("澄岭科技完成C轮融资", "2016年营收增长三倍，本轮融资用于研发。", "C"), null);
   assert.equal(statedFinancingDate("澄岭科技完成新一轮融资", "该公司定位为企业级基础云服务商，融资信息于 2026-12-11 披露。", "未标注"), null);
+  // A date of the project the money goes to, or of someone else's product, is not the financing's date.
+  assert.equal(statedFinancingDate("海山科技完成C轮融资，资金用于2016年启动的项目", "", "C"), null);
+  assert.equal(statedFinancingDate("合作方于2014年推出首款产品，海山科技完成C轮融资", "", "C"), null);
+  assert.equal(statedFinancingDate("海山科技完成C轮融资", "海山科技完成C轮融资，用于2016年立项的产线。", "C"), null);
+  assert.equal(statedFinancingDate("海山科技完成C轮融资", "海山科技完成C轮融资，行业自2015年起快速增长。", "C"), null);
+  assert.equal(statedFinancingDate("海山科技完成C轮融资", "海山科技2016年推出的平台完成C轮融资。", "C"), null);
+  // A date that is not on the calendar is no date: it is not read at a coarser precision either.
+  assert.equal(statedFinancingDate("海山科技于2019年2月30日完成C轮融资", "", "C"), null);
+  assert.equal(statedFinancingDate("海山科技于2023-13-40完成C轮融资", "", "C"), null);
+  assert.equal(statedFinancingDate("海山科技于2023年13月完成C轮融资", "", "C"), null);
+  assert.equal(statedFinancingDate("海山科技于2023年2月29日完成C轮融资", "", "C"), null);
 });
 
 test("the QingCloud reprint: operator evidence holds it for review, then marks it historical, without retracting the report", async (t) => {
@@ -138,26 +150,34 @@ test("the QingCloud reprint: operator evidence holds it for review, then marks i
   assert.equal(audit.length, 2);
 });
 
-test("a date the text states far before its source date is held for review; a recent completion date is only recorded", async (t) => {
+test("an explicit earlier announcement is held for review however recent; a completion date, project date or founding year is only recorded or ignored", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const report = await reporter(t);
   const recap = await report("澄岭科技宣布完成1亿美元C轮融资", "2026-12-11T02:00:00Z",
     "澄岭科技于2016年3月7日宣布完成1亿美元C轮融资，由两家人民币基金领投。");
   const late = await report("湖汀科技披露完成B轮融资", "2026-12-11T03:00:00Z", "湖汀科技已于2026年2月完成B轮融资，近日对外披露。");
   const history = await report("溪岸科技完成C轮融资", "2026-12-11T04:00:00Z", "溪岸科技成立于2016年，此前于2018年完成A轮融资。");
+  // An explicit earlier announcement conflicts however recent; an old completion first disclosed now does not.
+  const announced = await report("海山科技宣布完成C轮融资", "2026-12-11T06:00:00Z", "海山科技于2026年10月9日宣布完成C轮融资。");
+  const completedLong = await report("汐屿科技披露C轮融资", "2026-12-11T07:00:00Z", "汐屿科技于2019年完成C轮融资，此前未对外披露。");
+  const project = await report("海岳科技完成C轮融资，资金用于2016年启动的项目", "2026-12-11T08:00:00Z");
   await rebuildFundingRounds();
   const day = await read("daily?key=2026-12-11");
-  assert.deepEqual(ids(day.rows).sort(), [late, history].sort());
-  assert.deepEqual(ids(day.pending), [recap]);
-  assert.deepEqual(day.pending[0]!.dates.stated, { on: "2016-03-07", precision: "day", articleId: recap });
-  assert.deepEqual(day.pending[0]!.dates.conflicts, [{ reason: "stated_earlier", articleId: recap, on: "2016-03-07", precision: "day" }]);
-  assert.deepEqual(day.rows.find((row) => row.id === late)!.dates.stated, { on: "2026-02", precision: "month", articleId: late });
+  assert.deepEqual(ids(day.rows).sort(), [late, history, completedLong, project].sort());
+  assert.deepEqual(ids(day.pending).sort(), [recap, announced].sort());
+  const held = (id: string) => day.pending.find((row) => row.id === id)!;
+  assert.deepEqual(held(recap).dates.stated, { on: "2016-03-07", precision: "day", kind: "disclosed", articleId: recap });
+  assert.deepEqual(held(recap).dates.conflicts, [{ reason: "stated_earlier", articleId: recap, on: "2016-03-07", precision: "day" }]);
+  assert.deepEqual(held(announced).dates.conflicts, [{ reason: "stated_earlier", articleId: announced, on: "2026-10-09", precision: "day" }]);
+  assert.deepEqual(day.rows.find((row) => row.id === late)!.dates.stated, { on: "2026-02", precision: "month", kind: "completed", articleId: late });
+  assert.deepEqual(day.rows.find((row) => row.id === completedLong)!.dates.stated, { on: "2019", precision: "year", kind: "completed", articleId: completedLong });
   assert.equal(day.rows.find((row) => row.id === history)!.dates.stated, null);
+  assert.equal(day.rows.find((row) => row.id === project)!.dates.stated, null);
 
   // An operator who checks the source can count it as a current disclosure.
   await recordFundingDateReview({ articleId: recap, verdict: "current", reason: "原文日期是笔误，已与公司公告核对" }, "test");
   await rebuildFundingRounds();
-  assert.deepEqual(ids((await read("daily?key=2026-12-11")).rows).sort(), [recap, late, history].sort());
+  assert.deepEqual(ids((await read("daily?key=2026-12-11")).rows).sort(), [recap, late, history, completedLong, project].sort());
 });
 
 test("the same company's same labelled round over a year later is a reprint, while the same amount in another round and a real supplement count", async (t) => {
@@ -167,14 +187,18 @@ test("the same company's same labelled round over a year later is a reprint, whi
   const tail = await report("汀澜科技完成1亿美元C轮融资", "2026-03-02T02:00:00Z");
   const reprint = await report("汀澜科技完成1亿美元C轮融资", "2026-12-11T02:00:00Z");
   const another = await report("汀澜科技完成1亿美元D轮融资", "2026-12-11T05:00:00Z");
+  // Day 31 of an ordinary deal: a separate counted row, not a reprint (ADR-0003).
+  const dayOne = await report("溪桥科技完成B轮融资", "2026-11-01T02:00:00Z");
+  const dayThirtyOne = await report("溪桥科技完成B轮融资", "2026-12-02T02:00:00Z");
   const supplemented = await report("屿川科技完成A轮融资", "2026-12-01T02:00:00Z");
   const supplement = await report("屿川科技完成2亿元A轮融资", "2026-12-10T02:00:00Z", "本轮由红杉中国领投。");
   await rebuildFundingRounds();
   await clearAdjustments();
 
   const december = await read("monthly?key=2026-12");
-  assert.deepEqual(ids(december.rows).sort(), [another, supplemented].sort());
-  assert.equal(december.count, 2);
+  assert.deepEqual(ids(december.rows).sort(), [another, supplemented, dayThirtyOne].sort());
+  assert.equal(december.count, 3);
+  assert.deepEqual(ids((await read("monthly?key=2026-11")).rows), [dayOne]);
   assert.deepEqual(ids(december.pending), [reprint]);
   assert.deepEqual(december.pending[0]!.dates.conflicts, [{
     reason: "same_round_earlier", articleId: reprint, earlierArticleId: first, earlierOn: "2025-12-08",
@@ -189,10 +213,18 @@ test("the same company's same labelled round over a year later is a reprint, whi
 
   // Withdrawing the earlier report removes the evidence: the later one counts, and both months are recorded.
   await setVisibility(first, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  // Until the rebuild, the held row is not served with the withdrawn report's id and date as its evidence.
+  const stale = await read("daily?key=2026-12-11");
+  assert.ok(!JSON.stringify(stale).includes(first), "no withdrawn evidence id");
+  assert.deepEqual(ids(stale.rows), [another]);
+  assert.deepEqual(stale.pending, []);
+  assert.equal(stale.count, 1);
   await rebuildFundingRounds();
-  assert.deepEqual(ids((await read("daily?key=2026-12-11")).rows).sort(), [reprint, another].sort());
+  const rebuilt = await read("daily?key=2026-12-11");
+  assert.deepEqual(ids(rebuilt.rows).sort(), [reprint, another].sort());
+  assert.equal(rebuilt.count, 2);
   assert.deepEqual(await adjustments(), [
-    "daily 2025-12-08 1->0", "daily 2026-12-11 1->2", "weekly 2025-W50 1->0", "weekly 2026-W50 1->2", "monthly 2025-12 1->0", "monthly 2026-12 2->3",
+    "daily 2025-12-08 1->0", "daily 2026-12-11 1->2", "weekly 2025-W50 1->0", "weekly 2026-W50 1->2", "monthly 2025-12 1->0", "monthly 2026-12 3->4",
   ]);
   await rebuildFundingRounds();
   assert.equal((await adjustments()).length, 6, "a repeated rebuild records nothing");
@@ -227,4 +259,37 @@ test("a late collection lands on its source date's day, week and month; a day-pr
   assert.deepEqual(await adjustments(), [
     "daily 2026-11-28 0->1", "daily 2026-12-01 1->0", "weekly 2026-W48 0->1", "weekly 2026-W49 2->1", "monthly 2026-11 1->2", "monthly 2026-12 1->0",
   ]);
+});
+
+test("a verdict binds to the report version it was given on: a revised report is held again, with the audit kept", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const id = await report("砚川科技宣布完成C轮融资", "2026-12-11T02:00:00Z");
+  const other = await report("砚湖科技完成A轮融资", "2026-12-11T03:00:00Z");
+  await recordFundingDateReview({
+    articleId: id, verdict: "historical", reason: "2018 年公告", evidenceUrl: "https://example.com/2018", evidenceOn: "2018-05-02",
+  }, "test");
+  await rebuildFundingRounds();
+  const excluded = await read("daily?key=2026-12-11");
+  assert.deepEqual(ids(excluded.rows), [other]);
+  assert.deepEqual(excluded.pending, []);
+
+  // The report is corrected to another round: the old verdict no longer describes it.
+  await overrideFields(id, { fields: { title: "砚川科技宣布完成D轮融资" }, version: 0, reason: "更正轮次" }, "test");
+  await rebuildFundingRounds();
+  const revised = await read("daily?key=2026-12-11");
+  assert.deepEqual(ids(revised.rows), [other]);
+  assert.equal(revised.count, 1);
+  assert.deepEqual(ids(revised.pending), [id]);
+  assert.deepEqual(revised.pending[0]!.dates.conflicts, [{ reason: "review_stale", articleId: id, verdict: "historical" }]);
+  assert.equal((await readFundingCollectionOutcomes("2026-12-11", [id], new Date())).articles[id]!.reason, "date-pending");
+  assert.equal((await sql`SELECT count(*)::int AS n FROM audit_log WHERE subject = ${`content:${id}`} AND action = 'funding.date-review'`)[0]!.n, 1);
+
+  // A verdict on the current version applies again.
+  await recordFundingDateReview({ articleId: id, verdict: "current", reason: "更正后的 D 轮是新披露" }, "test");
+  await rebuildFundingRounds();
+  const settled = await read("daily?key=2026-12-11");
+  assert.deepEqual(ids(settled.rows).sort(), [id, other].sort());
+  assert.equal(settled.count, 2);
+  assert.equal((await sql`SELECT count(*)::int AS n FROM audit_log WHERE subject = ${`content:${id}`} AND action = 'funding.date-review'`)[0]!.n, 2);
 });

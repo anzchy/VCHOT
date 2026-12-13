@@ -141,7 +141,7 @@ docker compose run --rm setup && docker compose up -d
 
 #### 融资日期可信度与旧闻待核（issue #69）
 
-模块迁移 `0270`–`0273` 新增运营者日期结论表 `funding_date_reviews`、窗口调整记录表 `funding_window_adjustments`，并给 `funding_rounds` 加 `date_status`、`dates` 两列（常量默认值，可在线执行），不删数据，没有新的环境变量。迁移后提交一次重建（`npm run rebuild -w @aihot/funding -- --enqueue`）：重建前旧行按来源日期显示；这次重建会把原文写明一年多以前完成、或同公司同轮次一年多前已有一行的融资移入“日期待核”，变化的日、周、月前后笔数写入 `funding_window_adjustments`。
+模块迁移 `0270`–`0274` 新增运营者日期结论表 `funding_date_reviews`（按报道版本记录）、窗口调整记录表 `funding_window_adjustments`、待核行引用证据的守卫表 `funding_round_evidence`，并给 `funding_rounds` 加 `date_status`、`dates` 两列（常量默认值，可在线执行），不删数据，没有新的环境变量。迁移后提交一次重建（`npm run rebuild -w @aihot/funding -- --enqueue`）：重建前旧行按来源日期显示；这次重建会把原文写明更早宣布、或同公司同轮次一年多前已有一行的融资移入“日期待核”，变化的日、周、月前后笔数写入 `funding_window_adjustments`。运营者给出结论后报道又被修改的，结论失效、该行回到待核，需要重新核查。
 
 处置已知冲突（例：12 月 11 日 Koocool 的青云 C 轮），先找到文章 id，再附证据记录：
 

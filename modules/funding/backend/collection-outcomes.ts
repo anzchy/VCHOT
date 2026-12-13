@@ -7,7 +7,7 @@ import {
 } from "@aihot/backend/publication/scope";
 import { publicSourceName } from "@aihot/backend/publication/rules";
 import { fundingReportSubject, type FundingReport } from "./merge.ts";
-import { memberIsCurrent } from "./rounds.ts";
+import { roundIsCurrent } from "./rounds.ts";
 
 export async function readFundingCollectionOutcomes(
   day: string,
@@ -34,7 +34,7 @@ export async function readFundingCollectionOutcomes(
     JOIN publications p ON p.article_id=members.article_id JOIN sources s ON s.id=p.source_id
     WHERE (r.disclosed_on=${day}::date OR EXISTS (SELECT 1 FROM funding_round_articles focus WHERE focus.round_id=r.id AND focus.article_id=ANY(${articleIds}::text[])))
       AND r.disclosed_on <= ${beijingDate(now)}::date
-      AND NOT EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id=r.id AND NOT ${memberIsCurrent(now)})
+      AND ${roundIsCurrent(now)}
     GROUP BY r.id`;
   const reports = articleIds.length
     ? await sql<
@@ -51,7 +51,7 @@ export async function readFundingCollectionOutcomes(
       coalesce(p.published_at,a.published_at,a.discovered_at) AS published_at,a.discovered_at,
       coalesce(p.tags,'{}') AS tags,false AS date_only,${compositeCondition()} AS composite,
       p.category,p.visibility,coalesce(${listedCondition(now)},false) AS listed,s.participation_mode='editorial' AS editorial,
-      (p.published_at IS NULL) AS no_date, fr.verdict AS date_verdict
+      (p.published_at IS NULL) AS no_date, CASE WHEN fr.revision = p.revision THEN fr.verdict END AS date_verdict
     FROM articles a JOIN sources s ON s.id=a.source_id LEFT JOIN publications p ON p.article_id=a.id
     LEFT JOIN funding_date_reviews fr ON fr.article_id=a.id
     WHERE a.id=ANY(${articleIds})`

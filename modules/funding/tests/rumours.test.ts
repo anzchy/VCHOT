@@ -33,6 +33,19 @@ after(async () => {
 });
 
 let nextId = 0;
+const published: string[] = [];
+/**
+ * These parser tests reuse a company's labelled round in windows years apart, so reports left by earlier tests in
+ * this file would hold their rows as reprints (dates.test.ts). Withdraw them so the test reads only its own reports;
+ * holds among its own reports are asserted where they arise.
+ */
+async function ownReportsOnly() {
+  for (const id of published.splice(0)) {
+    const [override] = await sql<{ version: number; visibility: string | null }[]>`SELECT version, visibility FROM editorial_overrides WHERE article_id = ${id}`;
+    if (override?.visibility === "withdrawn") continue;
+    await setVisibility(id, { visibility: "withdrawn", reason: "隔离测试", version: override?.version ?? 0 }, "test");
+  }
+}
 async function publish(title: string, at: string, source = 0, summary = "虚构摘要", publicationTime?: string, tags: string[] = []) {
   const { articleId } = await upsertMaterial({
     sourceId: `funding-rumours-${source}`, url: `https://example.com/funding-rumours/${nextId++}`,
@@ -42,6 +55,7 @@ async function publish(title: string, at: string, source = 0, summary = "虚构�
   await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, reason_zh, score, selected, tags)
             VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, ${summary}, '理由', 60, false, ${tags})`;
   await publishArticle(articleId);
+  published.push(articleId);
   return articleId;
 }
 
@@ -49,13 +63,10 @@ function get(path: string, etag?: string) {
   return app.inject({ url: `/api/funding/${path}`, headers: { cookie, ...(etag ? { "if-none-match": etag } : {}) } });
 }
 
-// These parser fixtures reuse a company's labelled round across years, which holds the later rows as reprints
-// (dates.test.ts covers that); here they are read with the counted rows.
 async function window(path: string) {
   const response = await get(path);
   assert.equal(response.statusCode, 200, response.body);
-  const answer = response.json<FundingWindow>();
-  return { ...answer, rows: [...answer.rows, ...answer.pending] };
+  return response.json<FundingWindow>();
 }
 
 test("a rumour-only window is populated and groups same-day reports by folded publisher", async () => {
@@ -279,16 +290,17 @@ test("拟 defaults to a hedge and keeps the proposing company across audit wordi
 });
 
 test("拟 in company names survives time modifiers and unfamiliar name endings", async () => {
+  await ownReportsOnly();
   // Separate disclosure windows so the 华拟智能 A-round reports each become their own primary report.
   const cases = [
-    ["2023-01-10", "华拟智能近日完成A轮融资", "华拟智能"],
-    ["2023-02-20", "华拟智能已于近日完成A轮融资", "华拟智能"],
+    ["2023-01-10", "华拟智能近日完成A轮融资", "华拟智能", "2022-01-01"],
+    ["2023-02-20", "华拟智能已于近日完成A轮融资", "华拟智能", "2022-01-01"],
     ["2023-04-01", "华拟智能于近日获数千万元融资", "华拟智能"],
-    ["2023-05-12", "华拟智能今日宣布完成A轮融资", "华拟智能"],
+    ["2023-05-12", "华拟智能今日宣布完成A轮融资", "华拟智能", "2022-01-01"],
     ["2023-06-22", "华拟医疗完成A轮融资", "华拟医疗"],
     ["2023-08-02", "华拟智能科技完成A轮融资", "华拟智能科技"],
     ["2023-09-12", "拟合数据完成A轮融资", "拟合数据"],
-    ["2023-10-23", "拟境科技获得B轮融资", "拟境科技"],
+    ["2023-10-23", "拟境科技获得B轮融资", "拟境科技", "2022-03-24"],
     ["2023-11-15", "华拟获数千万元融资", "华拟"],
     ["2023-11-16", "华拟完成A轮融资", "华拟"],
     ["2023-12-27", "华拟于近日完成A轮融资", "华拟"],
@@ -309,13 +321,20 @@ test("拟 in company names survives time modifiers and unfamiliar name endings",
     ["2022-09-20", "比拟科技完成A轮融资", "比拟科技"],
     ["2022-10-26", "摹拟智能完成A轮融资", "摹拟智能"],
     ["2022-12-01", "华拟智能科技完成B轮融资", "华拟智能科技"],
-  ] as const;
-  const expected = [];
+  ] as const satisfies ReadonlyArray<readonly [string, string, string, string?]>;
+  // The same company's same round over a year after its first report is held as a reprint (dates.test.ts): its name
+  // is still read in full, and it is asserted apart from the counted rows.
+  const ids = new Map<string, string>();
   for (const [day, title, company] of cases) {
     const summary = company.startsWith("拟") ? "虚构摘要" : `${company}（总部位于苏州）是一家科技企业。`;
-    const id = await publish(title, day + "T01:00:00Z", 0, summary);
-    expected.push({ day, rows: [{ id, title, company }], rumours: [] });
+    ids.set(day, await publish(title, day + "T01:00:00Z", 0, summary));
   }
+  const expected = cases.map(([day, title, company, reprintOf]: readonly [string, string, string, string?]) => {
+    const id = ids.get(day)!;
+    return reprintOf
+      ? { day, rows: [], held: [{ id, title, company, conflicts: [{ reason: "same_round_earlier", articleId: id, earlierArticleId: ids.get(reprintOf)!, earlierOn: reprintOf }] }], rumours: [] }
+      : { day, rows: [{ id, title, company }], held: [], rumours: [] };
+  });
   await rebuildFundingRounds();
 
   const actual = [];
@@ -323,6 +342,7 @@ test("拟 in company names survives time modifiers and unfamiliar name endings",
     const answer = await window(`daily?key=${day}`);
     actual.push({
       day, rows: answer.rows.map(({ id, title, company }) => ({ id, title, company })),
+      held: answer.pending.map(({ id, title, company, dates }) => ({ id, title, company, conflicts: dates.conflicts })),
       rumours: answer.rumours.map(({ title }) => title),
     });
   }
@@ -355,6 +375,7 @@ test("leading 拟 cannot turn an announcement or a long subject into a confirmed
 });
 
 test("a clause-opening 拟 needs positive company-name evidence", async () => {
+  await ownReportsOnly();
   const day = "2024-06-10";
   const at = day + "T01:00:00Z";
   const planned = [
@@ -492,6 +513,7 @@ test("investor probes resolve quoted leads and merge hyphenated stages under the
 });
 
 test("a headline editorial prefix leaves attributed completed funding unchanged", async () => {
+  await ownReportsOnly();
   const day = "2024-12-16";
   const plain = await publish("据传华拟智能完成A轮融资", day + "T01:00:00Z", 0, "华拟智能成立于2019年。");
   await publish("独家 据传华拟智能完成A轮融资", day + "T02:00:00Z", 2, "华拟智能成立于2019年。");
@@ -676,6 +698,7 @@ test("directed investment preserves bounded trade names and rejects anonymous ta
 });
 
 test("directed investment reads transaction modifiers outside investor and recipient names", async () => {
+  await ownReportsOnly();
   const day = "2024-12-29";
   const at = day + "T01:00:00Z";
   // Audit rewrite of the reported financing, followed by constructed transaction-boundary controls.
@@ -1107,6 +1130,7 @@ test("coordinated round status follows funding actions and leaves planned procee
 
 
 test("coordinated financing respects stated company relationships before inferring names", async () => {
+  await ownReportsOnly();
   const day = "2019-04-09";
   const next = "2019-04-10";
   const at = next + "T01:00:00Z";
@@ -1175,6 +1199,7 @@ test("coordinated rounds keep preparations and incomplete financing out of confi
 
 
 test("coordinated financing keeps explicit completed deals before later company backgrounds", async () => {
+  await ownReportsOnly();
   const day = "2019-06-08";
   const next = "2019-06-09";
   const at = next + "T01:00:00Z";
@@ -1645,6 +1670,7 @@ test("r019 stays a rumour unless the title explicitly confirms the round", async
 });
 
 test("failed funding stays out of both previews without hiding a named independent deal", async () => {
+  await ownReportsOnly();
   const day = "2025-12-18";
   const at = day + "T01:00:00Z";
   for (const title of [

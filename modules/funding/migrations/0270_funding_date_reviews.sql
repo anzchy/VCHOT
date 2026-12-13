@@ -1,7 +1,9 @@
--- An operator's verdict on one report's financing date (issue #69), with the evidence it rests on. Kept across
--- rebuilds: the derived table reads it, never writes it.
+-- An operator's verdict on one report's financing date (issue #69), with the evidence it rests on, bound to the
+-- publication revision it was given on: a revised report no longer carries it. Kept across rebuilds: the derived
+-- table reads it, never writes it.
 CREATE TABLE IF NOT EXISTS funding_date_reviews (
   article_id text PRIMARY KEY,
+  revision integer NOT NULL,
   verdict text NOT NULL CHECK (verdict IN ('pending', 'historical', 'corrected', 'current')),
   reason text NOT NULL,
   evidence_url text,
