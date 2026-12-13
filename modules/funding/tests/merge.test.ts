@@ -2,7 +2,7 @@ import "../../../tests/setup.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
-import { setVisibility } from "@aihot/backend/admin/content";
+import { overrideFields, setVisibility } from "@aihot/backend/admin/content";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { stopBoss } from "@aihot/backend/jobs/queue";
 import { defineServerModule, installModules } from "@aihot/backend/modules";
@@ -1357,12 +1357,17 @@ test("a report's own summary names its issuer: a shorter title name joins the fu
   ]);
   // A subject the parser left with a descriptor, a relative clause or a date is no name evidence.
   for (const [title, summary] of [["Lumora 完成 A 轮融资", "AI 公司 Lumora 完成 A 轮融资。"], ["三衡万智完成种子轮融资", "专注于生物混合智能的三衡万智完成种子轮融资。"],
-    ["开元中国完成 D 轮融资", "开元中国于 2026-12-04 完成 D 轮融资。"], ["宁波澄芯光电完成A轮融资", "宁波澄芯光电完成A轮融资。"]]) {
+    ["开元中国完成 D 轮融资", "开元中国于 2026-12-04 完成 D 轮融资。"], ["宁波澄芯光电完成A轮融资", "宁波澄芯光电完成A轮融资。"],
+    ["澄汐医疗完成1亿元A轮融资", "澄汐医疗集团完成1亿元A轮融资，澄汐医疗是其控股子公司。"]]) {
     assert.deepEqual(mergeFundingReports([report("x", "2026-03-03T13:00:00Z", title!, summary!)]).rounds[0]!.identity.aliases
       .filter(({ basis }) => basis === "summary_subject"), [], title);
   }
   assert.deepEqual(mergeFundingReports([report("x", "2026-03-03T13:00:00Z", "澄芯光电完成A轮融资", "宁波澄芯光电完成A轮融资。")]).rounds[0]!
     .identity.aliases.filter(({ basis }) => basis === "summary_subject").map(({ name }) => name), ["宁波澄芯光电"]);
+  // An investor's own parent in the same clause relates the investor, not the two names.
+  assert.deepEqual(mergeFundingReports([report("x", "2026-03-03T13:00:00Z", "元澈光电获国新基金领投C轮融资",
+    "国新基金旗下国风投新智基金联合领投宁波元澈光电C轮融资，资金用于光芯片产线扩产。")]).rounds[0]!
+    .identity.aliases.filter(({ basis }) => basis === "summary_subject").map(({ name }) => name), ["宁波元澈光电"]);
   // Nor is another complete legal name recorded as this issuer's alias.
   assert.deepEqual(mergeFundingReports([report("legal-long", "2026-03-03T11:00:00Z", "今日澄林(苏州)控股有限公司完成3亿元C轮融资",
     "澄林(苏州)控股有限公司完成3亿元C轮融资。")]).rounds[0]!.identity.aliases.map(({ basis }) => basis), ["title"]);
@@ -1492,4 +1497,85 @@ test("identities, aliases and hints do not depend on input order", () => {
     ["澄音科技", ["a", "b"], []], ["苍穹起源", ["c"], []], ["新远航", ["d"], [["same_amount", "c"]]],
     ["澄岸科技", ["e"], []], ["深圳澄岸科技", ["f"], [["name_overlap", "e"]]],
   ]);
+});
+
+test("a summary that names a parent, subsidiary or related company gives no alias; one that only mentions others still does", async () => {
+  for (const [index, reverse] of [false, true].entries()) {
+    const day = `2026-03-${20 + 6 * index}`;
+    const at = (hour: string) => `${day}T${hour}:00:00Z`;
+    const stem = reverse ? "星溯" : "星澜";
+    const fixtures: Fixture[] = [
+      // The summary says the group is a different company: two issuers, a hint, no shared investors.
+      { at: at("01"), title: `${stem}科技完成3亿元A轮融资`, summary: `${stem}科技集团完成3亿元A轮融资。双方系母子公司。本轮由青帆创投领投。` },
+      { at: at("02"), source: 2, title: `${stem}科技集团完成3亿元A轮融资`, summary: "本轮由紫岚资本领投。" },
+      // A related but independent company, said in either direction.
+      { at: at("03"), title: `${stem}智能完成2亿元B轮融资`, summary: `${stem}智能控股完成2亿元B轮融资。${stem}智能为${stem}智能控股旗下独立运营的关联公司。` },
+      { at: at("04"), source: 2, title: `${stem}智能控股完成2亿元B轮融资` },
+      // A relation of someone else (an investor's subsidiary) does not block the report's own alias.
+      { at: at("05"), title: `${stem}光电完成1亿元C轮融资`, summary: `深圳${stem}光电完成1亿元C轮融资，由岳谷资本的子公司领投。` },
+      { at: at("06"), source: 2, title: `深圳${stem}光电完成1亿元C轮融资` },
+    ];
+    const ids: string[] = [];
+    for (const i of reverse ? [5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5]) ids[i] = await publish(fixtures[i]!);
+    const input: FundingReport[] = fixtures.map((f, i) => report(ids[i]!, f.at, f.title, f.summary ?? null));
+    assert.deepEqual(mergeFundingReports([...input].reverse()), mergeFundingReports(input));
+    await rebuildFundingRounds();
+    const window = await daily(day);
+    const members = await sql<{ primary: string; article: string }[]>`
+      SELECT r.primary_article_id AS primary, m.article_id AS article FROM funding_rounds r
+      JOIN funding_round_articles m ON m.round_id = r.id WHERE r.primary_article_id = ANY(${ids})`;
+    assert.deepEqual(new Map(window.rows.map(({ id, company, amount, investors }) => [id, {
+      company, amount, investors, members: members.filter((row) => row.primary === id).map((row) => row.article).sort() }])), new Map([
+      // Its summary's financing is the group's, so the investor named there is attributed to neither row's twin.
+      [ids[0], { company: `${stem}科技`, amount: "3亿元", investors: [], members: [ids[0]] }],
+      [ids[1], { company: `${stem}科技集团`, amount: "3亿元", investors: ["紫岚资本"], members: [ids[1]] }],
+      [ids[2], { company: `${stem}智能`, amount: "2亿元", investors: [], members: [ids[2]] }],
+      [ids[3], { company: `${stem}智能控股`, amount: "2亿元", investors: [], members: [ids[3]] }],
+      [ids[4], { company: `${stem}光电`, amount: "1亿元", investors: [], members: [ids[4], ids[5]].sort() }],
+    ]));
+    assert.equal(window.count, 5);
+    const hints = (await readFundingIdentityCandidates()).filter(({ articleId }) => ids.includes(articleId));
+    assert.deepEqual(hints.map(({ articleId, basis, other }) => [articleId, basis, other.articleId]), [
+      [ids[1], "name_overlap", ids[0]], [ids[3], "name_overlap", ids[2]],
+    ]);
+  }
+});
+
+test("a hint is served only while both whole rows, every member included, are as they were at the rebuild", async () => {
+  const day = "2026-03-23";
+  const first = await publish({ at: `${day}T01:00:00Z`, title: "星沅科技完成A轮融资" });
+  const amountSource = await publish({ at: `${day}T02:00:00Z`, source: 2, title: "星沅科技完成3亿元A轮融资" });
+  const hinted = await publish({ at: `${day}T03:00:00Z`, source: 1, title: "天翼科技完成3亿元A轮融资" });
+  // A sound pair on the same day, which nothing below touches.
+  const soundA = await publish({ at: `${day}T04:00:00Z`, title: "汀屿材料完成5亿元B轮融资" });
+  const soundB = await publish({ at: `${day}T05:00:00Z`, source: 2, title: "苇岚光电完成5亿元B轮融资" });
+  await rebuildFundingRounds();
+  const ours = [first, amountSource, hinted, soundA, soundB];
+  const hints = async () => (await readFundingIdentityCandidates()).filter(({ articleId }) => ours.includes(articleId))
+    .map(({ articleId, other, publishers, otherPublishers }) => ({ articleId, other: other.articleId, amount: other.amount?.text ?? null, publishers, otherPublishers }));
+  const sound = { articleId: soundB, other: soundA, amount: "5亿元", publishers: ["虚构商业报"], otherPublishers: ["虚构创投报"] };
+  // The other row's amount and one of its publishers come from its second member.
+  assert.deepEqual(await hints(), [
+    { articleId: hinted, other: first, amount: "3亿元", publishers: ["虚构创投报"], otherPublishers: ["虚构创投报", "虚构商业报"] }, sound,
+  ]);
+
+  // Revising that member, then withdrawing it, drops the hint before any rebuild.
+  await overrideFields(amountSource, { fields: { title: "星沅科技完成4亿元A轮融资" }, reason: "更正金额", version: 0 }, "test");
+  assert.deepEqual(await hints(), [sound]);
+  await rebuildFundingRounds();
+  assert.deepEqual(await hints(), [sound]);
+  await overrideFields(amountSource, { fields: { title: "星沅科技完成3亿元A轮融资" }, reason: "改回金额", version: 1 }, "test");
+  await rebuildFundingRounds();
+  assert.equal((await hints()).length, 2);
+  await setVisibility(amountSource, { visibility: "withdrawn", reason: "撤回独立来源", version: 2 }, "test");
+  assert.deepEqual(await hints(), [sound]);
+  await rebuildFundingRounds();
+  assert.deepEqual(await hints(), [sound]);
+  assert.ok((await daily(day)).rows.some(({ id }) => id === hinted));
+
+  // The hinted row's own member changing withdraws its hint too; the rebuild brings back the still-sound pair.
+  await overrideFields(soundB, { fields: { title: "苇岚光电宣布完成5亿元B轮融资" }, reason: "更正措辞", version: 0 }, "test");
+  assert.deepEqual(await hints(), []);
+  await rebuildFundingRounds();
+  assert.deepEqual(await hints(), [sound]);
 });

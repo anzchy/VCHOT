@@ -50,15 +50,16 @@ export interface RoundIdentity {
  * contains the other's (深圳某某 and 某某) without the report saying they are one issuer, which already questions the
  * issuer. `same_amount`: only the round, a specific amount and the timing agree, which ordinary deals also share; an
  * amount's precision is kept because 「超100亿美元」 is a floor, not a value two deals can be shown to share. The cited
- * report is kept at its revision so that a read can drop the hint once that report changes or is withdrawn.
+ * row is named by its primary report, so that a read can check both whole rows, members and cited evidence, and drop
+ * the hint once any of them changes or is withdrawn.
  */
 export interface SameDealCandidate {
   basis: "name_overlap" | "same_amount";
   roundKey: string;
   dayGap: number;
   amount: { text: string; precision: string } | null;
-  other: { articleId: string; revision: number; dateOnly: boolean; composite: boolean; company: string; on: string;
-    amount: { text: string; precision: string } | null };
+  /** The other row, by its primary report: its amount and publishers may come from any of its members. */
+  other: { articleId: string; company: string; on: string; amount: { text: string; precision: string } | null };
 }
 
 type HeadlineRoundClause = { text: string; key: string; investorObject?: InvestorObjectEvidence };
@@ -1239,7 +1240,12 @@ export function matchingCompanyKeys(anchors: ReadonlyMap<string, ReturnType<type
 }
 
 const SUMMARY_LEAD = /[。；;！!？?\n]/;
-const DISTINCT_WORDING = new RegExp(DISTINCT_RELATION + "|(?:并非|不是|非)同一|不同的?(?:公司|企业|主体|法人)");
+// Two companies, however their names nest: a parent and its subsidiary, related or independent entities, or simply
+// not the same one. It speaks to the alias only in a clause that names both, or speaks of both together.
+const TWO_COMPANIES = new RegExp(DISTINCT_RELATION + "|(?:并非|不是|非)同一|不同的?(?:公司|企业|主体|法人)|母子|母公司|子公司|孙公司|分公司|兄弟公司|关联|控股股东|参股|旗下|独立(?:运营|经营|法人|主体|公司)");
+const BOTH_PARTIES = /双方|二者|两者|两家|彼此/;
+// 「X是其控股子公司」: one name and a word standing for the other.
+const BACK_REFERENCE_TO_OTHER = /其|该公司|该集团|前者|后者/;
 // What the longer name may add to the shorter one: a place, an industry word, a translation. A descriptor, a
 // relative clause, a date or a reporting verb (「AI 公司 X」「专注于…的X」「X于2026-12-04」「X宣布」) means the parser kept
 // more than the name, and such a string is no evidence of a name.
@@ -1251,17 +1257,27 @@ const firstAmount = (text: string) => [...nfkc(text).matchAll(AMOUNT)].map(([who
  * when that sentence reports the same labelled round, with the same amount when both give one, under a name that
  * contains the title's or is contained in it (「澄音科技」 → 「深圳澄音科技（Lumi AI）」). It is the report's word, not a
  * guess from the strings: two names with no such lead, two complete legal names, another round, another amount, a
- * subject the parser left with a descriptor or a date, or any wording that the subjects differ link nothing.
+ * subject the parser left with a descriptor or a date, or a clause that calls the two a parent and subsidiary,
+ * related, independent or different companies link nothing.
  */
 function summaryIssuer(report: FundingReport, company: string, day: string): string | null {
   const summary = nfkc(report.summary ?? "");
   const lead = summary.split(SUMMARY_LEAD, 1)[0]!.trim();
-  if (!lead || DISTINCT_WORDING.test(summary)) return null;
+  if (!lead) return null;
   const { company: named, reason } = fundingReportSubject({ ...report, title: lead, summary: "" });
   if (!named || reason) return null;
   const own = nameKey(company.replace(/[（(][^）)]*[）)]/g, ""));
   const theirs = nameKey(named.replace(/[（(][^）)]*[）)]/g, ""));
   if (own === theirs || !(theirs.includes(own) || own.includes(theirs))) return null;
+  // 「双方系母子公司」「X为X控股旗下的关联公司」「X是其控股子公司」 relate these two; 「某基金旗下某基金领投宁波X」 names
+  // only one of them, and its relation is the investor's. The shorter name counts only where it stands outside the longer.
+  const [longer, shorter] = theirs.includes(own) ? [theirs, own] : [own, theirs];
+  const count = (text: string, name: string) => text.split(name).length - 1;
+  if (summary.split(/[，,。；;！!？?\n]/).some((clause) => {
+    const key = nameKey(clause);
+    return TWO_COMPANIES.test(clause) && (BOTH_PARTIES.test(clause) || (count(key, longer) > 0 && count(key, shorter) > count(key, longer))
+      || (BACK_REFERENCE_TO_OTHER.test(clause) && count(key, shorter) > 0));
+  })) return null;
   if (NOT_A_NAME.test(theirs.includes(own) ? theirs.replace(own, "") : own.replace(theirs, ""))) return null;
   if (titleLegalName(company) && titleLegalName(named)) return null;
   const label = readLabel(report.title, "", company, false, day).key;
@@ -1294,10 +1310,8 @@ function sameDealCandidates(round: Round, earlier: readonly Round[]): SameDealCa
       : mine && theirs && mine.tier !== "fuzzy" && theirs.tier !== "fuzzy" && mine.value !== null
         && mine.currency === theirs.currency && mine.value === theirs.value ? "same_amount" : null;
     if (!basis) return [];
-    const { main } = other;
     return [{ basis, roundKey: round.mergeKey, dayGap: gap, amount: amountOf(round.fields), other: {
-      articleId: main.article_id, revision: main.revision, dateOnly: main.date_only, composite: main.composite,
-      company: other.company, on: other.day, amount: amountOf(other.fields) } }];
+      articleId: other.main.article_id, company: other.company, on: other.day, amount: amountOf(other.fields) } }];
   });
 }
 

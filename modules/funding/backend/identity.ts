@@ -2,7 +2,7 @@
 // they rest on. A hint never merges, deducts or moves a row; operators settle it with the funding corrections (#72).
 import { sql } from "@aihot/backend/db";
 import { publicSourceName } from "@aihot/backend/publication/rules";
-import { memberIsCurrent, roundIsCurrent } from "./rounds.ts";
+import { roundIsCurrent } from "./rounds.ts";
 import type { SameDealCandidate } from "./merge.ts";
 
 export interface FundingIdentityCandidate {
@@ -27,19 +27,19 @@ const publishersOf = (primary: ReturnType<typeof sql>) => sql`ARRAY(
   WHERE x.primary_article_id = ${primary} ORDER BY s.name)`;
 
 /**
- * Every hint on a row that is still current, whose cited report is still as it was at the rebuild: a withdrawn or
- * revised report's id, name and amount are not served.
+ * Every hint whose two rows are both still whole: each member and each report a row cites as evidence is as it was at
+ * the rebuild. The other row's amount and publishers may come from any of its members, so a withdrawn or revised
+ * member of either row withdraws the hint with its id, name, amount and publishers until the next rebuild.
  */
 export async function readFundingIdentityCandidates(now = new Date()): Promise<FundingIdentityCandidate[]> {
   const rows = await sql<Array<Omit<FundingIdentityCandidate, "sharedPublishers"> & { candidate: SameDealCandidate }>>`
     SELECT r.disclosed_on::text AS day, r.primary_article_id AS "articleId", r.company_name AS company, r.round_label AS "roundLabel",
       r.date_status AS "dateStatus", c AS candidate, ${publishersOf(sql`r.primary_article_id`)} AS publishers,
-      ${publishersOf(sql`m.article_id`)} AS "otherPublishers"
+      ${publishersOf(sql`o.primary_article_id`)} AS "otherPublishers"
     FROM funding_rounds r CROSS JOIN LATERAL jsonb_array_elements(coalesce(r.identity->'candidates', '[]'::jsonb)) c
-    CROSS JOIN LATERAL (SELECT c->'other'->>'articleId' AS article_id, (c->'other'->>'revision')::int AS revision,
-      (c->'other'->>'dateOnly')::boolean AS date_only, (c->'other'->>'composite')::boolean AS composite) m
-    WHERE ${roundIsCurrent(now)} AND ${memberIsCurrent(now)}
-    ORDER BY r.disclosed_on DESC, r.disclosed_at, r.primary_article_id, m.article_id`;
+    JOIN funding_rounds o ON o.primary_article_id = c->'other'->>'articleId'
+    WHERE ${roundIsCurrent(now)} AND ${roundIsCurrent(now, sql`o`)}
+    ORDER BY r.disclosed_on DESC, r.disclosed_at, r.primary_article_id, o.primary_article_id`;
   const names = (sources: string[]) => [...new Set(sources.map(publicSourceName))].sort();
   return rows.map(({ candidate: { basis, dayGap, amount, other }, ...row }) => {
     const [publishers, otherPublishers] = [names(row.publishers), names(row.otherPublishers)];

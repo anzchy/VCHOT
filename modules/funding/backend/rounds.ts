@@ -111,9 +111,7 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
         VALUES (${day}, ${main.published_at}, ${main.title}, ${main.summary}, ${main.article_id}, ${company}, ${companyKey},
           ${mergeKey}, ${roundLabel}, ${filterBucket}, ${fields.amount?.text ?? null}, ${fields.amount?.tier ?? null},
           ${tx.json(fields.amountConflict ? fields.amountReports : [])}, ${fields.investors}, ${fields.supplementedOn}, ${fields.sectors},
-          ${status}, ${tx.json(dates as never)}, ${tx.json({ ...identity, candidates: identity.candidates.map((hint) => ({
-            // The guard compares the source's own precision, not a correction's.
-            ...hint, other: { ...hint.other, dateOnly: reviewed.get(hint.other.articleId)!.date_only } })) } as never)}) RETURNING id`;
+          ${status}, ${tx.json(dates as never)}, ${tx.json(identity as never)}) RETURNING id`;
       for (const member of members) {
         // The guard compares the source's own precision, not a correction's.
         await tx`INSERT INTO funding_round_articles (round_id, article_id, revision, date_only, composite)
@@ -167,9 +165,9 @@ function windowAdjustments(before: ReadonlyArray<{ day: string; n: number }>, af
  * Round r shows only while every member and every report it cites as earlier evidence is as it was at the rebuild:
  * a withdrawn or revised one hides it until the next rebuild, so its id and date are never served stale.
  */
-export function roundIsCurrent(now: Date) {
-  return sql`NOT EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})
-    AND NOT EXISTS (SELECT 1 FROM funding_round_evidence m WHERE m.round_id = r.id AND NOT ${memberIsCurrent(now)})`;
+export function roundIsCurrent(now: Date, round = sql`r`) {
+  return sql`NOT EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = ${round}.id AND NOT ${memberIsCurrent(now)})
+    AND NOT EXISTS (SELECT 1 FROM funding_round_evidence m WHERE m.round_id = ${round}.id AND NOT ${memberIsCurrent(now)})`;
 }
 
 // Both member tables and the evidence table stand in for m here. Missing publications fail the same guard.
