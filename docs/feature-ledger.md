@@ -75,14 +75,14 @@
 | READ-08 | 条目原文视图 | Partial | 线上 | `apps/web/app/routes/item.tsx` | 请求 `/items/<id>/original`，返回 200。限制：站内全文关闭时，原文视图的内容可能与普通详情页相同。 |
 | READ-09 | 条目 Markdown 导出 | Partial | 线上 | `packages/backend/src/publication/detail.ts` | 请求 `/items/<id>/markdown`，对抽样条目返回 200；有摘要的公开条目即使站内全文关闭也可导出。限制：不可导出的条目应返回 404，没有逐条验。 |
 | READ-10 | 条目页操作：收藏、复制链接、分享、生成分享海报、导出或复制 Markdown | Partial | 代码 | `apps/web/app/features/item/ItemChrome.tsx` | 在条目页点书签、“更多操作”菜单。限制：浏览器操作未验。 |
-| READ-11 | 热点榜：过去 48 小时 Top 10 事件 | Shipped | 线上 | `apps/web/app/routes/hot.tsx`、`packages/backend/src/publication/hot.ts` | 打开 `/hot`，返回 200，页面有事件链接。当前只有 1 条：上榜要有至少两个独立参与方，且其中至少一个是编辑源。 |
+| READ-11 | 热点榜：过去 48 小时 Top 10 事件 | Shipped | 线上 | `apps/web/app/routes/hot.tsx`、`packages/backend/src/publication/hot.ts` | 打开 `/hot`，返回 200，页面有事件链接。2026-12-15 有 8 件：上榜要有至少两个独立参与方，且其中至少一个是编辑源。 |
 | READ-12 | 事件页：同一件事多篇报道的时间线 | Partial | 线上 | `apps/web/app/routes/story.tsx` | 用 `/hot` 或 `/api/v1/hot-topics` 里的事件 id 请求 `/story/<id>`，返回 200；不存在的 id 返回 404。限制：单一来源事件页 noindex、已合并事件的 308 跳转没有验。 |
 | READ-13 | 主题目录：39 个主题 | Partial | 代码 | `apps/web/app/routes/topics.tsx`、`industry/topics.json`、`packages/backend/src/publication/topics.ts` | 打开 `/topics`，返回 200，列出 39 个主题链接。有动态的主题卡片显示最新一条、更新时间和“近 30 天 N 条”，与该主题详情页的数一致；没有动态的显示“暂无动态”。限制：线上未验；#73 起计数读全部动态，本地浏览器验收（虚构数据）通过。 |
 | READ-14 | 主题页：主题简介、“N 条动态 · 近 30 天 · 合并自 N 篇报道”、文章列表 | Partial | 代码 | `apps/web/app/routes/topic.tsx`、`packages/backend/src/publication/topics.ts` | 打开 `/topics/funding`，列表有文章链接，各页条目数之和等于“N 条动态”；页头有“融资轮次表 →”，链到 `/daily`。列表与全部动态同一范围（`browsedCondition`），同一事实的几篇报道只列一次、计一次，由读取时选出的代表出面，“合并自 N 篇报道”数合并前的报道；没有动态的主题显示“这个主题暂时还没有动态”，越界页 404。限制：线上未验；本地浏览器验收（#73，虚构数据）通过。 |
 | READ-15 | 融资日报、周报、月报 | Partial | 代码 | `modules/funding/web/daily.tsx` | `/daily`、`/weekly`、`/monthly` 统一为融资表；匿名可读。限制：#28 候选未部署，生产切换门槛未验。 |
 | READ-16 | 融资窗口键与旧存档别名 | Partial | 代码 | `modules/funding/web/daily.tsx` | 带键地址读对应融资窗口；`/daily/archive` 301 到 `/daily`；旧成刊通过历史 JSON／Markdown 兼容。限制：候选未部署。 |
 | READ-17 | 关于页：站点介绍、信源河动画、实时统计 | Partial | 线上 | `apps/web/app/routes/about.tsx` | 打开 `/about`，返回 200。限制：#35 起本站（`NAV.hidden` 含 `"/"`、`REPORTS.enabled=false`）第 3、4 步改为“标注”“展示”，不再显示精选条数和日报期数，按钮改为“看全部动态”，信源河不再有拦下的束；本地浏览器验收（虚构数据）通过，线上未验。 |
-| READ-18 | 更新日志，带未读红点 | Partial | 线上 | `apps/web/app/routes/changelog.tsx`、`site/changelog.json` | 打开 `/changelog`，有“网站上线”。限制：只有一条 2026-10-01 的公告，正文还写“精选”“每天出一份日报”。 |
+| READ-18 | 更新日志，带未读红点 | Partial | 线上 | `apps/web/app/routes/changelog.tsx`、`site/changelog.json` | 打开 `/changelog`，有“网站上线”。限制：2026-12-15 有两条（2026-12-12 的 v0.1.0 和 2026-10-01 的公告），后者正文还写“精选”“每天出一份日报”。 |
 | READ-19 | 反馈表单：内容、邮箱、截图 | Partial | 线上 | `apps/web/app/routes/feedback.tsx`、`apps/api/src/routes/feedback.ts` | 打开 `/feedback`，返回 200；空提交 `POST /api/site/feedback` 返回 400。限制：成功提交会写库，未在线上提交过；`SITE.contactEmail` 为空，没有别的联系方式。 |
 | READ-20 | Agent 接入页：MCP、RSS、API 三个页签，带地址和示例 | Partial | 代码 | `apps/web/app/routes/agent.tsx`、`apps/web/app/features/agent/panels.tsx` | 打开 `/agent` 和 `/agent?tab=rss`，返回 200；RSS 页签推荐的 `/feed.xml` 有条目，API 示例 `/api/v1/items?window=24h&limit=20` 有条目。限制：#34 之后线上未验。 |
 | READ-21 | 使用规则、隐私说明 | Partial | 线上 | `apps/web/app/routes/terms.tsx`、`site/pages/` | 打开 `/terms`、`/privacy`，返回 200。限制：版本、生效日期、运营主体、联系方式四项仍是“请填写”，需要使用者本人确认。 |
