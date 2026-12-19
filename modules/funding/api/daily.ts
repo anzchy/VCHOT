@@ -40,12 +40,11 @@ export function registerFundingApi(app: FastifyInstance) {
     // The current view as a file (issue #85). Public like the JSON; never listed in the sitemap, IndexNow or llms.txt.
     app.get(`/api/funding/${kind}/export.csv`, async (req, reply) => {
       // `pending` is strict where the filters are lenient: anything but a single `1` is a mistake in a link we generate.
-      const raw = req.raw.url ?? "";
-      const pendingValues = new URLSearchParams(raw.includes("?") ? raw.slice(raw.indexOf("?") + 1) : "").getAll("pending");
-      if (pendingValues.length > 1 || (pendingValues.length === 1 && pendingValues[0] !== "1")) {
+      const { pending } = req.query as { pending?: unknown };
+      if (pending !== undefined && pending !== "1") {
         return sendProblem(req, reply, { status: 400, code: "invalid_request", detail: "pending must be 1 when given, and given once." });
       }
-      const withPending = pendingValues.length === 1;
+      const withPending = pending === "1";
       const read = await readFilteredWindow(req, reply, kind);
       if ("sent" in read) return read.sent;
       const { view, filtered } = read;

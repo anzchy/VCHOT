@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 正式融资页候选的静态示意。表格使用容器的全部内容宽度。数据为虚构。 -->
+<!-- 正式融资页候选的静态示意。导出链接指向内嵌的示例 CSV，不会下载本页。表格使用容器的全部内容宽度。数据为虚构。 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -73,11 +73,11 @@
       <p class="note" id="export-note">默认仅导出已计入的融资轮次。传闻及排除统计的记录始终不导出。</p>
     </div>
     <div class="actions">
-      <a class="primary" href="#export" download="funding-daily-2025-01-02-filtered.csv" aria-describedby="export-note">导出 CSV</a>
+      <a class="primary" href="data:text/csv;charset=utf-8,%EF%BB%BF%22%E5%85%AC%E5%8F%B8%22%0D%0A%22%E7%A4%BA%E4%BE%8B%22%0D%0A" download="funding-daily-2025-01-02-filtered.csv" aria-describedby="export-note">导出 CSV</a>
       <details>
         <summary>选项</summary>
         <div>
-          <a href="#export-with-pending" download="funding-daily-2025-01-02-filtered-with-pending.csv" aria-describedby="export-note">导出（含日期待核 1 笔）</a>
+          <a href="data:text/csv;charset=utf-8,%EF%BB%BF%22%E5%85%AC%E5%8F%B8%22%0D%0A%22%E7%A4%BA%E4%BE%8B%22%0D%0A%22%E7%A4%BA%E4%BE%8B%EF%BC%88%E5%BE%85%E6%A0%B8%EF%BC%89%22%0D%0A" download="funding-daily-2025-01-02-filtered-with-pending.csv" aria-describedby="export-note">导出（含日期待核 1 笔）</a>
           <p class="note">文件名：<code>funding-daily-2025-01-02-filtered-with-pending.csv</code></p>
         </div>
       </details>
@@ -125,6 +125,14 @@
     <p><a href="#article">查看确认报道</a></p>
     <form method="dialog"><button>关闭</button></form>
   </dialog>
+  <details>
+    <summary>日期待核（1 条，不计入笔数）</summary>
+    <ul>
+      <li><a href="#held">霜澜科技完成 1 亿美元 C 轮融资</a><br>
+        <time datetime="2025-01-02">1月2日</time> · 虚构创投报 · <a href="#earlier">同轮次已于 2023年5月3日 披露</a>
+      </li>
+    </ul>
+  </details>
   <details>
     <summary>传闻（1 条）</summary>
     <ul>

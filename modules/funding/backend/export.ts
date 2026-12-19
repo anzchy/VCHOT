@@ -7,10 +7,10 @@ const TIER = { exact: "确切", approximate: "约", fuzzy: "模糊" } as const;
 const STATUS = { current: "已计入", pending: "日期待核", excluded: "已排除统计" } as const;
 
 /**
- * Spreadsheets run a cell that starts with one of these as a formula, after leading whitespace; TAB, CR and LF
- * lead too. A single quote in front keeps it text, in every column alike.
+ * Spreadsheets run a cell that starts with one of these as a formula, after any leading whitespace; TAB, CR and LF
+ * count as leaders wherever they come first. A single quote in front keeps it text, in every column alike.
  */
-const FORMULA = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/;
+const FORMULA = /^\s*[=+\-@＝＋－＠\t\r\n]/;
 
 function cell(value: string): string {
   return `"${(FORMULA.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`;

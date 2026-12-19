@@ -88,6 +88,9 @@ before(async () => {
   await publish("held", `${DAY}T03:00:00Z`, "旧闻公司完成天使轮融资", { tags: ["人工智能"] });
   await publish("excluded", `${DAY}T02:00:00Z`, "排除公司完成A轮融资");
   await publish("rumour", `${DAY}T01:00:00Z`, "星岚科技洽谈A轮融资");
+  // The earlier report is the dated evidence that holds the later one (ADR-0003: same labelled round over a year apart).
+  await publish("evidence", "2023-05-03T02:00:00Z", "霜澜科技完成1亿美元C轮融资");
+  await publish("reprint", "2024-09-18T02:00:00Z", "霜澜科技完成1亿美元C轮融资");
   await rebuildFundingRounds();
   await recordFundingDateReview({
     articleId: ids.held!, verdict: "pending", reason: "2016 年公告披露同一轮次", evidenceUrl: "https://example.com/older", evidenceOn: "2016-03-07",
@@ -161,12 +164,19 @@ test("the response matrix: anonymous 200, HEAD, 304, empty window, latest window
   const json = (await app.inject({ method: "GET", url: "/api/funding/daily" })).json();
   assert.match(String(latest.response.headers["content-disposition"]), new RegExp(`funding-daily-${json.window.key}\\.csv`));
 
+  // A second `?` makes the first parameter's name `?pending`: no pending parameter, so nothing held is added.
+  const doubled = await exported(`daily/export.csv??pending=1`);
+  assert.equal(doubled.response.statusCode, 200);
+  assert.doesNotMatch(String(doubled.response.headers["content-disposition"]), /with-pending/);
+  const doubledPending = await exported(`daily/export.csv?key=${DAY}&?pending=1`);
+  assert.doesNotMatch(String(doubledPending.response.headers["content-disposition"]), /with-pending/);
+
   const problems: Array<[string, number]> = [
     ["daily/export.csv?key=", 404], ["daily/export.csv?key=2024-02-30", 404], ["daily/export.csv?key=2999-01-01", 404],
     [`daily/export.csv?key=${DAY}&key=${DAY}`, 404], ["weekly/export.csv?key=2024-W99", 404], ["monthly/export.csv?key=2024-13", 404],
     ["daily/export.csv?round=bogus", 400], ["daily/export.csv?sector=bogus", 400],
     [`daily/export.csv?key=${DAY}&pending=0`, 400], [`daily/export.csv?key=${DAY}&pending=`, 400],
-    [`daily/export.csv?key=${DAY}&pending=1&pending=1`, 400], [`daily/export.csv?key=${DAY}&pending=true`, 400],
+    [`daily/export.csv?key=${DAY}&pending=1&pending=1`, 400], [`daily/export.csv?key=${DAY}&pending=1&pending=0`, 400], [`daily/export.csv?key=${DAY}&pending=true`, 400],
     [`daily/export.csv?key=${DAY}&round=%00`, 400],
   ];
   for (const [path, status] of problems) {
@@ -210,10 +220,11 @@ test("cells that a spreadsheet would run as formulas get an apostrophe, in every
     dates: { discoveredAt: "", sourcePublishedAt: "", sourcePrecision: "day", stated: null, firstCredible: { on: DAY, precision: "day", basis: "source", articleId: "fixture-id" }, conflicts: [] },
     ...fields,
   });
-  const lead = ["=1+1", "+1", "-1", "@SUM(A1)", "\tx", "\rx", "\nx", "＝1", "＋1", "－1", "＠x", "  =1", "　＝1", " \t-1"];
+  const lead = ["=1+1", "+1", "-1", "@SUM(A1)", "\tx", "\rx", "\nx", "＝1", "＋1", "－1", "＠x", "  =1", "　＝1", " \t-1", " \tx", " \rx", "　\nx", "\u00a0\t=1"];
   const csv = fundingCsv(lead.map((value) => row({ company: value, title: value, summary: value, investors: [value], publishers: [value], amount: value })));
   const cells = parseCsv(csv).slice(1).map((r) => r[1]!);
   assert.deepEqual(cells, lead.map((value) => `'${value}`));
+  for (const value of [" \tx", " \rx", "　\nx"]) assert.ok(csv.includes(`"'${value}"`), JSON.stringify(value));
   for (const record of parseCsv(csv).slice(1)) for (const index of [1, 4, 7, 11, 12, 13]) assert.ok(record[index]!.startsWith("'"), `column ${index}`);
   const plain = fundingCsv([row({ company: "a,b", summary: 'say "hi"\r\nnext', amount: null, investors: ["甲", "乙"], title: "x=y", sectors: [] })]);
   assert.equal(plain, `\uFEFF${HEADER.map((h) => `"${h}"`).join(",")}\r\n"${DAY}","a,b","A轮","A轮","","","","甲 | 乙","","已计入","","源","x=y","say ""hi""\r\nnext","${itemUrl("fixture-id")}"\r\n`);
@@ -223,10 +234,41 @@ test("cells that a spreadsheet would run as formulas get an apostrophe, in every
 
 test("no export address reaches the sitemap, IndexNow or llms.txt", async () => {
   const sitemap = await app.inject({ method: "GET", url: "/sitemap.xml" });
-  const parts = [sitemap.body, ...await Promise.all([...sitemap.body.matchAll(/<loc>[^<]*?(\/sitemaps\/[^<]+)<\/loc>/g)].map(async ([, path]) => (await app.inject({ method: "GET", url: path! })).body))];
-  for (const text of parts) assert.doesNotMatch(text, /export\.csv/);
-  assert.deepEqual((await loadDiscoveryEntries()).filter((entry) => entry.loc.includes("export.csv")), []);
+  assert.equal(sitemap.statusCode, 200);
+  const children = [...sitemap.body.matchAll(/<loc>[^<]*?(\/sitemaps\/[^<]+)<\/loc>/g)].map(([, path]) => path!);
+  const parts = [sitemap.body];
+  for (const path of children) {
+    const child = await app.inject({ method: "GET", url: path });
+    assert.equal(child.statusCode, 200, path);
+    parts.push(child.body);
+  }
+  const all = parts.join("\n");
+  for (const kind of ["daily", "weekly", "monthly"]) assert.ok(all.includes(`/${kind}/${{ daily: DAY, weekly: WEEK, monthly: MONTH }[kind as "daily"]}`), `the ${kind} window is listed`);
+  assert.doesNotMatch(all, /export\.csv/);
+  const entries = await loadDiscoveryEntries();
+  assert.ok(entries.some((entry) => entry.loc === `/daily/${DAY}`), "IndexNow reads these entries, and the funding windows are among them");
+  assert.deepEqual(entries.filter((entry) => entry.loc.includes("export.csv")), []);
   const llms = await app.inject({ method: "GET", url: "/llms.txt" });
   assert.equal(llms.statusCode, 200);
+  assert.match(llms.body, /融资日报/);
   assert.doesNotMatch(llms.body, /export\.csv/);
+});
+
+test("withdrawing the report a held round's date evidence rests on changes the file before any rebuild", async () => {
+  const path = "daily/export.csv?key=2024-09-18&pending=1";
+  const held = await exported(path);
+  assert.deepEqual(links(held.rows), [link("reprint")]);
+  assert.equal(body(held.rows)[0]![9], "日期待核", "the same round, more than a year earlier, holds it");
+  const etag = held.response.headers.etag as string;
+
+  await setVisibility(ids.evidence!, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  const stale = await app.inject({ method: "GET", url: `/api/funding/${path}`, headers: { "if-none-match": etag } });
+  assert.equal(stale.statusCode, 200, "the guarded read comes before the ETag comparison");
+  assert.notEqual(stale.headers.etag, etag);
+  assert.deepEqual(links(parseCsv(stale.body)), [], "the held row is not served with a withdrawn report as its evidence");
+
+  await rebuildFundingRounds();
+  const rebuilt = await exported("daily/export.csv?key=2024-09-18");
+  assert.deepEqual(links(rebuilt.rows), [link("reprint")]);
+  assert.equal(body(rebuilt.rows)[0]![9], "已计入", "with the evidence gone the round counts");
 });
