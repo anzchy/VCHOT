@@ -169,7 +169,8 @@ test("the response matrix: anonymous 200, HEAD, 304, empty window, latest window
   assert.equal(doubled.response.statusCode, 200);
   assert.doesNotMatch(String(doubled.response.headers["content-disposition"]), /with-pending/);
   const doubledPending = await exported(`daily/export.csv?key=${DAY}&?pending=1`);
-  assert.doesNotMatch(String(doubledPending.response.headers["content-disposition"]), /with-pending/);
+  assert.equal(doubledPending.response.statusCode, 200);
+  assert.equal(doubledPending.response.headers["content-disposition"], `attachment; filename="funding-daily-${DAY}.csv"`);
 
   const problems: Array<[string, number]> = [
     ["daily/export.csv?key=", 404], ["daily/export.csv?key=2024-02-30", 404], ["daily/export.csv?key=2999-01-01", 404],

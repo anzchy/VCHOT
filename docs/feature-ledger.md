@@ -133,7 +133,7 @@
 | API-13 | 提交反馈 `POST /api/site/feedback` | Partial | 线上 | `apps/api/src/routes/feedback.ts` | 空请求体返回 400。限制：成功路径（201）与限流未验，会写库。 |
 | API-14 | 图片代理 `/api/img-proxy`：只接受本站签名的地址 | Partial | 代码 | `apps/api/src/routes/media.ts` | 卡片里的图片请求走这里。限制：线上未验。 |
 | API-15 | 采集上报入口 `POST /api/ingest/items`（Bearer 令牌） | Partial | 线上 | `apps/api/src/routes/ingest.ts` | 不带令牌请求返回 401。限制：成功路径未验；本站 17 个信源都是 RSS 和网页列表，不用它。 |
-| API-16 | 融资窗口 CSV `GET /api/funding/{daily,weekly,monthly}/export.csv?key=&round=&sector=&pending=1` | Partial | 代码 | `modules/funding/api/daily.ts`、`modules/funding/backend/export.ts`、`modules/funding/tests/export.test.ts` | 匿名请求 `/api/funding/daily/export.csv`（不带 `key` 为最新窗口，也可带 `key=<某个有数据的日期>`）返回 200 的 `text/csv` 附件，15 列中文表头，默认只含已计入的轮次，`pending=1` 追加日期待核的行，排除统计和传闻不导出。`key` 非法或未来返回 404，未知筛选值或 `pending` 不是单个 `1` 返回 400，不进站点地图、IndexNow 和 `llms.txt`。限制：线上未验；`/openapi-v1.json` 未收录。 |
+| API-16 | 融资窗口 CSV `GET /api/funding/{daily,weekly,monthly}/export.csv`（可选 `key`、`round`、`sector`、`pending=1`） | Partial | 代码 | `modules/funding/api/daily.ts`、`modules/funding/backend/export.ts`、`modules/funding/tests/export.test.ts` | 匿名请求 `/api/funding/daily/export.csv`（不带 `key` 为最新窗口，也可带 `key=<某个有数据的日期>`）返回 200 的 `text/csv` 附件，15 列中文表头，默认只含已计入的轮次，`pending=1` 追加日期待核的行，排除统计和传闻不导出。`key` 非法或未来返回 404，未知筛选值或 `pending` 不是单个 `1` 返回 400，不进站点地图、IndexNow 和 `llms.txt`。限制：线上未验；`/openapi-v1.json` 未收录。 |
 
 ## Part 4 — RSS 与站点文件（FEED、SITE）
 
