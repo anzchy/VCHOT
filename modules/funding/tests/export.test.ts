@@ -174,7 +174,8 @@ test("the response matrix: anonymous 200, HEAD, 304, empty window, latest window
 
   const problems: Array<[string, number]> = [
     ["daily/export.csv?key=", 404], ["daily/export.csv?key=2024-02-30", 404], ["daily/export.csv?key=2999-01-01", 404],
-    [`daily/export.csv?key=${DAY}&key=${DAY}`, 404], ["weekly/export.csv?key=2024-W99", 404], ["monthly/export.csv?key=2024-13", 404],
+    [`daily/export.csv?key=${DAY}&key=${DAY}`, 404],
+    ["daily/export.csv?key=%00", 404], ["daily/export.csv?key=0000-01-01", 404], ["monthly/export.csv?key=0000-01&round=bogus", 404], ["weekly/export.csv?key=2024-W99", 404], ["monthly/export.csv?key=2024-13", 404],
     ["daily/export.csv?round=bogus", 400], ["daily/export.csv?sector=bogus", 400],
     [`daily/export.csv?key=${DAY}&pending=0`, 400], [`daily/export.csv?key=${DAY}&pending=`, 400],
     [`daily/export.csv?key=${DAY}&pending=1&pending=1`, 400], [`daily/export.csv?key=${DAY}&pending=1&pending=0`, 400], [`daily/export.csv?key=${DAY}&pending=true`, 400],

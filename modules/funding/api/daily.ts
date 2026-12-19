@@ -3,12 +3,18 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { looseQuery, QueryError, sendJsonWithEtag, sendProblem, sendTextWithEtag } from "@aihot/api/http/respond";
 import { loadFundingWindow } from "../backend/rounds.ts";
 import { fundingCsv } from "../backend/export.ts";
-import { fundingExportName, FUNDING_WINDOWS, type FundingWindowKind } from "../windows.ts";
+import { fundingExportName, fundingRange, FUNDING_WINDOWS, type FundingWindowKind } from "../windows.ts";
 import { filterFundingWindow, readFundingFilters } from "../filters.ts";
 import type { FilteredFundingWindow } from "../contract.ts";
 
 /** Validates the filters, resolves the window and applies the filters: the one view the JSON and CSV routes share. */
 async function readFilteredWindow(req: FastifyRequest, reply: FastifyReply, kind: FundingWindowKind): Promise<{ view: FilteredFundingWindow; filtered: boolean } | { sent: FastifyReply }> {
+  // The window key is singular and checked first: one that names no window is a 404 even when it holds a NUL the
+  // lenient parameter reading below would refuse (issue #87). Only the filter parameters use first-value parsing.
+  const { key } = req.query as { key?: unknown };
+  if (key !== undefined && (typeof key !== "string" || !fundingRange(kind, key))) {
+    return { sent: sendProblem(req, reply, { status: 404, code: "not_found", detail: "No such funding window." }) };
+  }
   let query: Record<string, string>;
   try {
     query = looseQuery(req);
@@ -20,9 +26,7 @@ async function readFilteredWindow(req: FastifyRequest, reply: FastifyReply, kind
   if (invalid) {
     return { sent: sendProblem(req, reply, { status: 400, code: "invalid_request", detail: "Unknown funding round or sector filter." }) };
   }
-  // The window key is singular; only the filter parameters use first-value parsing.
-  const { key } = req.query as { key?: unknown };
-  const answer = key === undefined || typeof key === "string" ? await loadFundingWindow(kind, key) : null;
+  const answer = await loadFundingWindow(kind, key);
   if (!answer) {
     return { sent: sendProblem(req, reply, { status: 404, code: "not_found", detail: "No such funding window." }) };
   }

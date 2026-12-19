@@ -5,11 +5,9 @@ export const FUNDING_WINDOWS = ["daily", "weekly", "monthly"] as const;
 export type FundingWindowKind = typeof FUNDING_WINDOWS[number];
 
 export function fundingRange(kind: FundingWindowKind, key: string) {
-  switch (kind) {
-    case "daily": return isValidDate(key) ? { start: key, end: key } : null;
-    case "weekly": return isoWeekRange(key);
-    case "monthly": return monthRange(key);
-  }
+  const range = kind === "daily" ? (isValidDate(key) ? { start: key, end: key } : null) : kind === "weekly" ? isoWeekRange(key) : monthRange(key);
+  // PostgreSQL has no year 0, so a key in it names no window rather than failing the query (issue #87).
+  return range && range.start >= "0001-01-01" ? range : null;
 }
 
 export function fundingKey(kind: FundingWindowKind, day: string): string {
