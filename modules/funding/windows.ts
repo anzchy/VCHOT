@@ -19,3 +19,8 @@ export function fundingKey(kind: FundingWindowKind, day: string): string {
     case "monthly": return day.slice(0, 7);
   }
 }
+
+/** The CSV download's file name: ASCII only, shared by the API's Content-Disposition and the page's preview. */
+export function fundingExportName(kind: FundingWindowKind, key: string, { filtered, pending }: { filtered: boolean; pending: boolean }): string {
+  return `funding-${kind}-${key}${filtered ? "-filtered" : ""}${pending ? "-with-pending" : ""}.csv`;
+}

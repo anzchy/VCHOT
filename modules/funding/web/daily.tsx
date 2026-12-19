@@ -14,7 +14,7 @@ import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import type { Screen } from "@aihot/web/components/shell/screens";
 import type { FilteredFundingWindow, FundingWindow, FundingWindowRow } from "../contract.ts";
 import { FUNDING_BUCKETS, FUNDING_SECTORS, readFundingFilters, type FundingFilters } from "../filters.ts";
-import { fundingKey, FUNDING_WINDOWS, type FundingWindowKind } from "../windows.ts";
+import { fundingExportName, fundingKey, FUNDING_WINDOWS, type FundingWindowKind } from "../windows.ts";
 import { BUCKET_EN, FundingCards, FundingDate, FundingDisclosures, FundingRound } from "./Cards.tsx";
 import { FundingPending } from "./pending.tsx";
 import { FundingRumours } from "./rumours.tsx";
@@ -178,6 +178,57 @@ function FundingFilterForm({ path, filters }: { path: string; filters: FundingFi
   );
 }
 
+/**
+ * The result bar (issue #85): plain download links to the API's CSV, no script. Built from the normalized view with the
+ * resolved window key, so a bare /daily downloads the day it shows. A link shows only when it has rows to carry.
+ */
+function FundingExport({ answer }: { answer: FilteredFundingWindow & { filters: FundingFilters } }) {
+  const t = useT();
+  const { window: { kind, key }, rows, pending, filters } = answer;
+  const filtered = filters.round.length > 0 || filters.sector.length > 0;
+  const held = pending.filter((row) => row.dateStatus === "pending").length;
+  const link = (withPending: boolean) => ({
+    href: listPath(`/api/funding/${kind}/export.csv`, { key, ...filterQuery(filters), pending: withPending ? 1 : null }),
+    name: fundingExportName(kind, key, { filtered, pending: withPending }),
+  });
+  const plain = link(false);
+  const withHeld = link(true);
+  const button = buttonClass("secondary", "sm");
+  const noteId = "funding-export-note";
+  const nothing = rows.length === 0 && held === 0;
+  // role="status" is the page's one live count: it speaks only once a filter has changed it.
+  const count = t(filtered ? `筛选后 ${rows.length} 笔` : `本窗口 ${rows.length} 笔`, `${rows.length} ${filtered ? "matching" : "in this window,"} ${rows.length === 1 ? "round" : "rounds"}`);
+  const heldLabel = t(`导出（含日期待核 ${held} 笔）`, `Export (with ${held} under date review)`);
+  return (
+    <section aria-label={t("导出", "Export")} className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-line-soft py-3">
+      <div className="min-w-0 basis-60 flex-1">
+        <p role={filtered ? "status" : undefined} className="text-ui-label font-semibold text-ink">{count}</p>
+        <p id={noteId} className="mt-0.5 text-ui-caption-lg text-ink-4">
+          {nothing
+            ? t("没有可导出的融资轮次", "No funding rounds to export")
+            : t("默认仅导出已计入的融资轮次。传闻及排除统计的记录始终不导出。", "Only counted funding rounds are exported by default. Rumours and rounds excluded from the counts never are.")}
+        </p>
+      </div>
+      {!nothing && (
+        <div className="flex flex-wrap items-center gap-2">
+          {rows.length > 0
+            ? <a href={plain.href} download={plain.name} aria-describedby={noteId} className={buttonClass("primary", "sm")}>{t("导出 CSV", "Export CSV")}</a>
+            : <a href={withHeld.href} download={withHeld.name} aria-describedby={noteId} className={buttonClass("primary", "sm")}>{heldLabel}</a>}
+          {rows.length > 0 && held > 0 && (
+            <details>
+              <summary className={`${button} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>{t("选项", "Options")}</summary>
+              <div className="mt-2 space-y-1">
+                <a href={withHeld.href} download={withHeld.name} aria-describedby={noteId} className={button}>{heldLabel}</a>
+                <p className="text-ui-caption-lg text-ink-4 wrap-anywhere">{t("文件名：", "File name: ")}<span className="mono">{withHeld.name}</span></p>
+              </div>
+            </details>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function FundingTable({ rows, requestedDay }: { rows: FundingWindowRow[]; requestedDay: string }) {
   const t = useT();
   const locale = useLocale();
@@ -280,11 +331,7 @@ export default function FundingWindowPage() {
           </p>
           <FundingNavigation answer={answer} />
           <FundingFilterForm key={view} path={path} filters={filters} />
-          {active && (
-            <p role="status" className="mt-2 text-ui-label text-ink-3">
-              {t(`筛选后 ${rows.length} 笔`, `${rows.length} matching ${rows.length === 1 ? "round" : "rounds"}`)}
-            </p>
-          )}
+          <FundingExport answer={answer} />
         </header>
         {rows.length === 0 ? (
           <div className="card">

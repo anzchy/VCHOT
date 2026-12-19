@@ -36,6 +36,7 @@ const funding: FilteredFundingWindow = {
   }],
   pending: [],
 };
+funding.pending = [{ ...funding.rows[0]!, id: "funding-held", dateStatus: "pending" }];
 
 const api = fakeApi((url) => {
   const path = url.pathname;
@@ -109,6 +110,10 @@ const PAGES: Array<{ path: string; preview?: boolean; ready: (page: Page, width:
     preview: true,
     ready: async (page, width) => {
       await expect(page.getByRole("heading", { name: "融资日报" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "导出 CSV" })).toBeVisible();
+      // The options hold a second link and the file name, which has no break points.
+      await page.getByText("选项", { exact: true }).click();
+      await expect(page.getByRole("link", { name: /导出（含日期待核 1 笔）/ })).toBeVisible();
       if (width >= 700) {
         await expect(page.getByRole("columnheader", { name: "来源" })).toBeVisible();
       } else {

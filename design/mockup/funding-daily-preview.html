@@ -23,6 +23,17 @@
   .funding-filters { border-block: 1px solid var(--line-soft); padding-block: 12px; margin-block: 16px; }
   .funding-filters fieldset { border: 0; padding: 8px 0; }
   .funding-filters label { display: inline-block; margin-inline-end: 16px; padding-block: 6px; }
+  .funding-export { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; border-block: 1px solid var(--line-soft); padding-block: 12px; margin-block: 12px; }
+  .funding-export > div:first-child { flex: 1 1 15rem; min-width: 0; }
+  .funding-export p { margin: 0; }
+  .funding-export .count { color: var(--ink); font-weight: 600; }
+  .funding-export .note { font-size: var(--text-ui-caption-lg); color: var(--ink-4); }
+  .funding-export .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .funding-export :is(a, summary) { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 9999px; padding: 0 14px; color: var(--ink-2); background: var(--surface); text-decoration: none; cursor: pointer; list-style: none; }
+  .funding-export a.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+  .funding-export summary::-webkit-details-marker { display: none; }
+  .funding-export details > div { margin-top: 8px; }
+  .funding-export code { overflow-wrap: anywhere; }
   .funding-cards { display: none; }
   .funding-cards article { border-block-end: 1px solid var(--line-soft); padding-block: 12px; overflow-wrap: anywhere; }
   .funding-cards button { min-height: 44px; font: inherit; color: var(--accent); }
@@ -56,7 +67,22 @@
     <fieldset><legend>赛道</legend><label><input type="checkbox" checked>半导体</label><label><input type="checkbox">新材料</label></fieldset>
     <button type="button">应用筛选</button>
   </details>
-  <p>筛选后 1 笔</p>
+  <section class="funding-export" aria-label="导出">
+    <div>
+      <p class="count" role="status">筛选后 1 笔</p>
+      <p class="note" id="export-note">默认仅导出已计入的融资轮次。传闻及排除统计的记录始终不导出。</p>
+    </div>
+    <div class="actions">
+      <a class="primary" href="#export" download="funding-daily-2025-01-02-filtered.csv" aria-describedby="export-note">导出 CSV</a>
+      <details>
+        <summary>选项</summary>
+        <div>
+          <a href="#export-with-pending" download="funding-daily-2025-01-02-filtered-with-pending.csv" aria-describedby="export-note">导出（含日期待核 1 笔）</a>
+          <p class="note">文件名：<code>funding-daily-2025-01-02-filtered-with-pending.csv</code></p>
+        </div>
+      </details>
+    </div>
+  </section>
   <div class="funding-table" role="region" aria-label="融资轮次表" tabindex="0">
     <table>
       <colgroup>
