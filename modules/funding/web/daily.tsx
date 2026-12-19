@@ -200,7 +200,7 @@ function FundingExport({ answer }: { answer: FilteredFundingWindow & { filters: 
   const count = t(filtered ? `筛选后 ${rows.length} 笔` : `本窗口 ${rows.length} 笔`, `${rows.length} ${filtered ? "matching" : "in this window,"} ${rows.length === 1 ? "round" : "rounds"}`);
   const heldLabel = t(`导出（含日期待核 ${held} 笔）`, `Export (with ${held} under date review)`);
   return (
-    <section aria-label={t("导出", "Export")} className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-y border-line-soft py-3">
+    <section aria-label={t("导出", "Export")} className="mt-3 flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-y border-line-soft py-3">
       <div className="min-w-0 basis-60 flex-1">
         <p role={filtered ? "status" : undefined} className="text-ui-label font-semibold text-ink">{count}</p>
         <p id={noteId} className="mt-0.5 text-ui-caption-lg text-ink-4">
@@ -210,7 +210,7 @@ function FundingExport({ answer }: { answer: FilteredFundingWindow & { filters: 
         </p>
       </div>
       {!nothing && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-start gap-2">
           {rows.length > 0
             ? <a href={plain.href} download={plain.name} aria-describedby={noteId} className={buttonClass("primary", "sm")}>{t("导出 CSV", "Export CSV")}</a>
             : <a href={withHeld.href} download={withHeld.name} aria-describedby={noteId} className={buttonClass("primary", "sm")}>{heldLabel}</a>}

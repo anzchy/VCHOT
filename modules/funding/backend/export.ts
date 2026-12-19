@@ -23,7 +23,7 @@ function line(row: FundingWindowRow): string[] {
     row.disclosedOn,
     row.company,
     unspecified ? "轮次未标注" : row.roundLabel,
-    unspecified && row.filterBucket !== "未标注" ? `${row.filterBucket}（来自模型）` : row.filterBucket,
+    unspecified && row.filterBucket !== "未标注" ? `${row.filterBucket}（标签来自模型）` : row.filterBucket,
     row.amount ?? "",
     row.amountTier ? TIER[row.amountTier] : "",
     row.amountDisclosures.length > 0 ? "多源口径不一" : "",

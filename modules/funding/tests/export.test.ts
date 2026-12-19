@@ -113,7 +113,7 @@ test("every window exports its counted rounds as a quoted CRLF file with the pag
   }
   const [jichuan, yunlan] = body((await exported(`daily/export.csv?key=${DAY}`)).rows);
   assert.deepEqual(jichuan, [DAY, "霁川", "B轮", "B轮", "2亿元", "确切", "多源口径不一", "岚峰资本", "半导体", "已计入", "", "导出测试源甲 | 导出测试源乙", "霁川完成2亿元B轮融资，岚峰资本参投", "含，逗号、\"引号\"和\n换行的摘要。由岚峰资本参投。", link("jichuan")]);
-  assert.deepEqual(yunlan.slice(1, 5), ["云岚", "轮次未标注", "A轮（来自模型）", ""]);
+  assert.deepEqual(yunlan.slice(1, 5), ["云岚", "轮次未标注", "A轮（标签来自模型）", ""]);
   assert.equal(yunlan[9], "已计入");
 });
 
