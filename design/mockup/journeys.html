@@ -2,7 +2,7 @@
 <!--
   创投线索 用户旅程（wireflow）。按角色分三条线：读者（投资人）、订阅者与 Agent、管理员。
   每个步骤卡片嵌入 design/mockup/ 里的一张静态单页稿（manifest.json 登记）；没有单页稿的步骤只有文字。
-  步骤徽章：线上可用 = 2026-12-06 在公网地址请求过这个页面或接口且内容正确（浏览器交互不在内）；已暂停 = 配置关停；断路 = 页面或接口在，但没有内容；交互未验 = 操作或行为没有在线上验证，或只读过代码。
+  步骤徽章：线上可用 = 在公网地址请求过这个页面或接口且内容正确（日期见页头）（浏览器交互不在内）；已暂停 = 配置关停；断路 = 页面或接口在，但没有内容；交互未验 = 操作或行为没有在线上验证，或只读过代码。
   实现进度和每一条能力的证据在 docs/feature-ledger.md，这里只描述路径；设计规则在 design/DESIGN.md。
   改了页面或文案，同一次提交里同步这里、对应的单页稿、manifest.json 和台账。
   用法：直接用浏览器打开本文件即可；点缩略图在新标签页看单页稿。
@@ -69,7 +69,7 @@
   <div class="legend"><b>怎么读</b>
     <span>步骤从左到右是主路径；虚线下面是分支，“↩”后面写去向。</span>
     <span><span class="tag ok">线上可用</span> 2026-12-15 在公网地址请求过这个页面或接口，内容正确（点击、本地存储、深浅色等浏览器交互不在内）</span>
-    <span><span class="tag paused">已暂停</span> 被配置关停（如日报）</span>
+    <span><span class="tag paused">已暂停</span> 被配置关停（如旧刊接口）</span>
     <span><span class="tag dead">断路</span> 页面或接口在，但没有内容或指向同一页</span>
     <span><span class="tag unv">交互未验</span> 页面可能已能打开，但这一步的操作或行为没有在线上验证，或只读过代码</span>
     <span>卡片里的 <code>READ-02</code> 是 <a href="../../docs/feature-ledger.md">功能台账</a> 的行号。</span>
@@ -240,8 +240,8 @@
   <div class="n">1</div>
   <h4>打开主题目录</h4>
   <div class="route">/topics</div>
-  <p>侧栏“主题”；按“公司与机构”“赛道”“事件类型”三组列出主题。2026-12-15 线上返回 200，卡片内容与计数没有逐个核对。</p>
-  <div class="meta"><span class="tag ok">线上可用</span><code>READ-13</code></div>
+  <p>侧栏“主题”；按“公司与机构”“赛道”“事件类型”三组列出主题。2026-12-15 线上返回 200，三组标题在页面里；卡片内容与计数没有逐个核对。</p>
+  <div class="meta"><span class="tag unv">交互未验</span><code>READ-13</code></div>
 </li><li class="step st-unv">
   <div class="n">2</div>
   <h4>进入某个主题</h4>
