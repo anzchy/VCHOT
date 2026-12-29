@@ -194,3 +194,56 @@ test("a round an operator excluded is listed apart from those under review, and 
   assert.equal(held.find('a[href="/items/excluded-1"]').length, 0);
   assert.match(held.find("li").text(), /报道已修改，人工更正需重新核查/);
 });
+
+/** The result bar (issue #85): plain download links built from the loader's normalized data. */
+async function exportBar(path: string) {
+  const res = await get(path, PREVIEWER);
+  assert.equal(res.status, 200, web.logs());
+  const $ = cheerio.load(await res.text());
+  const bar = $('section[aria-label="导出"]');
+  return { $, bar, links: bar.find("a[download]").map((_, el) => [[$(el).attr("href"), $(el).attr("download"), $(el).text().trim()]]).get() as string[][] };
+}
+
+test("the export bar links to the resolved window key, the applied filters and the held rounds, with no script", async () => {
+  answer = { day: "2025-03-02", count: 1, rows: [row("kept-1", "甲公司完成A轮融资")], pending: [
+    row("held-1", "乙公司完成A轮融资", { dateStatus: "pending" }), row("held-2", "丙公司完成A轮融资", { dateStatus: "pending" }), row("gone-1", "丁公司完成A轮融资", { dateStatus: "excluded" }),
+  ] };
+  const plain = await exportBar("/daily");
+  assert.deepEqual(plain.links, [
+    ["/api/funding/daily/export.csv?key=2025-03-02", "funding-daily-2025-03-02.csv", "导出 CSV"],
+    ["/api/funding/daily/export.csv?key=2025-03-02&pending=1", "funding-daily-2025-03-02-with-pending.csv", "导出（含日期待核 2 笔）"],
+  ], "a bare /daily links the day it shows; excluded rounds are not offered");
+  assert.equal(plain.bar.find("details > summary").text().trim(), "选项");
+  assert.match(plain.bar.find("details").text(), /funding-daily-2025-03-02-with-pending\.csv/);
+  assert.match(plain.bar.text(), /本窗口 1 笔.*默认仅导出已计入的融资轮次。传闻及排除统计的记录始终不导出。/s);
+  assert.equal(plain.$('[role="status"]').length, 0, "the count is announced only once a filter changes it");
+  const note = plain.bar.find("p[id]").attr("id");
+  assert.ok(note);
+  assert.equal(plain.bar.find("a[download]").first().attr("aria-describedby"), note);
+  assert.equal(plain.bar.find("button, input").length, 0, "no checkbox or script-only control");
+
+  const filtered = await exportBar("/daily?round=A%E8%BD%AE&sector=%E5%8D%8A%E5%AF%BC%E4%BD%93");
+  assert.deepEqual(filtered.links.map(([href, name]) => [href, name]), [
+    ["/api/funding/daily/export.csv?key=2025-03-02&round=A%E8%BD%AE&sector=%E5%8D%8A%E5%AF%BC%E4%BD%93", "funding-daily-2025-03-02-filtered.csv"],
+    ["/api/funding/daily/export.csv?key=2025-03-02&round=A%E8%BD%AE&sector=%E5%8D%8A%E5%AF%BC%E4%BD%93&pending=1", "funding-daily-2025-03-02-filtered-with-pending.csv"],
+  ]);
+  assert.match(filtered.$('[role="status"]').text(), /筛选后 1 笔/);
+  assert.equal(filtered.$('[role="status"]').length, 1);
+});
+
+test("a window with only held rounds still offers the held export; an empty one offers none", async () => {
+  answer = { day: "2025-03-02", count: 0, rows: [], pending: [row("held-1", "乙公司完成A轮融资", { dateStatus: "pending" }), row("gone-1", "丁公司完成A轮融资", { dateStatus: "excluded" })] };
+  const held = await exportBar("/daily");
+  assert.deepEqual(held.links, [["/api/funding/daily/export.csv?key=2025-03-02&pending=1", "funding-daily-2025-03-02-with-pending.csv", "导出（含日期待核 1 笔）"]]);
+  assert.equal(held.bar.find("details").length, 0);
+
+  answer = { day: "2025-03-02", count: 0, rows: [], pending: [row("gone-1", "丁公司完成A轮融资", { dateStatus: "excluded" })] };
+  const excluded = await exportBar("/daily");
+  assert.deepEqual(excluded.links, []);
+  assert.match(excluded.bar.text(), /没有可导出的融资轮次/);
+
+  answer = { day: null, count: 0, rows: [] };
+  const empty = await exportBar("/daily");
+  assert.deepEqual(empty.links, []);
+  assert.match(empty.bar.text(), /没有可导出的融资轮次/);
+});

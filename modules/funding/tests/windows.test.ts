@@ -33,7 +33,11 @@ function get(path: string, headers: Record<string, string> = { cookie: PREVIEWER
 }
 
 test("a keyed funding API checks preview access before validating a calendar key", async () => {
-  for (const path of ["daily?key=2025-02-29", "weekly?key=2025-W53", "monthly?key=2024-13", "daily?key="]) {
+  for (const path of [
+    "daily?key=2025-02-29", "weekly?key=2025-W53", "monthly?key=2024-13", "daily?key=",
+    // A NUL or a year-0 key names no window either (issue #87): never 400 nor a failed date cast.
+    "daily?key=%00", "weekly?key=%00", "monthly?key=2024-01%00", "daily?key=0000-01-01", "weekly?key=0000-W01", "monthly?key=0000-01",
+  ]) {
     assert.equal((await get(path, {})).statusCode, 404, path);
     const response = await get(path);
     assert.equal(response.statusCode, 404, path);

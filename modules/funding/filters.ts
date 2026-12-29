@@ -1,5 +1,5 @@
 import { TOPIC_TAGS } from "@aihot/industry/taxonomy";
-import type { FundingBucket } from "./contract.ts";
+import type { FilteredFundingWindow, FundingBucket, FundingWindow, FundingWindowRow } from "./contract.ts";
 
 export const FUNDING_BUCKETS = [
   "种子/天使", "Pre-A", "A轮", "B轮", "C轮及以后", "战略融资", "Pre-IPO", "未标注",
@@ -20,3 +20,12 @@ export function readFundingFilters(query: { round?: string | null; sector?: stri
 }
 
 export type FundingFilters = Pick<ReturnType<typeof readFundingFilters>, "round" | "sector">;
+
+/** The window's rows and held rows that match the applied filters; counts and navigation keep describing the full window. */
+export function filterFundingWindow(answer: FundingWindow, { round, sector }: FundingFilters): FilteredFundingWindow {
+  const sectors = new Set<string>(sector);
+  const matches = (row: FundingWindowRow) =>
+    (!round.length || round.includes(row.filterBucket)) && (!sectors.size || row.sectors.some((tag) => sectors.has(tag)));
+  const rows = answer.rows.filter(matches);
+  return { ...answer, rows, pending: answer.pending.filter(matches), filteredCount: rows.length };
+}
