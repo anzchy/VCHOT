@@ -19,7 +19,7 @@
 | `Unknown` | 取决于线上数据库或环境，从未确认，不做任何声称 |
 
 - `Partial` 必须在“怎么确认”里写一条 `限制：`。
-- 配置关停的功能（如日报）记 `Stub`，在“怎么确认”里写明是哪个开关。
+- 配置关停的功能（如旧刊接口）记 `Stub`，在“怎么确认”里写明是哪个开关。
 
 ## 验证
 
@@ -75,14 +75,14 @@
 | READ-08 | 条目原文视图 | Partial | 线上 | `apps/web/app/routes/item.tsx` | 请求 `/items/<id>/original`，返回 200。限制：站内全文关闭时，原文视图的内容可能与普通详情页相同。 |
 | READ-09 | 条目 Markdown 导出 | Partial | 线上 | `packages/backend/src/publication/detail.ts` | 请求 `/items/<id>/markdown`，对抽样条目返回 200；有摘要的公开条目即使站内全文关闭也可导出。限制：不可导出的条目应返回 404，没有逐条验。 |
 | READ-10 | 条目页操作：收藏、复制链接、分享、生成分享海报、导出或复制 Markdown | Partial | 代码 | `apps/web/app/features/item/ItemChrome.tsx` | 在条目页点书签、“更多操作”菜单。限制：浏览器操作未验。 |
-| READ-11 | 热点榜：过去 48 小时 Top 10 事件 | Shipped | 线上 | `apps/web/app/routes/hot.tsx`、`packages/backend/src/publication/hot.ts` | 打开 `/hot`，返回 200，页面有事件链接。当前只有 1 条：上榜要有至少两个独立参与方，且其中至少一个是编辑源。 |
+| READ-11 | 热点榜：过去 48 小时 Top 10 事件 | Shipped | 线上 | `apps/web/app/routes/hot.tsx`、`packages/backend/src/publication/hot.ts` | 打开 `/hot`，返回 200，页面有事件链接。2026-12-15 有 8 件：上榜要有至少两个独立参与方，且其中至少一个是编辑源。 |
 | READ-12 | 事件页：同一件事多篇报道的时间线 | Partial | 线上 | `apps/web/app/routes/story.tsx` | 用 `/hot` 或 `/api/v1/hot-topics` 里的事件 id 请求 `/story/<id>`，返回 200；不存在的 id 返回 404。限制：单一来源事件页 noindex、已合并事件的 308 跳转没有验。 |
-| READ-13 | 主题目录：39 个主题 | Partial | 代码 | `apps/web/app/routes/topics.tsx`、`industry/topics.json`、`packages/backend/src/publication/topics.ts` | 打开 `/topics`，返回 200，列出 39 个主题链接。有动态的主题卡片显示最新一条、更新时间和“近 30 天 N 条”，与该主题详情页的数一致；没有动态的显示“暂无动态”。限制：线上未验；#73 起计数读全部动态，本地浏览器验收（虚构数据）通过。 |
+| READ-13 | 主题目录：39 个主题 | Partial | 线上 | `apps/web/app/routes/topics.tsx`、`industry/topics.json`、`packages/backend/src/publication/topics.ts` | 打开 `/topics`，返回 200，列出 39 个主题链接。有动态的主题卡片显示最新一条、更新时间和“近 30 天 N 条”，与该主题详情页的数一致；没有动态的显示“暂无动态”。限制：2026-12-28 线上只确认 `/topics` 返回 200、页面有“公司与机构”“赛道”“事件类型”三组；卡片内容、计数与主题页是否一致未验；#73 起计数读全部动态，本地浏览器验收（虚构数据）通过。 |
 | READ-14 | 主题页：主题简介、“N 条动态 · 近 30 天 · 合并自 N 篇报道”、文章列表 | Partial | 代码 | `apps/web/app/routes/topic.tsx`、`packages/backend/src/publication/topics.ts` | 打开 `/topics/funding`，列表有文章链接，各页条目数之和等于“N 条动态”；页头有“融资轮次表 →”，链到 `/daily`。列表与全部动态同一范围（`browsedCondition`），同一事实的几篇报道只列一次、计一次，由读取时选出的代表出面，“合并自 N 篇报道”数合并前的报道；没有动态的主题显示“这个主题暂时还没有动态”，越界页 404。限制：线上未验；本地浏览器验收（#73，虚构数据）通过。 |
-| READ-15 | 融资日报、周报、月报 | Partial | 代码 | `modules/funding/web/daily.tsx` | `/daily`、`/weekly`、`/monthly` 统一为融资表；匿名可读。限制：#28 候选未部署，生产切换门槛未验。 |
-| READ-16 | 融资窗口键与旧存档别名 | Partial | 代码 | `modules/funding/web/daily.tsx` | 带键地址读对应融资窗口；`/daily/archive` 301 到 `/daily`；旧成刊通过历史 JSON／Markdown 兼容。限制：候选未部署。 |
-| READ-17 | 关于页：站点介绍、信源河动画、实时统计 | Partial | 线上 | `apps/web/app/routes/about.tsx` | 打开 `/about`，返回 200。限制：#35 起本站（`NAV.hidden` 含 `"/"`、`REPORTS.enabled=false`）第 3、4 步改为“标注”“展示”，不再显示精选条数和日报期数，按钮改为“看全部动态”，信源河不再有拦下的束；本地浏览器验收（虚构数据）通过，线上未验。 |
-| READ-18 | 更新日志，带未读红点 | Partial | 线上 | `apps/web/app/routes/changelog.tsx`、`site/changelog.json` | 打开 `/changelog`，有“网站上线”。限制：只有一条 2026-10-01 的公告，正文还写“精选”“每天出一份日报”。 |
+| READ-15 | 融资日报、周报、月报 | Partial | 线上 | `modules/funding/web/daily.tsx` | `/daily`、`/weekly`、`/monthly` 和带键的 `/daily/2026-12-14`、`/weekly/2026-W51`、`/monthly/2026-12` 匿名请求，都返回 200（2026-12-28）；`/weekly`、`/monthly` 页标题是“融资周报”“融资月报”，页首有“解析可能有误”。限制：日、周、月切换与“前往”是浏览器操作，未验；#27 的冻结、生产已应用代和灰度证据未在本台账核对。 |
+| READ-16 | 融资窗口键与旧存档别名 | Partial | 线上 | `modules/funding/web/daily.tsx` | 带键地址读对应融资窗口（`/weekly/2026-W51`、`/monthly/2026-12` 返回 200）；`/daily/archive` 301 到 `/daily`（2026-12-28）。限制：旧成刊的历史 JSON／Markdown 兼容没有在线上请求过。 |
+| READ-17 | 关于页：站点介绍、信源河动画、实时统计 | Partial | 线上 | `apps/web/app/routes/about.tsx` | 打开 `/about`，返回 200。#35 起本站（`NAV.hidden` 含 `"/"`、`REPORTS.enabled=false`）第 3、4 步改为“标注”“展示”，不再显示精选条数和日报期数，按钮改为“看全部动态”，信源河不再有拦下的束；本地浏览器验收（虚构数据）通过；2026-12-15 在浏览器里读到线上页面：第 3、4 步为“标注”“展示”，按钮是“看全部动态”“读融资日报”，实时统计显示 17 个信源。限制：信源河动画和统计的实时变化是浏览器行为，未验；本地浏览器验收用的是虚构数据。 |
+| READ-18 | 更新日志，带未读红点 | Partial | 线上 | `apps/web/app/routes/changelog.tsx`、`site/changelog.json` | 打开 `/changelog`，有“网站上线”。限制：2026-12-15 有两条（2026-12-12 的 v0.1.0 和 2026-10-01 的公告），后者正文还写“精选”“每天出一份日报”。 |
 | READ-19 | 反馈表单：内容、邮箱、截图 | Partial | 线上 | `apps/web/app/routes/feedback.tsx`、`apps/api/src/routes/feedback.ts` | 打开 `/feedback`，返回 200；空提交 `POST /api/site/feedback` 返回 400。限制：成功提交会写库，未在线上提交过；`SITE.contactEmail` 为空，没有别的联系方式。 |
 | READ-20 | Agent 接入页：MCP、RSS、API 三个页签，带地址和示例 | Partial | 代码 | `apps/web/app/routes/agent.tsx`、`apps/web/app/features/agent/panels.tsx` | 打开 `/agent` 和 `/agent?tab=rss`，返回 200；RSS 页签推荐的 `/feed.xml` 有条目，API 示例 `/api/v1/items?window=24h&limit=20` 有条目。限制：#34 之后线上未验。 |
 | READ-21 | 使用规则、隐私说明 | Partial | 线上 | `apps/web/app/routes/terms.tsx`、`site/pages/` | 打开 `/terms`、`/privacy`，返回 200。限制：版本、生效日期、运营主体、联系方式四项仍是“请填写”，需要使用者本人确认。 |
@@ -92,7 +92,7 @@
 | READ-25 | 分享卡片图（OG）：站点、页面、条目 | Shipped | 线上 | `apps/api/src/routes/og.ts`、`packages/backend/src/media/og.ts` | `/og/site.png` 返回 200 且为 `image/png`；`/og/pages/all.png`、`/og/items/<id>.png` 返回 200。 |
 | READ-26 | 手机搜索浮层：近期搜索、主题快捷、当前热点 | Partial | 线上 | `apps/web/app/features/search/SearchOverlay.tsx` | `/api/site/search/suggestions` 返回 200。限制：浮层的显示和近期搜索的本地存储需在手机宽度下验证。 |
 | READ-27 | 英文版 `/en/*` | Absent | 线上 | `site/site.ts` | `/en/all` 返回 404；`ENGLISH = null`，界面中的英文参数不会渲染。 |
-| READ-28 | 融资日、周、月窗口 | Partial | 代码 | `modules/funding/`、`apps/web/tests/funding-windows.test.ts` | 匿名读者从 `/daily`、`/weekly`、`/monthly` 查看按北京时间分组的融资轮次。默认显示最近有数据的一天或其周期，可按有数据的窗口翻页、日期框列出所选窗口前后最多各 15 个有数据的窗口，选好后确认。空周、月切到“日”时打开最近有披露日，如没有则打开无键日报。区间内的空窗口仍能打开，区间外 404。整表为空时仅当前日、周、月有效。页面和数据接口都向匿名读者开放（`/api/funding/*` 匿名返回 200，只有内容可见性守卫生效）。旧预览路径 `/preview/*` 返回 404。每轮一行，显示公司、轮次（如 A+/A++轮）、各轮的北京首次披露日期或时间、主报道和去重后的发布者。仅公司名链接到最早确认报道，标题在下方单独显示。汇总稿与失败的融资不建确认行，标题另有具名且明确完成的融资时可按该笔确认。末轮未标注时单独注明模型标签。轮次及赛道多选以逗号分隔写入地址，同组任一匹配且两组同时满足。非法选择在 API 返回 400，网页忽略。窗口总数和前后翻页以全窗口为准，筛选结果单独报数。筛选页不索引，规范地址不带筛选。桌面保留语义表头和金额、来源展开，手机卡片打开底部抽屉，支持 Escape 与焦点返回。导航文案来自 site 配置。页面保留“解析可能有误”。融资相关的发布、撤回和改动触发异步重建，北京时间凌晨补跑一次。版本失效的行在下一次请求隐藏。首次入队和手工重建见 `docs/deploy.md`。传闻按自己的北京披露日留在表下折叠区，同一传闻的报道按发布者去重。仅有传闻的窗口会明确标示，也纳入翻页和最新日期，笔数仍只数确认轮次。无键日报回退到较早日期时会明确提示日期。确认注记和传闻本身分别随各自成员守卫即时更新。筛选只限制确认行，传闻及确认链接仍由原守卫决定。 限制：线上未验；融资窗口的页面和接口只在代码与本地测试里确认过。 |
+| READ-28 | 融资日、周、月窗口 | Partial | 线上 | `modules/funding/`、`apps/web/tests/funding-windows.test.ts` | 匿名读者从 `/daily`、`/weekly`、`/monthly` 查看按北京时间分组的融资轮次。默认显示最近有数据的一天或其周期，可按有数据的窗口翻页、日期框列出所选窗口前后最多各 15 个有数据的窗口，选好后确认。空周、月切到“日”时打开最近有披露日，如没有则打开无键日报。区间内的空窗口仍能打开，区间外 404。整表为空时仅当前日、周、月有效。页面和数据接口都向匿名读者开放（`/api/funding/*` 匿名返回 200，只有内容可见性守卫生效）。旧预览路径 `/preview/*` 返回 404。每轮一行，显示公司、轮次（如 A+/A++轮）、各轮的北京首次披露日期或时间、主报道和去重后的发布者。仅公司名链接到最早确认报道，标题在下方单独显示。汇总稿与失败的融资不建确认行，标题另有具名且明确完成的融资时可按该笔确认。末轮未标注时单独注明模型标签。轮次及赛道多选以逗号分隔写入地址，同组任一匹配且两组同时满足。非法选择在 API 返回 400，网页忽略。窗口总数和前后翻页以全窗口为准，筛选结果单独报数。筛选页不索引，规范地址不带筛选。桌面保留语义表头和金额、来源展开，手机卡片打开底部抽屉，支持 Escape 与焦点返回。导航文案来自 site 配置。页面保留“解析可能有误”。融资相关的发布、撤回和改动触发异步重建，北京时间凌晨补跑一次。版本失效的行在下一次请求隐藏。首次入队和手工重建见 `docs/deploy.md`。传闻按自己的北京披露日留在表下折叠区，同一传闻的报道按发布者去重。仅有传闻的窗口会明确标示，也纳入翻页和最新日期，笔数仍只数确认轮次。无键日报回退到较早日期时会明确提示日期。确认注记和传闻本身分别随各自成员守卫即时更新。筛选只限制确认行，传闻及确认链接仍由原守卫决定。 限制：翻页、日期框、筛选、手机底部抽屉、传闻区、异步重建与缓存回源，区间外 404 和非法筛选 400，没有在线上请求过；导出 CSV 见 READ-29。 |
 | READ-29 | 融资窗口导出 CSV：`/daily`、`/weekly`、`/monthly` 筛选区与表格之间的结果条 | Partial | 代码 | `modules/funding/web/daily.tsx`、`apps/web/tests/funding-daily.test.ts`、`apps/web/tests/page-width.test.ts` | 打开 `/daily`，筛选区和表格之间显示“本窗口 N 笔”（筛选后为“筛选后 N 笔”）和下载链接“导出 CSV”，链接带已解析的窗口键和已应用的筛选，不需要 JS。有日期待核的行时，展开“选项”有“导出（含日期待核 N 笔）”和文件名预览；没有可导出的轮次时显示“没有可导出的融资轮次”。限制：线上未验；真实浏览器里的下载文件名和 Excel 打开效果未验。 |
 
 **READ-28 补充披露（#22）。** 表格逐轮显示赛道、完整披露的单点金额和具名投资方。区间、上下限、多轮合计及首期到款留空，投资方须有明确角色并保留名称中的原文括注。各家金额口径不一时可展开核对报道。后续报道提升金额档位、补齐金额或新增投资方，且晚于首次披露的北京日期，才显示“补充于”。同一轮在每个确认报道覆盖的赛道各占一笔。桌面表格占满内容区，手机以卡片和底部抽屉展示字段。
@@ -148,7 +148,7 @@
 | FEED-05 | 日报、周报、月报 RSS | Stub | 线上 | `packages/backend/src/publication/feeds.ts`、`apps/api/src/routes/feeds.ts` | `/feed/daily.xml` 0 条。 |
 | FEED-06 | RSS 别名与自动发现：`/feed`、`/rss`、`/rss.xml`、`/atom.xml` 跳转，页面 `<link rel="alternate">` | Partial | 线上 | `packages/contracts/src/http-policy.ts`、`apps/web/app/root.tsx` | `/rss`、`/feed`、`/atom.xml` 均 301 到 `/feed.xml`；页面自动发现标题为“创投线索 — 全部动态”，地址是 `/feed.xml`。限制：#34 之后 `/feed.xml` 有内容、标题已改，线上未验。本地浏览器验收通过（BROWSER-38，2026-12-07，虚构数据）。 |
 | FEED-07 | Atom 或 JSON Feed | Absent | 线上 | — | `/atom.xml` 只是跳转到 RSS。 |
-| SITE-01 | 站点地图 `/sitemap.xml` 加分段 | Partial | 线上 | `packages/backend/src/publication/sitemap.ts` | 索引含 `news`、`pages`、`reports`、`topics`、`stories` 五段。限制：没有条目地址分段（`items.xml` 没有任何条目链接，没有条目满足收录条件，该分段被省略），条目页不在站点地图里；`reports.xml` 仍列 `/daily`、`/daily/archive`、`/weekly`、`/monthly` 四个空页；`pages.xml` 含 `/`（会跳转）。 |
+| SITE-01 | 站点地图 `/sitemap.xml` 加分段 | Partial | 线上 | `packages/backend/src/publication/sitemap.ts` | 索引含 `news`、`pages`、`topics`、`stories`、`funding` 五段（2026-12-28；`reports.xml` 已不存在，返回 404；`funding.xml` 列 40 个按日期的 `/daily/<日期>` 地址）。限制：没有条目地址分段（`items.xml` 没有任何条目链接，没有条目满足收录条件，该分段被省略），条目页不在站点地图里；2026-12-28 的 `pages.xml` 没有 `/` 这一项。 |
 | SITE-02 | `robots.txt` | Shipped | 线上 | `site/public/robots.txt` | 请求返回 200，含 `Disallow` 规则（禁止 `/api/`、`/admin/` 等）。 |
 | SITE-03 | `llms.txt` | Partial | 代码 | `packages/backend/src/publication/llms.ts` | 请求返回 200，推荐的 RSS、API 和页面都是全部动态。限制：#34 之后线上未验。 |
 | SITE-04 | Web manifest 与图标 | Shipped | 线上 | `site/public/manifest.webmanifest`、`site/brand/` | `/manifest.webmanifest`、`/icon.png`、`/favicon.ico`、`/logo.svg` 均 200。 |
@@ -218,7 +218,7 @@
 1. ~~**订阅出口为空（影响最大）。**~~ #34 已改：RSS、`/api/v1/items`、Agent 和 MCP 默认读全部动态，`/api/v1/selected/*` 删除；本地浏览器验收通过，线上未验。（FEED-01、FEED-04、FEED-06、API-02、API-07）
 2. ~~**导航有死入口。**~~ #35 已改：`NAV.hidden` 写 `"/"` 去掉精选入口和手机切换条，返回与兜底改到 `/all`；本地浏览器验收通过，线上未验。融资日报见 READ-15。（NAV-01 到 NAV-04）
 3. ~~**主题页没有文章。**~~ #73 已改：主题列表、计数和分页读全部动态的范围，同一事实合为一条；本地浏览器验收通过，线上未验。（READ-13、READ-14）
-4. **站点地图和 `llms.txt` 仍在宣传已暂停的功能；条目页不在站点地图里。**（SITE-01、SITE-03）
+4. **条目页不在站点地图里；`llms.txt` 是否还在宣传已暂停的功能，#34 之后线上未验。**（SITE-01、SITE-03）
 5. **文案残留。** 更新日志仍提到“精选”“日报”“AI 评分”（历史记录，不改；关于页 #35 已改）（`llms.txt`、OpenAPI、MCP 工具说明和 Agent 接入页已在 #34 改为全部动态；导航文案归 #35）；公开 API 的条目里，链接键名还是 `links.aihot`（上游遗留，属于公开约定）。（READ-17、READ-18、API-10、MCP-03）
 6. **待补内容。** 使用规则和隐私说明的四项仍是“请填写”；没有 `security.txt`；没有联系方式。（READ-21、SITE-05、READ-19）
 
@@ -231,16 +231,17 @@ REST 搜索和 Agent、MCP 搜索原先不一致（`/api/v1/items?q=…` 默认�
 | READ、NAV、LOCAL | 2026-12-06 | Claude（读代码加公网实测） | `278d913` |
 | API、FEED、SITE、MCP | 2026-12-06 | Claude（读代码加公网实测） | `278d913` |
 | ADMIN、JOB | 2026-12-06 | Claude（读代码；后台页面在服务器本机登录后请求） | `278d913` |
+| READ-13、READ-15、READ-16、READ-28、SITE-01 | 2026-12-28 | Claude（公网请求；浏览器交互未验） | PR #90 |
 
-## #28 正式融资窗口候选（未部署）
+## #28 融资窗口及相关能力（逐行状态见各行）
 
 | 能力 | 状态 | 验证 | 代码与确认方式 |
 |---|---|---|---|
-| 日／周／月融资表 | Partial | 代码 | `modules/funding`；匿名访问 `/daily`、`/weekly`、`/monthly` 及带键地址。限制：正式切换候选未部署，仍须核对 #27 的冻结、生产已应用代和灰度证据。冻结清单与 7 日观察记录用 `scripts/funding-freeze-preflight.ts` 预检（必需套与 r5–r7 排重材料是否齐全且各有可比记录、摘要、排重与同公司同轮次签核、来源与计分层、复核登记、部署后连续 7 个北京日的观察记录，抽查行须属当天的日／周／月窗口，可见行数与抽查行数一致）；签名真伪和核对内容由人判断。 |
+| 日／周／月融资表 | Partial | 线上 | `modules/funding`；匿名访问 `/daily`、`/weekly`、`/monthly` 及带键地址。限制：2026-12-28 线上匿名可读，但 #27 的冻结、生产已应用代和灰度证据未在本台账核对。冻结清单与 7 日观察记录用 `scripts/funding-freeze-preflight.ts` 预检（必需套与 r5–r7 排重材料是否齐全且各有可比记录、摘要、排重与同公司同轮次签核、来源与计分层、复核登记、部署后连续 7 个北京日的观察记录，抽查行须属当天的日／周／月窗口，可见行数与抽查行数一致）；签名真伪和核对内容由人判断。 |
 | 融资回源与索引 | Partial | 代码 | HTML、`.data` 与 API 每次回源，ETag 随守卫后的内容变化；sitemap 仅列有数据窗口、不写 lastmod。限制：生产缓存清理未执行。 |
 
 | 融资日期可信度与旧闻待核（#69） | Partial | 代码 | `modules/funding/backend/dates.ts`、`modules/funding/backend/date-reviews.ts`、`modules/funding/web/pending.tsx`；每行带发现时间、来源发布时间、原文日期和首次可信披露日。明确的历史冲突（原文更早的宣布日期、运营者证据、改版后失效的结论、一年以上的同轮跨稿疑似）显示在“日期待核”折叠区、不计入笔数；运营者用 `npm run date-review -w @aihot/funding` 附证据判旧闻、更正日期或确认；重建记录日、周、月前后笔数。限制：未部署；一年界线未经样本校准。运营者也可在后台“融资纠错”页给结论（#72）。 |
 | 融资运营者纠错、审计与撤销（#72） | Partial | 代码 | `modules/funding/backend/corrections.ts`、`modules/funding/backend/correction-records.ts`、`modules/funding/web/corrections.tsx`；管理员在 `/admin/funding/corrections` 查找行，以某篇报道为依据更正公司、日期、轮次、金额、投资方，合并、拆分或排除统计，提交前预览受影响的报道和日、周、月笔数；更正绑定报道版本、附理由和证据、写审计、可撤销；提交的内容或预览显示的行和笔数有变（含并发提交）返回 409 且不写入；手动和定时重建都重新应用，报道改版则该行待核，撤回则更正不起作用；疑似同笔提示和传闻确认按更正后的值重算；每篇成员报道显示按当前文本读出的字段证据和缺失原因（#71）。限制：未部署；生产疑点只在隔离库演练。 |
 | 融资受资主体识别与疑似同笔提示（#70） | Partial | 代码 | `modules/funding/backend/merge.ts`、`modules/funding/backend/identity.ts`；摘要第一句以同一轮次、金额报道同一笔交易时其主语作为别名证据并行，“X将A轮融资扩大至”不把“将”读进公司名；每行在 `funding_rounds.identity` 记录名字、别名来源和成员并入理由；不同主体的同轮同额只记疑似同笔提示、照常计数，`npm run identity-candidates -w @aihot/funding` 列出提示。限制：未部署；没有阅读界面；产品被写成受资方而报道里没有任何同一性证据时只能提示，处置靠 #72。 |
 
-旧文章式报告前端已由候选删除；旧 JSON、RSS、MCP、Markdown 仅保留历史兼容，成刊任务继续关闭。文章的历史收录链接落到历史 JSON，和融资披露窗口分开。
+旧文章式报告前端已删除；旧 JSON、RSS、MCP、Markdown 仅保留历史兼容，成刊任务继续关闭。文章的历史收录链接落到历史 JSON，和融资披露窗口分开。
