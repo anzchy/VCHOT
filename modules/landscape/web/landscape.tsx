@@ -21,7 +21,8 @@ export const shouldRevalidate = () => true;
 
 export function meta({ location }: { location: { pathname: string } }) {
   const locale = localeOf(location.pathname);
-  return pageMeta({ locale, title: translator(locale)("图谱（预览）", "Landscape (preview)"), path: "/preview/landscape", noindex: true, nofollow: true });
+  const t = translator(locale);
+  return pageMeta({ locale, title: t("图谱（预览）", "Landscape (preview)"), path: "/preview/landscape", noindex: true, nofollow: true });
 }
 
 export default function LandscapePreview() {
