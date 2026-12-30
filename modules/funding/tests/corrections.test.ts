@@ -9,7 +9,7 @@ import { config } from "@aihot/backend/config";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { closeDb, sql } from "@aihot/backend/db";
 import { stopBoss } from "@aihot/backend/jobs/queue";
-import { installModules } from "@aihot/backend/modules";
+import { fundingRounds, installModules } from "@aihot/backend/modules";
 import { publishArticle } from "@aihot/backend/publication/publish";
 import { ADMIN } from "@aihot/site";
 import { buildApp } from "../../../apps/api/src/app.ts";
@@ -79,13 +79,13 @@ async function reporter(t: TestContext, name = "纠错测试源") {
             VALUES (${source}, ${name}, 'rss', 'T2', 'editorial', '2100-01-01')`;
   t.after(async () => { await sql`UPDATE sources SET participation_mode = 'isolated' WHERE id = ${source}`; });
   let n = 0;
-  const report = async (title: string, publishedAt: string, summary = "虚构摘要") => {
+  const report = async (title: string, publishedAt: string, summary = "虚构摘要", tags: string[] = []) => {
     const { articleId } = await upsertMaterial({
       sourceId: source, url: `https://example.com/funding-corrections-${T}-${n++}`, title,
       bodyText: "正文", bodyStatus: "ok", via: "fetch", publishedAt: new Date(publishedAt), discoveredAt: new Date(publishedAt),
     });
-    await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, score, selected)
-              VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, ${summary}, 60, false)`;
+    await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, tags, score, selected)
+              VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, ${summary}, ${tags}, 60, false)`;
     await publishArticle(articleId);
     return articleId;
   };
@@ -536,4 +536,30 @@ test("the corrections page shows a same-deal hint only while both whole rows are
   await setVisibility(qingLan, { visibility: "withdrawn", reason: "测试撤回", version: 0 }, "test");
   const refused = await call("POST", "/api/admin/funding/corrections/preview", { articleId: lvAn, kind: "merge", targetArticleId: qingLan, reason: "同一笔", evidence: EVIDENCE });
   assert.equal(refused.statusCode, 400, refused.body);
+});
+
+// The financings other modules read through the engine (issue #107, ADR-0004), and what they bind their results to:
+// the primary report at the version and text they judged.
+const shared = async (ids: readonly string[]) => (await fundingRounds(NOW)).filter((round) => ids.includes(round.primaryArticleId));
+const bindingOf = ({ primaryArticleId, revision, textHash }: { primaryArticleId: string; revision: number; textHash: string }) => ({ primaryArticleId, revision, textHash });
+const holds = async (binding: ReturnType<typeof bindingOf>) =>
+  (await fundingRounds(NOW)).some((round) => JSON.stringify(bindingOf(round)) === JSON.stringify(binding));
+
+test("other modules read the counted rounds with their names, sectors, version and link", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const id = await report("汐见机器人完成约2亿元B轮融资，丰禾资本领投", "2026-12-10T02:00:00Z",
+    "汐见机器人全称为深圳汐见机器人有限公司，是一家人形机器人公司。", ["人形机器人", "具身智能"]);
+  const doubted = await report("汐远科技完成数千万元A轮融资", "2026-12-10T03:00:00Z");
+  const excluded = await report("汐明科技完成数千万元A轮融资", "2026-12-10T04:00:00Z");
+  await rebuildFundingRounds();
+  await correct({ articleId: doubted, kind: "date", verdict: "pending", reason: "日期存疑", evidence: EVIDENCE });
+  await correct({ articleId: excluded, kind: "exclude", reason: "不是融资", evidence: EVIDENCE });
+  const amount = await correct({ articleId: id, kind: "amount", amount: "2亿元", tier: "exact", reason: "公告金额", evidence: EVIDENCE });
+  const [bound] = await sql`SELECT text_hash FROM funding_corrections WHERE id = ${amount.id}`;
+  assert.deepEqual(await shared([id, doubted, excluded]), [{
+    primaryArticleId: id, revision: 1, textHash: bound!.text_hash, disclosedOn: "2026-12-10", company: "汐见机器人",
+    names: ["汐见机器人", "深圳汐见机器人"], sectors: ["具身智能", "人形机器人"], roundLabel: "B轮", amount: "2亿元",
+    url: `${config.siteUrl}/items/${id}`,
+  }], "a round held for review or excluded is not counted");
 });

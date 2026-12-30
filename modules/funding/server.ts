@@ -9,6 +9,7 @@ import { readFundingHealth } from "./backend/health.ts";
 import {
   enqueueFundingRebuild, fundingArticlePublished, fundingRebuild, fundingRebuildAlerts, fundingSourceParticipationChanged, fundingSourceRepublished,
 } from "./backend/rebuild-job.ts";
+import { readFundingRounds } from "./backend/rounds.ts";
 
 export default defineServerModule({
   name: "funding",
@@ -21,6 +22,7 @@ export default defineServerModule({
   llms: async () => fundingLlms(),
   collectionOutcomes: readFundingCollectionOutcomes,
   fundingHealth: readFundingHealth,
+  fundingRounds: readFundingRounds,
   queues: [fundingRebuild],
   schedules: [{ name: "funding.rebuild-daily", cron: "0 0 * * *", missed: "once", run: enqueueFundingRebuild }],
   alerts: fundingRebuildAlerts,

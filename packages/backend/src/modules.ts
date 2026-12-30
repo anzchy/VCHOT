@@ -174,6 +174,29 @@ export interface JsonNotice {
   private?: boolean;
 }
 
+/**
+ * A counted financing as other modules read it (ServerModule.fundingRounds). It has no id of its own: the table is
+ * rebuilt whole (ADR-0003), so a result about one is kept against its primary report at this revision and text, and
+ * holds only while the read still returns all three (ADR-0004).
+ */
+export interface FundingRound {
+  primaryArticleId: string;
+  /** The primary report's publication revision. */
+  revision: number;
+  /** Of its published title and summary, as the operators' corrections are bound to it (funding_corrections.text_hash). */
+  textHash: string;
+  /** The Beijing day of disclosure, YYYY-MM-DD. */
+  disclosedOn: string;
+  company: string;
+  /** Every name its reports give the company, as contracts/company-names.ts namesOf compares them. */
+  names: string[];
+  sectors: string[];
+  roundLabel: string;
+  amount: string | null;
+  /** The primary report's page on this site. */
+  url: string;
+}
+
 export interface Previewer {
   name: string;
   actor: string;
@@ -212,6 +235,11 @@ export interface ServerModule {
   /** Funding rebuild diagnostics for the authenticated Runs page (admin/runs.ts). */
   collectionOutcomes?: (day: string, articleIds: string[], now: Date) => Promise<CollectionFunding>;
   fundingHealth?: () => Promise<BeforeJson<AdminFundingHealth>>;
+  /**
+   * The financings counted at `now`, newest first, for other modules (`fundingRounds` below). It leaves out a round
+   * with any report withdrawn or revised since the rebuild; its module alone decides that, no reader checks again.
+   */
+  fundingRounds?: (now: Date) => Promise<FundingRound[]>;
   /** What is wrong now, for the owner's alerts (operations/alerts.ts), after the engine's problems. */
   alerts?: (now: number) => Promise<Finding[]>;
   /** Its share of the daily retention run (operations/retention.ts): what it deleted or aggregated. */
@@ -316,6 +344,11 @@ export function installModules(modules: readonly ServerModule[]): void {
 
 export function serverModules(): readonly ServerModule[] {
   return installed;
+}
+
+/** The counted financings of the module that supplies them, or none on a site without one. */
+export async function fundingRounds(now: Date): Promise<FundingRound[]> {
+  return await installed.find((m) => m.fundingRounds)?.fundingRounds?.(now) ?? [];
 }
 
 /** The first installed module's reminder for the person behind a JSON request. */

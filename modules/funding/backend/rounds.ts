@@ -2,11 +2,14 @@
 // through a version guard.
 import { beijingDate } from "@aihot/contracts/time";
 import { sql, type Tx } from "@aihot/backend/db";
+import type { FundingRound } from "@aihot/backend/modules";
+import { itemUrl } from "@aihot/backend/publication/links";
 import { publicSourceName } from "@aihot/backend/publication/rules";
 import { compositeCondition, listedCondition } from "@aihot/backend/publication/scope";
 import type { FundingBucket, FundingDates, FundingWindow, FundingWindowRow } from "../contract.ts";
 import { effectiveReport, roundDates, type FundingDateReview, type ReviewedReport } from "./dates.ts";
 import { correctFundingRounds, type FundingCorrection } from "./corrections.ts";
+import { reportTextHash } from "./evidence.ts";
 import { fundingReportSubject, type FundingReport } from "./merge.ts";
 import { mergeFundingRumours } from "./rumours.ts";
 import { FUNDING_WINDOWS, fundingKey, fundingRange, type FundingWindowKind } from "../windows.ts";
@@ -215,6 +218,27 @@ export function memberIsCurrent(now: Date) {
       AND m.date_only = ${dateOnly} AND m.composite = ${compositeCondition()} AND ${fundingArticleCondition(now)})`;
 }
 
+/** Round r may be shown now: disclosed by today, led by one of its members, and current. */
+function roundIsShown(now: Date) {
+  return sql`r.disclosed_on <= ${beijingDate(now)}::date
+    AND r.primary_article_id IS NOT NULL
+    AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND m.article_id = r.primary_article_id)
+    AND ${roundIsCurrent(now)}`;
+}
+
+/** The counted rounds for other modules (ServerModule.fundingRounds), under the same guard as the windows. */
+export async function readFundingRounds(now: Date): Promise<FundingRound[]> {
+  const rows = await sql<Array<Omit<FundingRound, "textHash" | "url"> & { title: string; summary: string | null }>>`
+    SELECT r.primary_article_id AS "primaryArticleId", p.revision, p.title, p.summary, r.disclosed_on::text AS "disclosedOn",
+           r.company_name AS company, r.identity->'names' AS names, r.sectors, r.round_label AS "roundLabel", r.amount
+    FROM funding_rounds r JOIN publications p ON p.article_id = r.primary_article_id
+    WHERE r.date_status = 'current' AND ${roundIsShown(now)}
+    ORDER BY r.disclosed_on DESC, r.primary_article_id`;
+  return rows.map(({ title, summary, ...round }) => ({
+    ...round, textHash: reportTextHash({ title, summary }), url: itemUrl(round.primaryArticleId),
+  }));
+}
+
 interface WindowRead {
   first_day: string | null;
   opened: string;
@@ -247,10 +271,7 @@ export async function loadFundingWindow(kind: FundingWindowKind, key?: string, n
     WITH visible AS MATERIALIZED (
       SELECT r.id, r.primary_article_id, r.disclosed_on, r.date_status, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
       FROM funding_rounds r
-      WHERE r.disclosed_on <= ${requestedDay}::date
-        AND r.primary_article_id IS NOT NULL
-        AND EXISTS (SELECT 1 FROM funding_round_articles m WHERE m.round_id = r.id AND m.article_id = r.primary_article_id)
-        AND ${roundIsCurrent(now)}
+      WHERE ${roundIsShown(now)}
     ), visible_rumours AS MATERIALIZED (
       SELECT r.primary_article_id, r.confirmation_article_id, r.disclosed_on, date_trunc(${unit}, r.disclosed_on::timestamp)::date AS bucket
       FROM funding_rumours r
