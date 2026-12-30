@@ -885,7 +885,7 @@ test("other modules hear of each committed rebuild and read its rounds, never of
   onRebuilt = async () => { heard.push((await fundingRounds(new Date())).map((round) => round.primaryArticleId)); };
   t.after(() => { onRebuilt = async () => {}; });
   const { articleId } = await fixture("heard", "2025-08-20");
-  assert.deepEqual(heard, [], "a publication only requests the rebuild");
+  assert.equal(heard.length, 0, "a publication only requests the rebuild");
 
   await sql.unsafe(`CREATE FUNCTION reject_funding_heard() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN RAISE EXCEPTION 'fixture cannot finish the rebuild'; END $$`);
@@ -897,7 +897,7 @@ test("other modules hear of each committed rebuild and read its rounds, never of
     await sql`DROP TRIGGER reject_funding_heard ON funding_round_articles`;
     await sql`DROP FUNCTION reject_funding_heard()`;
   }
-  assert.deepEqual(heard, []);
+  assert.equal(heard.length, 0);
 
   await runRebuild();
   assert.equal(heard.length, 1);
