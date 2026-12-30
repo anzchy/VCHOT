@@ -335,6 +335,7 @@ export function installModules(modules: readonly ServerModule[]): void {
   if (modules.filter((m) => m.preview).length > 1) throw new Error("Only one module may provide preview identity");
   if (modules.filter((m) => m.admin).length > 1) throw new Error("Only one module may provide admin identity");
   if (modules.filter((m) => m.editorial).length > 1) throw new Error("Only one module may provide editorial policy");
+  if (modules.filter((m) => m.fundingRounds).length > 1) throw new Error("Only one module may provide funding rounds");
   assertUniqueKeys("name", modules.map((m) => [m.name, m.name] as const));
   assertUniqueKeys("agent path", modules.flatMap((m) => (m.agent?.abilities ?? []).map((a) => [a.path, m.name] as const)));
   assertUniqueKeys("MCP tool", modules.flatMap((m) => (m.agent?.abilities ?? []).map((a) => [a.mcp.tool, m.name] as const)));
