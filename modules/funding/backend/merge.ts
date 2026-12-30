@@ -1,9 +1,10 @@
 // Deterministic derivation of financing rounds from published reports (ADR-0003).
 // The rule text and baseline live in docs/funding-rules.md and scripts/funding-prototype.ts.
+import { LEGAL_NAME, LEGAL_SUFFIX, nameKey, namesOf, REGION_NOTE, REGIONS, titleLegalName } from "@aihot/contracts/company-names";
 import { addDays, beijingDate } from "@aihot/contracts/time";
 import type { FundingBucket } from "../contract.ts";
 import { addFundingFields, fundingInvestorNames, fundingSectors, type FundingFields, type InvestorObjectEvidence } from "./fields.ts";
-import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, doneIn, fundingHeadline, PUBLICATION_ACTION_TAIL, REGIONS, REGION_NOTE, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
+import { COMPLETED_ACTION_TAIL, CURRENT_FINANCING_ADVERB, doneIn, fundingHeadline, PUBLICATION_ACTION_TAIL, TRAILING_SAME_DATE_ADVERB } from "./report-text.ts";
 
 export interface FundingReport {
   article_id: string;
@@ -69,75 +70,6 @@ type HeadlineRoundClause = { text: string; key: string; investorObject?: Investo
 type DealSelection = { text: string; stageText?: string; lastHeadline?: HeadlineRoundClause };
 type RoundLabel = { display: string; key: string; multi?: true; headlineAmountClause?: string; investorObject?: InvestorObjectEvidence };
 const nfkc = (s: string) => s.normalize("NFKC");
-const LEGAL_SUFFIX = /(?:股份有限公司|有限责任公司|有限公司)$/;
-const LEGAL_NAME = String.raw`[一-鿿A-Za-z0-9()（）·&.\- ]{2,40}?(?:股份有限公司|有限责任公司|有限公司)`;
-
-/**
- * The compared form of a full name (ADR-0003, revised 2026-12-07): full-width folded, latin lower-cased, no spaces,
- * no outer quotes, and the legal suffix (股份有限公司, 有限责任公司, 有限公司) dropped. Nothing else is cut: mixed
- * Chinese-latin names, place prefixes and industry words (科技, 生物, 机器人) stay, so 远山科技 ≠ 远山生物.
- */
-function nameKey(s: string): string {
-  const n = nfkc(s).toLowerCase().replace(/\s+/g, "").replace(/^["'“”‘’「」『』《》]+|["'“”‘’「」『』《》]+$/g, "");
-  const bare = n.replace(LEGAL_SUFFIX, "");
-  return bare.length >= 2 ? bare : n;
-}
-
-/**
- * Every name a report's company is compared on, by exact equality only: the title's name, an alias the title puts in
- * brackets (not a place note), and a full name the summary explicitly ties to it (「全称为…」「…（以下简称“X”）」
- * 「…（X）」). A legal name that is merely mentioned in the summary is not added.
- */
-function titleLegalName(company: string): string | null {
-  const plain = nfkc(company);
-  if (LEGAL_SUFFIX.test(plain)) return plain;
-  const alias = /\(([^)]+)\)$/.exec(plain);
-  const base = alias && plain.slice(0, alias.index).trim();
-  return base && LEGAL_SUFFIX.test(base) ? base : null;
-}
-
-export function namesOf(company: string, summary: string): string[] {
-  const out = new Set<string>();
-  const add = (s: string | undefined) => {
-    const n = s ? nameKey(s) : "";
-    if (n.length >= 2) out.add(n);
-  };
-  const plain = nfkc(company);
-  const legal = titleLegalName(plain);
-  add(legal ?? plain.replace(/\([^)]*\)/g, ""));
-  const notes = legal ? plain.slice(legal.length) : plain;
-  for (const m of notes.matchAll(/\(([^)]+)\)/g)) {
-    if (!REGION_NOTE.test(m[1]!.trim())) add(m[1]);
-  }
-  const own = new Set(out);
-  const text = nfkc(summary);
-  // 「上海某某科技有限公司（以下简称“某某”）」「上海某某科技有限公司（某某）」 and the reverse 「某某（上海某某科技有限公司）」.
-  const alias = String.raw`["“「]?([^）)"”」，,。；;]{2,20}?)["”」]?`;
-  for (const m of text.matchAll(new RegExp(String.raw`(${LEGAL_NAME})(?:[（(](?:以下简称|下称|简称)?[：:]?${alias}[）)]|[，,]?(?:以下简称|下称|简称)[：:]?${alias}(?=[，,。；;）)]|$))`, "g"))) {
-    const legal = trimLead(m[1]!);
-    if (own.has(nameKey(m[2] ?? m[3]!))) add(legal);
-  }
-  for (const m of text.matchAll(new RegExp(String.raw`([^，,。；;（(]{2,20})[（(](${LEGAL_NAME})[）)]`, "g"))) {
-    if (own.has(nameKey(trimLead(m[1]!)))) add(m[2]);
-  }
-  // An unqualified declaration can follow the title subject across a comma within the same sentence.
-  const fullName = new RegExp(String.raw`^(.*?)\s*(?:工商)?全称(?:为|是)?[：:]?["“「"]?(${LEGAL_NAME})`);
-  const parts = text.split(/([，,。；;])/);
-  for (let index = 0; index < parts.length; index += 2) {
-    const match = fullName.exec(parts[index]!.trim());
-    if (!match) continue;
-    const subject = match[1]!.trim().replace(/的$/, "");
-    const adjacent = index >= 2 && /^[，,]$/.test(parts[index - 1]!) && own.has(nameKey(parts[index - 2]!));
-    if (own.has(nameKey(subject)) || own.has(nameKey(subject.replace(/(?:的)?公司$/, "")))
-        || ((index === 0 || adjacent) && /^(?:公司|其|该公司|的)?$/.test(subject))) add(match[2]);
-  }
-  return [...out].sort();
-}
-
-/** A legal name found in running text without the words before it: 「AI教育科技企业北京途识科技有限公司」 → 北京途识科技有限公司. */
-function trimLead(s: string): string {
-  return s.replace(/^.*(?:企业|品牌|厂商|平台|初创|宣布|公告|旗下|子公司)(?=[一-鿿A-Za-z]{2})/, "").trim();
-}
 
 const LATIN_LABEL = String.raw`(?:pre-?\s?)?[A-Ha-h](?:-?\d+|\+{1,2})?`;
 const CJK_LABEL = String.raw`(?:天使|种子)\+*`;

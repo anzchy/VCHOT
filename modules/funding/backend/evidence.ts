@@ -5,9 +5,10 @@
 // `modelEvidence`, which keeps nothing the report's own words do not show. Nothing here calls a model or writes
 // to the database; the table does not show evidence yet (that needs the round rebuild, #70).
 import { createHash } from "node:crypto";
+import { namesOf } from "@aihot/contracts/company-names";
 import { beijingDate } from "@aihot/contracts/time";
 import { fundingAmountSpans, parseFundingAmount } from "./fields.ts";
-import { fundingReportSubject, mergeFundingReports, namesOf, readLabel, type FundingReport } from "./merge.ts";
+import { fundingReportSubject, mergeFundingReports, readLabel, type FundingReport } from "./merge.ts";
 
 export type EvidenceStatus = "read" | "undisclosed" | "unread" | "conflict" | "insufficient";
 /** `zh` is the Chinese title and summary the site publishes, `original` the source's own wording. */
