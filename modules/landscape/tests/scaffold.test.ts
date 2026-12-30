@@ -4,10 +4,11 @@ import "../../../tests/setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { closeDb } from "@aihot/backend/db";
-import { stopBoss } from "@aihot/backend/jobs/queue";
+import { getBoss, stopBoss, workModuleQueues } from "@aihot/backend/jobs/queue";
 import { defineServerModule, installModules } from "@aihot/backend/modules";
 import { SERVER_MODULES } from "@aihot/site/modules/server";
 import { buildApp } from "../../../apps/api/src/app.ts";
+import { registerSchedules } from "../../../apps/worker/src/schedules.ts";
 
 const PREVIEWER = "landscape-previewer=yes";
 installModules([...SERVER_MODULES, defineServerModule({ name: "previewers", preview: async (cookie) => cookie === PREVIEWER ? { name: "Previewer", actor: "test:previewer" } : null })]);
@@ -22,4 +23,16 @@ test("the landscape list answers previewers and refuses anonymous readers", asyn
   assert.equal(answer.statusCode, 200);
   assert.deepEqual(answer.json(), { landscapes: [] });
   assert.equal(answer.headers["cache-control"], "private, no-cache");
+});
+
+test("the module declares its nightly matching task, and the worker neither schedules it nor opens its queue", async () => {
+  const declared = SERVER_MODULES.find((m) => m.name === "landscape")?.schedules?.map((s) => s.name);
+  assert.deepEqual(declared, ["landscape.match-daily"]);
+  const boss = await getBoss();
+  await registerSchedules(boss);
+  await workModuleQueues(boss);
+  const queues = (await boss.getQueues()).map((q) => q.name);
+  assert.ok(queues.includes("cron.funding.rebuild-daily") && queues.includes("funding.rebuild"), "the other module's jobs run");
+  assert.deepEqual(queues.filter((name) => name.includes("landscape")), []);
+  assert.deepEqual((await boss.getSchedules()).filter((s) => s.name.includes("landscape")), []);
 });
