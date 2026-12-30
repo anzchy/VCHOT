@@ -48,6 +48,7 @@ docker compose ps
 | [industry](industry/) · [site](site/) | 信源、分类、主题、模型配置、站点文案和站内更新日志 |
 | [apps/worker](apps/worker/) · [packages/backend](packages/backend/) | 调度、采集、文章处理、发布和任务记录 |
 | [modules/funding](modules/funding/) | 融资识别、轮次归并、日期处理、人工纠错和报表 |
+| [modules/landscape](modules/landscape/) | 图谱（建设中，仅灰度预览） |
 | [apps/api](apps/api/) · [apps/web](apps/web/) | 数据接口、读者页面和管理后台 |
 
 [运行指南](docs/guide/README.md) · [部署](docs/deploy.md) · [融资规则](docs/funding-rules.md) · [上线验收](docs/funding-rollout.md) · [更新日志](CHANGELOG.md)
