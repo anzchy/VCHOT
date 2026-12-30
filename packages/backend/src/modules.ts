@@ -136,6 +136,11 @@ export interface EngineHooks {
   sourceParticipationChanged: (change: { sourceId: string; before: string; after: string; generation: number }, tx: Tx) => Promise<void>;
   /** The batch finished projecting at least the source-request generation it captured. */
   sourceRepublished: (change: { sourceId: string; previousCategories: readonly string[]; changedPublicCategories: readonly string[]; generation: number }) => Promise<void>;
+  /**
+   * A rebuild of the financings (`fundingRounds`) was committed: read them again. Not repeated when a handler
+   * fails: the error is the rebuild's run's, and the table stays. A handler also needs a schedule for what it missed.
+   */
+  fundingRebuilt: () => Promise<void>;
   /** A report was published, or what one shows changed. */
   reportsChanged: (change: { reason: string }, tx: Db) => Promise<void>;
   /** The api answered a request. Never awaited and must not throw. */

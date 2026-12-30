@@ -2,9 +2,13 @@
 import { parseArgs } from "node:util";
 import { closeDb } from "@aihot/backend/db";
 import { stopBoss } from "@aihot/backend/jobs/queue";
+import { installModules } from "@aihot/backend/modules";
+import { SERVER_MODULES } from "@aihot/site/modules/server";
 import { enqueueFundingRebuild } from "../backend/rebuild-job.ts";
 import { rebuildFundingRounds } from "../backend/rounds.ts";
 
+// The modules that act on a rebuild (EngineHooks.fundingRebuilt) hear of this one too.
+installModules(SERVER_MODULES);
 const { values } = parseArgs({ options: { enqueue: { type: "boolean" } } });
 try {
   if (values.enqueue) {
