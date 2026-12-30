@@ -563,3 +563,65 @@ test("other modules read the counted rounds with their names, sectors, version a
     url: `${config.siteUrl}/items/${id}`,
   }], "a round held for review or excluded is not counted");
 });
+
+test("what is bound to a counted round outlasts a rebuild, and ends with its report's withdrawal, revision, exclusion or merge", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const other = await reporter(t, "第二来源");
+  const kept = await report("泊云科技完成数千万元A轮融资", "2026-12-06T01:00:00Z");
+  const withdrawn = await report("泊岚科技完成数千万元A轮融资", "2026-12-06T02:00:00Z");
+  const revised = await report("泊溪科技完成数千万元A轮融资", "2026-12-06T03:00:00Z");
+  const seconded = await other("泊溪科技完成数千万元A轮融资", "2026-12-06T04:00:00Z");
+  const short = await report("泊屿科技完成数千万元C轮融资", "2026-12-06T05:00:00Z");
+  const long = await other("深圳泊屿科技完成数千万元C轮融资", "2026-12-06T06:00:00Z");
+  const ids = [kept, withdrawn, revised, seconded, short, long];
+  const seen = async () => (await shared(ids)).map((round) => round.primaryArticleId).sort();
+  await rebuildFundingRounds();
+  assert.deepEqual(await seen(), [kept, withdrawn, revised, short, long].sort(), "a second report of a round is no round");
+  const bindings = new Map((await shared(ids)).map((round) => [round.primaryArticleId, bindingOf(round)]));
+  const held = async () => {
+    const out: string[] = [];
+    for (const [id, binding] of bindings) if (await holds(binding)) out.push(id);
+    return out.sort();
+  };
+
+  // A whole rebuild replaces every row id and no binding.
+  const rowIds = async () => (await sql<{ id: number }[]>`SELECT id FROM funding_rounds WHERE primary_article_id = ANY(${ids}) ORDER BY id`).map((row) => row.id);
+  const replaced = await rowIds();
+  await rebuildFundingRounds();
+  assert.ok((await rowIds()).every((id) => !replaced.includes(id)));
+  assert.deepEqual(await held(), [kept, withdrawn, revised, short, long].sort());
+
+  // A withdrawal or a revision ends it at once, before any rebuild; the rebuild counts the revised report as new input.
+  await setVisibility(withdrawn, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  await overrideFields(revised, { fields: { title: "泊溪科技完成数千万元A轮融资，丰禾资本领投" }, version: 0, reason: "原文更正" }, "test");
+  assert.deepEqual(await seen(), [kept, short, long].sort());
+  await rebuildFundingRounds();
+  assert.deepEqual(await seen(), [kept, revised, short, long].sort());
+  assert.deepEqual(await held(), [kept, short, long].sort(), "what was bound to the earlier version does not come back");
+  const now = bindingOf((await shared([revised]))[0]!);
+  assert.ok(now.revision > bindings.get(revised)!.revision && now.textHash !== bindings.get(revised)!.textHash);
+
+  // A second report revised hides the round until the rebuild; the round's own binding then holds again.
+  bindings.set(revised, now);
+  await overrideFields(seconded, { fields: { title: "泊溪科技宣布完成数千万元A轮融资" }, version: 0, reason: "原文更正" }, "test");
+  assert.deepEqual(await held(), [kept, short, long].sort());
+  await rebuildFundingRounds();
+  assert.deepEqual(await held(), [kept, revised, short, long].sort());
+
+  // A merge leaves the earlier report's round, under both names; undone, both are back. A split adds the report's own.
+  const merge = await correct({ articleId: long, kind: "merge", targetArticleId: short, reason: "同一家公司", evidence: EVIDENCE });
+  assert.deepEqual(await held(), [kept, revised, short].sort());
+  assert.deepEqual((await shared([short]))[0]!.names, ["泊屿科技", "深圳泊屿科技"]);
+  await revoke(merge.id!);
+  await rebuildFundingRounds();
+  assert.deepEqual(await held(), [kept, revised, short, long].sort());
+  await correct({ articleId: seconded, kind: "split", reason: "两家公司", evidence: EVIDENCE });
+  assert.deepEqual(await seen(), [kept, revised, seconded, short, long].sort());
+
+  // A corrected company is read under its new name on the same binding; an excluded round is no longer counted.
+  await correct({ articleId: kept, kind: "company", company: "泊云智能", reason: "更名", evidence: EVIDENCE });
+  assert.deepEqual((await shared([kept])).map(({ company, names }) => [company, names]), [["泊云智能", ["泊云智能"]]]);
+  await correct({ articleId: short, kind: "exclude", reason: "不是融资", evidence: EVIDENCE });
+  assert.deepEqual(await held(), [kept, revised, long].sort());
+});
