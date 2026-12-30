@@ -99,6 +99,10 @@ docker compose run --rm setup && docker compose up -d
 
 下面按时间从新到旧列出每次更新要注意的事。
 
+#### 图谱模块骨架（#106）
+
+没有迁移，没有新环境变量，不影响已有数据。新增模块 `modules/landscape`：页面 `/preview/landscape` 只给管理员看，现在是空页，匿名访问是 404；接口 `/api/landscape` 匿名访问是 401。匹配任务只占了位置，没有启用。自己维护 `Dockerfile` 的站，合并时加上 `COPY modules/landscape/package.json modules/landscape/`。
+
 #### 导航可以不放“精选”（#35）
 
 没有迁移，没有新环境变量。`site/site.ts` 的 `NAV.hidden` 现在还接受 `"/"`：写上后电脑侧栏、窄侧栏和手机底栏都不放精选，手机底栏第一格换成“全部”，手机顶栏没有“精选 | 全部”切换；文章页、找不到的页面、搜索繁忙页和收藏页原来回到精选的，改回全部动态；关于页第 3、4 步不再显示精选条数（以及 `REPORTS.enabled=false` 时的日报期数），按钮改成“看全部动态”。本站的配置已经写了 `"/"`。自己维护 `site/site.ts`、没写 `"/"` 的站，导航和原来一样。
