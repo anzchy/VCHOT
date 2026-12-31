@@ -10,7 +10,7 @@ import type { FundingBucket, FundingDates, FundingWindow, FundingWindowRow } fro
 import { effectiveReport, roundDates, type FundingDateReview, type ReviewedReport } from "./dates.ts";
 import { correctFundingRounds, type FundingCorrection } from "./corrections.ts";
 import { reportTextHash } from "./evidence.ts";
-import { fundingReportSubject, type FundingReport } from "./merge.ts";
+import { companyAnchor, fundingReportSubject, type FundingReport } from "./merge.ts";
 import { mergeFundingRumours } from "./rumours.ts";
 import { FUNDING_WINDOWS, fundingKey, fundingRange, type FundingWindowKind } from "../windows.ts";
 
@@ -232,14 +232,17 @@ function roundIsShown(now: Date) {
 
 /** The counted rounds for other modules (ServerModule.fundingRounds), under the same guard as the windows. */
 export async function readFundingRounds(now: Date): Promise<FundingRound[]> {
-  const rows = await sql<Array<Omit<FundingRound, "textHash" | "url"> & { title: string; summary: string | null }>>`
+  const rows = await sql<Array<Omit<FundingRound, "textHash" | "url" | "names"> & { names: string[] | null; title: string; summary: string | null }>>`
     SELECT r.primary_article_id AS "primaryArticleId", p.revision, p.title, p.summary, r.disclosed_on::text AS "disclosedOn",
            r.company_name AS company, r.identity->'names' AS names, r.sectors, r.round_label AS "roundLabel", r.amount
     FROM funding_rounds r JOIN publications p ON p.article_id = r.primary_article_id
     WHERE r.date_status = 'current' AND ${roundIsShown(now)}
     ORDER BY r.disclosed_on DESC, r.primary_article_id`;
-  return rows.map(({ title, summary, ...round }) => ({
-    ...round, textHash: reportTextHash({ title, summary }), url: itemUrl(round.primaryArticleId),
+  return rows.map(({ title, summary, names, ...round }) => ({
+    ...round,
+    // A row from before the identity column (0275) has none until the next rebuild: read it from its primary report.
+    names: names ?? [...companyAnchor(round.company, summary ?? "").names],
+    textHash: reportTextHash({ title, summary }), url: itemUrl(round.primaryArticleId),
   }));
 }
 

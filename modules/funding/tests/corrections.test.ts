@@ -564,6 +564,16 @@ test("other modules read the counted rounds with their names, sectors, version a
   }], "a round held for review or excluded is not counted");
 });
 
+test("a row written before rows kept their issuer's names is read with the names its primary report gives", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const id = await report("汐泊机器人完成数千万元A轮融资", "2026-12-07T02:00:00Z", "汐泊机器人全称为深圳汐泊机器人有限公司，是一家机器人公司。");
+  await rebuildFundingRounds();
+  // As migration 0275 leaves an existing row until the next rebuild.
+  await sql`UPDATE funding_rounds SET identity = DEFAULT WHERE primary_article_id = ${id}`;
+  assert.deepEqual((await shared([id])).map((round) => round.names), [["汐泊机器人", "深圳汐泊机器人"]]);
+});
+
 test("what is bound to a counted round outlasts a rebuild, and ends with its report's withdrawal, revision, exclusion or merge", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const report = await reporter(t);
