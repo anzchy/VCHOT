@@ -559,9 +559,25 @@ test("other modules read the counted rounds with their names, sectors, version a
   const [bound] = await sql`SELECT text_hash FROM funding_corrections WHERE id = ${amount.id}`;
   assert.deepEqual(await shared([id, doubted, excluded]), [{
     primaryArticleId: id, revision: 1, textHash: bound!.text_hash, disclosedOn: "2026-12-10", company: "汐见机器人",
-    names: ["汐见机器人", "深圳汐见机器人"], sectors: ["具身智能", "人形机器人"], roundLabel: "B轮", amount: "2亿元",
+    names: ["汐见机器人", "深圳汐见机器人"], legal: null, sectors: ["具身智能", "人形机器人"], roundLabel: "B轮", amount: "2亿元",
     url: `${config.siteUrl}/items/${id}`,
   }], "a round held for review or excluded is not counted");
+});
+
+test("a round's legal name is its company's, given by its own report or an earlier one, and a corrected company's once corrected", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  const report = await reporter(t);
+  const first = await report("上海汐音科技有限公司（汐音）完成数千万元A轮融资", "2026-12-01T02:00:00Z");
+  const later = await report("汐音完成2亿元B轮融资", "2026-12-08T02:00:00Z");
+  await rebuildFundingRounds();
+  const legal = async () => Object.fromEntries((await shared([first, later])).map((round) => [round.primaryArticleId, round.legal]));
+  assert.deepEqual(await legal(), { [first]: "上海汐音科技", [later]: "上海汐音科技" }, "the later title gives only the short name");
+  // As migration 0275 leaves existing rows until the next rebuild: only what the row's own company name gives.
+  await sql`UPDATE funding_rounds SET identity = DEFAULT WHERE primary_article_id = ANY(${[first, later]})`;
+  assert.deepEqual(await legal(), { [first]: "上海汐音科技", [later]: null });
+  await rebuildFundingRounds();
+  await correct({ articleId: later, kind: "company", company: "北京汐音智能有限公司", reason: "同名的另一家", evidence: EVIDENCE });
+  assert.deepEqual(await legal(), { [first]: "上海汐音科技", [later]: "北京汐音智能" });
 });
 
 test("a row written before rows kept their issuer's names is read with the names its primary report gives", async (t) => {

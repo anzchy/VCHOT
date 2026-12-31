@@ -195,6 +195,11 @@ export interface FundingRound {
   company: string;
   /** Every name its reports give the company, as contracts/company-names.ts namesOf compares them. */
   names: string[];
+  /**
+   * The company's complete legal name as nameKey compares it, from this round's title or the report that first named
+   * the company; null when neither title gives one. Two that differ are two companies, whatever names they share.
+   */
+  legal: string | null;
   sectors: string[];
   roundLabel: string;
   amount: string | null;
