@@ -25,6 +25,7 @@ const QUEUE = "funding.rebuild";
 const PREVIEWER = "funding-lifecycle-previewer=yes";
 const changed: string[] = [];
 let onRebuilt: () => Promise<void> = async () => {};
+let heardNext = 0;
 const published: Parameters<NonNullable<NonNullable<typeof funding.on>["articlePublished"]>>[0][] = [];
 installModules([funding, defineServerModule({
   name: "previewers",
@@ -35,7 +36,7 @@ installModules([funding, defineServerModule({
   },
   editorial: { reviewAnalysis: async () => null },
   preview: async (cookie) => cookie === PREVIEWER ? { name: "Previewer", actor: "test:previewer" } : null,
-})]);
+}), defineServerModule({ name: "next-listener", on: { fundingRebuilt: async () => { heardNext++; } } })]);
 const app = await buildApp();
 
 after(async () => {
@@ -82,7 +83,7 @@ async function runNextRebuild(message: string) {
 }
 
 let adminCookie: string | undefined;
-async function readFundingHealth(): Promise<AdminFundingHealth> {
+async function readRuns(): Promise<{ fundingHealth: AdminFundingHealth; timeline: Array<{ job: string; status: string; error: string | null }> }> {
   await getBoss(); // The runs overview already reads pg-boss tables.
   if (!adminCookie) {
     const password = "funding-metrics-test-only";
@@ -98,8 +99,9 @@ async function readFundingHealth(): Promise<AdminFundingHealth> {
   const response = await app.inject({ url: "/api/admin/runs", headers: { cookie: adminCookie } });
   assert.equal(response.statusCode, 200, response.body);
   assert.equal(response.headers["cache-control"], "no-store");
-  return response.json().fundingHealth;
+  return response.json();
 }
+const readFundingHealth = async () => (await readRuns()).fundingHealth;
 
 test("funding health starts empty and requires an admin rather than preview access", async () => {
   for (const cookie of ["", PREVIEWER]) {
@@ -906,10 +908,32 @@ test("other modules hear of each committed rebuild and read its rounds, never of
   assert.equal(heard.length, 1, "nothing was pending");
   await rebuildFundingRounds();
   assert.equal(heard.length, 2, "a rebuild run by hand counts too");
+});
 
-  // A listener's failure is reported on the run and leaves the rebuilt table in place.
-  const second = await fixture("heard-failing", "2025-08-20");
-  onRebuilt = async () => { throw new Error("fixture listener failed"); };
-  await assert.rejects(runRebuild(), /fixture listener failed/);
-  assert.ok((await fundingRounds(new Date())).some((round) => round.primaryArticleId === second.articleId));
+test("a module failing on a rebuild holds up neither the rebuilding nor the next module, and is recorded as its own failure", async (t) => {
+  await runRebuild(); // Apply what earlier tests left pending.
+  const first = await fixture("listener-failing", "2025-08-20");
+  let meanwhile: string | undefined;
+  onRebuilt = async () => {
+    // Another financing arrives while the first rebuild is being told.
+    meanwhile ??= (await fixture("listener-meanwhile", "2025-08-20", "funding", "test-funding-lifecycle", undefined, "虚构星屿科技完成A轮融资")).articleId;
+    throw new Error("fixture listener failed");
+  };
+  t.after(() => { onRebuilt = async () => {}; });
+  heardNext = 0;
+  await runRebuild();
+  const counted = (await fundingRounds(new Date())).map((round) => round.primaryArticleId);
+  assert.ok(counted.includes(first.articleId) && counted.includes(meanwhile!), "the same run also applies what arrived during it");
+  assert.equal(heardNext, 2, "the module after the failing one hears of both rebuilds");
+  assert.ok(!(await collectFindings()).some((finding) => finding.key === QUEUE), "the funding table did rebuild");
+  const { timeline } = await readRuns();
+  assert.equal(timeline.find((run) => run.job === QUEUE)!.status, "ok");
+  const told = timeline.find((run) => run.job === "funding.rebuilt.previewers");
+  assert.equal(told?.status, "failed");
+  assert.match(told!.error!, /fixture listener failed/);
+
+  // By hand too: the rebuild returns its result, and the failure is on the same record.
+  const { rows } = await rebuildFundingRounds();
+  assert.ok(rows > 0);
+  assert.equal((await readRuns()).timeline.filter((run) => run.job === "funding.rebuilt.previewers" && run.status === "failed").length, 3);
 });

@@ -137,8 +137,9 @@ export interface EngineHooks {
   /** The batch finished projecting at least the source-request generation it captured. */
   sourceRepublished: (change: { sourceId: string; previousCategories: readonly string[]; changedPublicCategories: readonly string[]; generation: number }) => Promise<void>;
   /**
-   * A rebuild of the financings (`fundingRounds`) was committed: read them again. Not repeated when a handler
-   * fails: the error is the rebuild's run's, and the table stays. A handler also needs a schedule for what it missed.
+   * A rebuild of the financings (`fundingRounds`) was committed: read them again. Its module calls each handler as
+   * a run of its own (`funding.rebuilt.<module>`) and does not repeat one that fails, which leaves the rebuild and the
+   * other handlers as they are. A handler also needs a schedule for what it missed.
    */
   fundingRebuilt: () => Promise<void>;
   /** A report was published, or what one shows changed. */
@@ -372,7 +373,7 @@ export function requestJsonNotice(req: FastifyRequest): JsonNotice | null {
 }
 
 /** Tells every installed module that handles it, one after another. */
-export async function emit<K extends Exclude<keyof EngineHooks, "requestAnswered" | "exitServed">>(hook: K, ...args: Parameters<EngineHooks[K]>): Promise<void> {
+export async function emit<K extends Exclude<keyof EngineHooks, "requestAnswered" | "exitServed" | "fundingRebuilt">>(hook: K, ...args: Parameters<EngineHooks[K]>): Promise<void> {
   for (const m of installed) {
     const handler = m.on?.[hook] as ((...a: Parameters<EngineHooks[K]>) => Promise<void>) | undefined;
     if (handler) await handler(...args);
