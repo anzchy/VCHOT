@@ -136,6 +136,12 @@ export interface EngineHooks {
   sourceParticipationChanged: (change: { sourceId: string; before: string; after: string; generation: number }, tx: Tx) => Promise<void>;
   /** The batch finished projecting at least the source-request generation it captured. */
   sourceRepublished: (change: { sourceId: string; previousCategories: readonly string[]; changedPublicCategories: readonly string[]; generation: number }) => Promise<void>;
+  /**
+   * A rebuild of the financings (`fundingRounds`) was committed: read them again. Its module calls each handler as
+   * a run of its own (`funding.rebuilt.<module>`) and does not repeat one that fails, which leaves the rebuild and the
+   * other handlers as they are. A handler also needs a schedule for what it missed.
+   */
+  fundingRebuilt: () => Promise<void>;
   /** A report was published, or what one shows changed. */
   reportsChanged: (change: { reason: string }, tx: Db) => Promise<void>;
   /** The api answered a request. Never awaited and must not throw. */
@@ -172,6 +178,34 @@ export interface JsonNotice {
   notice: object;
   /** It depends on what shared caches do not tell apart (the User-Agent): the answer is then kept in none. */
   private?: boolean;
+}
+
+/**
+ * A counted financing as other modules read it (ServerModule.fundingRounds). It has no id of its own: the table is
+ * rebuilt whole (ADR-0003), so a result about one is kept against its primary report at this revision and text, and
+ * holds only while the read still returns all three (ADR-0004).
+ */
+export interface FundingRound {
+  primaryArticleId: string;
+  /** The primary report's publication revision. */
+  revision: number;
+  /** Of its published title and summary, as the operators' corrections are bound to it (funding_corrections.text_hash). */
+  textHash: string;
+  /** The Beijing day of disclosure, YYYY-MM-DD. */
+  disclosedOn: string;
+  company: string;
+  /** Every name its reports give the company, as contracts/company-names.ts namesOf compares them. */
+  names: string[];
+  /**
+   * The company's complete legal name as nameKey compares it, from this round's title or the report that first named
+   * the company; null when neither title gives one. Two that differ are two companies, whatever names they share.
+   */
+  legal: string | null;
+  sectors: string[];
+  roundLabel: string;
+  amount: string | null;
+  /** The primary report's page on this site. */
+  url: string;
 }
 
 export interface Previewer {
@@ -212,6 +246,11 @@ export interface ServerModule {
   /** Funding rebuild diagnostics for the authenticated Runs page (admin/runs.ts). */
   collectionOutcomes?: (day: string, articleIds: string[], now: Date) => Promise<CollectionFunding>;
   fundingHealth?: () => Promise<BeforeJson<AdminFundingHealth>>;
+  /**
+   * The financings counted at `now`, newest first, for other modules (`fundingRounds` below). It leaves out a round
+   * with any report withdrawn or revised since the rebuild; its module alone decides that, no reader checks again.
+   */
+  fundingRounds?: (now: Date) => Promise<FundingRound[]>;
   /** What is wrong now, for the owner's alerts (operations/alerts.ts), after the engine's problems. */
   alerts?: (now: number) => Promise<Finding[]>;
   /** Its share of the daily retention run (operations/retention.ts): what it deleted or aggregated. */
@@ -302,6 +341,7 @@ export function installModules(modules: readonly ServerModule[]): void {
   if (modules.filter((m) => m.preview).length > 1) throw new Error("Only one module may provide preview identity");
   if (modules.filter((m) => m.admin).length > 1) throw new Error("Only one module may provide admin identity");
   if (modules.filter((m) => m.editorial).length > 1) throw new Error("Only one module may provide editorial policy");
+  if (modules.filter((m) => m.fundingRounds).length > 1) throw new Error("Only one module may provide funding rounds");
   assertUniqueKeys("name", modules.map((m) => [m.name, m.name] as const));
   assertUniqueKeys("agent path", modules.flatMap((m) => (m.agent?.abilities ?? []).map((a) => [a.path, m.name] as const)));
   assertUniqueKeys("MCP tool", modules.flatMap((m) => (m.agent?.abilities ?? []).map((a) => [a.mcp.tool, m.name] as const)));
@@ -318,6 +358,11 @@ export function serverModules(): readonly ServerModule[] {
   return installed;
 }
 
+/** The counted financings of the module that supplies them, or none on a site without one. */
+export async function fundingRounds(now: Date): Promise<FundingRound[]> {
+  return await installed.find((m) => m.fundingRounds)?.fundingRounds?.(now) ?? [];
+}
+
 /** The first installed module's reminder for the person behind a JSON request. */
 export function requestJsonNotice(req: FastifyRequest): JsonNotice | null {
   for (const m of installed) {
@@ -328,7 +373,7 @@ export function requestJsonNotice(req: FastifyRequest): JsonNotice | null {
 }
 
 /** Tells every installed module that handles it, one after another. */
-export async function emit<K extends Exclude<keyof EngineHooks, "requestAnswered" | "exitServed">>(hook: K, ...args: Parameters<EngineHooks[K]>): Promise<void> {
+export async function emit<K extends Exclude<keyof EngineHooks, "requestAnswered" | "exitServed" | "fundingRebuilt">>(hook: K, ...args: Parameters<EngineHooks[K]>): Promise<void> {
   for (const m of installed) {
     const handler = m.on?.[hook] as ((...a: Parameters<EngineHooks[K]>) => Promise<void>) | undefined;
     if (handler) await handler(...args);

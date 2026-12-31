@@ -5,9 +5,10 @@
 // `modelEvidence`, which keeps nothing the report's own words do not show. Nothing here calls a model or writes
 // to the database; the table does not show evidence yet (that needs the round rebuild, #70).
 import { createHash } from "node:crypto";
+import { namesOf } from "@aihot/contracts/company-names";
 import { beijingDate } from "@aihot/contracts/time";
 import { fundingAmountSpans, parseFundingAmount } from "./fields.ts";
-import { fundingReportSubject, mergeFundingReports, namesOf, readLabel, type FundingReport } from "./merge.ts";
+import { fundingReportSubject, mergeFundingReports, readLabel, type FundingReport } from "./merge.ts";
 
 export type EvidenceStatus = "read" | "undisclosed" | "unread" | "conflict" | "insufficient";
 /** `zh` is the Chinese title and summary the site publishes, `original` the source's own wording. */
@@ -51,12 +52,16 @@ const nfkc = (s: string) => s.normalize("NFKC");
 const layerText = (report: LayeredReport, layer: EvidenceLayer): ReportText | undefined =>
   layer === "zh" ? report : report.original;
 
+/** The version of a report's text: a reading or a correction made on it holds only for the same hash. */
+export function reportTextHash(text: ReportText): string {
+  return createHash("sha256").update(`${nfkc(text.title)}\n${nfkc(text.summary ?? "")}`).digest("hex").slice(0, 16);
+}
+
 export function reportVersion(report: LayeredReport, layer: EvidenceLayer): ReportVersion | null {
   const text = layerText(report, layer);
   if (!text) return null;
-  const textHash = createHash("sha256").update(`${nfkc(text.title)}\n${nfkc(text.summary ?? "")}`).digest("hex").slice(0, 16);
   const revision = layer === "original" ? report.original?.revision ?? report.revision : report.revision;
-  return { articleId: report.article_id, revision, layer, textHash };
+  return { articleId: report.article_id, revision, layer, textHash: reportTextHash(text) };
 }
 
 /** Whether a reading still belongs to the report as it is now; a reading of another version is not used. */
