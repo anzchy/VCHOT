@@ -85,3 +85,19 @@ test("a landscape the site does not have is not found", async () => {
   assert.equal(answer.statusCode, 404);
   assert.equal(answer.json().detail, "No such landscape.");
 });
+
+test("only the fundings disclosed in the last 30 Beijing days, today among them, are answered and counted", async (t) => {
+  const report = await reporter(t);
+  await report("澄音科技完成数千万元天使轮融资", { day: "2026-11-13" });
+  await report("澄音科技完成数千万元A轮融资", { day: "2026-11-14" });
+  await report("澄音科技完成2亿元B轮融资", { day: "2026-12-13" });
+  await refreshed();
+  const shown = async () => {
+    const { window, totals, segments, companies } = await read();
+    return { window, counted: [totals.confirmed, segments[0]!.confirmed], days: companies.flatMap(({ fundings }) => fundings.map(({ disclosedOn }) => disclosedOn)) };
+  };
+  assert.deepEqual(await shown(), { window: { start: "2026-11-14", end: "2026-12-13" }, counted: [2, 2], days: ["2026-12-13", "2026-11-14"] });
+  // Half past midnight in Beijing, still the day before in UTC.
+  t.mock.timers.setTime(Date.parse("2026-12-13T16:30:00Z"));
+  assert.deepEqual(await shown(), { window: { start: "2026-11-15", end: "2026-12-14" }, counted: [1, 1], days: ["2026-12-13"] });
+});
