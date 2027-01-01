@@ -1,6 +1,6 @@
 # 图谱 tab 方案
 
-状态：方案，未实施。2026-12-28，经 Codex、Agy 咨询，使用者逐条确认。取舍的理由见 [ADR-0004](adr/0004-landscape-curated-roster-with-model-assisted-matching.md)，术语见 `GLOSSARY.md`。
+状态：分期实施中，各期进度看 `docs/feature-ledger.md` 的 READ-30。2026-12-28，经 Codex、Agy 咨询，使用者逐条确认。取舍的理由见 [ADR-0004](adr/0004-landscape-curated-roster-with-model-assisted-matching.md)，术语见 `GLOSSARY.md`。
 
 ## 目标
 

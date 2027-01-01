@@ -53,6 +53,12 @@ export function companyNames({ fullName, shortName, aliases }: RosterCompany): s
   return [...new Set([fullName ?? "", shortName, ...aliases].flatMap((name) => namesOf(name, "")))];
 }
 
+/** Its full legal name as a funding's `legal` gives it, or null while the roster has none. */
+export function companyLegal({ fullName }: RosterCompany): string | null {
+  const legal = titleLegalName(fullName ?? "");
+  return legal && nameKey(legal);
+}
+
 const repeated = (values: string[]) => [...new Set(values.filter((value, i) => values.indexOf(value) !== i))];
 
 const ROSTERS = new URL("../rosters/", import.meta.url);
@@ -173,7 +179,6 @@ const FACTS = ["shortName", "fullName", "aliases", "website", "sources"] as cons
 /** A company may be listed once in each landscape: under one id, with the same facts. */
 function sharedCompanyProblems(one: Landscape, other: Landscape): string[] {
   const comparable = (value: string | string[] | null) => JSON.stringify(Array.isArray(value) ? value.toSorted() : value);
-  const legalKey = ({ fullName }: RosterCompany) => { const legal = titleLegalName(fullName ?? ""); return legal && nameKey(legal); };
   return one.companies.flatMap((a) => other.companies.flatMap((b) => {
     const pair = `${one.slug}/${a.id} and ${other.slug}/${b.id}`;
     if (a.id === b.id) {
@@ -182,7 +187,7 @@ function sharedCompanyProblems(one: Landscape, other: Landscape): string[] {
     const names = companyNames(b);
     const shared = companyNames(a).filter((name) => names.includes(name));
     // Different legal names make two companies, whatever short name they share (ADR-0004).
-    const [legalA, legalB] = [legalKey(a), legalKey(b)];
+    const [legalA, legalB] = [companyLegal(a), companyLegal(b)];
     if (!shared.length || (legalA && legalB && legalA !== legalB)) return [];
     return [`${pair}: share the name "${shared.join('", "')}"; one company has one id in every landscape`];
   }));

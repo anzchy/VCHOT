@@ -99,6 +99,12 @@ docker compose run --rm setup && docker compose up -d
 
 下面按时间从新到旧列出每次更新要注意的事。
 
+#### 图谱的已确认匹配（#99）
+
+两条迁移：`0290_landscape_matches.sql` 建新表 `landscape_matches`，`0291_landscape_matches_confirmed_idx.sql` 给它建唯一索引。不改已有的表和数据，没有新环境变量，不调用模型，读者看不到变化。
+
+新版 worker 启动后 5 分钟内自动入队第一次 `landscape.refresh`，把当前的融资按名字对到名录，不用手动回填。在后台“运行”的时间线里确认它成功。每张图谱的融资笔数和已确认笔数不在页面上，记在库里：`SELECT detail FROM job_runs WHERE job = 'landscape.refresh' ORDER BY id DESC LIMIT 1`。以后融资重建、名录文件变更和每天 00:30 都会再刷新。
+
 #### 图谱模块骨架（#106）
 
 没有迁移，没有新环境变量，不影响已有数据。新增模块 `modules/landscape`：页面 `/preview/landscape` 只给管理员看，现在是空页，匿名访问是 404；接口 `/api/landscape` 匿名访问是 401。匹配任务只占了位置，没有启用。自己维护 `Dockerfile` 的站，合并时加上 `COPY modules/landscape/package.json modules/landscape/`。
