@@ -28,7 +28,7 @@ export function landscapeMatcher({ slug, companies, sectors }: Landscape, aliase
   for (const one of added) {
     // Two companies given one alias lose it both: nothing says whose it is.
     const other = one.names.map((name) => named.get(name)?.id).find((id) => id && id !== one.companyId)
-      ?? added.find(({ companyId, names }) => companyId !== one.companyId && names.some((name) => one.names.includes(name)))?.companyId;
+      ?? added.find(({ company, companyId, names }) => company && companyId !== one.companyId && names.some((name) => one.names.includes(name)))?.companyId;
     const reason = !one.company ? "no such company in the roster" : !one.names.length ? "no funding can be matched on it" : other && `also a name of ${other}`;
     if (reason) refused.push({ landscape: slug, companyId: one.companyId, alias: one.alias, reason });
     else accepted.push(one);

@@ -44,6 +44,13 @@ test("a funding whose names are those of two listed companies is confirmed for n
   assert.equal(landscapeMatcher(robots(chengyin, other)).match(legal), "chengyin", "a company of another legal name is no candidate");
 });
 
+test("a subsidiary's funding is not its listed parent's, nor a parent's its listed subsidiary's", () => {
+  const { match } = landscapeMatcher(robots(company("chengyin", "澄音科技", { fullName: "上海澄音科技有限公司" }), company("qingfan-hands", "青帆灵巧手")));
+  assert.equal(match(funding("澄音传感", { summary: "澄音传感（苏州澄音传感有限公司）是上海澄音科技有限公司的全资子公司，由澄音科技孵化。" })), null);
+  assert.equal(match(funding("上海澄音科技苏州有限公司")), null);
+  assert.equal(match(funding("青帆机器人", { summary: "青帆机器人旗下有青帆灵巧手。" })), null);
+});
+
 test("a landscape takes in the fundings with one of its sectors only", () => {
   const { includes } = landscapeMatcher(robots(company("chengyin", "澄音")));
   assert.equal(includes(funding("澄音", { sectors: ["人工智能", "人形机器人"] })), true);
@@ -66,17 +73,16 @@ test("an alias an operator added is one more name of its company, in its landsca
 test("an added alias that is also another company's name is refused and named, and matches nobody by it", () => {
   const roster = robots(company("chengyin", "澄音科技"), company("qingfan", "青帆机器人"), company("lanting", "岚汀机器人"));
   const { match, refused } = landscapeMatcher(roster, [
-    added("chengyin", "青帆机器人"), added("chengyin", "远山"), added("qingfan", "远山"), added("chengyin", "澄"), added("gone", "旧名"), added("lanting", "岚汀"),
+    added("chengyin", "青帆机器人"), added("chengyin", "远山"), added("qingfan", "远山"), added("chengyin", "澄"), added("gone", "岚汀"), added("lanting", "岚汀"),
   ]);
   assert.equal(match(funding("青帆机器人")), "qingfan", "the roster's own name stays its company's");
   assert.equal(match(funding("远山")), null);
-  assert.equal(match(funding("旧名")), null);
-  assert.equal(match(funding("岚汀")), "lanting");
+  assert.equal(match(funding("岚汀")), "lanting", "an alias of a company that is gone keeps nobody from it");
   assert.deepEqual(refused.map(({ companyId, alias, reason }) => [companyId, alias, reason]), [
     ["chengyin", "青帆机器人", "also a name of qingfan"],
     ["chengyin", "远山", "also a name of qingfan"],
     ["qingfan", "远山", "also a name of chengyin"],
     ["chengyin", "澄", "no funding can be matched on it"],
-    ["gone", "旧名", "no such company in the roster"],
+    ["gone", "岚汀", "no such company in the roster"],
   ]);
 });
