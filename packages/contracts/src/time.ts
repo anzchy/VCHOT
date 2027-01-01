@@ -119,6 +119,15 @@ export function monthRange(label: string): { start: string; end: string } | null
   return { start: `${label}-01`, end: `${label}-${String(d.getUTCDate()).padStart(2, "0")}` };
 }
 
+/** The same day `months` later, or that month's last day when it has no such day: 2026-11-30 and 3 give 2027-02-28. */
+export function addMonths(date: string, months: number): string {
+  const month = new Date(`${date.slice(0, 7)}-01T00:00:00Z`);
+  month.setUTCMonth(month.getUTCMonth() + months);
+  const { start, end } = monthRange(month.toISOString().slice(0, 7))!;
+  const day = `${start.slice(0, 8)}${date.slice(8)}`;
+  return day < end ? day : end;
+}
+
 export function isValidDate(date: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const t = Date.parse(`${date}T00:00:00Z`);

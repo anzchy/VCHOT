@@ -101,3 +101,21 @@ test("only the fundings disclosed in the last 30 Beijing days, today among them,
   t.mock.timers.setTime(Date.parse("2026-12-13T16:30:00Z"));
   assert.deepEqual(await shown(), { window: { start: "2026-11-15", end: "2026-12-14" }, counted: [1, 1], days: ["2026-12-13"] });
 });
+
+test("the companies last reviewed more than three months ago are counted, not those of exactly three months or never reviewed", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
+  t.after(() => { roster = LANDSCAPE; });
+  const reviewed = (...days: Array<string | null>) => {
+    roster = { ...LANDSCAPE, companies: days.map((day, i) => company(`company-${i}`, `虚构${i}号机器人`, day ? { reviewedOn: day } : { reviewedOn: undefined, pending: true })) };
+  };
+  reviewed("2026-09-13", "2026-12-01", null);
+  assert.equal((await read()).overdue, 0);
+  reviewed("2026-09-12", "2026-09-13", "2026-12-01", null);
+  assert.equal((await read()).overdue, 1);
+  // February has no 30th: three months from November 30 are over with its last day.
+  reviewed("2026-11-30");
+  t.mock.timers.setTime(Date.parse("2027-02-28T15:59:00Z"));
+  assert.equal((await read()).overdue, 0);
+  t.mock.timers.setTime(Date.parse("2027-02-28T16:00:00Z"));
+  assert.equal((await read()).overdue, 1);
+});

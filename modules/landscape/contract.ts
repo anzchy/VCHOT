@@ -22,6 +22,8 @@ export interface LandscapeDetail {
   asOf: string;
   /** The first and last day (Beijing, both included) of the fundings below, by disclosure: 30 days, the last one today. */
   window: { start: string; end: string };
+  /** How many companies were last reviewed more than three months ago; those never reviewed (pending) are not among them. */
+  overdue: number;
   totals: LandscapeCounts;
   /** In the roster's order, as are the companies. */
   segments: LandscapeSegment[];
