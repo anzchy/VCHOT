@@ -1,0 +1,1529 @@
+{
+  "slug": "embodied-ai",
+  "name": "具身智能",
+  "version": "2027-01-01",
+  "sectors": ["具身智能", "人形机器人", "机器人核心部件"],
+  "segments": [
+    {"id": "body", "name": "本体", "includes": "整机（人形、四足、轮式双臂、专用具身机器人）是主要产品，对外销售或交付", "excludes": "只做零部件或只做模型；传统工业臂、协作臂（没有具身或人形产品线）"},
+    {"id": "brain", "name": "大脑", "includes": "具身大模型、VLA、世界模型、任务决策与认知软件是主要产品", "excludes": "以整机销售为主的公司（归本体）"},
+    {"id": "cerebellum", "name": "小脑", "includes": "运动控制算法、控制器、移动与导航控制栈", "excludes": "纯模型（归大脑）"},
+    {"id": "joint", "name": "关节", "includes": "关节模组、电机、减速器、执行器", "excludes": "整机内部自用而不对外的关节"},
+    {"id": "dexterous-hand", "name": "灵巧手", "includes": "灵巧手与末端执行器", "excludes": "通用夹爪、非仿人手的工业末端"},
+    {"id": "sensor", "name": "传感器", "includes": "触觉、力觉、视触觉、电子皮肤等感知部件", "excludes": "通用视觉相机、激光雷达等不专为机器人做的传感器"},
+    {"id": "chip", "name": "芯片", "includes": "面向机器人、具身的计算与控制芯片、计算平台", "excludes": "通用 AI 芯片（归半导体图谱的 ai-chip；同一家公司两边各收录一次，见“跨图谱公司”规则）"},
+    {"id": "material", "name": "新材料", "includes": "专为机器人结构、传动、电子皮肤用的材料", "excludes": "只是通用材料、与机器人没有明确产品对应的上市公司"},
+    {"id": "data-service", "name": "数据服务", "includes": "遥操作、动作捕捉、仿真、数据采集与标注、合成数据", "excludes": "纯算法公司（归大脑）"}
+  ],
+  "companies": [
+    {
+      "id": "yushukeji",
+      "shortName": "宇树科技",
+      "fullName": null,
+      "aliases": ["宇树"],
+      "primary": "body",
+      "related": ["joint", "dexterous-hand"],
+      "website": "https://www.unitree.com",
+      "sources": [
+        "https://news.qq.com/rain/a/20260320A07WNA00",
+        "https://finance.sina.com.cn/wm/2026-08-19/doc-ininvfsv7070874.shtml",
+        "https://finance.sina.com.cn/tech/discovery/2025-06-20/doc-infaqzvp3786779.shtml",
+        "https://www.unitree.com"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "zhujidongli",
+      "shortName": "逐际动力",
+      "fullName": null,
+      "aliases": ["逐际"],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.limxdynamics.com",
+      "sources": [
+        "https://finance.sina.com.cn/tech/csj/2026-07-14/doc-inihtvuk5326488.shtml",
+        "https://www.limxdynamics.com/en/news/BK000063",
+        "https://news.qq.com/rain/a/20260820A07UXW00"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "zhiyuanjiqiren",
+      "shortName": "智元机器人",
+      "fullName": null,
+      "aliases": ["智元"],
+      "primary": "body",
+      "related": ["brain"],
+      "website": "https://www.agibot.com",
+      "sources": [
+        "https://finance.sina.com.cn/wm/2026-07-25/doc-iniiyptt1420151.shtml",
+        "https://theroboradar.com/news/agibot-funding-valuation-ipo-delay-732897",
+        "https://www.guijicankao.com/posts/post-agibot-hk-ipo-2026-07-27",
+        "https://www.agibot.com"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "ligongshiye",
+      "shortName": "里工实业",
+      "fullName": "广州里工实业有限公司",
+      "aliases": ["里工"],
+      "primary": "body",
+      "related": [],
+      "website": null,
+      "sources": [
+        "https://www.worldrobotconference.com/expo/company/421.html",
+        "https://baike.baidu.com/item/%E5%B9%BF%E5%B7%9E%E9%87%8C%E5%B7%A5%E5%AE%9E%E4%B8%9A%E6%9C%89%E9%99%90%E5%85%AC%E5%8F%B8/51317559",
+        "https://gxj.gz.gov.cn/yw/mtgz/content/post_9802182.html"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "yunshenchukeji",
+      "shortName": "云深处科技",
+      "fullName": null,
+      "aliases": ["云深处"],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.deeprobotics.cn",
+      "sources": [
+        "https://zhuanlan.zhihu.com/p/2040131665725482722",
+        "https://m.caixin.com/m/2025-12-24/102396736.html",
+        "https://robotscope.net/pulse/2026-08-11/deep-robotics-ipo-questions/",
+        "https://www.deeprobotics.cn"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "lingcifang",
+      "shortName": "零次方",
+      "fullName": null,
+      "aliases": ["零次方机器人"],
+      "primary": "body",
+      "related": ["brain"],
+      "website": "https://zerith.com",
+      "sources": [
+        "https://news.pedaily.cn/202604/562562.shtml",
+        "https://finance.ifeng.com/c/8sHlTNKoUfG",
+        "https://baike.baidu.com/item/%E9%9B%B6%E6%AC%A1%E6%96%B9/68427697",
+        "https://zerith.com/"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "songyandongli",
+      "shortName": "松延动力",
+      "fullName": null,
+      "aliases": ["松延"],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.noetixrobotics.com",
+      "sources": [
+        "https://www.theroboradar.com/companies/noetix-robotics",
+        "https://news.qq.com/rain/a/20261023A04GU400",
+        "https://finance.sina.com.cn/cj/2026-10-23/doc-iniwffeq1962347.shtml"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "youliqi",
+      "shortName": "优理奇",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.unix-group.ai",
+      "sources": [
+        "https://www.qbitai.com/2025/12/359214.html",
+        "https://zhidx.com/p/536904.html",
+        "https://unixai.net/cn/article/196/detail/47"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "xingdongjiyuan",
+      "shortName": "星动纪元",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.robotera.com",
+      "sources": [
+        "https://finance.sina.com.cn/stock/stockzmt/2026-08-18/doc-ininthzw3374344.shtml",
+        "https://robotscope.net/companies/star-era/",
+        "https://www.robotera.com/"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "jiasujinhua",
+      "shortName": "加速进化",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": [],
+      "website": null,
+      "sources": [
+        "https://finance.sina.com.cn/roll/2026-04-17/doc-inhuuptn1128201.shtml",
+        "https://theroboradar.com/companies/booster-robotics",
+        "https://www.ncsti.gov.cn/kjdt/scyq/zgckxc/zgcdt/202604/t20260422_244584.html"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "haohaixingkong",
+      "shortName": "浩海星空",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.hhsrobotics.cn",
+      "sources": [
+        "https://www.hhsrobotics.cn/en/",
+        "https://time-weekly.com/post/322399",
+        "https://www.hhsrobotics.cn/en/%E5%85%B3%E4%BA%8E%E6%88%91%E4%BB%AC.html"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "dongyikeji",
+      "shortName": "动易科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": ["joint"],
+      "website": "https://www.phybot.tech/en/home",
+      "sources": [
+        "https://news.qq.com/rain/a/20260122A01VRO00",
+        "https://www.ithome.com/0/846/179.htm",
+        "https://www.36kr.com/p/3671786265911943",
+        "https://www.phybot.tech/en/home"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "jushenkeji",
+      "shortName": "具身科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": [],
+      "website": null,
+      "sources": [
+        "http://www.eeo.com.cn/2026/1016/1066721.shtml",
+        "https://www.qbitai.com/2026/10/503782.html",
+        "https://sichuan.scol.com.cn/ggxw/202608/83307923.html",
+        "https://www.robothub.app/zh/companies/embodied-technology"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "zhiwangweilai",
+      "shortName": "智往未来",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": ["brain"],
+      "website": null,
+      "sources": [
+        "https://www.taibo.cn/company/101424",
+        "https://36kr.jp/494305/",
+        "https://m.liepin.com/company/21170073/",
+        "https://finance.sina.com.cn/tech/roll/2025-03-06/doc-inenrcyc8762754.shtml"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "lejujiqiren",
+      "shortName": "乐聚机器人",
+      "fullName": null,
+      "aliases": ["乐聚"],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.lejurobot.com/",
+      "sources": [
+        "https://www.21jingji.com/article/20260520/herald/41902d125c673921f715ec27d5ea116a.html",
+        "https://finance.sina.com.cn/jjxw/2026-06-13/doc-inicfvnv1636206.shtml",
+        "https://www.lejurobot.com/"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "jingshikeji",
+      "shortName": "镜识科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.mirrormetech.com/cn/",
+      "sources": [
+        "https://news.pedaily.cn/202510/555592.shtml",
+        "https://finance.sina.com.cn/roll/2025-10-10/doc-inftkrfp9782480.shtml",
+        "https://www.mirrormetech.com/cn/",
+        "https://www.leaderobot.com/news/4312"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "nuoyinzhineng",
+      "shortName": "诺因智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": ["brain"],
+      "website": null,
+      "sources": [
+        "https://www.qbitai.com/2026/09/499135.html",
+        "https://finance.eastmoney.com/a/202609293886326054.html",
+        "https://www.36kr.com/p/4003270787993737",
+        "https://finance.sina.com.cn/wm/2026-03-06/doc-inhpzvnm9224770.shtml"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "zhongqingjiqiren",
+      "shortName": "众擎机器人",
+      "fullName": null,
+      "aliases": ["众擎"],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.engineai.com.cn/",
+      "sources": [
+        "https://user.guancha.cn/main/content?id=1670242",
+        "https://en.wikipedia.org/wiki/Engine_AI",
+        "https://www.engineai.com.cn/",
+        "https://finance.sina.com.cn/roll/2025-07-29/doc-inficfwe7949887.shtml"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "xingchenzhineng",
+      "shortName": "星尘智能",
+      "fullName": null,
+      "aliases": ["星尘"],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.astribot.com/",
+      "sources": [
+        "https://www.astribot.com/",
+        "https://www.taibo.cn/company/101454",
+        "https://www.qbitai.com/2024/07/173552.html",
+        "https://www.aibangbots.com/a/5634",
+        "https://www.robothub.app/zh/companies/astribot"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "kaipulejiqiren",
+      "shortName": "开普勒机器人",
+      "fullName": "上海开普勒机器人有限公司",
+      "aliases": ["开普勒"],
+      "primary": "body",
+      "related": [],
+      "website": "https://gotokepler.com/",
+      "sources": [
+        "https://m.bjnews.com.cn/detail/1779279357129638.html",
+        "https://www.huxiu.com/article/4859811.html",
+        "https://www.taibo.cn/company/101533",
+        "https://www.gasgoo.com/robot/data/1219-%E4%B8%8A%E6%B5%B7%E5%BC%80%E6%99%AE%E5%8B%92%E6%9C%BA%E5%99%A8%E4%BA%BA%E6%9C%89%E9%99%90%E5%85%AC%E5%8F%B8/"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "mofayuanzi",
+      "shortName": "魔法原子",
+      "fullName": "魔法原子机器人科技（无锡）有限公司",
+      "aliases": [],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.magiclab.top/",
+      "sources": [
+        "https://www.yicai.com/news/102416634.html",
+        "https://www.roboatlas.ai/zh-CN/companies/magiclab",
+        "https://www.gasgoo.com/robot/data/924-%E9%AD%94%E6%B3%95%E5%8E%9F%E5%AD%90%E6%9C%BA%E5%99%A8%E4%BA%BA%E7%A7%91%E6%8A%80-%E6%97%A0%E9%94%A1-%E6%9C%89%E9%99%90%E5%85%AC%E5%8F%B8/",
+        "https://www.magiclab.top/"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "fuliyejiqiren",
+      "shortName": "傅利叶机器人",
+      "fullName": null,
+      "aliases": ["傅利叶"],
+      "primary": "body",
+      "related": [],
+      "website": "https://fftai.com/",
+      "sources": [
+        "https://www.cls.cn/detail/1910508",
+        "https://robotscope.net/companies/fourier-intelligence/",
+        "https://en.wikipedia.org/wiki/Fourier_(company)",
+        "https://caifuhao.eastmoney.com/news/20251123210435656165930"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "xingwuzhongjiqiren",
+      "shortName": "星物种机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": [],
+      "website": "https://www.xingwuzhong.cn/",
+      "sources": [
+        "https://www.xingwuzhong.cn/",
+        "https://www.linping.gov.cn/art/2025/2/28/art_1229520432_38506.html",
+        "https://news.hangzhou.com.cn/zjnews/content/2025-10/14/content_9101512.htm"
+      ],
+      "reviewedOn": "2026-12-29",
+      "vertical": true
+    },
+    {
+      "id": "yinhetongyong",
+      "shortName": "银河通用",
+      "fullName": "北京银河通用机器人股份有限公司",
+      "aliases": [],
+      "primary": "brain",
+      "related": ["body"],
+      "website": "https://www.galbot.com",
+      "sources": [
+        "https://cn.technode.com/post/2024-11-19/galbot/",
+        "https://theroboradar.com/companies/galbot",
+        "https://www.gasgoo.com/robot/data/196-%E5%8C%97%E4%BA%AC%E9%93%B6%E6%B2%B3%E9%80%9A%E7%94%A8%E6%9C%BA%E5%99%A8%E4%BA%BA%E8%82%A1%E4%BB%BD%E6%9C%89%E9%99%90%E5%85%AC%E5%8F%B8/",
+        "https://www.galbot.com"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "lingshengkeji",
+      "shortName": "灵生科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "brain",
+      "related": ["body"],
+      "website": null,
+      "sources": [
+        "https://m.thepaper.cn/newsDetail_forward_34212653",
+        "https://news.pedaily.cn/202610/569884.shtml",
+        "https://m.qcc.com/firm/b2f11616a9e4597d067ff624233c268a.html"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "junaopanshi",
+      "shortName": "具脑磐石",
+      "fullName": "上海具脑磐石科技有限公司",
+      "aliases": [],
+      "primary": "brain",
+      "related": [],
+      "website": "https://ebkernel.com",
+      "sources": [
+        "https://ebkernel.com/",
+        "https://ebkernel.com/news/",
+        "https://www.csdn.net/article/2026-09-15/165471465",
+        "https://baike.baidu.com/item/%E4%B8%8A%E6%B5%B7%E5%85%B7%E8%84%91%E7%A3%90%E7%9F%B3%E7%A7%91%E6%8A%80%E6%9C%89%E9%99%90%E5%85%AC%E5%8F%B8/67172031"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "tashizhihang",
+      "shortName": "它石智航",
+      "fullName": null,
+      "aliases": ["它石"],
+      "primary": "brain",
+      "related": ["body"],
+      "website": "https://www.tars-ai.com",
+      "sources": [
+        "https://finance.sina.com.cn/wm/2025-03-26/doc-ineqxyiu1769758.shtml",
+        "https://theroboradar.com/companies/tars-robotics",
+        "https://baike.baidu.com/item/%E5%AE%83%E7%9F%B3%E6%99%BA%E8%88%AA/67669463"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "qianxunzhineng",
+      "shortName": "千寻智能",
+      "fullName": null,
+      "aliases": ["千寻"],
+      "primary": "brain",
+      "related": ["body", "data-service"],
+      "website": "https://www.spirit-ai.com",
+      "sources": [
+        "https://finance.sina.com.cn/wm/2026-06-03/doc-iniacxkk4007887.shtml",
+        "https://news.qq.com/rain/a/20260407A02U9700",
+        "https://www.spirit-ai.com/about"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "lingchuzhineng",
+      "shortName": "灵初智能",
+      "fullName": null,
+      "aliases": ["灵初"],
+      "primary": "brain",
+      "related": ["body"],
+      "website": "https://www.psibot.ai",
+      "sources": [
+        "https://www.psibot.ai/en/about-us/",
+        "https://www.chinastarmarket.cn/detail/2466860",
+        "https://view.inews.qq.com/a/20260310A04VN100"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "qiongchezhineng",
+      "shortName": "穹彻智能",
+      "fullName": null,
+      "aliases": ["穹彻"],
+      "primary": "brain",
+      "related": [],
+      "website": "https://www.noematrix.ai",
+      "sources": [
+        "https://www.noematrix.ai/about",
+        "https://www.noematrix.ai/news/Noematrix-A++",
+        "https://theroboradar.com/companies/noematrix"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "weitadongli",
+      "shortName": "维他动力",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": ["brain"],
+      "website": "https://www.vbot.cn",
+      "sources": [
+        "https://www.vbot.cn/About",
+        "https://www.leiphone.com/category/industrynews/ou7HTwxDRRtgtXj6.html",
+        "https://www.163.com/dy/article/KSLC52AB05199NPP.html"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "zhipingfang",
+      "shortName": "智平方",
+      "fullName": null,
+      "aliases": [],
+      "primary": "brain",
+      "related": ["body"],
+      "website": "https://ai2robotics.com",
+      "sources": [
+        "https://m.caixin.com/m/2026-02-23/102416278.html",
+        "https://theroboradar.com/companies/ai2-robotics",
+        "https://www.sohu.com/a/1067022731_100265270"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "yuanluokeji",
+      "shortName": "源络科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "brain",
+      "related": ["cerebellum", "body"],
+      "website": "https://www.corenetic.ai",
+      "sources": [
+        "https://news.qq.com/rain/a/20250301A06GIS00",
+        "https://finance.sina.com.cn/roll/2025-04-19/doc-inetshzz1624088.shtml",
+        "https://www.pingwest.com/a/303946"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "kuaweizhineng",
+      "shortName": "跨维智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "brain",
+      "related": ["data-service", "body"],
+      "website": "https://dexforce.com",
+      "sources": [
+        "https://finance.sina.com.cn/roll/2026-07-01/doc-inifiaeu6235743.shtml",
+        "https://www.thepaper.cn/newsDetail_forward_33485174",
+        "https://dexforce.com"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "xingchenjiqiren",
+      "shortName": "星辰机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "brain",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "jijiashijie",
+      "shortName": "极佳视界",
+      "fullName": null,
+      "aliases": [],
+      "primary": "brain",
+      "related": ["data-service", "body"],
+      "website": "https://gigaai.cc",
+      "sources": [
+        "https://news.qq.com/rain/a/20260723A03PNO00",
+        "https://www.163.com/dy/article/L2CCUVRU0511C4AA.html",
+        "https://baike.baidu.com/item/GigaAI/67398038",
+        "https://www.crunchbase.com/organization/excellent-vision"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "youlujiqiren",
+      "shortName": "有鹿机器人",
+      "fullName": null,
+      "aliases": ["有鹿"],
+      "primary": "body",
+      "related": ["brain"],
+      "website": "https://udeerai.com",
+      "sources": [
+        "https://news.qq.com/rain/a/20240604A02DQT00",
+        "https://lieyunpro.com/archives/493214",
+        "https://udeerai.com/"
+      ],
+      "reviewedOn": "2026-12-29",
+      "vertical": true
+    },
+    {
+      "id": "lingdongtongyong",
+      "shortName": "聆动通用",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": ["brain"],
+      "website": null,
+      "sources": [
+        "https://news.pedaily.cn/202604/563373.shtml",
+        "https://zhidx.com/p/496590.html",
+        "https://news.qq.com/rain/a/20250812A07M4B00"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "lumingjiqiren",
+      "shortName": "鹿明机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": ["brain", "joint", "sensor"],
+      "website": null,
+      "sources": [
+        "https://finance.sina.com.cn/jjxw/2025-12-08/doc-infzzyrr2013430.shtml",
+        "https://eu.36kr.com/zh/p/3262489896665216",
+        "https://www.21jingji.com/article/20250530/herald/a84376cf12f9d616dfda534a6f9ad53c.html"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "chimengkeji",
+      "shortName": "炽梦科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": ["brain"],
+      "website": null,
+      "sources": [
+        "https://eu.36kr.com/zh/p/3546597176192898",
+        "https://finance.sina.com.cn/jjxw/2025-11-10/doc-infwwvuy2985742.shtml"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "zhongkediwuji",
+      "shortName": "中科第五纪",
+      "fullName": null,
+      "aliases": [],
+      "primary": "brain",
+      "related": [],
+      "website": null,
+      "sources": [
+        "https://finance.sina.com.cn/stock/med/2025-10-28/doc-infvmvxm8858398.shtml",
+        "https://finance.sina.cn/stock/jdts/2026-05-27/detail-inhzhxzu8570669.d.html?oid=800&vt=4",
+        "https://zhuanlan.zhihu.com/p/1965157470310729497"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "yuanlilingji",
+      "shortName": "原力灵机",
+      "fullName": null,
+      "aliases": [],
+      "primary": "brain",
+      "related": ["body"],
+      "website": "https://www.dexmal.com",
+      "sources": [
+        "https://finance.sina.com.cn/jjxw/2025-11-14/doc-infxiwez1734890.shtml",
+        "https://www.ithome.com/0/897/403.htm",
+        "https://theroboradar.com/companies/dexmal"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "lingqiwanwu",
+      "shortName": "灵启万物",
+      "fullName": null,
+      "aliases": [],
+      "primary": "brain",
+      "related": [],
+      "website": null,
+      "sources": [
+        "https://cj.sina.com.cn/articles/view/1850649324/6e4eaaec020023kt2",
+        "https://www.sohu.com/a/956348656_121956424",
+        "https://zhuanlan.zhihu.com/p/2014721494396187924"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "xinghaitu",
+      "shortName": "星海图",
+      "fullName": null,
+      "aliases": [],
+      "primary": "brain",
+      "related": ["body", "data-service"],
+      "website": "https://www.galaxea-ai.com",
+      "sources": [
+        "https://news.qq.com/rain/a/20260910A089PH00",
+        "https://www.qbitai.com/2026/04/394626.html",
+        "https://xiaopingfeng.com/live/neolab/galaxea-ai"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "zibianliangjiqiren",
+      "shortName": "自变量机器人",
+      "fullName": null,
+      "aliases": ["自变量"],
+      "primary": "brain",
+      "related": [],
+      "website": "https://x2robot.com",
+      "sources": [
+        "https://cj.sina.com.cn/articles/view/7922921000/1d83e2e2801901kjk4",
+        "https://news.qq.com/rain/a/20260911A0B2OF00",
+        "https://x2robot.com/cn"
+      ],
+      "reviewedOn": "2026-12-29"
+    },
+    {
+      "id": "shengshiweisheng",
+      "shortName": "昇视唯盛",
+      "fullName": null,
+      "aliases": [],
+      "primary": "body",
+      "related": ["brain"],
+      "website": "http://www.3srobotics.com",
+      "sources": [
+        "https://zhidx.com/p/553701.html",
+        "https://news.qq.com/rain/a/20260709A05X9O00",
+        "http://www.3srobotics.com/profile.html",
+        "https://robottoday.com/suppliers-discovery/3srobotics"
+      ],
+      "reviewedOn": "2026-12-29",
+      "vertical": true
+    },
+    {
+      "id": "xiangongzhineng",
+      "shortName": "仙工智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "cerebellum",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "shuzhikunpeng",
+      "shortName": "数智鲲鹏",
+      "fullName": null,
+      "aliases": [],
+      "primary": "cerebellum",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "ruixinxing",
+      "shortName": "睿芯行",
+      "fullName": null,
+      "aliases": [],
+      "primary": "cerebellum",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "xunjizhixing",
+      "shortName": "寻迹智行",
+      "fullName": null,
+      "aliases": [],
+      "primary": "cerebellum",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "lingdongkeji",
+      "shortName": "灵动科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "cerebellum",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "qiaojieshuwu",
+      "shortName": "桥介数物",
+      "fullName": null,
+      "aliases": [],
+      "primary": "cerebellum",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "ruierman",
+      "shortName": "睿尔曼",
+      "fullName": null,
+      "aliases": [],
+      "primary": "cerebellum",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "kecongkongzhi",
+      "shortName": "科聪控制",
+      "fullName": null,
+      "aliases": [],
+      "primary": "cerebellum",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "ruobojiqiren",
+      "shortName": "若铂机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "cerebellum",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "shouzhichuangxin",
+      "shortName": "手智创新",
+      "fullName": null,
+      "aliases": [],
+      "primary": "dexterous-hand",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "lingxinqiaoshou",
+      "shortName": "灵心巧手",
+      "fullName": null,
+      "aliases": [],
+      "primary": "dexterous-hand",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "yinshijiqiren",
+      "shortName": "因时机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "dexterous-hand",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "yuanshengzhineng",
+      "shortName": "源升智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "dexterous-hand",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "aoyikeji",
+      "shortName": "傲意科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "dexterous-hand",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "lingqiaozhineng",
+      "shortName": "灵巧智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "dexterous-hand",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "dahuanjiqiren",
+      "shortName": "大寰机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "dexterous-hand",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "zhongkeguiji",
+      "shortName": "中科硅纪",
+      "fullName": null,
+      "aliases": [],
+      "primary": "dexterous-hand",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "xingjiguangnian",
+      "shortName": "星际光年",
+      "fullName": null,
+      "aliases": [],
+      "primary": "dexterous-hand",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "yiyoukeji",
+      "shortName": "意优科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "maitazhineng",
+      "shortName": "脉塔智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "benmokeji",
+      "shortName": "本末科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "lingchayunkong",
+      "shortName": "零差云控",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "yinkesizhineng",
+      "shortName": "因克斯智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "dibozhineng",
+      "shortName": "递博智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "ruiyanzhineng",
+      "shortName": "睿研智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "liangzhiguanjie",
+      "shortName": "良质关节",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "linghoujiqiren",
+      "shortName": "灵猴机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "lingzushidai",
+      "shortName": "灵足时代",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "quanzhibo",
+      "shortName": "泉智博",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "yuzhidongli",
+      "shortName": "宇智动力",
+      "fullName": null,
+      "aliases": [],
+      "primary": "joint",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "daimengjiqiren",
+      "shortName": "戴盟机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "aigankeji",
+      "shortName": "艾感科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "diedongkeji",
+      "shortName": "叠动科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "chuanzhoukeji",
+      "shortName": "传周科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "zhongkeweigan",
+      "shortName": "中科微感",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "qianjuejiqiren",
+      "shortName": "千觉机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "saiganzhineng",
+      "shortName": "赛感智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "paxiniganzhi",
+      "shortName": "帕西尼感知",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "yuanshengkeji",
+      "shortName": "猿声科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "weitaijiqiren",
+      "shortName": "纬钛机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "tashankeji",
+      "shortName": "他山科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "landianchukong",
+      "shortName": "蓝点触控",
+      "fullName": null,
+      "aliases": [],
+      "primary": "sensor",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "nuoyitengjiqiren",
+      "shortName": "诺亦腾机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "guanglunzhineng",
+      "shortName": "光轮智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "aiouzhineng",
+      "shortName": "艾欧智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "lingyuzhineng",
+      "shortName": "灵御智能",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "xunidongli",
+      "shortName": "虚拟动力",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "kupasi",
+      "shortName": "库帕思",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "diwuyaosu",
+      "shortName": "第伍要素",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "37dushuju",
+      "shortName": "37度数据",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "duliangkeji",
+      "shortName": "度量科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "moxunkeji",
+      "shortName": "魔迅科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "shutukeji",
+      "shortName": "枢途科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "tianwenkeji",
+      "shortName": "天璺科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "data-service",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "suxianwei",
+      "shortName": "速显微",
+      "fullName": null,
+      "aliases": [],
+      "primary": "chip",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "yezhixin",
+      "shortName": "烨知芯",
+      "fullName": null,
+      "aliases": [],
+      "primary": "chip",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "zhiyuanjiangxin",
+      "shortName": "智源匠芯",
+      "fullName": null,
+      "aliases": [],
+      "primary": "chip",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "guangyuxinchen",
+      "shortName": "光羽芯辰",
+      "fullName": null,
+      "aliases": [],
+      "primary": "chip",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "weinahexin",
+      "shortName": "微纳核芯",
+      "fullName": null,
+      "aliases": [],
+      "primary": "chip",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "renshuokeji",
+      "shortName": "韧槊科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "chip",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "weihengkeji",
+      "shortName": "微珩科技",
+      "fullName": null,
+      "aliases": [],
+      "primary": "chip",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "juxinweidianzi",
+      "shortName": "聚芯微电子",
+      "fullName": null,
+      "aliases": [],
+      "primary": "chip",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "diguajiqiren",
+      "shortName": "地瓜机器人",
+      "fullName": null,
+      "aliases": [],
+      "primary": "chip",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "hanmingzhisuan",
+      "shortName": "瀚鸣智算",
+      "fullName": null,
+      "aliases": [],
+      "primary": "chip",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "junhuagufen",
+      "shortName": "君华股份",
+      "fullName": null,
+      "aliases": [],
+      "primary": "material",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "paerke",
+      "shortName": "帕尔科",
+      "fullName": null,
+      "aliases": [],
+      "primary": "material",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "napuxincai",
+      "shortName": "纳普新材",
+      "fullName": null,
+      "aliases": [],
+      "primary": "material",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "weiwoke",
+      "shortName": "维沃克",
+      "fullName": null,
+      "aliases": [],
+      "primary": "material",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "nanshanzhishang",
+      "shortName": "南山智尚",
+      "fullName": null,
+      "aliases": [],
+      "primary": "material",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "zhongkexingye",
+      "shortName": "中科兴业",
+      "fullName": null,
+      "aliases": [],
+      "primary": "material",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "changxianxincai",
+      "shortName": "长纤新材",
+      "fullName": null,
+      "aliases": [],
+      "primary": "material",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "yimeitai",
+      "shortName": "宜镁泰",
+      "fullName": null,
+      "aliases": [],
+      "primary": "material",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    },
+    {
+      "id": "guoengufen",
+      "shortName": "国恩股份",
+      "fullName": null,
+      "aliases": [],
+      "primary": "material",
+      "related": [],
+      "website": null,
+      "sources": [],
+      "pending": true
+    }
+  ]
+}

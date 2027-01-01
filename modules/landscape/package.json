@@ -7,6 +7,9 @@
     "./server": "./server.ts",
     "./web": "./web.tsx"
   },
+  "scripts": {
+    "check-rosters": "node scripts/check-rosters.ts"
+  },
   "dependencies": {
     "@aihot/api": "*",
     "@aihot/backend": "*",

@@ -143,7 +143,7 @@
 
 ## 实现前的待办
 
-- ~~起始 121 家名录复核~~：已完成，见 [`landscape-roster-review.md`](landscape-roster-review.md)；名录移出 2 家后为 119 家；73 家只有名字和原大类，仍待查证业务；74 家没有来源链接的列清单逐步补。
+- ~~起始 121 家名录复核~~：已完成，见 [`landscape-roster-review.md`](landscape-roster-review.md)；名录移出 2 家后为 119 家；名录文件是 `modules/landscape/rosters/embodied-ai.json`；74 家仍待查证业务（73 家只有名字和原大类，加上星辰机器人），同样这 74 家没有来源链接，清单用 `npm run check-rosters -w @aihot/landscape` 输出，逐步补。
 - ~~半导体环节清单草案~~：已写，见 [`landscape-semiconductor-draft.md`](landscape-semiconductor-draft.md)；`ai-chips` 纳入半导体图谱，12 个环节在抽检前不合并，抽检后修订。
 - 模型判环节的提示词和每月调用量估算；判断依据只有融资快讯几句话时的准确率，在第一轮抽检里量。
 - 一个环节超过多少家公司就折叠的阈值，用具身名录的真实分布校准。
