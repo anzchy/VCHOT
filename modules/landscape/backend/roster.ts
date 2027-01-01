@@ -52,6 +52,7 @@ function landscapeProblems({ slug, segments, companies }: Landscape): string[] {
   const problems: string[] = [];
   const known = new Set(segments.map((segment) => segment.id));
   for (const id of repeated(segments.map((segment) => segment.id))) problems.push(`${slug}: segment "${id}" is listed twice`);
+  for (const id of repeated(companies.map((company) => company.id))) problems.push(`${slug}/${id}: the id is used twice`);
   for (const { id, primary, related } of companies) {
     const at = `${slug}/${id}`;
     if (!known.has(primary)) problems.push(`${at}: primary segment "${primary}" is not in this landscape`);

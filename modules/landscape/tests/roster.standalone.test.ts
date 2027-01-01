@@ -31,3 +31,7 @@ test("a company needs a primary segment of its landscape, and its related ones a
   const [body] = landscape([]).segments;
   oneProblem([landscape([], { segments: [body!, { ...body!, name: "整机" }] })], "segment", "body");
 });
+
+test("an id is one company within a landscape", () => {
+  oneProblem([landscape([company("chengyin", "澄音科技"), company("chengyin", "青帆机器人")])], "chengyin", "twice");
+});
