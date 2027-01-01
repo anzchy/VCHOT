@@ -3,7 +3,7 @@
 // count, and a row here holds only while they still have the report it is bound to.
 import { sql, type Db } from "@aihot/backend/db";
 import { fundingRounds, type FundingRound } from "@aihot/backend/modules";
-import { landscapeMatcher, type AddedAlias } from "./matching.ts";
+import { landscapeMatcher, type AddedAlias, type RefusedAlias } from "./matching.ts";
 import type { Landscape } from "./roster.ts";
 
 /** A funding of a landscape. `match` is null while no listed company is confirmed for it. */
@@ -36,8 +36,10 @@ const readConfirmed = (db: Db = sql) => db<Confirmed[]>`
  */
 export async function refreshMatches(rosters: Landscape[], { aliases = [], now = new Date() }: { aliases?: readonly AddedAlias[]; now?: Date } = {}) {
   const rounds = await fundingRounds(now);
+  const refusedAliases: RefusedAlias[] = [];
   const wanted = rosters.flatMap((landscape): Confirmed[] => {
-    const { includes, match } = landscapeMatcher(landscape, aliases);
+    const { includes, match, refused } = landscapeMatcher(landscape, aliases);
+    refusedAliases.push(...refused);
     return rounds.filter(includes).flatMap((round) => {
       const companyId = match(round);
       return companyId ? [{ ...bindingOf(landscape, round), companyId, companyName: round.company }] : [];
@@ -45,7 +47,7 @@ export async function refreshMatches(rosters: Landscape[], { aliases = [], now =
   });
   return sql.begin(async (tx) => {
     const stored = new Map((await readConfirmed(tx)).map((row) => [keyOf(row), row]));
-    const done = { added: 0, changed: 0, removed: 0 };
+    const done = { added: 0, changed: 0, removed: 0, refusedAliases };
     for (const row of wanted) {
       const old = stored.get(keyOf(row));
       stored.delete(keyOf(row));

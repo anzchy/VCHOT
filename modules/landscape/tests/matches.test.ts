@@ -71,7 +71,7 @@ test("the first refresh places every counted funding of the landscape, and one i
   await report("青帆机器人完成数千万元A轮融资", { sector: "人工智能" });
   await rebuildFundingRounds();
   assert.deepEqual(await placed(roster), { [chengyin]: null, [unlisted]: null }, "nothing is confirmed before the first refresh");
-  assert.deepEqual(await refreshMatches([roster], { now: NOW }), { added: 1, changed: 0, removed: 0 });
+  assert.deepEqual(await refreshMatches([roster], { now: NOW }), { added: 1, changed: 0, removed: 0, refusedAliases: [] });
   assert.deepEqual(await placed(roster), { [chengyin]: "chengyin", [unlisted]: null }, "a funding of another sector is not the landscape's");
   const [shown] = (await readLandscapeFundings(roster, NOW)).filter((funding) => funding.match);
   assert.deepEqual([shown!.match, shown!.company, shown!.disclosedOn], [{ tier: "confirmed", companyId: "chengyin" }, "澄音科技", "2026-12-10"]);
@@ -85,7 +85,7 @@ test("a refresh writes only what changed: new fundings, and those a changed rost
   await rebuildFundingRounds();
   await refreshMatches([robots(chengyin, qingfan)], { now: NOW });
   const refresh = (roster: Landscape, aliases: Array<{ landscape: string; companyId: string; alias: string }> = []) => refreshMatches([roster], { now: NOW, aliases });
-  const nothing = { added: 0, changed: 0, removed: 0 };
+  const nothing = { added: 0, changed: 0, removed: 0, refusedAliases: [] };
   assert.deepEqual(await refresh(robots(chengyin, qingfan)), nothing);
   await rebuildFundingRounds();
   assert.deepEqual(await refresh(robots(chengyin, qingfan)), nothing, "a whole rebuild of the funding table changes no match");
@@ -99,7 +99,9 @@ test("a refresh writes only what changed: new fundings, and those a changed rost
   const aliases = [{ landscape: "robots", companyId: "qingfan", alias: "青帆" }];
   assert.deepEqual(await refresh(roster, aliases), { ...nothing, added: 1 });
   assert.deepEqual(await placed(roster), { [first]: "chengyin", [later]: "chengyin", [short]: "qingfan" });
-  assert.deepEqual(await refresh(roster), { ...nothing, removed: 1 });
+  const refused = { landscape: "robots", companyId: "chengyin", alias: "青帆机器人", reason: "also a name of qingfan" };
+  assert.deepEqual(await refresh(roster, [{ landscape: "robots", companyId: "chengyin", alias: "青帆机器人" }]), { ...nothing, removed: 1, refusedAliases: [refused] });
+  assert.deepEqual(await refresh(roster), nothing);
   assert.equal((await placed(roster))[short], null);
 
   // The name moves to another company, which a later version of the roster lists.
@@ -160,7 +162,7 @@ test("a match is shown only while its funding counts, and comes back with it", a
   assert.deepEqual(await placed(roster), { [led]: "lanting" });
   await rebuildFundingRounds();
   assert.deepEqual(await placed(roster), { [revised]: null, [led]: "lanting" }, "the revised report is a new input");
-  assert.deepEqual(await refreshMatches([roster], { now: NOW }), { added: 1, changed: 0, removed: 2 });
+  assert.deepEqual(await refreshMatches([roster], { now: NOW }), { added: 1, changed: 0, removed: 2, refusedAliases: [] });
   assert.deepEqual(await placed(roster), { [revised]: "qingfan", [led]: "lanting" });
 
   // Two reports of one funding that an operator takes apart, and back.
