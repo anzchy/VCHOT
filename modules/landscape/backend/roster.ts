@@ -1,6 +1,7 @@
 // The landscapes and the companies each one lists (ADR-0004): versioned files, one per landscape, changed by review.
 
 import { namesOf } from "@aihot/contracts/company-names";
+import { isValidDate } from "@aihot/contracts/time";
 
 /** A place in the value chain. The id is stable: matches and operators' decisions refer to it. */
 export interface Segment {
@@ -55,17 +56,25 @@ export function rosterProblems(landscapes: Landscape[]): string[] {
   return landscapes.flatMap(landscapeProblems);
 }
 
-function landscapeProblems({ slug, segments, companies }: Landscape): string[] {
+function landscapeProblems({ slug, version, segments, companies }: Landscape): string[] {
   const problems: string[] = [];
+  if (!isValidDate(version)) problems.push(`${slug}: version "${version}" is not a date (YYYY-MM-DD)`);
   const known = new Set(segments.map((segment) => segment.id));
   for (const id of repeated(segments.map((segment) => segment.id))) problems.push(`${slug}: segment "${id}" is listed twice`);
   for (const id of repeated(companies.map((company) => company.id))) problems.push(`${slug}/${id}: the id is used twice`);
-  for (const { id, primary, related } of companies) {
+  for (const { id, primary, related, reviewedOn, pending, sources } of companies) {
     const at = `${slug}/${id}`;
     if (!known.has(primary)) problems.push(`${at}: primary segment "${primary}" is not in this landscape`);
     for (const segment of related) {
       if (!known.has(segment)) problems.push(`${at}: related segment "${segment}" is not in this landscape`);
       else if (segment === primary) problems.push(`${at}: "${segment}" is both primary and related`);
+    }
+    if (!reviewedOn === !pending) problems.push(`${at}: needs either reviewedOn or pending, not ${pending ? "both" : "neither"}`);
+    else if (reviewedOn) {
+      if (!isValidDate(reviewedOn)) problems.push(`${at}: reviewedOn "${reviewedOn}" is not a date (YYYY-MM-DD)`);
+      else if (isValidDate(version) && reviewedOn > version) problems.push(`${at}: reviewedOn ${reviewedOn} is after the file's version ${version}`);
+      // Only the starting list's unchecked companies may still lack one (docs/landscape-plan.md).
+      if (!sources.length) problems.push(`${at}: a reviewed company needs a source`);
     }
   }
   const named = new Map<string, string>();

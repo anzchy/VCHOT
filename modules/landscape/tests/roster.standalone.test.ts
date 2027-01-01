@@ -42,3 +42,14 @@ test("two companies of a landscape share no name, in any of its spellings", () =
   oneProblem([landscape([one, company("qingfan", "青帆机器人", { aliases: ["ＬＵＭＩ ai"] })])], "chengyin", "qingfan", "lumiai");
   oneProblem([landscape([one, company("qingfan", "青帆机器人", { fullName: "澄音科技有限公司" })])], "chengyin", "qingfan", "澄音科技");
 });
+
+test("a company is either reviewed on a day, with its sources, or marked as never checked", () => {
+  const unchecked = { reviewedOn: undefined, pending: true, sources: [] as string[] } as const;
+  assert.deepEqual(rosterProblems([landscape([company("chengyin", "澄音科技", unchecked)])]), []);
+  oneProblem([landscape([company("chengyin", "澄音科技", { reviewedOn: undefined })])], "chengyin", "pending");
+  oneProblem([landscape([company("chengyin", "澄音科技", { pending: true })])], "chengyin", "pending");
+  oneProblem([landscape([company("chengyin", "澄音科技", { reviewedOn: "2026-02-30" })])], "chengyin", "2026-02-30");
+  oneProblem([landscape([company("chengyin", "澄音科技", { reviewedOn: "2026-12-03" })])], "chengyin", "2026-12-03");
+  oneProblem([landscape([company("chengyin", "澄音科技", { sources: [] })])], "chengyin", "source");
+  oneProblem([landscape([], { version: "2026年12月" })], "version");
+});
