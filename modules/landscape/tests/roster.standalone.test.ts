@@ -86,7 +86,7 @@ test("a field that is missing, blank or not an address is named, whatever else t
   oneProblem([broken({ fullName: "" })], "chengyin", "fullName");
   oneProblem([broken({ aliases: ["澄音", "澄音"] })], "chengyin", "aliases");
   oneProblem([broken({ website: "chengyin.example" })], "chengyin", "website");
-  oneProblem([broken({ sources: ["javascript:alert(1)"] })], "chengyin", "sources");
+  oneProblem([broken({ sources: ["javascript://news.example/%0aalert(1)"] })], "chengyin", "sources");
   oneProblem([broken({ id: "澄音" })], "澄音", "id");
   oneProblem([landscape([], { sectors: [] })], "robots", "sectors");
   oneProblem([landscape([], { segments: [{ id: "body", name: "本体", includes: "整机", excludes: "" }] })], "robots", "body", "excludes");
