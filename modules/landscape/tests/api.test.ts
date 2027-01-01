@@ -3,6 +3,7 @@
 import { company, NOW, reporter } from "./fixtures.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { overrideFields, setVisibility } from "@aihot/backend/admin/content";
 import { closeDb } from "@aihot/backend/db";
 import { stopBoss } from "@aihot/backend/jobs/queue";
 import { defineServerModule, installModules } from "@aihot/backend/modules";
@@ -118,4 +119,37 @@ test("the companies last reviewed more than three months ago are counted, not th
   assert.equal((await read()).overdue, 0);
   t.mock.timers.setTime(Date.parse("2027-02-28T16:00:00Z"));
   assert.equal((await read()).overdue, 1);
+});
+
+test("a funding withdrawn or revised, or no longer matched, leaves the next answer, also for a browser that kept the last one", async (t) => {
+  const report = await reporter(t);
+  t.after(() => { roster = LANDSCAPE; });
+  const withdrawn = await report("澄音科技完成数千万元A轮融资", { day: "2026-12-08" });
+  const revised = await report("岚汀机器人完成数千万元A轮融资", { day: "2026-12-09" });
+  const byAlias = await report("澄音完成2亿元C轮融资", { day: "2026-12-10" });
+  const kept = await report("青帆机器人完成数千万元A轮融资", { day: "2026-12-11" });
+  await refreshed();
+  let etag: string | undefined;
+  /** Asks as a browser holding the last answer does, and that it is told of the change. */
+  const shown = async () => {
+    const answer = await get(etag ? { "if-none-match": etag } : {});
+    assert.equal(answer.statusCode, 200);
+    assert.equal(answer.headers["cache-control"], "private, no-cache");
+    etag = answer.headers.etag as string;
+    assert.equal((await get({ "if-none-match": etag })).statusCode, 304);
+    const { companies, totals, segments } = answer.json<LandscapeDetail>();
+    assert.equal(segments.reduce((sum, segment) => sum + segment.confirmed, 0), totals.confirmed);
+    const urls = companies.flatMap(({ fundings }) => fundings.map(({ url }) => url));
+    assert.equal(urls.length, totals.confirmed);
+    return urls.sort();
+  };
+  const pages = (...ids: string[]) => ids.map((id) => itemUrl(id)).sort();
+  assert.deepEqual(await shown(), pages(withdrawn, revised, byAlias, kept));
+  // Neither a rebuild nor a refresh from here on.
+  await setVisibility(withdrawn, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  assert.deepEqual(await shown(), pages(revised, byAlias, kept));
+  await overrideFields(revised, { fields: { title: "岚汀机器人完成数千万元A轮融资，丰禾资本领投" }, version: 0, reason: "原文更正" }, "test");
+  assert.deepEqual(await shown(), pages(byAlias, kept));
+  roster = { ...LANDSCAPE, companies: LANDSCAPE.companies.map((one) => ({ ...one, aliases: [] })) };
+  assert.deepEqual(await shown(), pages(kept));
 });

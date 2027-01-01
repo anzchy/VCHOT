@@ -99,6 +99,10 @@ docker compose run --rm setup && docker compose up -d
 
 下面按时间从新到旧列出每次更新要注意的事。
 
+#### 图谱的公开读取与接口（#101）
+
+没有迁移，没有新环境变量，不影响已有数据，读者看不到变化。`/api/landscape` 开始返回名录里的图谱，新增 `/api/landscape/<slug>` 返回一张图谱的环节、收录企业和近 30 天已确认融资；两个地址都只回答预览者，匿名是 401。页面 `/preview/landscape` 还没有接上，仍是空页。
+
 #### 图谱的已确认匹配（#99）
 
 两条迁移：`0290_landscape_matches.sql` 建新表 `landscape_matches`，`0291_landscape_matches_confirmed_idx.sql` 给它建唯一索引。不改已有的表和数据，没有新环境变量，不调用模型，读者看不到变化。

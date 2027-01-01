@@ -2,10 +2,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { etagMatches } from "@aihot/contracts/http-policy";
-import { monthRange } from "@aihot/contracts/time";
+import { addMonths, monthRange } from "@aihot/contracts/time";
 import { topLevelCalls } from "./source-checks.ts";
 import { clockViolations } from "./test-clock.ts";
 import { fileRouterLinkViolations } from "./web-text.ts";
+
+test("addMonths keeps the day, or takes the last one of a shorter month", () => {
+  assert.equal(addMonths("2026-09-12", 3), "2026-12-12");
+  assert.equal(addMonths("2026-11-30", 3), "2027-02-28");
+  assert.equal(addMonths("2027-11-30", 3), "2028-02-29");
+});
 
 test("monthRange handles boundary years, leap years, and invalid months without throwing", () => {
   assert.deepEqual(monthRange("0001-12"), { start: "0001-12-01", end: "0001-12-31" });
