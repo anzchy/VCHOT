@@ -76,26 +76,34 @@ export function rosterProblems(landscapes: Landscape[]): string[] {
 
 const isText = (value: unknown) => typeof value === "string" && value !== "" && value === value.trim();
 const isId = (value: unknown) => typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+const isDay = (value: unknown) => typeof value === "string" && isValidDate(value);
 const isUrl = (value: unknown) => typeof value === "string" && /^https?:\/\/\S+$/.test(value) && URL.canParse(value);
 const orNull = (is: (value: unknown) => boolean) => (value: unknown) => value === null || is(value);
+/** A field left out unless it says something: a mark is true or absent. */
+const optional = (is: (value: unknown) => boolean) => (value: unknown) => value === undefined || is(value);
+const isMark = optional((value) => value === true);
 const listOf = (is: (value: unknown) => boolean) => (value: unknown) => Array.isArray(value) && value.every(is) && new Set(value).size === value.length;
 
-type Shape<T> = { [field in keyof T]?: (value: unknown) => boolean };
+/** Every field there is, and what it must be; a field not named here is a misspelt one. */
+type Shape<T> = { [field in keyof T]-?: (value: unknown) => boolean };
 const SEGMENT: Shape<Segment> = { id: isId, name: isText, includes: isText, excludes: isText };
 const COMPANY: Shape<RosterCompany> = {
-  id: isId, shortName: isText, fullName: orNull(isText), aliases: listOf(isText), related: listOf(isText), website: orNull(isUrl), sources: listOf(isUrl),
+  id: isId, shortName: isText, fullName: orNull(isText), aliases: listOf(isText), primary: isText, related: listOf(isText), website: orNull(isUrl), sources: listOf(isUrl),
+  reviewedOn: optional(isDay), pending: isMark, vertical: isMark,
 };
 const LANDSCAPE: Shape<Landscape> = {
-  slug: isId, name: isText, sectors: (value) => listOf(isText)(value) && (value as string[]).length > 0, segments: Array.isArray, companies: Array.isArray,
+  slug: isId, name: isText, version: isDay, sectors: (value) => listOf(isText)(value) && (value as string[]).length > 0, segments: Array.isArray, companies: Array.isArray,
 };
 
 /** The fields a file lacks or misspells, before anything reads them. An unknown fact is written as null or [], not left out. */
 function shapeProblems(landscape: Landscape): string[] {
-  const check = <T extends object>(at: string, item: T, shape: Shape<T>) =>
-    Object.entries(shape as Record<string, (value: unknown) => boolean>).flatMap(([field, is]) => {
+  const check = <T extends object>(at: string, item: T, shape: Shape<T>) => [
+    ...Object.entries(shape as Record<string, (value: unknown) => boolean>).flatMap(([field, is]) => {
       const value = (item as Record<string, unknown>)[field];
       return is(value) ? [] : [`${at}: ${field} is missing or malformed: ${JSON.stringify(value)}`];
-    });
+    }),
+    ...Object.keys(item).filter((field) => !Object.hasOwn(shape, field)).map((field) => `${at}: there is no field "${field}"`),
+  ];
   const own = check(landscape.slug, landscape, LANDSCAPE);
   return own.length ? own : [
     ...landscape.segments.flatMap((segment) => check(`${landscape.slug}, segment ${segment.id}`, segment, SEGMENT)),
@@ -105,7 +113,6 @@ function shapeProblems(landscape: Landscape): string[] {
 
 function landscapeProblems({ slug, version, segments, companies }: Landscape): string[] {
   const problems: string[] = [];
-  if (!isValidDate(version)) problems.push(`${slug}: version "${version}" is not a date (YYYY-MM-DD)`);
   const known = new Set(segments.map((segment) => segment.id));
   for (const id of repeated(segments.map((segment) => segment.id))) problems.push(`${slug}: segment "${id}" is listed twice`);
   for (const id of repeated(companies.map((company) => company.id))) problems.push(`${slug}/${id}: the id is used twice`);
@@ -118,8 +125,7 @@ function landscapeProblems({ slug, version, segments, companies }: Landscape): s
     }
     if (!reviewedOn === !pending) problems.push(`${at}: needs either reviewedOn or pending, not ${pending ? "both" : "neither"}`);
     else if (reviewedOn) {
-      if (!isValidDate(reviewedOn)) problems.push(`${at}: reviewedOn "${reviewedOn}" is not a date (YYYY-MM-DD)`);
-      else if (isValidDate(version) && reviewedOn > version) problems.push(`${at}: reviewedOn ${reviewedOn} is after the file's version ${version}`);
+      if (reviewedOn > version) problems.push(`${at}: reviewedOn ${reviewedOn} is after the file's version ${version}`);
       // Only the starting list's unchecked companies may still lack one (docs/landscape-plan.md).
       if (!sources.length) problems.push(`${at}: a reviewed company needs a source`);
     }

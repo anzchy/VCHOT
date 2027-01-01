@@ -88,8 +88,20 @@ test("a field that is missing, blank or not an address is named, whatever else t
   oneProblem([broken({ website: "chengyin.example" })], "chengyin", "website");
   oneProblem([broken({ sources: ["javascript://news.example/%0aalert(1)"] })], "chengyin", "sources");
   oneProblem([broken({ id: "澄音" })], "澄音", "id");
+  for (const field of ["pending", "vertical"]) for (const value of [false, "false", "no", 1, null]) oneProblem([broken({ [field]: value })], "chengyin", field);
+  for (const value of ["", 20261201, null]) oneProblem([broken({ reviewedOn: value, pending: true })], "chengyin", "reviewedOn");
   oneProblem([landscape([], { sectors: [] })], "robots", "sectors");
   oneProblem([landscape([], { segments: [{ id: "body", name: "本体", includes: "整机", excludes: "" }] })], "robots", "body", "excludes");
+});
+
+test("a field no roster has is named: a misspelt mark would be lost", () => {
+  const extra = <T extends object>(item: T, field: string) => ({ ...item, [field]: true });
+  const one = company("chengyin", "澄音科技");
+  const [body] = landscape([]).segments;
+  oneProblem([landscape([extra(one, "verticl")])], "chengyin", "verticl");
+  oneProblem([landscape([extra(one, "constructor")])], "chengyin", "constructor");
+  oneProblem([landscape([one], { segments: [extra(body!, "exclude")] })], "body", "exclude");
+  oneProblem([extra(landscape([one]), "sector")], "robots", "sector");
 });
 
 // The roster this site ships. Its companies, segments and marks are those of docs/landscape-roster-review.md.
