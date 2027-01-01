@@ -4,8 +4,11 @@ import type { FastifyInstance } from "fastify";
 import { sendJsonWithEtag } from "@aihot/api/http/respond";
 import { previewHandler } from "@aihot/api/routes/admin-auth";
 import type { LandscapeIndex } from "../contract.ts";
+import { loadRosters, type Landscape } from "../backend/roster.ts";
 
-export function registerLandscapeApi(app: FastifyInstance) {
-  app.get("/api/landscape", previewHandler(async (req, reply) =>
-    sendJsonWithEtag(req, reply, { landscapes: [] } satisfies LandscapeIndex, { etagPrefix: "landscape", cacheControl: "private, no-cache" })));
+/** `rosters` are the site's own files unless told otherwise, read with each request as the worker reads them with each run. */
+export function registerLandscapeApi(app: FastifyInstance, rosters: () => Landscape[] = loadRosters) {
+  app.get("/api/landscape", previewHandler(async (req, reply) => sendJsonWithEtag(req, reply, {
+    landscapes: rosters().map(({ slug, name, version, companies }) => ({ slug, name, asOf: version, companies: companies.length })),
+  } satisfies LandscapeIndex, { etagPrefix: "landscape", cacheControl: "private, no-cache" })));
 }
