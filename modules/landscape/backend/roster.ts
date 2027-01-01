@@ -1,6 +1,6 @@
 // The landscapes and the companies each one lists (ADR-0004): versioned files, one per landscape, changed by review.
 
-import { namesOf } from "@aihot/contracts/company-names";
+import { nameKey, namesOf, titleLegalName } from "@aihot/contracts/company-names";
 import { isValidDate } from "@aihot/contracts/time";
 
 /** A place in the value chain. The id is stable: matches and operators' decisions refer to it. */
@@ -53,7 +53,11 @@ const repeated = (values: string[]) => [...new Set(values.filter((value, i) => v
 
 /** What is wrong with the rosters, one line each; empty when they can be used. */
 export function rosterProblems(landscapes: Landscape[]): string[] {
-  return landscapes.flatMap(landscapeProblems);
+  return [
+    ...repeated(landscapes.map((landscape) => landscape.slug)).map((slug) => `${slug}: the slug is used twice`),
+    ...landscapes.flatMap(landscapeProblems),
+    ...landscapes.flatMap((one, i) => landscapes.slice(i + 1).flatMap((other) => one.slug === other.slug ? [] : sharedCompanyProblems(one, other))),
+  ];
 }
 
 function landscapeProblems({ slug, version, segments, companies }: Landscape): string[] {
@@ -84,4 +88,25 @@ function landscapeProblems({ slug, version, segments, companies }: Landscape): s
     else named.set(name, company.id);
   }
   return problems;
+}
+
+/** What a company is, wherever it is listed; its segments and review day are each landscape's own. */
+const FACTS = ["shortName", "fullName", "aliases", "website", "sources"] as const;
+
+/** A company may be listed once in each landscape: under one id, with the same facts. */
+function sharedCompanyProblems(one: Landscape, other: Landscape): string[] {
+  const comparable = (value: string | string[] | null) => JSON.stringify(Array.isArray(value) ? value.toSorted() : value);
+  const legalKey = ({ fullName }: RosterCompany) => { const legal = titleLegalName(fullName ?? ""); return legal && nameKey(legal); };
+  return one.companies.flatMap((a) => other.companies.flatMap((b) => {
+    const pair = `${one.slug}/${a.id} and ${other.slug}/${b.id}`;
+    if (a.id === b.id) {
+      return FACTS.filter((field) => comparable(a[field]) !== comparable(b[field])).map((field) => `${pair}: ${field} differs`);
+    }
+    const names = companyNames(b);
+    const shared = companyNames(a).filter((name) => names.includes(name));
+    // Different legal names make two companies, whatever short name they share (ADR-0004).
+    const [legalA, legalB] = [legalKey(a), legalKey(b)];
+    if (!shared.length || (legalA && legalB && legalA !== legalB)) return [];
+    return [`${pair}: share the name "${shared.join('", "')}"; one company has one id in every landscape`];
+  }));
 }

@@ -53,3 +53,23 @@ test("a company is either reviewed on a day, with its sources, or marked as neve
   oneProblem([landscape([company("chengyin", "澄音科技", { sources: [] })])], "chengyin", "source");
   oneProblem([landscape([], { version: "2026年12月" })], "version");
 });
+
+test("a company listed in two landscapes is placed in each, and is the same company in both", () => {
+  const facts = { fullName: "上海澄音科技有限公司", aliases: ["澄音", "Lumi AI"], website: "https://chengyin.example", sources: ["https://a.example/1", "https://b.example/2"] };
+  const robots = landscape([company("chengyin", "澄音科技", facts)]);
+  const chips = (one: RosterCompany) => landscape([one], { slug: "chips", name: "芯片" });
+  assert.deepEqual(rosterProblems([robots, chips(company("chengyin", "澄音科技", {
+    ...facts, primary: "joint", related: ["body"], reviewedOn: "2026-11-30", aliases: ["Lumi AI", "澄音"], sources: facts.sources.toReversed(),
+  }))]), [], "its segments and review day are each landscape's own, and the order of a list says nothing");
+  const differing = { fullName: null, aliases: ["澄音"], website: null, sources: ["https://a.example/1"] };
+  for (const [field, value] of Object.entries(differing)) {
+    oneProblem([robots, chips(company("chengyin", "澄音科技", { ...facts, [field]: value }))], "chengyin", "robots", "chips", field);
+  }
+  const spelled = { ...facts, aliases: ["澄音", "澄音科技"] };
+  oneProblem([landscape([company("chengyin", "澄音科技", spelled)]), chips(company("chengyin", "澄音", spelled))], "chengyin", "shortName");
+  // One company under two ids: the file would count as two what the operator must keep equal.
+  oneProblem([robots, chips(company("chengyin-chips", "澄音科技", facts))], "chengyin-chips", "robots/chengyin");
+  // Two companies that share a short name and have different legal names are two companies (ADR-0004).
+  assert.deepEqual(rosterProblems([robots, chips(company("chengyin-bj", "澄音", { fullName: "北京澄音科技有限公司" }))]), []);
+  oneProblem([robots, landscape([], { name: "又一张" })], "robots", "twice");
+});
