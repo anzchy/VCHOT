@@ -144,6 +144,29 @@ test("a funding whose company is corrected is no longer shown under the former o
   await revoke();
   await refreshMatches([roster], { now: NOW });
   assert.deepEqual(await placed(roster), { [id]: "chengyin" });
+  await correct({ articleId: id, kind: "company", company: "澄音" });
+  assert.deepEqual(await placed(robots(company("chengyin", "澄音科技", { aliases: ["澄音"] }))), { [id]: "chengyin" }, "another name of the same company is still its match");
+});
+
+test("a match is not shown once fundings merged or taken apart leave its funding other names, even before the refresh", async (t) => {
+  const report = await reporter(t);
+  const roster = robots(company("qingfan", "青帆机器人"), company("lanting", "岚汀机器人"));
+  const first = await report("青帆机器人完成数千万元A轮融资", { day: "2026-12-08" });
+  const other = await report("岚汀机器人完成数千万元A轮融资", { day: "2026-12-09" });
+  // Only the second report of this funding gives the name the roster has.
+  const named = await report("澄音科技完成数千万元B轮融资", { day: "2026-12-10" });
+  const second = await report("澄音机器人（澄音科技）完成数千万元B轮融资", { day: "2026-12-11" });
+  const listed = robots(...roster.companies, company("chengyin", "澄音机器人"));
+  await rebuildFundingRounds();
+  await refreshMatches([listed], { now: NOW });
+  const before = (await readLandscapeFundings(listed, { now: NOW })).map((funding) => [funding.primaryArticleId, funding.company, funding.match?.companyId]);
+  assert.deepEqual(before, [[named, "澄音科技", "chengyin"], [other, "岚汀机器人", "lanting"], [first, "青帆机器人", "qingfan"]]);
+
+  // No refresh from here on: the primary reports and the companies they name stay as they were.
+  await correct({ articleId: other, kind: "merge", targetArticleId: first });
+  await correct({ articleId: second, kind: "split" });
+  const after = (await readLandscapeFundings(listed, { now: NOW })).map((funding) => [funding.primaryArticleId, funding.company, funding.match?.companyId]);
+  assert.deepEqual(after, [[second, "澄音机器人(澄音科技)", undefined], [named, "澄音科技", undefined], [first, "青帆机器人", undefined]]);
 });
 
 test("a match the roster no longer makes is not shown at the next request, and the others are", async (t) => {

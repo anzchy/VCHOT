@@ -25,9 +25,10 @@ const keyOf = ({ landscape, articleId, revision, textHash }: Binding) => JSON.st
 const bindingOf = ({ slug }: Landscape, { primaryArticleId, revision, textHash }: FundingRound): Binding =>
   ({ landscape: slug, articleId: primaryArticleId, revision, textHash });
 
-const readConfirmed = (db: Db = sql) => db<Confirmed[]>`
+/** The confirmed rows of one landscape, or of all, those no roster is left for included. */
+const readConfirmed = (db: Db, slug?: string) => db<Confirmed[]>`
   SELECT landscape, article_id AS "articleId", revision, text_hash AS "textHash", company_id AS "companyId", company_name AS "companyName"
-  FROM landscape_matches WHERE tier = 'confirmed'`;
+  FROM landscape_matches WHERE tier = 'confirmed' ${slug === undefined ? db`` : db`AND landscape = ${slug}`}`;
 
 /**
  * Confirms every counted funding anew (names only, no model) and writes the rows that come out otherwise: a new or
@@ -74,11 +75,11 @@ export async function refreshMatches(rosters: Landscape[], { aliases = [], now =
  * aliases the refresh is given. A match that only now holds waits for the refresh to write it.
  */
 export async function readLandscapeFundings(landscape: Landscape, { aliases = [], now = new Date() }: { aliases?: readonly AddedAlias[]; now?: Date } = {}): Promise<LandscapeFunding[]> {
-  const [rounds, rows] = await Promise.all([fundingRounds(now), readConfirmed()]);
+  const [rounds, rows] = await Promise.all([fundingRounds(now), readConfirmed(sql, landscape.slug)]);
   const confirmed = new Map(rows.map((row) => [keyOf(row), row]));
   const { includes, match } = landscapeMatcher(landscape, aliases);
   return rounds.filter(includes).map((round) => {
     const row = confirmed.get(keyOf(bindingOf(landscape, round)));
-    return { ...round, match: row?.companyName === round.company && match(round) === row.companyId ? { tier: "confirmed", companyId: row.companyId } : null };
+    return { ...round, match: row && match(round) === row.companyId ? { tier: "confirmed", companyId: row.companyId } : null };
   });
 }
