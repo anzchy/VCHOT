@@ -64,5 +64,28 @@ test("a committed funding rebuild has the worker confirm the fundings of the sit
   const placed = (await readLandscapeFundings(landscape!)).map((funding) => [funding.primaryArticleId, funding.match?.companyId]);
   assert.deepEqual(new Map(placed as [string, string][]), new Map([[confirmed, listed.id], [unlisted, undefined]] as [string, string][]));
   const schedules = (await boss.getSchedules()).map((schedule) => schedule.name).filter((name) => name.includes("landscape")).sort();
-  assert.deepEqual(schedules, ["cron.landscape.refresh-daily"]);
+  assert.deepEqual(schedules, ["cron.landscape.refresh-daily", "cron.landscape.roster-check"]);
+});
+
+test("rosters other than the last refresh's are refreshed soon after the worker starts with them, and the same ones are not", async () => {
+  const check = async () => {
+    await runSchedule("landscape.roster-check");
+    return waiting();
+  };
+  const refresh = () => SERVER_MODULES.find((m) => m.name === "landscape")!.queues![0]!.run([]);
+  const taken = async () => { await sql`DELETE FROM pgboss.job WHERE name = ${QUEUE}`; };
+  await refresh();
+  assert.equal(await check(), 0);
+  await sql`INSERT INTO job_runs (job, status, finished_at, detail) VALUES (${QUEUE}, 'ok', now(), '{"rosters": "of an earlier release"}')`;
+  assert.equal(await check(), 1);
+  assert.equal(await check(), 1, "one waiting refresh is enough");
+  await taken();
+  await sql`INSERT INTO job_runs (job, status, finished_at, error) VALUES (${QUEUE}, 'failed', now(), 'stopped')`;
+  assert.equal(await check(), 1, "a refresh that failed has not taken the rosters in");
+  await taken();
+  await refresh();
+  assert.equal(await check(), 0);
+  await sql`DELETE FROM job_runs WHERE job = ${QUEUE}`;
+  assert.equal(await check(), 1, "the first release with a landscape");
+  await taken();
 });
