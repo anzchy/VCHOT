@@ -12,7 +12,6 @@ import { buildApp } from "../../../apps/api/src/app.ts";
 import { rebuildFundingRounds } from "../../funding/backend/rounds.ts";
 import funding from "../../funding/server.ts";
 import { registerLandscapeApi } from "../api/landscape.ts";
-import { refreshMatches } from "../backend/matches.ts";
 import type { Landscape } from "../backend/roster.ts";
 import type { LandscapeDetail } from "../contract.ts";
 
@@ -46,11 +45,6 @@ async function read() {
   assert.equal(answer.statusCode, 200, answer.body);
   return answer.json<LandscapeDetail>();
 }
-/** The fundings as they are, and every match made from them. */
-async function refreshed() {
-  await rebuildFundingRounds();
-  await refreshMatches([roster], { now: NOW });
-}
 
 test("a landscape answers its segments and every listed company, with its confirmed fundings counted in its primary segment only", async (t) => {
   const report = await reporter(t);
@@ -58,7 +52,7 @@ test("a landscape answers its segments and every listed company, with its confir
   const next = await report("澄音完成2亿元B轮融资", { day: "2026-12-11" });
   const hand = await report("岚汀机器人完成数千万元天使轮融资", { day: "2026-12-10" });
   await report("虚构未收录机器人完成数千万元天使轮融资");
-  await refreshed();
+  await rebuildFundingRounds();
 
   const { slug, name, asOf, totals, segments, companies } = await read();
   assert.deepEqual({ slug, name, asOf }, { slug: "robots", name: "机器人", asOf: "2026-12-02" });
@@ -92,7 +86,7 @@ test("only the fundings disclosed in the last 30 Beijing days, today among them,
   await report("澄音科技完成数千万元天使轮融资", { day: "2026-11-13" });
   await report("澄音科技完成数千万元A轮融资", { day: "2026-11-14" });
   await report("澄音科技完成2亿元B轮融资", { day: "2026-12-13" });
-  await refreshed();
+  await rebuildFundingRounds();
   const shown = async () => {
     const { window, totals, segments, companies } = await read();
     return { window, counted: [totals.confirmed, segments[0]!.confirmed], days: companies.flatMap(({ fundings }) => fundings.map(({ disclosedOn }) => disclosedOn)) };
@@ -121,14 +115,14 @@ test("the companies last reviewed more than three months ago are counted, not th
   assert.equal((await read()).overdue, 1);
 });
 
-test("a funding withdrawn or revised, or no longer matched, leaves the next answer, also for a browser that kept the last one", async (t) => {
+test("a funding withdrawn or revised, or no longer matched, leaves the next answer, and comes back once it counts again, also for a browser that kept the last one", async (t) => {
   const report = await reporter(t);
   t.after(() => { roster = LANDSCAPE; });
   const withdrawn = await report("澄音科技完成数千万元A轮融资", { day: "2026-12-08" });
   const revised = await report("岚汀机器人完成数千万元A轮融资", { day: "2026-12-09" });
   const byAlias = await report("澄音完成2亿元C轮融资", { day: "2026-12-10" });
   const kept = await report("青帆机器人完成数千万元A轮融资", { day: "2026-12-11" });
-  await refreshed();
+  await rebuildFundingRounds();
   let etag: string | undefined;
   /** Asks as a browser holding the last answer does, and that it is told of the change. */
   const shown = async () => {
@@ -145,11 +139,15 @@ test("a funding withdrawn or revised, or no longer matched, leaves the next answ
   };
   const pages = (...ids: string[]) => ids.map((id) => itemUrl(id)).sort();
   assert.deepEqual(await shown(), pages(withdrawn, revised, byAlias, kept));
-  // Neither a rebuild nor a refresh from here on.
+  // No rebuild until the last step, and no task at all.
   await setVisibility(withdrawn, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
   assert.deepEqual(await shown(), pages(revised, byAlias, kept));
   await overrideFields(revised, { fields: { title: "岚汀机器人完成数千万元A轮融资，丰禾资本领投" }, version: 0, reason: "原文更正" }, "test");
   assert.deepEqual(await shown(), pages(byAlias, kept));
   roster = { ...LANDSCAPE, companies: LANDSCAPE.companies.map((one) => ({ ...one, aliases: [] })) };
   assert.deepEqual(await shown(), pages(kept));
+  roster = LANDSCAPE;
+  assert.deepEqual(await shown(), pages(byAlias, kept));
+  await rebuildFundingRounds();
+  assert.deepEqual(await shown(), pages(revised, byAlias, kept));
 });
