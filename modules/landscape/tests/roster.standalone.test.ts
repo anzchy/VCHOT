@@ -73,3 +73,15 @@ test("a company listed in two landscapes is placed in each, and is the same comp
   assert.deepEqual(rosterProblems([robots, chips(company("chengyin-bj", "澄音", { fullName: "北京澄音科技有限公司" }))]), []);
   oneProblem([robots, landscape([], { name: "又一张" })], "robots", "twice");
 });
+
+test("a field that is missing, blank or not an address is named, whatever else the file holds", () => {
+  const broken = (more: Record<string, unknown>) => landscape([company("chengyin", "澄音科技", more as Partial<RosterCompany>)]);
+  for (const field of ["shortName", "fullName", "aliases", "related", "website", "sources"]) oneProblem([broken({ [field]: undefined })], "chengyin", field);
+  oneProblem([broken({ fullName: "" })], "chengyin", "fullName");
+  oneProblem([broken({ aliases: ["澄音", "澄音"] })], "chengyin", "aliases");
+  oneProblem([broken({ website: "chengyin.example" })], "chengyin", "website");
+  oneProblem([broken({ sources: ["javascript:alert(1)"] })], "chengyin", "sources");
+  oneProblem([broken({ id: "澄音" })], "澄音", "id");
+  oneProblem([landscape([], { sectors: [] })], "robots", "sectors");
+  oneProblem([landscape([], { segments: [{ id: "body", name: "本体", includes: "整机", excludes: "" }] })], "robots", "body", "excludes");
+});

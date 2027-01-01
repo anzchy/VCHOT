@@ -53,10 +53,41 @@ const repeated = (values: string[]) => [...new Set(values.filter((value, i) => v
 
 /** What is wrong with the rosters, one line each; empty when they can be used. */
 export function rosterProblems(landscapes: Landscape[]): string[] {
+  const malformed = landscapes.flatMap(shapeProblems);
+  if (malformed.length) return malformed;
   return [
     ...repeated(landscapes.map((landscape) => landscape.slug)).map((slug) => `${slug}: the slug is used twice`),
     ...landscapes.flatMap(landscapeProblems),
     ...landscapes.flatMap((one, i) => landscapes.slice(i + 1).flatMap((other) => one.slug === other.slug ? [] : sharedCompanyProblems(one, other))),
+  ];
+}
+
+const isText = (value: unknown) => typeof value === "string" && value !== "" && value === value.trim();
+const isId = (value: unknown) => typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+const isUrl = (value: unknown) => typeof value === "string" && /^https?:\/\/\S+$/.test(value) && URL.canParse(value);
+const orNull = (is: (value: unknown) => boolean) => (value: unknown) => value === null || is(value);
+const listOf = (is: (value: unknown) => boolean) => (value: unknown) => Array.isArray(value) && value.every(is) && new Set(value).size === value.length;
+
+type Shape<T> = { [field in keyof T]?: (value: unknown) => boolean };
+const SEGMENT: Shape<Segment> = { id: isId, name: isText, includes: isText, excludes: isText };
+const COMPANY: Shape<RosterCompany> = {
+  id: isId, shortName: isText, fullName: orNull(isText), aliases: listOf(isText), related: listOf(isText), website: orNull(isUrl), sources: listOf(isUrl),
+};
+const LANDSCAPE: Shape<Landscape> = {
+  slug: isId, name: isText, sectors: (value) => listOf(isText)(value) && (value as string[]).length > 0, segments: Array.isArray, companies: Array.isArray,
+};
+
+/** The fields a file lacks or misspells, before anything reads them. An unknown fact is written as null or [], not left out. */
+function shapeProblems(landscape: Landscape): string[] {
+  const check = <T extends object>(at: string, item: T, shape: Shape<T>) =>
+    Object.entries(shape as Record<string, (value: unknown) => boolean>).flatMap(([field, is]) => {
+      const value = (item as Record<string, unknown>)[field];
+      return is(value) ? [] : [`${at}: ${field} is missing or malformed: ${JSON.stringify(value)}`];
+    });
+  const own = check(landscape.slug, landscape, LANDSCAPE);
+  return own.length ? own : [
+    ...landscape.segments.flatMap((segment) => check(`${landscape.slug}, segment ${segment.id}`, segment, SEGMENT)),
+    ...landscape.companies.flatMap((company) => check(`${landscape.slug}/${company.id}`, company, COMPANY)),
   ];
 }
 
