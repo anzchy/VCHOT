@@ -5,11 +5,13 @@ import type { FundingRound } from "@aihot/backend/modules";
 import { companyLegal, companyNames, type Landscape, type RosterCompany } from "./roster.ts";
 
 /** Matches fundings to the landscape's companies, each by its id; null when none, or more than one, can be meant. */
-export function landscapeMatcher({ companies }: Landscape) {
+export function landscapeMatcher({ companies, sectors }: Landscape) {
   const named = new Map<string, RosterCompany>();
   for (const company of companies) for (const name of companyNames(company)) named.set(name, company);
   return {
-    match({ names, legal }: Pick<FundingRound, "names" | "legal" | "sectors">): string | null {
+    /** Whether the funding belongs to the landscape, by its sectors. */
+    includes: (funding: Pick<FundingRound, "sectors">) => funding.sectors.some((sector) => sectors.includes(sector)),
+    match({ names, legal }: Pick<FundingRound, "names" | "legal">): string | null {
       const candidates = new Set<string>();
       for (const name of names) {
         const company = named.get(name);

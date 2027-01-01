@@ -43,3 +43,10 @@ test("a funding whose names are those of two listed companies is confirmed for n
   const other = company("qingfan", "青帆机器人", { fullName: "深圳青帆机器人有限公司" });
   assert.equal(landscapeMatcher(robots(chengyin, other)).match(legal), "chengyin", "a company of another legal name is no candidate");
 });
+
+test("a landscape takes in the fundings with one of its sectors only", () => {
+  const { includes } = landscapeMatcher(robots(company("chengyin", "澄音")));
+  assert.equal(includes(funding("澄音", { sectors: ["人工智能", "人形机器人"] })), true);
+  assert.equal(includes(funding("澄音", { sectors: ["人工智能"] })), false);
+  assert.equal(includes(funding("澄音", { sectors: [] })), false);
+});
