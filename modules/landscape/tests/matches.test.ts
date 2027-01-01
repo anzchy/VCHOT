@@ -141,3 +141,45 @@ test("a funding whose company is corrected is no longer shown under the former o
   await refreshMatches([roster], { now: NOW });
   assert.deepEqual(await placed(roster), { [id]: "chengyin" });
 });
+
+test("a match is shown only while its funding counts, and comes back with it", async (t) => {
+  const report = await reporter(t);
+  const roster = robots(company("chengyin", "澄音科技"), company("qingfan", "青帆机器人"), company("lanting", "岚汀机器人"));
+  const withdrawn = await report("澄音科技完成数千万元A轮融资", { day: "2026-12-08" });
+  const revised = await report("青帆机器人完成数千万元A轮融资", { day: "2026-12-08" });
+  const led = await report("岚汀机器人完成数千万元A轮融资", { day: "2026-12-09" });
+  const second = await report("岚汀机器人宣布完成数千万元A轮融资", { day: "2026-12-10" });
+  const rebuilt = async () => { await rebuildFundingRounds(); return refreshMatches([roster], { now: NOW }); };
+  await rebuilt();
+  const all = { [withdrawn]: "chengyin", [revised]: "qingfan", [led]: "lanting" };
+  assert.deepEqual(await placed(roster), all);
+
+  // At the next request, before any rebuild or refresh.
+  await setVisibility(withdrawn, { visibility: "withdrawn", reason: "撤回", version: 0 }, "test");
+  await overrideFields(revised, { fields: { title: "青帆机器人完成数千万元A轮融资，丰禾资本领投" }, version: 0, reason: "原文更正" }, "test");
+  assert.deepEqual(await placed(roster), { [led]: "lanting" });
+  await rebuildFundingRounds();
+  assert.deepEqual(await placed(roster), { [revised]: null, [led]: "lanting" }, "the revised report is a new input");
+  assert.deepEqual(await refreshMatches([roster], { now: NOW }), { added: 1, changed: 0, removed: 2 });
+  assert.deepEqual(await placed(roster), { [revised]: "qingfan", [led]: "lanting" });
+
+  // Two reports of one funding that an operator takes apart, and back.
+  const rejoin = await correct({ articleId: second, kind: "split" });
+  await refreshMatches([roster], { now: NOW });
+  assert.deepEqual(await placed(roster), { [revised]: "qingfan", [led]: "lanting", [second]: "lanting" });
+  await rejoin();
+  assert.deepEqual(await placed(roster), { [revised]: "qingfan", [led]: "lanting" }, "the later report leads no funding any more");
+
+  // Two fundings merged have the names of both listed companies, so neither is confirmed until they are parted again.
+  const part = await correct({ articleId: led, kind: "merge", targetArticleId: revised });
+  await refreshMatches([roster], { now: NOW });
+  assert.deepEqual(await placed(roster), { [revised]: null });
+  await part();
+  await refreshMatches([roster], { now: NOW });
+  assert.deepEqual(await placed(roster), { [revised]: "qingfan", [led]: "lanting" });
+
+  const count = await correct({ articleId: led, kind: "exclude" });
+  assert.deepEqual(await placed(roster), { [revised]: "qingfan" });
+  await count();
+  assert.deepEqual(await placed(roster), { [revised]: "qingfan", [led]: "lanting" });
+});
