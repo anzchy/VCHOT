@@ -2,11 +2,11 @@
 // The rules are tested on invented companies.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { test, type TestContext } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { namesOf } from "@aihot/contracts/company-names";
 import { companyNames, loadRosters, rosterProblems, type Landscape, type RosterCompany } from "../backend/roster.ts";
 
@@ -110,6 +110,24 @@ test("a field no roster has is named: a misspelt mark would be lost", () => {
   oneProblem([extra(landscape([one]), "sector")], "robots", "sector");
 });
 
+/** A new folder holding these files. */
+const folder = (t: TestContext, files: Record<string, unknown>) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "rosters-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  for (const [name, content] of Object.entries(files)) writeFileSync(path.join(dir, name), typeof content === "string" ? content : JSON.stringify(content));
+  return dir;
+};
+
+test("the rosters are read from the folder named, with or without a closing slash, whatever its name holds", (t) => {
+  const parent = folder(t, { "robots.json": landscape([company("qingfan", "青帆机器人")]) });
+  const dir = path.join(parent, "50% #1?");
+  mkdirSync(dir);
+  writeFileSync(path.join(dir, "robots.json"), JSON.stringify(landscape([company("chengyin", "澄音科技")])));
+  for (const url of [pathToFileURL(dir), pathToFileURL(dir + "/")]) {
+    assert.deepEqual(loadRosters(url).flatMap((one) => one.companies.map(({ id }) => id)), ["chengyin"], url.href);
+  }
+});
+
 // The roster this site ships. Its companies, segments and marks are those of docs/landscape-roster-review.md.
 const embodied = () => loadRosters().find((one) => one.slug === "embodied-ai")!;
 const listed = (shortName: string) => embodied().companies.find((one) => one.shortName === shortName);
@@ -167,6 +185,20 @@ test("the check lists the companies that still lack a source, a website, a legal
   const refused = check(dir);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /robots\/qingfan: shares the name "澄音科技" with chengyin/);
+});
+
+test("the check reads a relative folder from where it was typed, through npm or not", (t) => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const dir = path.relative(root, realpathSync(folder(t, { "robots.json": landscape([company("chengyin", "澄音科技")]) })));
+  const script = "modules/landscape/scripts/check-rosters.ts";
+  const npm = ["run", "check-rosters", "-w", "@aihot/landscape", "--offline", "--no-update-notifier", "--", dir];
+  // A shell that npm started keeps npm's variables, of another folder.
+  const inherited = { ...process.env, INIT_CWD: tmpdir(), npm_lifecycle_event: "test" };
+  for (const [command, args] of [["npm", npm], [process.execPath, [script, dir]]] as const) {
+    const { status, stdout, stderr } = spawnSync(command, args, { cwd: root, env: inherited, encoding: "utf8" });
+    assert.equal(status, 0, `${command}: ${stderr}`);
+    assert.match(stdout, /robots 机器人/);
+  }
 });
 
 test("the site's own rosters pass the check, which names the 74 companies without a source", () => {

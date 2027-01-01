@@ -24,9 +24,11 @@ function report({ slug, name, version, segments, companies }: Landscape): string
   ].join("\n");
 }
 
+// npm runs this in the module's folder; INIT_CWD is the one the command was typed in.
+const typedIn = process.env.npm_lifecycle_event === "check-rosters" && process.env.INIT_CWD || process.cwd();
 const [dir] = parseArgs({ allowPositionals: true }).positionals;
 try {
-  console.log(loadRosters(dir ? pathToFileURL(path.resolve(dir) + "/") : undefined).map(report).join("\n"));
+  console.log(loadRosters(dir ? pathToFileURL(path.resolve(typedIn, dir)) : undefined).map(report).join("\n"));
 } catch (err) {
   console.error(err instanceof Error ? err.message : err);
   process.exitCode = 1;
