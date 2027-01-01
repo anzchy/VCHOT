@@ -120,7 +120,7 @@ test("a landscape has segments of different names, companies, and sectors the fu
 
 test("a full name is a legal one: what two landscapes' companies are told apart by", () => {
   const named = (fullName: string) => [landscape([company("chengyin", "澄音科技", { fullName })])];
-  for (const legal of ["上海澄音科技有限公司", "澄音科技（无锡）有限公司", "澄音科技(无锡)股份有限公司", "澄音科技有限责任公司"]) assert.deepEqual(rosterProblems(named(legal)), [], legal);
+  for (const legal of ["上海澄音科技有限公司", "澄音科技（无锡）有限公司", "澄音科技(无锡)股份有限公司", "澄音科技有限责任公司", "ＬＵＭＩ澄音有限公司"]) assert.deepEqual(rosterProblems(named(legal)), [], legal);
   for (const other of ["澄音科技集团", "有限公司", "澄音科技有限公司（澄音）", "澄音科技有限公司上海分公司"]) oneProblem(named(other), "chengyin", "fullName", other);
 });
 
@@ -219,13 +219,13 @@ test("the check lists the companies that still lack a source, a website, a legal
 
 test("the check reads a relative folder from where it was typed, through npm or not", (t) => {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
-  const dir = path.relative(root, realpathSync(folder(t, { "robots.json": landscape([company("chengyin", "澄音科技")]) })));
-  const script = "modules/landscape/scripts/check-rosters.ts";
-  const npm = ["run", "check-rosters", "-w", "@aihot/landscape", "--offline", "--no-update-notifier", "--", dir];
+  const dir = realpathSync(folder(t, { "robots.json": landscape([chengyin]) }));
+  const npm = ["run", "check-rosters", "-w", "@aihot/landscape", "--offline", "--no-update-notifier", "--", path.relative(root, dir)];
+  const script = [path.join(root, "modules/landscape/scripts/check-rosters.ts"), path.basename(dir)];
   // A shell that npm started keeps npm's variables, of another folder.
-  const inherited = { ...process.env, INIT_CWD: tmpdir(), npm_lifecycle_event: "test" };
-  for (const [command, args] of [["npm", npm], [process.execPath, [script, dir]]] as const) {
-    const { status, stdout, stderr } = spawnSync(command, args, { cwd: root, env: inherited, encoding: "utf8" });
+  const inherited = { ...process.env, INIT_CWD: root, npm_lifecycle_event: "test" };
+  for (const [command, args, cwd] of [["npm", npm, root], [process.execPath, script, path.dirname(dir)]] as const) {
+    const { status, stdout, stderr } = spawnSync(command, args, { cwd, env: inherited, encoding: "utf8" });
     assert.equal(status, 0, `${command}: ${stderr}`);
     assert.match(stdout, /robots 机器人/);
   }
