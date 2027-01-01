@@ -2,7 +2,8 @@
 // The rules are tested on invented companies.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { rosterProblems, type Landscape, type RosterCompany } from "../backend/roster.ts";
+import { namesOf } from "@aihot/contracts/company-names";
+import { companyNames, loadRosters, rosterProblems, type Landscape, type RosterCompany } from "../backend/roster.ts";
 
 const company = (id: string, shortName: string, more: Partial<RosterCompany> = {}): RosterCompany => ({
   id, shortName, fullName: null, aliases: [], primary: "body", related: [], website: null, sources: [`https://news.example/${id}`], reviewedOn: "2026-12-01", ...more,
@@ -84,4 +85,41 @@ test("a field that is missing, blank or not an address is named, whatever else t
   oneProblem([broken({ id: "澄音" })], "澄音", "id");
   oneProblem([landscape([], { sectors: [] })], "robots", "sectors");
   oneProblem([landscape([], { segments: [{ id: "body", name: "本体", includes: "整机", excludes: "" }] })], "robots", "body", "excludes");
+});
+
+// The roster this site ships. Its companies, segments and marks are those of docs/landscape-roster-review.md.
+const embodied = () => loadRosters().find((one) => one.slug === "embodied-ai")!;
+const listed = (shortName: string) => embodied().companies.find((one) => one.shortName === shortName);
+/** The companies a funding's company is, by equal names. */
+const namedAs = (company: string, companies = embodied().companies) => {
+  const names = namesOf(company, "");
+  return companies.filter((one) => companyNames(one).some((name) => names.includes(name))).map((one) => one.shortName);
+};
+
+test("the embodied AI roster lists the reviewed companies by segment", () => {
+  const { segments, companies, sectors } = embodied();
+  assert.deepEqual(sectors, ["具身智能", "人形机器人", "机器人核心部件"]);
+  assert.deepEqual(segments.map(({ id, name }) => [name, companies.filter((one) => one.primary === id).length]), [
+    ["本体", 29], ["大脑", 17], ["小脑", 9], ["关节", 12], ["灵巧手", 9], ["传感器", 12], ["芯片", 10], ["新材料", 9], ["数据服务", 12],
+  ]);
+  assert.deepEqual(companies.filter((one) => one.vertical).map((one) => one.shortName), ["星物种机器人", "有鹿机器人", "昇视唯盛"]);
+  assert.deepEqual([listed("大疆"), listed("鉴智机器人")], [undefined, undefined], "left out by the review");
+  assert.equal(listed("维他动力")!.primary, "body", "the review's segment, not the starting list's");
+});
+
+test("the companies nobody has checked are marked, 星辰机器人 among them", () => {
+  const pending = embodied().companies.filter((one) => one.pending);
+  assert.equal(pending.length, 74);
+  assert.deepEqual(pending.filter((one) => one.primary === "brain").map((one) => one.shortName), ["星辰机器人"]);
+  assert.equal(pending.filter((one) => one.primary === "body").length, 0);
+});
+
+test("a funding finds its company by the roster's aliases, and a name that only looks alike finds none", () => {
+  assert.deepEqual(namedAs("智元"), ["智元机器人"]);
+  assert.deepEqual(namedAs("零次方机器人"), ["零次方"]);
+  const withoutAliases = embodied().companies.map((one) => ({ ...one, aliases: [] }));
+  assert.deepEqual([...namedAs("智元", withoutAliases), ...namedAs("零次方机器人", withoutAliases)], [], "only the aliases tie them");
+  assert.deepEqual(namedAs("灵动科技"), ["灵动科技"]);
+  assert.deepEqual(namedAs("星辰机器人"), ["星辰机器人"]);
+  for (const other of ["灵动佳芯", "阶跃星辰", "星辰", "具身"]) assert.deepEqual(namedAs(other), [], other);
 });

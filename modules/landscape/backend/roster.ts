@@ -1,5 +1,6 @@
 // The landscapes and the companies each one lists (ADR-0004): versioned files, one per landscape, changed by review.
 
+import { readdirSync, readFileSync } from "node:fs";
 import { nameKey, namesOf, titleLegalName } from "@aihot/contracts/company-names";
 import { isValidDate } from "@aihot/contracts/time";
 
@@ -50,6 +51,17 @@ export function companyNames({ fullName, shortName, aliases }: RosterCompany): s
 }
 
 const repeated = (values: string[]) => [...new Set(values.filter((value, i) => values.indexOf(value) !== i))];
+
+const ROSTERS = new URL("../rosters/", import.meta.url);
+
+/** Every landscape of the site, by file name. Throws with all that is wrong, so a broken roster is never used. */
+export function loadRosters(): Landscape[] {
+  const landscapes = readdirSync(ROSTERS).filter((file) => file.endsWith(".json")).sort()
+    .map((file) => JSON.parse(readFileSync(new URL(file, ROSTERS), "utf8")) as Landscape);
+  const problems = rosterProblems(landscapes);
+  if (problems.length) throw new Error(`The landscape rosters cannot be used:\n${problems.join("\n")}`);
+  return landscapes;
+}
 
 /** What is wrong with the rosters, one line each; empty when they can be used. */
 export function rosterProblems(landscapes: Landscape[]): string[] {
