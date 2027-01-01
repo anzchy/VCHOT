@@ -33,3 +33,13 @@ test("two different legal names are two companies, whatever name they share", ()
   assert.equal(named.match(funding("上海澄音科技股份有限公司（澄音）")), "chengyin", "the legal form is no difference");
   assert.equal(named.match(funding("深圳青帆机器人有限公司（青帆）")), "qingfan", "the list gives no legal name to differ from");
 });
+
+test("a funding whose names are those of two listed companies is confirmed for neither", () => {
+  const two = { names: ["澄音", "青帆机器人"], legal: null, sectors: ["具身智能"] };
+  const chengyin = company("chengyin", "澄音");
+  assert.equal(landscapeMatcher(robots(chengyin, company("qingfan", "青帆机器人"))).match(two), null);
+  assert.equal(landscapeMatcher(robots(chengyin)).match(two), "chengyin", "one of its names is enough");
+  const legal = { ...two, names: [...two.names, "上海澄音科技"], legal: "上海澄音科技" };
+  const other = company("qingfan", "青帆机器人", { fullName: "深圳青帆机器人有限公司" });
+  assert.equal(landscapeMatcher(robots(chengyin, other)).match(legal), "chengyin", "a company of another legal name is no candidate");
+});
