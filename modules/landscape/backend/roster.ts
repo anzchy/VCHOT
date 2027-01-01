@@ -1,0 +1,64 @@
+// The landscapes and the companies each one lists (ADR-0004): versioned files, one per landscape, changed by review.
+
+/** A place in the value chain. The id is stable: matches and operators' decisions refer to it. */
+export interface Segment {
+  id: string;
+  name: string;
+  /** What belongs here, and what does not: read by people and by the model that places a company. */
+  includes: string;
+  excludes: string;
+}
+
+export interface RosterCompany {
+  id: string;
+  shortName: string;
+  /** The legal name; null while no source gives it. */
+  fullName: string | null;
+  aliases: string[];
+  /** The segment the company and its fundings are counted in. */
+  primary: string;
+  /** Other segments it can be found in, without being counted there. */
+  related: string[];
+  website: string | null;
+  sources: string[];
+  /** The day (Beijing) its segments were last checked against what it does. */
+  reviewedOn?: string;
+  /** 待查证: never checked; it sits in the segment the starting list gave it. */
+  pending?: true;
+  /** 垂类: robots for one trade only. */
+  vertical?: true;
+}
+
+export interface Landscape {
+  /** The topic page's slug. */
+  slug: string;
+  name: string;
+  /** The day (Beijing) of the last change to this file, shown as the landscape's as-of date. */
+  version: string;
+  /** A funding with one of these sector tags belongs to the landscape; the tag says nothing of its segment. */
+  sectors: string[];
+  segments: Segment[];
+  companies: RosterCompany[];
+}
+
+const repeated = (values: string[]) => [...new Set(values.filter((value, i) => values.indexOf(value) !== i))];
+
+/** What is wrong with the rosters, one line each; empty when they can be used. */
+export function rosterProblems(landscapes: Landscape[]): string[] {
+  return landscapes.flatMap(landscapeProblems);
+}
+
+function landscapeProblems({ slug, segments, companies }: Landscape): string[] {
+  const problems: string[] = [];
+  const known = new Set(segments.map((segment) => segment.id));
+  for (const id of repeated(segments.map((segment) => segment.id))) problems.push(`${slug}: segment "${id}" is listed twice`);
+  for (const { id, primary, related } of companies) {
+    const at = `${slug}/${id}`;
+    if (!known.has(primary)) problems.push(`${at}: primary segment "${primary}" is not in this landscape`);
+    for (const segment of related) {
+      if (!known.has(segment)) problems.push(`${at}: related segment "${segment}" is not in this landscape`);
+      else if (segment === primary) problems.push(`${at}: "${segment}" is both primary and related`);
+    }
+  }
+  return problems;
+}

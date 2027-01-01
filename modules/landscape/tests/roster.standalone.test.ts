@@ -1,0 +1,33 @@
+// The landscapes' rosters (issue #97, ADR-0004): what a roster file must hold, and the one this site ships.
+// The rules are tested on invented companies.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { rosterProblems, type Landscape, type RosterCompany } from "../backend/roster.ts";
+
+const company = (id: string, shortName: string, more: Partial<RosterCompany> = {}): RosterCompany => ({
+  id, shortName, fullName: null, aliases: [], primary: "body", related: [], website: null, sources: [`https://news.example/${id}`], reviewedOn: "2026-12-01", ...more,
+});
+const landscape = (companies: RosterCompany[], more: Partial<Landscape> = {}): Landscape => ({
+  slug: "robots", name: "机器人", version: "2026-12-02", sectors: ["具身智能"],
+  segments: [
+    { id: "body", name: "本体", includes: "整机", excludes: "零部件" },
+    { id: "joint", name: "关节", includes: "关节模组", excludes: "整机自用的关节" },
+  ],
+  companies, ...more,
+});
+/** One problem, and it says each of these. */
+const oneProblem = (landscapes: Landscape[], ...says: string[]) => {
+  const problems = rosterProblems(landscapes);
+  assert.equal(problems.length, 1, problems.join("\n"));
+  for (const word of says) assert.ok(problems[0]!.includes(word), `${problems[0]} does not say ${word}`);
+};
+
+test("a company needs a primary segment of its landscape, and its related ones are other segments of it", () => {
+  assert.deepEqual(rosterProblems([landscape([company("chengyin", "澄音科技", { related: ["joint"] }), company("qingfan", "青帆机器人", { primary: "joint" })])]), []);
+  oneProblem([landscape([company("chengyin", "澄音科技", { primary: "wheel" })])], "chengyin", "wheel");
+  oneProblem([landscape([company("chengyin", "澄音科技", { primary: undefined })])], "chengyin", "primary");
+  oneProblem([landscape([company("chengyin", "澄音科技", { related: ["wheel"] })])], "chengyin", "wheel");
+  oneProblem([landscape([company("chengyin", "澄音科技", { related: ["body"] })])], "chengyin", "body");
+  const [body] = landscape([]).segments;
+  oneProblem([landscape([], { segments: [body!, { ...body!, name: "整机" }] })], "segment", "body");
+});
