@@ -1,10 +1,57 @@
-// The model step of a landscape (issue #100, ADR-0004).
+// The model step of a landscape (issue #100, ADR-0004): one call asks of one funding which listed company it is, and
+// which segment it belongs to. Only a worker's task or the trial may call it (scripts/trial.ts), never a reader's request.
+import { z } from "zod";
+import { promptText, promptVersion } from "@aihot/backend/editorial/prompts";
 import type { FundingRound } from "@aihot/backend/modules";
-import { extractJson } from "@aihot/backend/providers/llm";
+import { chatJson, extractJson } from "@aihot/backend/providers/llm";
+import { ModelOutputError } from "@aihot/backend/providers/receipts";
 import { companyLegal, type Landscape } from "./roster.ts";
 
 /** What the step is told of a funding, and what its answer is checked against. */
 export type PlacedFunding = Pick<FundingRound, "company" | "legal" | "title" | "summary">;
+
+const PROMPT = "landscape-place";
+/** Of the answer, as for the steps that write as little; a model that reasons first has its own room on top (providers/llm.ts). */
+export const PLACE_CALL = { temperature: 0, maxTokens: 1500 };
+
+/** What the model is sent: the rules with the roster and the segments, and apart from them the report, as data. */
+export function placeRequest({ name, companies, segments }: Landscape, { company, title, summary }: PlacedFunding) {
+  return {
+    promptVersion: promptVersion(PROMPT),
+    system: promptText(PROMPT, {
+      landscape: name,
+      companies: companies.map(({ id, shortName, fullName, aliases, website }) =>
+        [id, shortName, [fullName, ...aliases].filter(Boolean).join("、"), website ? new URL(website).hostname.replace(/^www\./, "") : ""].join("｜")).join("\n"),
+      segments: segments.map(({ id, name, includes, excludes }) => `${id}｜${name}｜纳入：${includes}｜排除：${excludes}`).join("\n"),
+    }),
+    user: JSON.stringify({ company, title, summary: summary ?? "" }),
+  };
+}
+
+export interface PlaceCall {
+  landscape: Landscape;
+  funding: PlacedFunding;
+  model: string;
+  /** The receipt's purpose and subject. */
+  purpose: string;
+  subject: string;
+}
+
+/**
+ * What the model wrote, if it answered. An empty answer or one cut off at the output limit is none: thrown here, the
+ * receipt fails and a later call pays for a fresh one. One that only breaks a rule has been given, and is not bought again.
+ */
+function answered(content: string, finishReason?: string): string {
+  if (finishReason === "length") throw new ModelOutputError("没有答案：回答因输出上限被截断");
+  if (!content.trim()) throw new ModelOutputError("没有答案：回答是空的");
+  return content;
+}
+
+/** Asks the model, and returns what it wrote, for readPlacement. Throws what chatJson does when there is no answer. */
+export async function askPlacement({ landscape, funding, model, purpose, subject }: PlaceCall) {
+  const { data: content, ...call } = await chatJson({ ...PLACE_CALL, ...placeRequest(landscape, funding), model, purpose, subject, schema: z.string(), parse: answered });
+  return { content, ...call };
+}
 
 /** Which listed company it is. */
 export type CompanyAnswer =
