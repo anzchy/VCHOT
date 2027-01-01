@@ -48,7 +48,8 @@ test("a subsidiary's funding is not its listed parent's, nor a parent's its list
   const { match } = landscapeMatcher(robots(company("chengyin", "澄音科技", { fullName: "上海澄音科技有限公司" }), company("qingfan-hands", "青帆灵巧手")));
   assert.equal(match(funding("澄音传感", { summary: "澄音传感（苏州澄音传感有限公司）是上海澄音科技有限公司的全资子公司，由澄音科技孵化。" })), null);
   assert.equal(match(funding("上海澄音科技苏州有限公司")), null);
-  assert.equal(match(funding("青帆机器人", { summary: "青帆机器人旗下有青帆灵巧手。" })), null);
+  assert.equal(match(funding("青帆", { summary: "青帆旗下有青帆灵巧手。" })), null);
+  assert.equal(match(funding("青帆灵巧手苏州")), null);
 });
 
 test("a landscape takes in the fundings with one of its sectors only", () => {
