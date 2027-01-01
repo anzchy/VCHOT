@@ -1,15 +1,14 @@
 // A landscape's confirmed fundings in the worker's table (issue #99, ADR-0004), over the real funding module: what a
 // refresh writes, and what is still shown once fundings or rosters change. Companies and reports are invented.
+import { company, NOW, reporter } from "./fixtures.ts";
 import { tag } from "../../../tests/setup.ts";
 import assert from "node:assert/strict";
-import { after, before, test, type TestContext } from "node:test";
+import { after, before, test } from "node:test";
 import { overrideFields, setVisibility } from "@aihot/backend/admin/content";
 import { config } from "@aihot/backend/config";
-import { upsertMaterial } from "@aihot/backend/content/materials";
-import { closeDb, sql } from "@aihot/backend/db";
+import { closeDb } from "@aihot/backend/db";
 import { stopBoss } from "@aihot/backend/jobs/queue";
 import { installModules } from "@aihot/backend/modules";
-import { publishArticle } from "@aihot/backend/publication/publish";
 import { buildApp } from "../../../apps/api/src/app.ts";
 import { rebuildFundingRounds } from "../../funding/backend/rounds.ts";
 import { registerFundingCorrections } from "../../funding/api/corrections.ts";
@@ -29,36 +28,10 @@ after(async () => {
   await closeDb();
 });
 
-const NOW = new Date("2026-12-13T04:00:00Z");
-const company = (id: string, shortName: string, more: Partial<RosterCompany> = {}): RosterCompany => ({
-  id, shortName, fullName: null, aliases: [], primary: "body", related: [], website: null, sources: [`https://news.example/${id}`], reviewedOn: "2026-12-01", ...more,
-});
 const robots = (...companies: RosterCompany[]): Landscape => ({
   slug: "robots", name: "机器人", version: "2026-12-02", sectors: ["具身智能"],
   segments: [{ id: "body", name: "本体", includes: "整机", excludes: "零部件" }], companies,
 });
-
-/** A source of its own, with its reports of `sector` fundings; the next test does not see them. */
-async function reporter(t: TestContext) {
-  t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  const T = tag();
-  const source = `test-landscape-${T}`;
-  await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at)
-            VALUES (${source}, '虚构图谱信源', 'rss', 'T2', 'editorial', '2100-01-01')`;
-  t.after(async () => { await sql`UPDATE sources SET participation_mode = 'isolated' WHERE id = ${source}`; });
-  let n = 0;
-  return async (title: string, { day = "2026-12-10", sector = "具身智能" } = {}) => {
-    const at = new Date(`${day}T02:0${n}:00Z`);
-    const { articleId } = await upsertMaterial({
-      sourceId: source, url: `https://example.com/landscape-${T}-${n++}`, title,
-      bodyText: "正文", bodyStatus: "ok", via: "fetch", publishedAt: at, discoveredAt: at,
-    });
-    await sql`INSERT INTO analyses (article_id, input_revision, origin, relevance, category, title_zh, summary_zh, tags, score, selected)
-              VALUES (${articleId}, 1, 'rule', 'pass', 'funding', ${title}, '虚构摘要', ${[sector]}, 60, false)`;
-    await publishArticle(articleId);
-    return articleId;
-  };
-}
 
 /** The company each of the landscape's fundings is confirmed for, by report; null while it is confirmed for none. */
 const placed = async (landscape: Landscape, aliases: AddedAlias[] = []) =>
@@ -69,7 +42,7 @@ test("the first refresh places every counted funding of the landscape, and one i
   const roster = robots(company("chengyin", "澄音科技"), company("qingfan", "青帆机器人"));
   const chengyin = await report("澄音科技完成数千万元A轮融资");
   const unlisted = await report("岚汀机器人完成数千万元天使轮融资");
-  await report("青帆机器人完成数千万元A轮融资", { sector: "人工智能" });
+  await report("青帆机器人完成数千万元A轮融资", { sectors: ["人工智能"] });
   await rebuildFundingRounds();
   assert.deepEqual(await placed(roster), { [chengyin]: null, [unlisted]: null }, "nothing is confirmed before the first refresh");
   assert.deepEqual(await refreshMatches([roster], { now: NOW }), { added: 1, changed: 0, removed: 0, refusedAliases: [] });

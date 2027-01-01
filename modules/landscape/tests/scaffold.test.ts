@@ -23,7 +23,7 @@ after(async () => { await app.close(); await stopBoss(); await closeDb(); });
 
 test("the landscapes answer previewers and refuse anonymous readers", async () => {
   const roster = loadRosters()[0]!;
-  for (const url of ["/api/landscape"]) {
+  for (const url of ["/api/landscape", `/api/landscape/${roster.slug}`, "/api/landscape/no-such-landscape"]) {
     const denied = await app.inject(url);
     assert.equal(denied.statusCode, 401, url);
     assert.ok(!denied.body.includes(roster.name), url);
