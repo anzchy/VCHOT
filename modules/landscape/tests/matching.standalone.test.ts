@@ -26,3 +26,10 @@ test("a funding is confirmed for the listed company it shares any name with", ()
   assert.equal(match(funding("青帆", { summary: "青帆（青帆机器人有限公司）是一家整机公司。" })), "qingfan");
   assert.equal(match(funding("澄音生物")), null);
 });
+
+test("two different legal names are two companies, whatever name they share", () => {
+  const named = landscapeMatcher(robots(company("chengyin", "澄音", { fullName: "上海澄音科技有限公司" }), company("qingfan", "青帆")));
+  assert.equal(named.match(funding("北京澄音智能有限公司（澄音）")), null);
+  assert.equal(named.match(funding("上海澄音科技股份有限公司（澄音）")), "chengyin", "the legal form is no difference");
+  assert.equal(named.match(funding("深圳青帆机器人有限公司（青帆）")), "qingfan", "the list gives no legal name to differ from");
+});
