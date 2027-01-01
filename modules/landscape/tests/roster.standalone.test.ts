@@ -110,6 +110,15 @@ test("a field no roster has is named: a misspelt mark would be lost", () => {
   oneProblem([extra(landscape([one]), "sector")], "robots", "sector");
 });
 
+test("a file, segment or company that is not an object is named by its place", () => {
+  const robots = landscape([company("chengyin", "澄音科技")]);
+  for (const value of [null, [], "澄音科技", 1]) {
+    oneProblem([robots, value as unknown as Landscape], "2", "not an object");
+    oneProblem([landscape([robots.companies[0]!, value as unknown as RosterCompany])], "robots", "company 2", "not an object");
+    oneProblem([{ ...robots, segments: [...robots.segments, value as unknown as Landscape["segments"][number]] }], "robots", "segment 3", "not an object");
+  }
+});
+
 /** A new folder holding these files. */
 const folder = (t: TestContext, files: Record<string, unknown>) => {
   const dir = mkdtempSync(path.join(tmpdir(), "rosters-"));
@@ -126,6 +135,16 @@ test("the rosters are read from the folder named, with or without a closing slas
   for (const url of [pathToFileURL(dir), pathToFileURL(dir + "/")]) {
     assert.deepEqual(loadRosters(url).flatMap((one) => one.companies.map(({ id }) => id)), ["chengyin"], url.href);
   }
+});
+
+test("a file that cannot be read as a roster is named", (t) => {
+  const broken = { "chips.json": "{\"slug\": ", "sensors.json": null, "robots.json": landscape([company("chengyin", "澄音科技")]) };
+  assert.throws(() => loadRosters(pathToFileURL(folder(t, broken))), ({ message }: Error) => {
+    assert.match(message, /^chips\.json: .*JSON/m);
+    assert.match(message, /^sensors\.json: .*not an object/m);
+    assert.doesNotMatch(message, /robots/);
+    return true;
+  });
 });
 
 // The roster this site ships. Its companies, segments and marks are those of docs/landscape-roster-review.md.

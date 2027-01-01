@@ -59,16 +59,24 @@ const ROSTERS = new URL("../rosters/", import.meta.url);
 /** Every landscape in a folder, the site's own unless told otherwise, by file name. Throws with all that is wrong, so a broken roster is never used. */
 export function loadRosters(dir = ROSTERS): Landscape[] {
   const folder = fileURLToPath(dir);
-  const landscapes = readdirSync(folder).filter((file) => file.endsWith(".json")).sort()
-    .map((file) => JSON.parse(readFileSync(path.join(folder, file), "utf8")) as Landscape);
-  const problems = rosterProblems(landscapes);
+  const problems: string[] = [];
+  const read = readdirSync(folder).filter((file) => file.endsWith(".json")).sort().flatMap((file) => {
+    try {
+      return [{ file, landscape: JSON.parse(readFileSync(path.join(folder, file), "utf8")) as Landscape }];
+    } catch (err) {
+      problems.push(`${file}: cannot be read as JSON: ${err instanceof Error ? err.message : err}`);
+      return [];
+    }
+  });
+  const landscapes = read.map(({ landscape }) => landscape);
+  problems.push(...rosterProblems(landscapes, read.map(({ file }) => file)));
   if (problems.length) throw new Error(`The landscape rosters cannot be used:\n${problems.join("\n")}`);
   return landscapes;
 }
 
-/** What is wrong with the rosters, one line each; empty when they can be used. */
-export function rosterProblems(landscapes: Landscape[]): string[] {
-  const malformed = landscapes.flatMap(shapeProblems);
+/** What is wrong with the rosters, one line each; empty when they can be used. `files` names the ones whose slug cannot. */
+export function rosterProblems(landscapes: Landscape[], files = landscapes.map((_, i) => `landscape ${i + 1}`)): string[] {
+  const malformed = landscapes.flatMap((landscape, i) => shapeProblems(landscape, files[i]!));
   if (malformed.length) return malformed;
   return [
     ...repeated(landscapes.map((landscape) => landscape.slug)).map((slug) => `${slug}: the slug is used twice`),
@@ -77,6 +85,7 @@ export function rosterProblems(landscapes: Landscape[]): string[] {
   ];
 }
 
+const isObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isText = (value: unknown) => typeof value === "string" && value !== "" && value === value.trim();
 const isId = (value: unknown) => typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 const isDay = (value: unknown) => typeof value === "string" && isValidDate(value);
@@ -99,18 +108,19 @@ const LANDSCAPE: Shape<Landscape> = {
 };
 
 /** The fields a file lacks or misspells, before anything reads them. An unknown fact is written as null or [], not left out. */
-function shapeProblems(landscape: Landscape): string[] {
-  const check = <T extends object>(at: string, item: T, shape: Shape<T>) => [
+function shapeProblems(landscape: Landscape, file: string): string[] {
+  const check = <T extends object>(at: string, item: T, shape: Shape<T>) => !isObject(item) ? [`${at}: is not an object: ${JSON.stringify(item)}`] : [
     ...Object.entries(shape as Record<string, (value: unknown) => boolean>).flatMap(([field, is]) => {
       const value = (item as Record<string, unknown>)[field];
       return is(value) ? [] : [`${at}: ${field} is missing or malformed: ${JSON.stringify(value)}`];
     }),
     ...Object.keys(item).filter((field) => !Object.hasOwn(shape, field)).map((field) => `${at}: there is no field "${field}"`),
   ];
-  const own = check(landscape.slug, landscape, LANDSCAPE);
+  const slug = isId(landscape?.slug) ? landscape.slug : file;
+  const own = check(slug, landscape, LANDSCAPE);
   return own.length ? own : [
-    ...landscape.segments.flatMap((segment) => check(`${landscape.slug}, segment ${segment.id}`, segment, SEGMENT)),
-    ...landscape.companies.flatMap((company) => check(`${landscape.slug}/${company.id}`, company, COMPANY)),
+    ...landscape.segments.flatMap((segment, i) => check(`${slug}, segment ${isId(segment?.id) ? segment.id : i + 1}`, segment, SEGMENT)),
+    ...landscape.companies.flatMap((company, i) => check(isId(company?.id) ? `${slug}/${company.id}` : `${slug}, company ${i + 1}`, company, COMPANY)),
   ];
 }
 
