@@ -19,12 +19,20 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { nameKey, namesOf, titleLegalName } from "@aihot/contracts/company-names";
-import { closeDb } from "@aihot/backend/db";
-import { sha256 } from "@aihot/backend/lib/ids";
-import { assertNewPrivatePath, writePrivate } from "../../../scripts/funding-structured-replay.ts";
+import { modelCallsEnabled } from "@aihot/backend/config";
+import { closeDb, sql } from "@aihot/backend/db";
+import { modelFor } from "@aihot/backend/editorial/models";
+import { sha256, stableJson } from "@aihot/backend/lib/ids";
+import { installModules } from "@aihot/backend/modules";
+import { MODELS } from "@aihot/backend/providers/llm";
+import { completeReceipt, failureKind, stopsBatchRun } from "@aihot/backend/providers/receipts";
+import { assertLocalDatabase, assertNewPrivatePath, writePrivate } from "../../../scripts/funding-structured-replay.ts";
 import { landscapeMatcher } from "../backend/matching.ts";
-import { loadRosters, type Landscape } from "../backend/roster.ts";
+import { askPlacement, PLACE_CALL, placeRequest, readPlacement } from "../backend/place.ts";
+import { companyNames, loadRosters, type Landscape } from "../backend/roster.ts";
+import landscapeModule from "../server.ts";
 
+const PURPOSE = "eval_landscape_place";
 const GROUPS = ["tune", "exam", "control"] as const;
 type Group = typeof GROUPS[number];
 /** How many fundings the prompt may be tuned on, and how many a second person labels. */
@@ -115,14 +123,93 @@ function landscapeOf(slug: string): Landscape {
   return landscape;
 }
 
+/** The roster as the item is asked about: a listed company matched by an alias is asked about without it, as the names already know it. */
+function rosterFor(landscape: Landscape, { matched, company, summary }: SampleItem): Landscape {
+  if (!matched) return landscape;
+  const names = namesOf(company, summary ?? "");
+  return { ...landscape, companies: landscape.companies.map((one) => one.id !== matched ? one : {
+    ...one, aliases: one.aliases.filter((alias) => !namesOf(alias, "").some((name) => names.includes(name))),
+  }) };
+}
+
+const plain = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+
+/** The model and every setting that shapes its answers, to fix the step to later; extra settings by their hash only. */
+async function modelSettings() {
+  const preset = await modelFor("landscapePlace");
+  const { service, model, reasoningTokens, jsonMode, extra } = MODELS[preset]!;
+  return { preset, service, model, ...PLACE_CALL, reasoningTokens: reasoningTokens ?? 0, jsonMode: jsonMode ?? false, extraHash: sha256(stableJson(extra ?? null)) };
+}
+
+/** The requests sent from this database for the trial so far, answered or not. */
+async function sentSoFar(): Promise<number> {
+  const [row] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM receipt_attempts a JOIN receipts r ON r.id = a.receipt_id WHERE r.purpose = ${PURPOSE}`;
+  return row!.n;
+}
+
+async function run(file: string, groups: readonly string[], limit: string | undefined, out: string | undefined) {
+  assertLocalDatabase(process.env.DATABASE_URL ?? "");
+  if (!groups.length || groups.some((group) => !GROUPS.includes(group as Group))) throw new Error(`--groups 只能是 ${GROUPS.join("、")}，可以用逗号写几个`);
+  const sampled = JSON.parse(readFileSync(file, "utf8")) as Sample;
+  const landscape = landscapeOf(sampled.landscape);
+  const items = sampled.items.filter(({ group }) => groups.includes(group));
+  const funding = (item: SampleItem) => ({ ...item, legal: legalOf(item.company) });
+  const model = await modelSettings();
+  const requests = items.map((item) => placeRequest(rosterFor(landscape, item), funding(item)));
+  const about = { landscape: landscape.slug, rosterVersion: landscape.version, sampleHash: sha256(stableJson(sampled)), groups, promptVersion: requests[0]?.promptVersion, model };
+  if (limit === undefined) {
+    const characters = (part: "system" | "user") => requests.reduce((sum, request) => sum + request[part].length, 0);
+    console.log(JSON.stringify({ ...about, calls: items.length, sentBefore: await sentSoFar(), characters: { system: characters("system"), user: characters("user") },
+      modelCallsEnabled: modelCallsEnabled(), note: "只是检查，没有发出请求" }, null, 2));
+    return;
+  }
+  if (!/^[1-9]\d*$/.test(limit)) throw new Error("--max-calls 须是正整数：这个数据库里试跑累计最多发几次请求");
+  if (!out) throw new Error("需要 --out（仓库以外的新文件）");
+  const target = assertNewPrivatePath(out);
+  if (!modelCallsEnabled()) throw new Error("MODEL_CALLS_ENABLED 没有打开，不能试跑");
+
+  let stopped: string | null = null;
+  const answers = [];
+  for (const item of items) {
+    const { n, id, group, company, matched } = item;
+    const about = { n, id, group, company, matched };
+    // Read again before each call, so a request that failed, or another run's, is counted as well.
+    if (!stopped && await sentSoFar() >= Number(limit)) stopped = "max-calls";
+    if (stopped) { answers.push({ ...about, error: `skipped:${stopped}` }); continue; }
+    const roster = rosterFor(landscape, item);
+    try {
+      const { content, receiptId, reused, usage } = await askPlacement({ landscape: roster, funding: funding(item), model: model.preset, purpose: PURPOSE, subject: `${landscape.slug}:${id}` });
+      await completeReceipt(sql, receiptId);
+      const placement = readPlacement(content, roster, funding(item));
+      const recognised = roster.companies.find((one) => one.id === placement.company.id);
+      // Whether the report itself gives one of the listed names, or the model knew the company some other way.
+      const named = recognised ? companyNames(recognised).some((name) => plain(`${item.title}\n${item.summary ?? ""}`).includes(name)) : null;
+      answers.push({ ...about, ...placement, named, content, usage, reused, receiptId });
+    } catch (error) {
+      const kind = failureKind(error);
+      if (kind === "other") throw error;
+      if (stopsBatchRun(error)) stopped = kind;
+      answers.push({ ...about, error: kind, message: (error as Error).message });
+    }
+  }
+  const sent = await sentSoFar();
+  await writePrivate(target, { ...about, limit: Number(limit), sent, items: answers });
+  console.log(JSON.stringify({ calls: items.length, answered: answers.filter((one) => "outcome" in one).length, stopped, sent, out: target }, null, 2));
+}
+
 async function main() {
+  installModules([landscapeModule]);
   const [command, ...args] = process.argv.slice(2);
   const { values } = parseArgs({ args, options: {
     export: { type: "string", multiple: true }, out: { type: "string" }, landscape: { type: "string", default: "embodied-ai" },
+    sample: { type: "string" }, groups: { type: "string" }, "max-calls": { type: "string" },
   } });
   if (command === "sample") {
     if (!values.export?.length || !values.out) throw new Error("sample 需要 --export（可以写几次）和 --out（仓库以外的目录）");
     await sample(values.export, values.out, values.landscape);
+  } else if (command === "run") {
+    if (!values.sample || !values.groups) throw new Error("run 需要 --sample 和 --groups");
+    await run(values.sample, values.groups.split(","), values["max-calls"], values.out);
   } else throw new Error("命令只能是 sample 或 run");
 }
 
