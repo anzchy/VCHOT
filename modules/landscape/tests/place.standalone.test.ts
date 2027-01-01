@@ -55,7 +55,77 @@ test("an excerpt that is empty, only punctuation, reworded, or joined from the t
   const title = "Lumi完成数千万元A轮融资", summary = "Lumi主要研发灵巧手，也提供关节模组。——";
   assert.equal(excerpt("主要研发灵巧手", title, summary), "主要研发灵巧手");
   for (const given of ["", "  \u3000\n", "，", "。——", "“”", null, undefined, 3, ["灵巧手"], "主要研发机械手", "主要研发…关节模组", "研发灵巧手，关节模组", "A轮融资Lumi主要研发", `${title}${summary}`]) {
-    assert.equal(excerpt(given, title, summary), null, JSON.stringify(given));
+    assert.equal(excerpt(given, title, summary), null, `${JSON.stringify(given)}`);
   }
   assert.equal(excerpt("null", title, null), null);
+});
+
+const UNSURE = { answer: "unsure", id: null, quote: null };
+const NONE = { answer: "none", id: null, quote: null };
+const OUTSIDE = { answer: "outside", primary: null, related: [], quote: "Lumi主要研发灵巧手" };
+const INSUFFICIENT = { answer: "insufficient", primary: null, related: [], quote: null };
+
+test("a company answer that does not hold counts as unsure, says which rule it broke, and leaves the segment as answered", () => {
+  const cases: Array<[given: unknown, reason: string]> = [
+    [undefined, "公司：没有回答"],
+    [null, "公司：没有回答"],
+    ["same", "公司：没有回答"],
+    [{ ...SAME, answer: "maybe" }, "公司：答案不在规定的取值里"],
+    [{ ...SAME, answer: undefined }, "公司：答案不在规定的取值里"],
+    [{ ...SAME, id: "lumi" }, "公司：名录里没有这个 id"],
+    [{ ...SAME, id: null }, "公司：名录里没有这个 id"],
+    [{ ...SAME, quote: "澄音科技完成融资" }, "公司：依据不是标题或摘要里的原文"],
+    [{ ...SAME, quote: null }, "公司：依据不是标题或摘要里的原文"],
+  ];
+  for (const [company, reason] of cases) {
+    assert.deepEqual(read({ company, segment: PLACED }), { outcome: "judged", company: UNSURE, segment: PLACED, reason }, `${JSON.stringify(company)}`);
+  }
+  const named = { ...FUNDING, legal: "北京澄音智能" };
+  assert.deepEqual(read({ company: SAME, segment: PLACED }, named), { outcome: "judged", company: UNSURE, segment: PLACED, reason: "公司：法定全称与名录里的不同" });
+  assert.deepEqual(read({ company: SAME, segment: PLACED }, { ...FUNDING, legal: "上海澄音科技" }).company, SAME);
+  assert.deepEqual(read({ company: { ...SAME, id: "qingfan" }, segment: PLACED }, named).company, { ...SAME, id: "qingfan" }, "the list gives no legal name to differ from");
+});
+
+test("a segment answer that does not hold is dropped with the rule it broke, and the company alone is enough of an answer", () => {
+  const cases: Array<[given: unknown, reason: string]> = [
+    [undefined, "环节：没有回答"],
+    [null, "环节：没有回答"],
+    [[], "环节：没有回答"],
+    [{ ...PLACED, answer: "maybe" }, "环节：答案不在规定的取值里"],
+    [{ ...PLACED, primary: "wheel" }, "环节：图谱里没有这个主环节"],
+    [{ ...PLACED, primary: null }, "环节：图谱里没有这个主环节"],
+    [{ ...PLACED, primary: "灵巧手" }, "环节：图谱里没有这个主环节"],
+    [{ ...PLACED, quote: "Lumi研发灵巧手" }, "环节：依据不是标题或摘要里的原文"],
+    [{ ...OUTSIDE, quote: null }, "环节：依据不是标题或摘要里的原文"],
+    [{ ...OUTSIDE, primary: "hand" }, "环节：没有归类却写了主环节"],
+    [{ ...INSUFFICIENT, primary: "hand" }, "环节：没有归类却写了主环节"],
+  ];
+  for (const [segment, reason] of cases) {
+    const said = `${JSON.stringify(segment)}`;
+    assert.deepEqual(read({ company: SAME, segment }), { outcome: "judged", company: SAME, segment: null, reason }, said);
+    // Without a company there is no answer left, whether it was answered or not.
+    assert.deepEqual(read({ company: NONE, segment }), { outcome: "invalid", company: NONE, segment: null, reason }, said);
+    assert.deepEqual(read({ segment }), { outcome: "invalid", company: UNSURE, segment: null, reason: `公司：没有回答；${reason}` }, said);
+  }
+});
+
+test("each answer in the allowed values is kept, without what it need not say", () => {
+  for (const segment of [PLACED, OUTSIDE, INSUFFICIENT]) for (const company of [SAME, NONE, UNSURE]) {
+    assert.deepEqual(read({ company, segment }), { outcome: "judged", company, segment, reason: null });
+  }
+  const wordy = read({ company: { ...NONE, id: "chengyin", quote: "不是原文" }, segment: { ...INSUFFICIENT, related: ["hand"], quote: "不是原文" } });
+  assert.deepEqual(wordy, { outcome: "judged", company: NONE, segment: INSUFFICIENT, reason: null });
+  assert.deepEqual(read({ company: { answer: "none" }, segment: { answer: "outside", quote: OUTSIDE.quote, related: null } }), { outcome: "judged", company: NONE, segment: OUTSIDE, reason: null });
+});
+
+test("related segments that are unknown, repeated or the primary one are left out, and the answer stands", () => {
+  const related = (given: unknown) => read({ company: NONE, segment: { ...PLACED, related: given } });
+  for (const given of [null, undefined, "joint", [], ["hand"], ["wheel", 3, null]]) assert.deepEqual(related(given), { outcome: "judged", company: NONE, segment: { ...PLACED, related: [] }, reason: null }, `${JSON.stringify(given)}`);
+  assert.deepEqual(related(["joint", "wheel", "body", "joint", "hand"]).segment, { ...PLACED, related: ["joint", "body"] });
+});
+
+test("an answer that is not a JSON object is none at all", () => {
+  for (const content of ["这家公司属于灵巧手。", "[]", "{不是 JSON}", '"hand"']) {
+    assert.deepEqual(read(content), { outcome: "invalid", company: UNSURE, segment: null, reason: "回答不是一个 JSON 对象" }, content);
+  }
 });
