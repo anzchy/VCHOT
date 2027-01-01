@@ -54,10 +54,10 @@ const repeated = (values: string[]) => [...new Set(values.filter((value, i) => v
 
 const ROSTERS = new URL("../rosters/", import.meta.url);
 
-/** Every landscape of the site, by file name. Throws with all that is wrong, so a broken roster is never used. */
-export function loadRosters(): Landscape[] {
-  const landscapes = readdirSync(ROSTERS).filter((file) => file.endsWith(".json")).sort()
-    .map((file) => JSON.parse(readFileSync(new URL(file, ROSTERS), "utf8")) as Landscape);
+/** Every landscape in a folder, the site's own unless told otherwise, by file name. Throws with all that is wrong, so a broken roster is never used. */
+export function loadRosters(dir = ROSTERS): Landscape[] {
+  const landscapes = readdirSync(dir).filter((file) => file.endsWith(".json")).sort()
+    .map((file) => JSON.parse(readFileSync(new URL(file, dir), "utf8")) as Landscape);
   const problems = rosterProblems(landscapes);
   if (problems.length) throw new Error(`The landscape rosters cannot be used:\n${problems.join("\n")}`);
   return landscapes;

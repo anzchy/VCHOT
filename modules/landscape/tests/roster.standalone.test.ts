@@ -1,7 +1,12 @@
 // The landscapes' rosters (issue #97, ADR-0004): what a roster file must hold, and the one this site ships.
 // The rules are tested on invented companies.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { namesOf } from "@aihot/contracts/company-names";
 import { companyNames, loadRosters, rosterProblems, type Landscape, type RosterCompany } from "../backend/roster.ts";
 
@@ -122,4 +127,33 @@ test("a funding finds its company by the roster's aliases, and a name that only 
   assert.deepEqual(namedAs("灵动科技"), ["灵动科技"]);
   assert.deepEqual(namedAs("星辰机器人"), ["星辰机器人"]);
   for (const other of ["灵动佳芯", "阶跃星辰", "星辰", "具身"]) assert.deepEqual(namedAs(other), [], other);
+});
+
+const check = (...args: string[]) => spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/check-rosters.ts", import.meta.url)), ...args], { encoding: "utf8" });
+
+test("the check lists the companies that still lack a source, a website, a legal name or a review", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "rosters-"));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const write = (companies: RosterCompany[]) => writeFileSync(path.join(dir, "robots.json"), JSON.stringify(landscape(companies)));
+  const full = { fullName: "上海澄音科技有限公司", website: "https://chengyin.example" };
+  const unchecked = company("qingfan", "青帆机器人", { primary: "joint", website: "https://qingfan.example", sources: [], reviewedOn: undefined, pending: true });
+  write([company("chengyin", "澄音科技", full), unchecked, company("yuanshan", "远山科技")]);
+  const passed = check(dir);
+  assert.equal(passed.status, 0, passed.stderr);
+  const lines = passed.stdout.split("\n").map((line) => line.trim());
+  assert.ok(lines.includes("3 companies: 本体 2, 关节 1"), passed.stdout);
+  for (const line of ["no source (1): 青帆机器人", "no website (1): 远山科技", "no legal name (2): 青帆机器人、远山科技", "never checked (1): 青帆机器人"]) {
+    assert.ok(lines.includes(line), `${line}\n${passed.stdout}`);
+  }
+  write([company("chengyin", "澄音科技", full), company("qingfan", "青帆机器人", { aliases: ["澄音科技"] })]);
+  const refused = check(dir);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /robots\/qingfan: shares the name "澄音科技" with chengyin/);
+});
+
+test("the site's own rosters pass the check, which names the 74 companies without a source", () => {
+  const { status, stdout, stderr } = check();
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /119 companies/);
+  assert.match(stdout, /no source \(74\): 星辰机器人、仙工智能、/);
 });
