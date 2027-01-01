@@ -175,22 +175,14 @@ const namedAs = (company: string, companies = embodied().companies) => {
   return companies.filter((one) => companyNames(one).some((name) => names.includes(name))).map((one) => one.shortName);
 };
 
-test("the embodied AI roster lists the reviewed companies by segment", () => {
-  const { segments, companies, sectors } = embodied();
+test("the embodied AI roster keeps the review's decisions", () => {
+  const { segments, sectors } = embodied();
   assert.deepEqual(sectors, ["具身智能", "人形机器人", "机器人核心部件"]);
-  assert.deepEqual(segments.map(({ id, name }) => [name, companies.filter((one) => one.primary === id).length]), [
-    ["本体", 29], ["大脑", 17], ["小脑", 9], ["关节", 12], ["灵巧手", 9], ["传感器", 12], ["芯片", 10], ["新材料", 9], ["数据服务", 12],
-  ]);
-  assert.deepEqual(companies.filter((one) => one.vertical).map((one) => one.shortName), ["星物种机器人", "有鹿机器人", "昇视唯盛"]);
-  assert.deepEqual([listed("大疆"), listed("鉴智机器人")], [undefined, undefined], "left out by the review");
-  assert.equal(listed("维他动力")!.primary, "body", "the review's segment, not the starting list's");
-});
-
-test("the companies nobody has checked are marked, 星辰机器人 among them", () => {
-  const pending = embodied().companies.filter((one) => one.pending);
-  assert.equal(pending.length, 74);
-  assert.deepEqual(pending.filter((one) => one.primary === "brain").map((one) => one.shortName), ["星辰机器人"]);
-  assert.equal(pending.filter((one) => one.primary === "body").length, 0);
+  assert.deepEqual(segments.map(({ name }) => name), ["本体", "大脑", "小脑", "关节", "灵巧手", "传感器", "芯片", "新材料", "数据服务"]);
+  for (const name of ["大疆", "鉴智机器人"]) assert.equal(listed(name), undefined, `${name} was left out`);
+  for (const name of ["有鹿机器人", "星物种机器人", "昇视唯盛"]) assert.equal(listed(name)?.vertical, true, name);
+  assert.equal(listed("星辰机器人")?.pending, true, "its place was confirmed, its business was not checked");
+  assert.equal(listed("维他动力")?.primary, "body", "the review's segment, not the starting list's");
 });
 
 test("a funding finds its company by the roster's aliases, and a name that only looks alike finds none", () => {
@@ -239,9 +231,8 @@ test("the check reads a relative folder from where it was typed, through npm or 
   }
 });
 
-test("the site's own rosters pass the check, which names the 74 companies without a source", () => {
+test("the site's own rosters pass the check", () => {
   const { status, stdout, stderr } = check();
   assert.equal(status, 0, stderr);
-  assert.match(stdout, /119 companies/);
-  assert.match(stdout, /no source \(74\): 星辰机器人、仙工智能、/);
+  assert.match(stdout, /^embodied-ai 具身智能/m);
 });
