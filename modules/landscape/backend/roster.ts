@@ -3,8 +3,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { nameKey, namesOf, titleLegalName } from "@aihot/contracts/company-names";
+import { LEGAL_NAME, nameKey, namesOf, titleLegalName } from "@aihot/contracts/company-names";
 import { isValidDate } from "@aihot/contracts/time";
+import { TOPIC_TAGS } from "@aihot/industry/taxonomy";
 
 /** A place in the value chain. The id is stable: matches and operators' decisions refer to it. */
 export interface Segment {
@@ -18,7 +19,7 @@ export interface Segment {
 export interface RosterCompany {
   id: string;
   shortName: string;
-  /** The legal name; null while no source gives it. */
+  /** The legal name as registered (…有限公司), the form fundings' are read in; null while no source gives it. */
   fullName: string | null;
   aliases: string[];
   /** The segment the company and its fundings are counted in. */
@@ -68,6 +69,10 @@ export function loadRosters(dir = ROSTERS): Landscape[] {
       return [];
     }
   });
+  if (!read.length && !problems.length) problems.push(`no roster files (*.json) in ${folder}`);
+  for (const { file, landscape } of read) {
+    if (isId(landscape?.slug) && file !== `${landscape.slug}.json`) problems.push(`${file}: holds the landscape "${landscape.slug}", so it must be ${landscape.slug}.json`);
+  }
   const landscapes = read.map(({ landscape }) => landscape);
   problems.push(...rosterProblems(landscapes, read.map(({ file }) => file)));
   if (problems.length) throw new Error(`The landscape rosters cannot be used:\n${problems.join("\n")}`);
@@ -87,6 +92,7 @@ export function rosterProblems(landscapes: Landscape[], files = landscapes.map((
 
 const isObject = (value: unknown) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isText = (value: unknown) => typeof value === "string" && value !== "" && value === value.trim();
+const isLegalName = (value: unknown) => isText(value) && new RegExp(`^${LEGAL_NAME}$`).test((value as string).normalize("NFKC"));
 const isId = (value: unknown) => typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 const isDay = (value: unknown) => typeof value === "string" && isValidDate(value);
 const isUrl = (value: unknown) => typeof value === "string" && /^https?:\/\/\S+$/.test(value) && URL.canParse(value);
@@ -100,11 +106,12 @@ const listOf = (is: (value: unknown) => boolean) => (value: unknown) => Array.is
 type Shape<T> = { [field in keyof T]-?: (value: unknown) => boolean };
 const SEGMENT: Shape<Segment> = { id: isId, name: isText, includes: isText, excludes: isText };
 const COMPANY: Shape<RosterCompany> = {
-  id: isId, shortName: isText, fullName: orNull(isText), aliases: listOf(isText), primary: isText, related: listOf(isText), website: orNull(isUrl), sources: listOf(isUrl),
+  id: isId, shortName: isText, fullName: orNull(isLegalName), aliases: listOf(isText), primary: isText, related: listOf(isText), website: orNull(isUrl), sources: listOf(isUrl),
   reviewedOn: optional(isDay), pending: isMark, vertical: isMark,
 };
+const isFilled = (value: unknown) => Array.isArray(value) && value.length > 0;
 const LANDSCAPE: Shape<Landscape> = {
-  slug: isId, name: isText, version: isDay, sectors: (value) => listOf(isText)(value) && (value as string[]).length > 0, segments: Array.isArray, companies: Array.isArray,
+  slug: isId, name: isText, version: isDay, sectors: (value) => isFilled(value) && listOf(isText)(value), segments: isFilled, companies: isFilled,
 };
 
 /** The fields a file lacks or misspells, before anything reads them. An unknown fact is written as null or [], not left out. */
@@ -124,8 +131,13 @@ function shapeProblems(landscape: Landscape, file: string): string[] {
   ];
 }
 
-function landscapeProblems({ slug, version, segments, companies }: Landscape): string[] {
+/** The tags a funding's sectors are taken from. */
+const TAGS = new Set<string>(TOPIC_TAGS);
+
+function landscapeProblems({ slug, version, sectors, segments, companies }: Landscape): string[] {
   const problems: string[] = [];
+  for (const sector of sectors) if (!TAGS.has(sector)) problems.push(`${slug}: sector "${sector}" is not a tag of industry/taxonomy.ts, so no funding has it`);
+  for (const name of repeated(segments.map((segment) => segment.name))) problems.push(`${slug}: two segments are named "${name}"`);
   const known = new Set(segments.map((segment) => segment.id));
   for (const id of repeated(segments.map((segment) => segment.id))) problems.push(`${slug}: segment "${id}" is listed twice`);
   for (const id of repeated(companies.map((company) => company.id))) problems.push(`${slug}/${id}: the id is used twice`);

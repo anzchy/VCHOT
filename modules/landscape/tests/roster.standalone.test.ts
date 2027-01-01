@@ -13,6 +13,7 @@ import { companyNames, loadRosters, rosterProblems, type Landscape, type RosterC
 const company = (id: string, shortName: string, more: Partial<RosterCompany> = {}): RosterCompany => ({
   id, shortName, fullName: null, aliases: [], primary: "body", related: [], website: null, sources: [`https://news.example/${id}`], reviewedOn: "2026-12-01", ...more,
 });
+const chengyin = company("chengyin", "澄音科技");
 const landscape = (companies: RosterCompany[], more: Partial<Landscape> = {}): Landscape => ({
   slug: "robots", name: "机器人", version: "2026-12-02", sectors: ["具身智能"],
   segments: [
@@ -34,8 +35,8 @@ test("a company needs a primary segment of its landscape, and its related ones a
   oneProblem([landscape([company("chengyin", "澄音科技", { primary: undefined })])], "chengyin", "primary");
   oneProblem([landscape([company("chengyin", "澄音科技", { related: ["wheel"] })])], "chengyin", "wheel");
   oneProblem([landscape([company("chengyin", "澄音科技", { related: ["body"] })])], "chengyin", "body");
-  const [body] = landscape([]).segments;
-  oneProblem([landscape([], { segments: [body!, { ...body!, name: "整机" }] })], "segment", "body");
+  const [body] = landscape([chengyin]).segments;
+  oneProblem([landscape([chengyin], { segments: [body!, { ...body!, name: "整机" }] })], "segment", "body");
 });
 
 test("an id is one company within a landscape", () => {
@@ -63,7 +64,7 @@ test("a company is either reviewed on a day, with its sources, or marked as neve
   oneProblem([landscape([company("chengyin", "澄音科技", { reviewedOn: "2026-02-30" })])], "chengyin", "2026-02-30");
   oneProblem([landscape([company("chengyin", "澄音科技", { reviewedOn: "2026-12-03" })])], "chengyin", "2026-12-03");
   oneProblem([landscape([company("chengyin", "澄音科技", { sources: [] })])], "chengyin", "source");
-  oneProblem([landscape([], { version: "2026年12月" })], "version");
+  oneProblem([landscape([chengyin], { version: "2026年12月" })], "version");
 });
 
 test("a company listed in two landscapes is placed in each, and is the same company in both", () => {
@@ -83,7 +84,7 @@ test("a company listed in two landscapes is placed in each, and is the same comp
   oneProblem([robots, chips(company("chengyin-chips", "澄音科技", facts))], "chengyin-chips", "robots/chengyin");
   // Two companies that share a short name and have different legal names are two companies (ADR-0004).
   assert.deepEqual(rosterProblems([robots, chips(company("chengyin-bj", "澄音", { fullName: "北京澄音科技有限公司" }))]), []);
-  oneProblem([robots, landscape([], { name: "又一张" })], "robots", "twice");
+  oneProblem([robots, landscape([chengyin], { name: "又一张" })], "robots", "twice");
 });
 
 test("a field that is missing, blank or not an address is named, whatever else the file holds", () => {
@@ -96,18 +97,31 @@ test("a field that is missing, blank or not an address is named, whatever else t
   oneProblem([broken({ id: "澄音" })], "澄音", "id");
   for (const field of ["pending", "vertical"]) for (const value of [false, "false", "no", 1, null]) oneProblem([broken({ [field]: value })], "chengyin", field);
   for (const value of ["", 20261201, null]) oneProblem([broken({ reviewedOn: value, pending: true })], "chengyin", "reviewedOn");
-  oneProblem([landscape([], { sectors: [] })], "robots", "sectors");
-  oneProblem([landscape([], { segments: [{ id: "body", name: "本体", includes: "整机", excludes: "" }] })], "robots", "body", "excludes");
+  oneProblem([landscape([chengyin], { sectors: [] })], "robots", "sectors");
+  oneProblem([landscape([chengyin], { segments: [{ id: "body", name: "本体", includes: "整机", excludes: "" }] })], "robots", "body", "excludes");
 });
 
 test("a field no roster has is named: a misspelt mark would be lost", () => {
   const extra = <T extends object>(item: T, field: string) => ({ ...item, [field]: true });
-  const one = company("chengyin", "澄音科技");
-  const [body] = landscape([]).segments;
-  oneProblem([landscape([extra(one, "verticl")])], "chengyin", "verticl");
-  oneProblem([landscape([extra(one, "constructor")])], "chengyin", "constructor");
-  oneProblem([landscape([one], { segments: [extra(body!, "exclude")] })], "body", "exclude");
-  oneProblem([extra(landscape([one]), "sector")], "robots", "sector");
+  const [body] = landscape([chengyin]).segments;
+  oneProblem([landscape([extra(chengyin, "verticl")])], "chengyin", "verticl");
+  oneProblem([landscape([extra(chengyin, "constructor")])], "chengyin", "constructor");
+  oneProblem([landscape([chengyin], { segments: [extra(body!, "exclude")] })], "body", "exclude");
+  oneProblem([extra(landscape([chengyin]), "sector")], "robots", "sector");
+});
+
+test("a landscape has segments of different names, companies, and sectors the fundings are tagged with", () => {
+  const { segments } = landscape([chengyin]);
+  oneProblem([landscape([])], "robots", "companies");
+  oneProblem([landscape([chengyin], { segments: [] })], "robots", "segments");
+  oneProblem([landscape([chengyin], { segments: [...segments, { ...segments[1]!, id: "actuator" }] })], "robots", "segment", "关节");
+  oneProblem([landscape([chengyin], { sectors: ["具身智能", "人形机器"] })], "robots", "sector", "人形机器");
+});
+
+test("a full name is a legal one: what two landscapes' companies are told apart by", () => {
+  const named = (fullName: string) => [landscape([company("chengyin", "澄音科技", { fullName })])];
+  for (const legal of ["上海澄音科技有限公司", "澄音科技（无锡）有限公司", "澄音科技(无锡)股份有限公司", "澄音科技有限责任公司"]) assert.deepEqual(rosterProblems(named(legal)), [], legal);
+  for (const other of ["澄音科技集团", "有限公司", "澄音科技有限公司（澄音）", "澄音科技有限公司上海分公司"]) oneProblem(named(other), "chengyin", "fullName", other);
 });
 
 test("a file, segment or company that is not an object is named by its place", () => {
@@ -145,6 +159,11 @@ test("a file that cannot be read as a roster is named", (t) => {
     assert.doesNotMatch(message, /robots/);
     return true;
   });
+});
+
+test("a folder holds rosters, each in the file its slug names", (t) => {
+  assert.throws(() => loadRosters(pathToFileURL(folder(t, { "notes.txt": "" }))), /no roster files/);
+  assert.throws(() => loadRosters(pathToFileURL(folder(t, { "robot.json": landscape([chengyin]) }))), /^robot\.json: .*robots/m);
 });
 
 // The roster this site ships. Its companies, segments and marks are those of docs/landscape-roster-review.md.
