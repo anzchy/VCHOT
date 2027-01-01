@@ -49,6 +49,12 @@ test("two companies of a landscape share no name, in any of its spellings", () =
   oneProblem([landscape([one, company("qingfan", "青帆机器人", { fullName: "澄音科技有限公司" })])], "chengyin", "qingfan", "澄音科技");
 });
 
+test("every short name and alias is one a funding can be found by", () => {
+  oneProblem([landscape([company("jia", "甲", { aliases: ["甲科技"] })])], "jia", "甲");
+  for (const alias of ["澄", "（上海）"]) oneProblem([landscape([company("chengyin", "澄音科技", { aliases: [alias] })])], "chengyin", alias);
+  assert.deepEqual(rosterProblems([landscape([company("chengyin", "澄音", { aliases: ["澄音（上海）", "Lumi AI"] })])]), []);
+});
+
 test("a company is either reviewed on a day, with its sources, or marked as never checked", () => {
   const unchecked = { reviewedOn: undefined, pending: true, sources: [] as string[] } as const;
   assert.deepEqual(rosterProblems([landscape([company("chengyin", "澄音科技", unchecked)])]), []);

@@ -116,8 +116,11 @@ function landscapeProblems({ slug, version, segments, companies }: Landscape): s
   const known = new Set(segments.map((segment) => segment.id));
   for (const id of repeated(segments.map((segment) => segment.id))) problems.push(`${slug}: segment "${id}" is listed twice`);
   for (const id of repeated(companies.map((company) => company.id))) problems.push(`${slug}/${id}: the id is used twice`);
-  for (const { id, primary, related, reviewedOn, pending, sources } of companies) {
+  for (const { id, shortName, aliases, primary, related, reviewedOn, pending, sources } of companies) {
     const at = `${slug}/${id}`;
+    for (const name of [shortName, ...aliases]) {
+      if (!namesOf(name, "").length) problems.push(`${at}: no funding can be matched on the name "${name}"`);
+    }
     if (!known.has(primary)) problems.push(`${at}: primary segment "${primary}" is not in this landscape`);
     for (const segment of related) {
       if (!known.has(segment)) problems.push(`${at}: related segment "${segment}" is not in this landscape`);
