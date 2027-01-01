@@ -76,3 +76,37 @@ test("the first refresh places every counted funding of the landscape, and one i
   const [shown] = (await readLandscapeFundings(roster, NOW)).filter((funding) => funding.match);
   assert.deepEqual([shown!.match, shown!.company, shown!.disclosedOn], [{ tier: "confirmed", companyId: "chengyin" }, "澄音科技", "2026-12-10"]);
 });
+
+test("a refresh writes only what changed: new fundings, and those a changed roster or alias places elsewhere", async (t) => {
+  const report = await reporter(t);
+  const [chengyin, qingfan] = [company("chengyin", "澄音科技"), company("qingfan", "青帆机器人")];
+  const first = await report("澄音科技完成数千万元A轮融资");
+  const short = await report("青帆完成数千万元A轮融资");
+  await rebuildFundingRounds();
+  await refreshMatches([robots(chengyin, qingfan)], { now: NOW });
+  const refresh = (roster: Landscape, aliases: Array<{ landscape: string; companyId: string; alias: string }> = []) => refreshMatches([roster], { now: NOW, aliases });
+  const nothing = { added: 0, changed: 0, removed: 0 };
+  assert.deepEqual(await refresh(robots(chengyin, qingfan)), nothing);
+  await rebuildFundingRounds();
+  assert.deepEqual(await refresh(robots(chengyin, qingfan)), nothing, "a whole rebuild of the funding table changes no match");
+
+  const later = await report("澄音科技完成2亿元B轮融资", { day: "2026-12-12" });
+  await rebuildFundingRounds();
+  assert.deepEqual(await refresh(robots(chengyin, qingfan)), { ...nothing, added: 1 });
+
+  // An operator's alias, and taking it back.
+  const roster = robots(chengyin, qingfan);
+  const aliases = [{ landscape: "robots", companyId: "qingfan", alias: "青帆" }];
+  assert.deepEqual(await refresh(roster, aliases), { ...nothing, added: 1 });
+  assert.deepEqual(await placed(roster), { [first]: "chengyin", [later]: "chengyin", [short]: "qingfan" });
+  assert.deepEqual(await refresh(roster), { ...nothing, removed: 1 });
+  assert.equal((await placed(roster))[short], null);
+
+  // The name moves to another company, which a later version of the roster lists.
+  const split = robots(company("chengyin-robot", "澄音科技"), company("chengyin", "澄音传感"), qingfan);
+  assert.deepEqual(await refresh(split), { ...nothing, changed: 2 });
+  assert.deepEqual(await placed(split), { [first]: "chengyin-robot", [later]: "chengyin-robot", [short]: null });
+  const without = robots(qingfan);
+  assert.deepEqual(await placed(without), { [first]: null, [later]: null, [short]: null }, "a company no longer listed has no funding, refreshed or not");
+  assert.deepEqual(await refresh(without), { ...nothing, removed: 2 });
+});
