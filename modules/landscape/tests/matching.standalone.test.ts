@@ -1,0 +1,28 @@
+// Which listed company a funding is confirmed for (issue #99, ADR-0004): by name alone, and only when that leaves
+// no doubt. Every company is invented.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { namesOf, nameKey, titleLegalName } from "@aihot/contracts/company-names";
+import { landscapeMatcher } from "../backend/matching.ts";
+import type { Landscape, RosterCompany } from "../backend/roster.ts";
+
+const company = (id: string, shortName: string, more: Partial<RosterCompany> = {}): RosterCompany => ({
+  id, shortName, fullName: null, aliases: [], primary: "body", related: [], website: null, sources: [`https://news.example/${id}`], reviewedOn: "2026-12-01", ...more,
+});
+const robots = (...companies: RosterCompany[]): Landscape => ({
+  slug: "robots", name: "机器人", version: "2026-12-02", sectors: ["具身智能", "人形机器人"],
+  segments: [{ id: "body", name: "本体", includes: "整机", excludes: "零部件" }], companies,
+});
+/** A funding as the funding module reads it from a title's company and a summary. */
+const funding = (name: string, { summary = "", sectors = ["具身智能"] } = {}) => {
+  const legal = titleLegalName(name);
+  return { names: namesOf(name, summary), legal: legal && nameKey(legal), sectors };
+};
+
+test("a funding is confirmed for the listed company it shares any name with", () => {
+  const { match } = landscapeMatcher(robots(company("chengyin", "澄音科技", { fullName: "上海澄音科技有限公司", aliases: ["Lumi AI"] }), company("qingfan", "青帆机器人")));
+  assert.equal(match(funding("ＬＵＭＩ ai")), "chengyin");
+  assert.equal(match(funding("上海澄音科技有限公司")), "chengyin");
+  assert.equal(match(funding("青帆", { summary: "青帆（青帆机器人有限公司）是一家整机公司。" })), "qingfan");
+  assert.equal(match(funding("澄音生物")), null);
+});
