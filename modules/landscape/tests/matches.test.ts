@@ -110,3 +110,34 @@ test("a refresh writes only what changed: new fundings, and those a changed rost
   assert.deepEqual(await placed(without), { [first]: null, [later]: null, [short]: null }, "a company no longer listed has no funding, refreshed or not");
   assert.deepEqual(await refresh(without), { ...nothing, removed: 2 });
 });
+
+const call = async (url: string, payload: object) => {
+  const response = await app.inject({ method: "POST", url: `/api/admin/funding/corrections${url}`, headers: { "x-csrf-token": "dev" }, payload });
+  assert.equal(response.statusCode, 200, response.body);
+  return response.json<{ id: number; token: string }>();
+};
+/** An operator's correction of a funding, applied as its queued rebuild would; returns how to take it back. */
+async function correct(correction: object) {
+  const proposal = { reason: "虚构更正", evidence: { url: "https://example.com/announcement" }, ...correction };
+  const { id } = await call("", { proposal, token: (await call("/preview", proposal)).token });
+  await rebuildFundingRounds();
+  return async () => {
+    await call(`/${id}/revoke`, { reason: "撤销测试" });
+    await rebuildFundingRounds();
+  };
+}
+
+test("a funding whose company is corrected is no longer shown under the former one, even before the refresh", async (t) => {
+  const report = await reporter(t);
+  const roster = robots(company("chengyin", "澄音科技"), company("qingfan", "青帆机器人"));
+  const id = await report("澄音科技完成数千万元A轮融资");
+  await rebuildFundingRounds();
+  await refreshMatches([roster], { now: NOW });
+  const revoke = await correct({ articleId: id, kind: "company", company: "青帆机器人" });
+  assert.deepEqual(await placed(roster), { [id]: null });
+  await refreshMatches([roster], { now: NOW });
+  assert.deepEqual(await placed(roster), { [id]: "qingfan" });
+  await revoke();
+  await refreshMatches([roster], { now: NOW });
+  assert.deepEqual(await placed(roster), { [id]: "chengyin" });
+});

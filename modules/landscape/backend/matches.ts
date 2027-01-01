@@ -65,13 +65,17 @@ export async function refreshMatches(rosters: Landscape[], { aliases = [], now =
   });
 }
 
-/** Every counted funding of the landscape, newest first, each with what it is confirmed for now. */
+/**
+ * Every counted funding of the landscape, newest first, each with what it is confirmed for now. A match does not
+ * outlive what it was made from while the refresh is still to come: the report's version and text, the company the
+ * funding names, which an operator can correct on the same report, and the listed company.
+ */
 export async function readLandscapeFundings(landscape: Landscape, now = new Date()): Promise<LandscapeFunding[]> {
   const [rounds, rows] = await Promise.all([fundingRounds(now), readConfirmed()]);
   const confirmed = new Map(rows.map((row) => [keyOf(row), row]));
   const listed = new Set(landscape.companies.map(({ id }) => id));
   return rounds.filter(landscapeMatcher(landscape).includes).map((round) => {
     const row = confirmed.get(keyOf(bindingOf(landscape, round)));
-    return { ...round, match: row && listed.has(row.companyId) ? { tier: "confirmed", companyId: row.companyId } : null };
+    return { ...round, match: row?.companyName === round.company && listed.has(row.companyId) ? { tier: "confirmed", companyId: row.companyId } : null };
   });
 }
