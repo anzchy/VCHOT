@@ -50,3 +50,33 @@ test("a landscape takes in the fundings with one of its sectors only", () => {
   assert.equal(includes(funding("澄音", { sectors: ["人工智能"] })), false);
   assert.equal(includes(funding("澄音", { sectors: [] })), false);
 });
+
+const added = (companyId: string, alias: string, landscape = "robots") => ({ landscape, companyId, alias });
+
+test("an alias an operator added is one more name of its company, in its landscape", () => {
+  const roster = robots(company("chengyin", "澄音科技", { fullName: "上海澄音科技有限公司" }), company("qingfan", "青帆机器人"));
+  assert.equal(landscapeMatcher(roster).match(funding("澄音")), null);
+  const { match, refused } = landscapeMatcher(roster, [added("chengyin", "澄音"), added("qingfan", "青帆", "chips")]);
+  assert.equal(match(funding("澄音")), "chengyin");
+  assert.equal(match(funding("北京澄音智能有限公司（澄音）")), null, "a shared alias does not make up for another legal name");
+  assert.equal(match(funding("青帆")), null, "added for another landscape");
+  assert.deepEqual(refused, []);
+});
+
+test("an added alias that is also another company's name is refused and named, and matches nobody by it", () => {
+  const roster = robots(company("chengyin", "澄音科技"), company("qingfan", "青帆机器人"), company("lanting", "岚汀机器人"));
+  const { match, refused } = landscapeMatcher(roster, [
+    added("chengyin", "青帆机器人"), added("chengyin", "远山"), added("qingfan", "远山"), added("chengyin", "澄"), added("gone", "旧名"), added("lanting", "岚汀"),
+  ]);
+  assert.equal(match(funding("青帆机器人")), "qingfan", "the roster's own name stays its company's");
+  assert.equal(match(funding("远山")), null);
+  assert.equal(match(funding("旧名")), null);
+  assert.equal(match(funding("岚汀")), "lanting");
+  assert.deepEqual(refused.map(({ companyId, alias, reason }) => [companyId, alias, reason]), [
+    ["chengyin", "青帆机器人", "also a name of qingfan"],
+    ["chengyin", "远山", "also a name of qingfan"],
+    ["qingfan", "远山", "also a name of chengyin"],
+    ["chengyin", "澄", "no funding can be matched on it"],
+    ["gone", "旧名", "no such company in the roster"],
+  ]);
+});
