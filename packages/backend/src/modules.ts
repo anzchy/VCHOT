@@ -185,6 +185,9 @@ export interface FundingRound {
   revision: number;
   /** Of its published title and summary, as the operators' corrections are bound to it (funding_corrections.text_hash). */
   textHash: string;
+  /** That title and summary, from the same read as the hash: for the worker, not for a public answer. */
+  title: string;
+  summary: string | null;
   /** The Beijing day of disclosure, YYYY-MM-DD. */
   disclosedOn: string;
   company: string;

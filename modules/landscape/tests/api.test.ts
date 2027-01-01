@@ -55,6 +55,10 @@ test("a landscape answers its segments and every listed company, with its confir
   await rebuildFundingRounds();
 
   const { slug, name, asOf, totals, segments, companies } = await read();
+  // The fundings are read with their reports' text, for the worker's model step only.
+  for (const url of ["/api/landscape", "/api/landscape/robots"]) {
+    assert.doesNotMatch((await app.inject({ url, headers: PREVIEWER })).body, /虚构摘要|完成数千万元A轮融资|完成2亿元B轮融资/, url);
+  }
   assert.deepEqual({ slug, name, asOf }, { slug: "robots", name: "机器人", asOf: "2026-12-02" });
   // Two rounds are two fundings, one of two sectors is one, and a company is not counted again where it is related.
   assert.deepEqual(segments, [
