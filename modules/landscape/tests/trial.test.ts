@@ -22,7 +22,9 @@ const provider = await stub((hit, { body }) => {
 after(async () => { await provider.close(); await closeDb(); });
 
 async function trial(args: string[], env: NodeJS.ProcessEnv = {}) {
+  // A run that should have been refused may wait for a database that is not there.
   const child = spawn(process.execPath, [SCRIPT, ...args], {
+    timeout: 20_000,
     env: { ...process.env, NODE_TEST_CONTEXT: undefined, MODEL_CALLS_ENABLED: "true", LLM_BASE_URL: `${provider.url}/v1`, LLM_API_KEY: "test-key", LLM_MODEL: "fictional-model",
       LLM_REASONING_TOKENS: "300", LLM_EXTRA_JSON: JSON.stringify({ note: SECRET }), ...env },
   });
@@ -59,7 +61,7 @@ before(async () => {
   ]));
   await writeFile(december, csv([
     ...unlisted.map((name, i) => ["2026-12-05", name, "具身智能", `${name}完成A轮融资`, i ? `${name}研发"灵巧手"，\n也做关节。` : "", `unlisted-${i}`] as [string, string, string, string, string, string]),
-    ["2026-12-20", unlisted[3]!, "具身智能", `${unlisted[3]}完成B轮融资`, "虚构摘要", "unlisted-3-again"],
+    ...unlisted.slice(1, 9).map((name, i) => ["2026-12-20", name, "具身智能", `${name}完成B轮融资`, "虚构摘要", `unlisted-${i + 1}-again`] as [string, string, string, string, string, string]),
     // The same row in two exports is one funding.
     ["2026-11-27", plain.shortName, "人形机器人", `${plain.shortName}完成A轮融资`, "虚构摘要", "control-plain"],
   ]));
@@ -72,8 +74,9 @@ before(async () => {
 test("the sample is the exports' counted fundings of the landscape, in groups that keep a company together, with blind sheets to label", async () => {
   const ids = (group: string) => items.filter((item) => item.group === group).map(({ id }) => id).sort();
   assert.deepEqual(ids("control"), ["control-alias", "control-plain"]);
-  assert.deepEqual([ids("tune").length, ids("exam").length], [15, 16]);
-  assert.equal(items.find(({ id }) => id === "unlisted-3")!.group, items.find(({ id }) => id === "unlisted-3-again")!.group);
+  assert.deepEqual([ids("tune").length, ids("exam").length], [15, 23]);
+  const groupOf = (id: string) => items.find((item) => item.id === id)!.group;
+  for (let i = 1; i < 9; i++) assert.equal(groupOf(`unlisted-${i}`), groupOf(`unlisted-${i}-again`), `${i}`);
   assert.deepEqual(items.map(({ n }) => n), items.map((_, i) => i + 1));
   assert.equal(items.find(({ id }) => id === "unlisted-0")!.summary, null);
   assert.match(items.find(({ id }) => id === "unlisted-1")!.summary!, /研发"灵巧手"，\n也做关节。/);
@@ -109,7 +112,7 @@ test("without a limit it sends nothing and says what a run would be", async () =
   const checked = await trial(["run", "--sample", sampleFile, "--groups", "exam,control"], { MODEL_CALLS_ENABLED: "false" });
   assert.equal(checked.code, 0, checked.err);
   const plan = JSON.parse(checked.out);
-  assert.deepEqual([plan.calls, plan.sentBefore, plan.modelCallsEnabled, plan.model.model], [18, 0, false, "fictional-model"]);
+  assert.deepEqual([plan.calls, plan.sentBefore, plan.modelCallsEnabled, plan.model.model], [25, 0, false, "fictional-model"]);
   assert.ok(plan.characters.system > 4000 && plan.characters.user > 0);
   assert.equal(provider.hits(), hits);
   assert.equal((await sql`SELECT 1 FROM receipts WHERE purpose = 'eval_landscape_place'`).length, 0);
