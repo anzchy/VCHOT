@@ -84,7 +84,8 @@ test("rosters other than the last refresh's are refreshed soon after the worker 
   assert.equal(await check(), 1, "a refresh that failed has not taken the rosters in");
   await taken();
   await refresh();
-  assert.equal(await check(), 0);
+  await sql`INSERT INTO job_runs (job, status, finished_at, error) VALUES (${QUEUE}, 'failed', now(), 'stopped')`;
+  assert.equal(await check(), 0, "a later failure is the queue's to retry: these rosters are in");
   await sql`DELETE FROM job_runs WHERE job = ${QUEUE}`;
   assert.equal(await check(), 1, "the first release with a landscape");
   await taken();
