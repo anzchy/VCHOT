@@ -4,8 +4,11 @@ import type { PgBoss } from "pg-boss";
 import { convertAnimated, convertAvif, prepareGifVideo } from "../media/images.ts";
 import { QUEUES, work } from "./queue.ts";
 
-/** The push to content groups of newly selected items, removed with 精选 (#34). Drop this cleanup once every deployment has started this release. */
-const RETIRED_QUEUES = ["notify.selected"];
+/**
+ * The push to content groups of newly selected items, removed with 精选 (#34), and the refresh of the landscapes'
+ * stored matches, which are worked out as they are read (#100). Drop each once every deployment has started its release.
+ */
+const RETIRED_QUEUES = ["notify.selected", "landscape.refresh"];
 
 export async function registerMediaJobs(boss: PgBoss) {
   await work(boss, QUEUES.prepareMedia, { localConcurrency: 1, pollingIntervalSeconds: 5 }, async (data) =>

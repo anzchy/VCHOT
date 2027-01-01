@@ -99,6 +99,25 @@ docker compose run --rm setup && docker compose up -d
 
 下面按时间从新到旧列出每次更新要注意的事。
 
+#### 图谱的已确认匹配改为读取时当场算（#100）
+
+**这次会删一张表。** 一条迁移：`0292_drop_landscape_matches.sql` 删掉 `landscape_matches`（图谱存下的已确认匹配）。表里的行都是按名字免费算出的，删掉不丢信息，没有回填。没有新环境变量，不调用模型。
+
+旧的 API 和 worker 还会读写这张表，所以按上面“更新”的顺序先停掉旧的 API、worker 和 web，再迁移，再启动新版本；不要用 `docker compose up -d --build` 跳过停服，不要让新旧版本同时运行。
+
+升级后，`/api/landscape/<slug>` 每次请求都按当前的融资和名录算出已确认，融资重建、更正或名录变更之后下一次请求就是新结果。刷新任务 `landscape.refresh`、名录检查 `landscape.roster-check` 和每天 00:30 的 `landscape.refresh-daily` 都没有了，worker 启动时删掉它们的队列、定时任务和还在排队的任务；以前的运行记录保留。融资重建后通知其他模块的引擎钩子 `fundingRebuilt` 也删掉了；自己的模块用了它的站，要改成读取时调用 `fundingRounds`。
+
+具身智能名录里，芯片环节的排除说明改成“通用 AI 芯片（不专为机器人做的）”。
+
+要回退到旧版本时，迁移不会自动倒回，旧版本的 `/api/landscape/<slug>` 会出错。停掉新版本后，先手工重建表，再启动旧版本：
+
+```bash
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < modules/landscape/migrations/0290_landscape_matches.sql
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < modules/landscape/migrations/0291_landscape_matches_confirmed_idx.sql
+```
+
+表先是空的，下一次融资重建或次日 00:30 的刷新会填回。之后再升级到新版本时，迁移账本里已有 `0292`，不会再执行，要在停服后手工执行 `DROP TABLE IF EXISTS landscape_matches`。
+
 #### 图谱的公开读取与接口（#101）
 
 没有迁移，没有新环境变量，不影响已有数据，读者看不到变化。`/api/landscape` 开始返回名录里的图谱，新增 `/api/landscape/<slug>` 返回一张图谱的环节、收录企业和近 30 天已确认融资；两个地址都只回答预览者，匿名是 401。页面 `/preview/landscape` 还没有接上，仍是空页。
@@ -106,6 +125,8 @@ docker compose run --rm setup && docker compose up -d
 #### 图谱的已确认匹配（#99）
 
 两条迁移：`0290_landscape_matches.sql` 建新表 `landscape_matches`，`0291_landscape_matches_confirmed_idx.sql` 给它建唯一索引。不改已有的表和数据，没有新环境变量，不调用模型，读者看不到变化。
+
+（2027-01-01 起，直接升级到包含 #100 的版本时，这一段不再需要：没有 `landscape.refresh`，不用等它成功。）
 
 新版 worker 启动后 5 分钟内自动入队第一次 `landscape.refresh`，把当前的融资按名字对到名录，不用手动回填。在后台“运行”的时间线里确认它成功。每张图谱的融资笔数和已确认笔数不在页面上，记在库里：`SELECT detail FROM job_runs WHERE job = 'landscape.refresh' ORDER BY id DESC LIMIT 1`。以后融资重建、名录文件变更和每天 00:30 都会再刷新。
 

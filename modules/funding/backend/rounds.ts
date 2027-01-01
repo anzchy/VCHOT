@@ -2,9 +2,7 @@
 // through a version guard.
 import { beijingDate } from "@aihot/contracts/time";
 import { sql, type Tx } from "@aihot/backend/db";
-import { recordRun } from "@aihot/backend/jobs/queue";
-import { logError } from "@aihot/backend/lib/log-error";
-import { serverModules, type FundingRound } from "@aihot/backend/modules";
+import type { FundingRound } from "@aihot/backend/modules";
 import { itemUrl } from "@aihot/backend/publication/links";
 import { publicSourceName } from "@aihot/backend/publication/rules";
 import { compositeCondition, listedCondition } from "@aihot/backend/publication/scope";
@@ -124,11 +122,10 @@ export function deriveFundingTable(articles: readonly FundingInputArticle[], cor
 
 /**
  * Replaces the whole table in one transaction (DELETE then insert, never TRUNCATE, which would block readers):
- * readers see the previous table until it commits, and all of it if it fails. Its input is one statement. Other
- * modules hear of it once it has committed (`fundingRebuilt`), and not of a pending-only run with nothing to do.
+ * readers see the previous table until it commits, and all of it if it fails. Its input is one statement.
  */
 export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } = {}) {
-  const rebuilt = await sql.begin(async (tx) => {
+  return sql.begin(async (tx) => {
     // One rebuild at a time, taken before reading the input: one started meanwhile waits and then reads what
     // the first committed, so neither inserts beside the other's rows nor replaces them with an older input.
     await tx`SELECT pg_advisory_xact_lock(hashtext('funding.rebuild'))`;
@@ -138,7 +135,7 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
       // A publisher can have deduplicated against this job before we fetched it. Wait for its
       // generation write to commit even when the input snapshot has no pending work.
       await tx`SELECT id FROM funding_rebuild_state FOR SHARE`;
-      return null;
+      return { rows: 0, skipped: {} };
     }
     const { input, reviewed, rounds, skipped, suspectedMissed } = deriveFundingTable(articles, await readFundingCorrections(tx));
     if (undated) skipped["无来源日期"] = undated;
@@ -187,23 +184,6 @@ export async function rebuildFundingRounds(now?: Date, { pendingOnly = false } =
     await tx`DELETE FROM funding_pending_source_changes WHERE funding_generation <= ${requested}`;
     return { rows: rounds.length, skipped };
   });
-  if (!rebuilt) return { rows: 0, skipped: {} };
-  await tellFundingRebuilt();
-  return rebuilt;
-}
-
-/**
- * Tells each module that handles it, as a run of its own (`funding.rebuilt.<module>`): the table is committed, so a
- * module's failure is not the rebuild's, and holds up neither changes still waiting nor the next module.
- */
-async function tellFundingRebuilt() {
-  for (const { name, on } of serverModules()) {
-    const handler = on?.fundingRebuilt;
-    if (!handler) continue;
-    await recordRun(`funding.rebuilt.${name}`, handler).catch((error) => {
-      console.error(JSON.stringify({ level: "error", msg: "funding rebuilt handler failed", module: name, err: logError(error) }));
-    });
-  }
 }
 
 /** Every day, ISO week and month whose counted rounds changed, daily first, each in key order. */
