@@ -1,5 +1,7 @@
 // The landscapes and the companies each one lists (ADR-0004): versioned files, one per landscape, changed by review.
 
+import { namesOf } from "@aihot/contracts/company-names";
+
 /** A place in the value chain. The id is stable: matches and operators' decisions refer to it. */
 export interface Segment {
   id: string;
@@ -41,6 +43,11 @@ export interface Landscape {
   companies: RosterCompany[];
 }
 
+/** The names a company is matched on, as the fundings' are (contracts/company-names.ts). */
+export function companyNames({ fullName, shortName, aliases }: RosterCompany): string[] {
+  return [...new Set([fullName ?? "", shortName, ...aliases].flatMap((name) => namesOf(name, "")))];
+}
+
 const repeated = (values: string[]) => [...new Set(values.filter((value, i) => values.indexOf(value) !== i))];
 
 /** What is wrong with the rosters, one line each; empty when they can be used. */
@@ -60,6 +67,12 @@ function landscapeProblems({ slug, segments, companies }: Landscape): string[] {
       if (!known.has(segment)) problems.push(`${at}: related segment "${segment}" is not in this landscape`);
       else if (segment === primary) problems.push(`${at}: "${segment}" is both primary and related`);
     }
+  }
+  const named = new Map<string, string>();
+  for (const company of companies) for (const name of companyNames(company)) {
+    const other = named.get(name);
+    if (other) problems.push(`${slug}/${company.id}: shares the name "${name}" with ${other}`);
+    else named.set(name, company.id);
   }
   return problems;
 }

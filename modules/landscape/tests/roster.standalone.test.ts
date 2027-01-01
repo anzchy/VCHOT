@@ -35,3 +35,10 @@ test("a company needs a primary segment of its landscape, and its related ones a
 test("an id is one company within a landscape", () => {
   oneProblem([landscape([company("chengyin", "澄音科技"), company("chengyin", "青帆机器人")])], "chengyin", "twice");
 });
+
+test("two companies of a landscape share no name, in any of its spellings", () => {
+  const one = company("chengyin", "澄音科技", { aliases: ["Lumi AI"] });
+  assert.deepEqual(rosterProblems([landscape([one, company("chengyin-bio", "澄音生物")])]), []);
+  oneProblem([landscape([one, company("qingfan", "青帆机器人", { aliases: ["ＬＵＭＩ ai"] })])], "chengyin", "qingfan", "lumiai");
+  oneProblem([landscape([one, company("qingfan", "青帆机器人", { fullName: "澄音科技有限公司" })])], "chengyin", "qingfan", "澄音科技");
+});
