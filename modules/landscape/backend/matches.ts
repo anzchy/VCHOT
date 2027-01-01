@@ -25,9 +25,10 @@ const keyOf = ({ landscape, articleId, revision, textHash }: Binding) => JSON.st
 const bindingOf = ({ slug }: Landscape, { primaryArticleId, revision, textHash }: FundingRound): Binding =>
   ({ landscape: slug, articleId: primaryArticleId, revision, textHash });
 
-const readConfirmed = (db: Db = sql) => db<Confirmed[]>`
+/** The confirmed rows of one landscape, or of all, those no roster is left for included. */
+const readConfirmed = (db: Db, slug?: string) => db<Confirmed[]>`
   SELECT landscape, article_id AS "articleId", revision, text_hash AS "textHash", company_id AS "companyId", company_name AS "companyName"
-  FROM landscape_matches WHERE tier = 'confirmed'`;
+  FROM landscape_matches WHERE tier = 'confirmed' ${slug === undefined ? db`` : db`AND landscape = ${slug}`}`;
 
 /**
  * Confirms every counted funding anew (names only, no model) and writes the rows that come out otherwise: a new or
@@ -69,15 +70,16 @@ export async function refreshMatches(rosters: Landscape[], { aliases = [], now =
 
 /**
  * Every counted funding of the landscape, newest first, each with what it is confirmed for now. A match does not
- * outlive what it was made from while the refresh is still to come: the report's version and text, the company the
- * funding names, which an operator can correct on the same report, and the listed company.
+ * outlive what it was made from while the refresh is still to come: the report's version and text, and the names and
+ * legal names of the funding and the listed company, compared again here as the refresh compares them. Give it the
+ * aliases the refresh is given. A match that only now holds waits for the refresh to write it.
  */
-export async function readLandscapeFundings(landscape: Landscape, now = new Date()): Promise<LandscapeFunding[]> {
-  const [rounds, rows] = await Promise.all([fundingRounds(now), readConfirmed()]);
+export async function readLandscapeFundings(landscape: Landscape, { aliases = [], now = new Date() }: { aliases?: readonly AddedAlias[]; now?: Date } = {}): Promise<LandscapeFunding[]> {
+  const [rounds, rows] = await Promise.all([fundingRounds(now), readConfirmed(sql, landscape.slug)]);
   const confirmed = new Map(rows.map((row) => [keyOf(row), row]));
-  const listed = new Set(landscape.companies.map(({ id }) => id));
-  return rounds.filter(landscapeMatcher(landscape).includes).map((round) => {
+  const { includes, match } = landscapeMatcher(landscape, aliases);
+  return rounds.filter(includes).map((round) => {
     const row = confirmed.get(keyOf(bindingOf(landscape, round)));
-    return { ...round, match: row?.companyName === round.company && listed.has(row.companyId) ? { tier: "confirmed", companyId: row.companyId } : null };
+    return { ...round, match: row && match(round) === row.companyId ? { tier: "confirmed", companyId: row.companyId } : null };
   });
 }

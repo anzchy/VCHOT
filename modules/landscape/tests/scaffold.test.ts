@@ -21,13 +21,16 @@ installModules([...SERVER_MODULES, defineServerModule({ name: "previewers", prev
 const app = await buildApp();
 after(async () => { await app.close(); await stopBoss(); await closeDb(); });
 
-test("the landscape list answers previewers and refuses anonymous readers", async () => {
-  const denied = await app.inject("/api/landscape");
-  assert.equal(denied.statusCode, 401);
-  assert.doesNotMatch(denied.body, /landscapes/);
+test("the landscapes answer previewers and refuse anonymous readers", async () => {
+  const roster = loadRosters()[0]!;
+  for (const url of ["/api/landscape", `/api/landscape/${roster.slug}`, "/api/landscape/no-such-landscape"]) {
+    const denied = await app.inject(url);
+    assert.equal(denied.statusCode, 401, url);
+    assert.ok(!denied.body.includes(roster.name), url);
+  }
   const answer = await app.inject({ url: "/api/landscape", headers: { cookie: PREVIEWER } });
   assert.equal(answer.statusCode, 200);
-  assert.deepEqual(answer.json(), { landscapes: [] });
+  assert.deepEqual(answer.json(), { landscapes: [{ slug: roster.slug, name: roster.name, asOf: roster.version, companies: roster.companies.length }] });
   assert.equal(answer.headers["cache-control"], "private, no-cache");
 });
 

@@ -5,7 +5,7 @@ import { enqueueLandscapeRefresh, landscapeRefresh, landscapeSchedules } from ".
 
 export default defineServerModule({
   name: "landscape",
-  http: registerLandscapeApi,
+  http: (app) => registerLandscapeApi(app),
   queues: [landscapeRefresh],
   schedules: landscapeSchedules,
   on: { fundingRebuilt: async () => { await enqueueLandscapeRefresh(); } },
