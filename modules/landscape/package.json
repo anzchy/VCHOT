@@ -8,7 +8,8 @@
     "./web": "./web.tsx"
   },
   "scripts": {
-    "check-rosters": "node scripts/check-rosters.ts"
+    "check-rosters": "node scripts/check-rosters.ts",
+    "trial": "node --env-file-if-exists=../../.env scripts/trial.ts"
   },
   "dependencies": {
     "@aihot/api": "*",

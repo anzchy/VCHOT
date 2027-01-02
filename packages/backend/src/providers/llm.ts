@@ -64,7 +64,8 @@ export interface ChatJsonOptions<S extends z.ZodType> {
   timeoutMs?: number;
   /** false: the model answers in its own text format (no JSON mode); `parse` turns it into the schema's input. */
   json?: boolean;
-  parse?: (content: string) => unknown;
+  /** Given the provider's finish_reason too, for a caller that does not take an answer cut off at the output limit. */
+  parse?: (content: string, finishReason?: string) => unknown;
 }
 
 export interface ChatJsonResult<T> {
@@ -75,7 +76,8 @@ export interface ChatJsonResult<T> {
   usage: Record<string, unknown> | null;
 }
 
-function extractJson(text: string): unknown {
+/** The JSON object in a model answer that may fence it or write around it. */
+export function extractJson(text: string): unknown {
   let t = text.trim();
   const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(t);
   if (fence) t = fence[1]!;
@@ -232,13 +234,14 @@ async function chatOnce<S extends z.ZodType>(opts: ChatJsonOptions<S>, circuit =
 
   const response = receipt.response as { choices?: Array<{ message?: { content?: string }; finish_reason?: string }>; usage?: Record<string, unknown> };
   const content = response.choices?.[0]?.message?.content ?? "";
+  const finishReason = response.choices?.[0]?.finish_reason;
   let parsed: z.infer<S>;
   try {
-    parsed = opts.schema.parse(opts.parse ? opts.parse(content) : extractJson(content));
+    parsed = opts.schema.parse(opts.parse ? opts.parse(content, finishReason) : extractJson(content));
   } catch (error) {
     // Unusable output: record it and let a later attempt pay for a fresh answer. A reasoning model that
     // reasoned up to the output limit leaves an empty or cut-off answer; say so, and where to give it room.
-    const detail = response.choices?.[0]?.finish_reason === "length"
+    const detail = finishReason === "length"
       ? `output token limit reached (finish_reason=length): a reasoning model may have spent it reasoning; give it room with ${spec.key === "default" ? "LLM_REASONING_TOKENS" : `reasoningTokens on preset ${spec.key}`}. ${String(error)}`
       : String(error);
     await rejectReceivedResponse(receipt.receiptId, `unusable output: ${detail.slice(0, 500)}`);

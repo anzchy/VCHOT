@@ -545,7 +545,7 @@ const bindingOf = ({ primaryArticleId, revision, textHash }: { primaryArticleId:
 const holds = async (binding: ReturnType<typeof bindingOf>) =>
   (await fundingRounds(NOW)).some((round) => JSON.stringify(bindingOf(round)) === JSON.stringify(binding));
 
-test("other modules read the counted rounds with their names, sectors, version and link", async (t) => {
+test("other modules read the counted rounds with their names, sectors, version, text and link", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const report = await reporter(t);
   const id = await report("汐见机器人完成约2亿元B轮融资，丰禾资本领投", "2026-12-10T02:00:00Z",
@@ -555,13 +555,20 @@ test("other modules read the counted rounds with their names, sectors, version a
   await rebuildFundingRounds();
   await correct({ articleId: doubted, kind: "date", verdict: "pending", reason: "日期存疑", evidence: EVIDENCE });
   await correct({ articleId: excluded, kind: "exclude", reason: "不是融资", evidence: EVIDENCE });
+  const bare = await report("汐清科技完成数千万元A轮融资", "2026-12-09T02:00:00Z");
+  await sql`UPDATE publications SET summary = NULL WHERE article_id = ${bare}`;
   const amount = await correct({ articleId: id, kind: "amount", amount: "2亿元", tier: "exact", reason: "公告金额", evidence: EVIDENCE });
   const [bound] = await sql`SELECT text_hash FROM funding_corrections WHERE id = ${amount.id}`;
   assert.deepEqual(await shared([id, doubted, excluded]), [{
     primaryArticleId: id, revision: 1, textHash: bound!.text_hash, disclosedOn: "2026-12-10", company: "汐见机器人",
+    title: "汐见机器人完成约2亿元B轮融资，丰禾资本领投", summary: "汐见机器人全称为深圳汐见机器人有限公司，是一家人形机器人公司。",
     names: ["汐见机器人", "深圳汐见机器人"], legal: null, sectors: ["具身智能", "人形机器人"], roundLabel: "B轮", amount: "2亿元",
     url: `${config.siteUrl}/items/${id}`,
   }], "a round held for review or excluded is not counted");
+  assert.deepEqual((await shared([bare])).map(({ title, summary }) => ({ title, summary })), [{ title: "汐清科技完成数千万元A轮融资", summary: null }]);
+  // What other modules read is not added to the public answer: its rows keep the fields they have.
+  assert.deepEqual(Object.keys(rowOf(await read("daily?key=2026-12-10"), id)!).sort(), ["amount", "amountDisclosures", "amountTier", "company", "dateOnly", "dateStatus", "dates",
+    "disclosedOn", "filterBucket", "id", "investors", "publishedAt", "publishers", "roundKey", "roundLabel", "sectors", "source", "summary", "supplementedOn", "title"]);
 });
 
 test("a round's legal name is its company's, given by its own report or an earlier one, and a corrected company's once corrected", async (t) => {

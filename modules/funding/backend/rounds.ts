@@ -228,16 +228,16 @@ function roundIsShown(now: Date) {
 
 /** The counted rounds for other modules (ServerModule.fundingRounds), under the same guard as the windows. */
 export async function readFundingRounds(now: Date): Promise<FundingRound[]> {
-  const rows = await sql<Array<Omit<FundingRound, "textHash" | "url" | "names"> & { names: string[] | null; title: string; summary: string | null }>>`
+  const rows = await sql<Array<Omit<FundingRound, "textHash" | "url" | "names"> & { names: string[] | null }>>`
     SELECT r.primary_article_id AS "primaryArticleId", p.revision, p.title, p.summary, r.disclosed_on::text AS "disclosedOn",
            r.company_name AS company, r.identity->'names' AS names, r.identity->>'legal' AS legal, r.sectors, r.round_label AS "roundLabel", r.amount
     FROM funding_rounds r JOIN publications p ON p.article_id = r.primary_article_id
     WHERE r.date_status = 'current' AND ${roundIsShown(now)}
     ORDER BY r.disclosed_on DESC, r.primary_article_id`;
-  return rows.map(({ title, summary, names, legal, ...round }) => {
+  return rows.map(({ names, legal, ...round }) => {
     // A row from before the identity column (0275) has neither until the next rebuild: read them from its primary report.
-    const issuer = names ? { names, legal } : companyAnchor(round.company, summary ?? "");
-    return { ...round, names: [...issuer.names], legal: issuer.legal, textHash: reportTextHash({ title, summary }), url: itemUrl(round.primaryArticleId) };
+    const issuer = names ? { names, legal } : companyAnchor(round.company, round.summary ?? "");
+    return { ...round, names: [...issuer.names], legal: issuer.legal, textHash: reportTextHash(round), url: itemUrl(round.primaryArticleId) };
   });
 }
 

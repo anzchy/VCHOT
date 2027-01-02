@@ -59,7 +59,7 @@ function isLoopback(url: string | null | undefined): boolean {
 
 /** The replay reads and writes only a database on this machine, never a production one. */
 export function assertLocalDatabase(url: string): void {
-  if (!isLoopback(url)) throw new Error("结构化回放只在本机数据库上运行（DATABASE_URL 的主机须为 127.0.0.1 或 localhost）");
+  if (!isLoopback(url)) throw new Error("这个脚本只在本机数据库上运行（DATABASE_URL 的主机须为 127.0.0.1 或 localhost）");
 }
 
 /** The experiment talks only to a model service on this machine: a real provider is never called from here. */
